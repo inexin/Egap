@@ -8,11 +8,14 @@ namespace Egap.Spreadsheets.Printing;
 /// <summary>
 /// Writes laid-out sheets to a new PDF: a page per printed page, drawn through the PDF canvas, and for a
 /// tagged PDF a structure tree built before drawing: a section per sheet, a table per print range with a row per printed row
-/// that has text and a cell per cell with text (a header cell in the title rows, spans for merged ranges), and a figure per
-/// picture with its alternative text. What repeats (titles on later pages) and what decorates is an artifact.
+/// that has text and a cell per column the table uses (a header cell in the title rows, spans for merged ranges), and a figure
+/// per picture with its alternative text. What repeats (titles on later pages) and what decorates is an artifact.
 /// </summary>
 internal sealed class SheetPdfExporter : IPageTagger
 {
+    /// <summary>Past this many cells in all, tables leave out their empty ones.</summary>
+    private const int MaxTableCells = 1_000_000;
+
     private readonly SheetPrintLayout layout;
     private readonly SheetPdfOptions options;
     private readonly Dictionary<(Worksheet Sheet, int Row, int Column), PdfStructureElement> cells = [];
@@ -20,6 +23,8 @@ internal sealed class SheetPdfExporter : IPageTagger
     private readonly Dictionary<ChartSheetPage, PdfStructureElement> chartFigures = [];
     private readonly Dictionary<SheetDrawing, (PdfStructureElement Section, PdfStructureElement Figure)> figures = [];
     private readonly HashSet<SheetDrawing> figuresDrawn = [];
+    private readonly List<List<(PdfStructureElement Row, int Span)>> tables = [];
+    private long cellsLeft = MaxTableCells;
     private readonly HashSet<SheetDrawing> reported = [];
     private readonly Egap.Documents.WarningCollector warnings = new();
     private PdfCanvas? canvas;
@@ -100,7 +105,7 @@ internal sealed class SheetPdfExporter : IPageTagger
 
                 if (options.IsTagged)
                 {
-                    ExportPages.RemoveEmptyElements(pdf);
+                    RemoveEmptyElements(pdf);
                 }
             }
 
@@ -177,6 +182,152 @@ internal sealed class SheetPdfExporter : IPageTagger
         }
     }
 
+    /// <summary>
+    /// Adds a table's rows: a cell for each column that any row has something in, empty where the row has nothing, so every
+    /// cell stands under its column's header. Spans count the columns and rows the table has.
+    /// </summary>
+    private void AddRows(Worksheet sheet, PdfStructureElement table, SheetPaginator paginator, SortedDictionary<int, SortedDictionary<int, RangeAddress?>> rows)
+    {
+        int[] rowKeys = [.. rows.Keys];
+        int[] columns = [.. rows.Values.SelectMany(row => row.Keys).Distinct().Order()];
+        // Cells under a span, by place in the table. A table too large for the room left has no empty cells.
+        long size = (long)rowKeys.Length * columns.Length;
+        HashSet<long>? covered = size <= cellsLeft ? [] : null;
+        cellsLeft -= covered is null ? 0 : size;
+        List<(PdfStructureElement Row, int Span)> added = new(rowKeys.Length);
+        for (int i = 0; i < rowKeys.Length; i++)
+        {
+            int r = rowKeys[i];
+            SortedDictionary<int, RangeAddress?> row = rows[r];
+            PdfStructureElement tr = table.Add(PdfStructureType.TR);
+            bool header = paginator.TitleRows is { } titles && r >= titles.First && r <= titles.Last;
+            int tallest = 1;
+            for (int j = 0; j < columns.Length; j++)
+            {
+                if (!row.TryGetValue(columns[j], out RangeAddress? merged))
+                {
+                    if (covered is not null && !covered.Contains(((long)i * columns.Length) + j))
+                    {
+                        AddCell(tr, header);
+                    }
+
+                    continue;
+                }
+
+                PdfStructureElement cell = AddCell(tr, header);
+                cells[(sheet, r, columns[j])] = cell;
+                if (merged is not { } m)
+                {
+                    continue;
+                }
+
+                int rowSpan = End(rowKeys, m.Last.Row) - i;
+                int columnSpan = End(columns, m.Last.Column) - j;
+                tallest = Math.Max(tallest, rowSpan);
+                if (covered is not null)
+                {
+                    for (int y = 0; y < rowSpan; y++)
+                    {
+                        for (int x = 0; x < columnSpan; x++)
+                        {
+                            covered.Add(((long)(i + y) * columns.Length) + j + x);
+                        }
+                    }
+                }
+
+                if (rowSpan > 1 || columnSpan > 1)
+                {
+                    PdfDictionary spans = [];
+                    spans.Set("RowSpan", rowSpan);
+                    spans.Set("ColSpan", columnSpan);
+                    cell.AddAttributes("Table", spans);
+                }
+            }
+
+            added.Add((tr, tallest));
+        }
+
+        tables.Add(added);
+
+        // How many of the sorted values are no greater than the last one a span reaches.
+        static int End(int[] sorted, int last)
+        {
+            int at = Array.BinarySearch(sorted, last);
+            return at < 0 ? ~at : at + 1;
+        }
+
+        static PdfStructureElement AddCell(PdfStructureElement tr, bool header)
+        {
+            PdfStructureElement cell = tr.Add(header ? PdfStructureType.TH : PdfStructureType.TD);
+            if (header)
+            {
+                PdfDictionary scope = [];
+                scope.Set("Scope", PdfName.Get("Column"));
+                cell.AddAttributes("Table", scope);
+            }
+
+            return cell;
+        }
+    }
+
+    /// <summary>
+    /// Removes what was left without content by pages not written. A table row with content keeps its empty cells, as do the
+    /// rows a span ties to it.
+    /// </summary>
+    private void RemoveEmptyElements(PdfDocument pdf)
+    {
+        HashSet<PdfDictionary> kept = new(ReferenceEqualityComparer.Instance);
+        foreach (List<(PdfStructureElement Row, int Span)> table in tables)
+        {
+            for (int first = 0; first < table.Count;)
+            {
+                // The rows tied together by spans.
+                int end = first + 1;
+                bool content = false;
+                for (int i = first; i < end && i < table.Count; i++)
+                {
+                    end = Math.Max(end, i + table[i].Span);
+                    content |= table[i].Row.Elements.Any(cell => cell.Children.Count > 0);
+                }
+
+                for (int i = first; content && i < end && i < table.Count; i++)
+                {
+                    kept.Add(table[i].Row.Dictionary);
+                }
+
+                first = end;
+            }
+        }
+
+        foreach (PdfStructureElement root in pdf.Structure.Children)
+        {
+            Prune(root);
+        }
+
+        bool Prune(PdfStructureElement element)
+        {
+            if (kept.Contains(element.Dictionary))
+            {
+                return false;
+            }
+
+            bool empty = true;
+            foreach (PdfStructureNode child in element.Children)
+            {
+                if (child is PdfStructureElement inner && Prune(inner))
+                {
+                    element.Remove(inner);
+                }
+                else
+                {
+                    empty = false;
+                }
+            }
+
+            return empty;
+        }
+    }
+
     /// <summary>The structure tree in reading order: sheet by sheet, range by range, row by row, cell by cell.</summary>
     private void BuildStructure(PdfDocument pdf, string? language)
     {
@@ -218,31 +369,7 @@ internal sealed class SheetPdfExporter : IPageTagger
                     row[c] = merged;
                 }
 
-                foreach ((int r, SortedDictionary<int, RangeAddress?> row) in rows)
-                {
-                    PdfStructureElement tr = table.Add(PdfStructureType.TR);
-                    bool header = paginator.TitleRows is { } titles && r >= titles.First && r <= titles.Last;
-                    foreach ((int c, RangeAddress? merged) in row)
-                    {
-                        PdfStructureElement cell = tr.Add(header ? PdfStructureType.TH : PdfStructureType.TD);
-                        if (header)
-                        {
-                            PdfDictionary scope = [];
-                            scope.Set("Scope", PdfName.Get("Column"));
-                            cell.AddAttributes("Table", scope);
-                        }
-
-                        if (merged is { } m && (m.RowCount > 1 || m.ColumnCount > 1))
-                        {
-                            PdfDictionary spans = [];
-                            spans.Set("RowSpan", m.RowCount);
-                            spans.Set("ColSpan", m.ColumnCount);
-                            cell.AddAttributes("Table", spans);
-                        }
-
-                        cells[(sheet, r, c)] = cell;
-                    }
-                }
+                AddRows(sheet, table, paginator, rows);
 
                 if (rows.Count == 0)
                 {

@@ -537,7 +537,8 @@ row's height scales by the normal font's printed row height over its height on s
 and size (a 15 point row prints 14.52 points in Calibri 11 or Arial 10, 15.24 in Aptos Narrow 11). Page breaks then fall
 where Excel's fall.
 
-`SheetPdfOptions.Tagged` tags the PDF for accessibility: a table per print area, a row per sheet row,
+`SheetPdfOptions.Tagged` tags the PDF for accessibility: a table per print area, a row per sheet row, a cell for each column
+the table uses,
 header cells for the print titles, merged cells spanning, pictures as figures, and gridlines, fills and repeated titles
 as artifacts. `Conformance` makes a PDF/A file (the a levels are tagged) and `UniversalAccessibility` a PDF/UA one. Fonts come through
 Egap.Documents' font chain; `SheetPrintOptions.Fonts` chooses it, and `layout.FontSubstitutions` lists the fonts used in
