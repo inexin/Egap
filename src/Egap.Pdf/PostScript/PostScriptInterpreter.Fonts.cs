@@ -109,7 +109,7 @@ internal sealed partial class PostScriptInterpreter
     private const int MaxDerivedFonts = 4096;
 
     /// <summary>The fonts scalefont and makefont made, by source font and matrix.</summary>
-    private readonly Dictionary<(PsDictionary, double, double, double, double, double, double), PsObject> derivedFonts = new();
+    private readonly Dictionary<(PsDictionary, double, double, double, double, double, double, bool), PsObject> derivedFonts = new();
     private int resolverDepth;
 
     /// <summary>Finds a font the job uses and does not define: its program (Type 1, TrueType or OpenType), or null.</summary>
@@ -810,7 +810,7 @@ internal sealed partial class PostScriptInterpreter
 
         // The same font at the same matrix is the same dictionary (PLRM 5.4: makefont keeps the fonts it made); programs that
         // scale a font for every string then share one.
-        (PsDictionary, double, double, double, double, double, double) cacheKey = (source, by.A, by.B, by.C, by.D, by.E, by.F);
+        (PsDictionary, double, double, double, double, double, double, bool) cacheKey = (source, by.A, by.B, by.C, by.D, by.E, by.F, GlobalAllocation);
         if (derivedFonts.TryGetValue(cacheKey, out copy))
         {
             return PsError.None;
@@ -847,6 +847,19 @@ internal sealed partial class PostScriptInterpreter
 
         derivedFonts[cacheKey] = copy;
         return PsError.None;
+    }
+
+    /// <summary>Forgets the fonts made in local VM since the save being restored, which ends with them.</summary>
+    private void DropDerivedFonts(int saveLevel)
+    {
+        Charge(derivedFonts.Count / 64);
+        foreach (((PsDictionary, double, double, double, double, double, double, bool) key, PsObject font) in derivedFonts)
+        {
+            if (font.AsDictionary is { Global: false } local && local.SaveLevel >= saveLevel)
+            {
+                derivedFonts.Remove(key);
+            }
+        }
     }
 
     /// <summary>Gives <paramref name="target"/> a new FDepVector when <paramref name="source"/> has composite descendants, each under the matrix.</summary>

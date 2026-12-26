@@ -114,6 +114,121 @@ public sealed class PageCleanupTests
         Assert.Empty(pdf.DeskewScannedPages(cancellationToken: TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public void LeavesAFormThatHoldsMoreThanTheScan()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        using Raster<Gray8> scan = Skewed(400, 500, 4.0);
+        PdfPage source = pdf.Pages.AddBlank();
+        using (PdfCanvas canvas = new(source))
+        {
+            canvas.DrawImage(scan, new Egami.Drawing.RectF(0, 0, 612, 792));
+            canvas.FillRect(new Egami.Drawing.RectF(10, 10, 20, 20), new Egami.Drawing.SolidPaint(new RgbaF32(1, 0, 0, 1)));
+        }
+
+        PdfFormXObject form = source.ToFormXObject(pdf);
+        PdfPage page = pdf.Pages.AddBlank();
+        page.SetContent(PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes($"/{page.AddResource("XObject", form.Reference).Value} Do")));
+        pdf.Pages.RemoveAt(0);
+
+        Assert.Empty(pdf.DeskewScannedPages(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void StraightensAScanDrawnThroughAForm()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        using Raster<Gray8> scan = Skewed(400, 500, 4.0);
+        PdfPage source = pdf.Pages.AddBlank();
+        using (PdfCanvas canvas = new(source))
+        {
+            canvas.DrawImage(scan, new Egami.Drawing.RectF(0, 0, 612, 792));
+        }
+
+        PdfFormXObject form = source.ToFormXObject(pdf);
+        PdfPage page = pdf.Pages.AddBlank();
+        page.SetContent(PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes($"/{page.AddResource("XObject", form.Reference).Value} Do")));
+        pdf.Pages.RemoveAt(0);
+
+        Assert.Equal([1], pdf.DeskewScannedPages(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("SMask")]
+    [InlineData("Mask")]
+    public void StraighteningKeepsWhatAMaskHidesHidden(string kind)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        using Raster<Gray8> scan = Skewed(400, 500, 4.0);
+        for (int y = 0; y < 100; y++)
+        {
+            scan.Row(y)[..200].Fill(new Gray8(0));
+        }
+
+        PdfPage page = pdf.Pages.AddBlank();
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawImage(scan, new Egami.Drawing.RectF(0, 0, 612, 792));
+        }
+
+        PdfImage image = Assert.Single(page.GetImages()).Image;
+        byte[] hidden = new byte[400 * 500];
+        hidden.AsSpan().Fill(255);
+        for (int y = 0; y < 100; y++)
+        {
+            hidden.AsSpan(y * 400, 200).Clear();
+        }
+
+        PdfStream mask = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Image"),
+            ["Width"] = new PdfInteger(400),
+            ["Height"] = new PdfInteger(500),
+            ["ColorSpace"] = PdfName.Get("DeviceGray"),
+            ["BitsPerComponent"] = new PdfInteger(8),
+        });
+        if (kind == "Mask")
+        {
+            mask.Dictionary.Remove("ColorSpace");
+            mask.Dictionary["ImageMask"] = PdfBoolean.True;
+            mask.Dictionary["BitsPerComponent"] = new PdfInteger(1);
+            byte[] bits = new byte[50 * 500];
+            for (int y = 0; y < 100; y++)
+            {
+                bits.AsSpan(y * 50, 25).Fill(255);
+            }
+
+            mask.SetDecodedBytes(bits);
+        }
+        else
+        {
+            mask.SetDecodedBytes(hidden);
+        }
+
+        image.Stream!.Dictionary[kind] = pdf.Objects.Add(mask);
+        int before = Dark(page);
+
+        Assert.Equal([1], pdf.DeskewScannedPages(cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.InRange(Dark(page), before * 0.9, before * 1.1);
+    }
+
+    private static int Dark(PdfPage page)
+    {
+        using Raster<Rgba8> shown = page.Render(new PdfRenderOptions { Dpi = 50 }, TestContext.Current.CancellationToken);
+        int dark = 0;
+        for (int y = 0; y < shown.Height; y++)
+        {
+            foreach (Rgba8 p in shown.Row(y))
+            {
+                dark += p.R < 128 ? 1 : 0;
+            }
+        }
+
+        return dark;
+    }
+
     /// <summary>Lines of black bars like text, turned by <paramref name="degrees"/>, on white.</summary>
     private static Raster<Gray8> Skewed(int width, int height, double degrees, byte inkLevel = 0, byte paper = 255)
     {

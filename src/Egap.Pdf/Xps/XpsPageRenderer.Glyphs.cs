@@ -351,13 +351,18 @@ internal sealed partial class XpsPageRenderer
             if (vorg.Length >= 8)
             {
                 ReadOnlySpan<byte> table = vorg.Span;
-                int count = BinaryPrimitives.ReadUInt16BigEndian(table[6..]);
-                for (int i = 0; i < count && 8 + (4 * i) + 4 <= table.Length; i++)
+                // The records are sorted by glyph index, four bytes each.
+                int low = 0, high = Math.Min(BinaryPrimitives.ReadUInt16BigEndian(table[6..]), (table.Length - 8) / 4) - 1;
+                while (low <= high)
                 {
-                    if (BinaryPrimitives.ReadUInt16BigEndian(table[(8 + (4 * i))..]) == glyph)
+                    int middle = (low + high) / 2;
+                    int found = BinaryPrimitives.ReadUInt16BigEndian(table[(8 + (4 * middle))..]);
+                    if (found == glyph)
                     {
-                        return BinaryPrimitives.ReadInt16BigEndian(table[(10 + (4 * i))..]);
+                        return BinaryPrimitives.ReadInt16BigEndian(table[(10 + (4 * middle))..]);
                     }
+
+                    (low, high) = found < glyph ? (middle + 1, high) : (low, middle - 1);
                 }
 
                 return BinaryPrimitives.ReadInt16BigEndian(table[4..]);

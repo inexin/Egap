@@ -23,6 +23,12 @@ internal static class IndexedPass
             return null;
         }
 
+        // A soft mask's /Matte is in the image's colour space, which an index could not stand in for (11.6.5.3).
+        if (surveyed.SoftMask?.Dictionary.ContainsKey("Matte") == true)
+        {
+            return null;
+        }
+
         // The colour space becomes the base of the Indexed one, so it must be one that can stand there on its own.
         PdfObject? original = stream.Dictionary.Get("ColorSpace");
         if (original is PdfName name ? name.Value is not ("DeviceGray" or "DeviceRGB") : original is not PdfArray)

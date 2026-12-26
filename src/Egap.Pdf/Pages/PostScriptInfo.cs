@@ -369,6 +369,18 @@ public sealed class PostScriptInfo
             if (c == '\\' && i + 1 < value.Length - 1)
             {
                 char e = value[++i];
+                if (e is >= '0' and <= '7')
+                {
+                    int code = e - '0';
+                    for (int digits = 1; digits < 3 && i + 1 < value.Length - 1 && value[i + 1] is >= '0' and <= '7'; digits++)
+                    {
+                        code = (code * 8) + (value[++i] - '0');
+                    }
+
+                    text.Append((char)(code & 0xFF));
+                    continue;
+                }
+
                 text.Append(e switch { 'n' => '\n', 'r' => '\r', 't' => '\t', 'b' => '\b', 'f' => '\f', _ => e });
                 continue;
             }

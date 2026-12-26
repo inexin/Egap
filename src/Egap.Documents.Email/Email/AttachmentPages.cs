@@ -22,16 +22,21 @@ internal static class AttachmentPages
     /// <summary>The room a page keeps above a drawn PDF page or picture for the heading, in points.</summary>
     private const double HeadingRoom = 40;
 
-    public static void Draw(Document document, EmailMessage message, EmailLoadOptions options, int depth, WarningCollector warnings)
+    /// <summary>What one message's drawing counts across its attached messages.</summary>
+    internal sealed class Budget
     {
-        int pdfPages = 0;
+        public int PdfPages;
+    }
+
+    public static void Draw(Document document, EmailMessage message, EmailLoadOptions options, int depth, Budget budget, WarningCollector warnings)
+    {
         foreach (EmailAttachment attachment in message.Attachments)
         {
             options.Limits.Cancellation.ThrowIfCancellationRequested();
             string name = attachment.FileName;
             try
             {
-                if (!Add(document, attachment, options, depth, warnings, ref pdfPages, out string? why))
+                if (!Add(document, attachment, options, depth, warnings, budget, out string? why))
                 {
                     warnings.Add(ConversionWarningKind.AttachmentNotShown, $"The attachment \"{name}\" is not drawn: {why}");
                 }
@@ -54,7 +59,7 @@ internal static class AttachmentPages
 
     /// <summary>Draws one attachment; false, with why, when it is of a kind Egap does not draw.</summary>
     private static bool Add(Document document, EmailAttachment attachment, EmailLoadOptions options, int depth, WarningCollector warnings,
-        ref int pdfPages, out string? why)
+        Budget budget, out string? why)
     {
         why = null;
         EmailMessage? inner = attachment.Message;
@@ -74,7 +79,7 @@ internal static class AttachmentPages
                 return false;
             }
 
-            Document drawn = EmailDocument.Build(inner, options, depth + 1, out IReadOnlyList<ConversionWarning> innerWarnings);
+            Document drawn = EmailDocument.Build(inner, options, depth + 1, budget, out IReadOnlyList<ConversionWarning> innerWarnings);
             foreach (ConversionWarning warning in innerWarnings)
             {
                 for (int i = 0; i < warning.Count; i++)
@@ -89,7 +94,7 @@ internal static class AttachmentPages
 
         if (IsPdf(attachment, data))
         {
-            return AddPdf(document, attachment, data, ref pdfPages, out why);
+            return AddPdf(document, attachment, data, budget, out why);
         }
 
         string type = ImageData.GuessContentType(data);
@@ -121,7 +126,7 @@ internal static class AttachmentPages
     }
 
     /// <summary>A PDF attachment, each page a picture fitted to the page, the first under the heading.</summary>
-    private static bool AddPdf(Document document, EmailAttachment attachment, byte[] data, ref int pdfPages, out string? why)
+    private static bool AddPdf(Document document, EmailAttachment attachment, byte[] data, Budget budget, out string? why)
     {
         why = null;
         List<(double Width, double Height)> sizes = [];
@@ -141,13 +146,13 @@ internal static class AttachmentPages
             return false;
         }
 
-        if (pdfPages + sizes.Count > MaxPdfPages)
+        if (budget.PdfPages + sizes.Count > MaxPdfPages)
         {
             why = $"a message's attachments draw {MaxPdfPages} PDF pages at most.";
             return false;
         }
 
-        pdfPages += sizes.Count;
+        budget.PdfPages += sizes.Count;
         Section section = NewSection(document, attachment.FileName);
         (double boxWidth, double boxHeight) = Box(section);
         for (int i = 0; i < sizes.Count; i++)
@@ -190,7 +195,7 @@ internal static class AttachmentPages
         if (extension is ".csv" or ".tsv" || attachment.ContentType is "text/csv" or "text/tab-separated-values")
         {
             // A table of values reads best as the text it is, as a mail reader's preview shows it.
-            return HtmlFormat.Parse(EmailDocument.TextAsHtml(Text(data)), out _, new HtmlLoadOptions { Limits = options.Limits });
+            return HtmlFormat.Parse(EmailDocument.TextAsHtml(Text(data, attachment.Charset)), out _, new HtmlLoadOptions { Limits = options.Limits });
         }
 
         switch (kind)
@@ -204,27 +209,44 @@ internal static class AttachmentPages
 
             // Text formats go by what the attachment says it is, not by its first bytes, which any text would pass.
             case DocumentFormatKind.Html when extension is ".html" or ".htm" or ".xhtml" || attachment.ContentType is "text/html" or "application/xhtml+xml":
-                return HtmlFormat.Parse(Text(data), out _, new HtmlLoadOptions { Limits = options.Limits });
+                // A byte order mark or the part's charset says how the page is encoded; else the page's own meta charset does.
+                return ByteOrderMark(data) is null && Named(attachment.Charset) is null
+                    ? HtmlFormat.Load(data, out _, new HtmlLoadOptions { Limits = options.Limits })
+                    : HtmlFormat.Parse(Text(data, attachment.Charset), out _, new HtmlLoadOptions { Limits = options.Limits });
 
             case DocumentFormatKind.Markdown or DocumentFormatKind.Text or DocumentFormatKind.Html
                 when extension is ".txt" or ".text" or ".log" or ".csv" or ".md" || attachment.ContentType.StartsWith("text/", StringComparison.Ordinal):
-                return HtmlFormat.Parse(EmailDocument.TextAsHtml(Text(data)), out _, new HtmlLoadOptions { Limits = options.Limits });
+                return HtmlFormat.Parse(EmailDocument.TextAsHtml(Text(data, attachment.Charset)), out _, new HtmlLoadOptions { Limits = options.Limits });
 
             default:
                 return null;
         }
     }
 
-    private static string Text(byte[] data)
+    /// <summary>
+    /// A text attachment's text: as its byte order mark says, else in the charset its part names, else UTF-8 when the bytes
+    /// are valid UTF-8, else windows-1252.
+    /// </summary>
+    private static string Text(byte[] data, string? charset)
     {
-        if (System.Text.Unicode.Utf8.IsValid(data))
-        {
-            string text = System.Text.Encoding.UTF8.GetString(data);
-            return text.StartsWith('﻿') ? text[1..] : text;
-        }
-
-        return (Html.MimeInput.CodePage(1252) ?? System.Text.Encoding.Latin1).GetString(data);
+        System.Text.Encoding encoding = ByteOrderMark(data) ?? Named(charset)
+            ?? (System.Text.Unicode.Utf8.IsValid(data) ? System.Text.Encoding.UTF8 : Html.MimeInput.CodePage(1252) ?? System.Text.Encoding.Latin1);
+        string text = encoding.GetString(data);
+        return text.StartsWith('\uFEFF') ? text[1..] : text;
     }
+
+    /// <summary>The encoding a byte order mark at the start names, or null.</summary>
+    private static System.Text.Encoding? ByteOrderMark(byte[] data) => data switch
+    {
+        [0xEF, 0xBB, 0xBF, ..] => System.Text.Encoding.UTF8,
+        [0xFF, 0xFE, ..] => System.Text.Encoding.Unicode,
+        [0xFE, 0xFF, ..] => System.Text.Encoding.BigEndianUnicode,
+        _ => null,
+    };
+
+    /// <summary>The encoding a part's charset names, or null when it names none Egap knows; US-ASCII is left to be guessed.</summary>
+    private static System.Text.Encoding? Named(string? charset) =>
+        charset is { Length: > 0 } && !charset.Trim().Trim('"').Equals("us-ascii", StringComparison.OrdinalIgnoreCase) ? Html.MimeInput.Charset(charset) : null;
 
     private static bool IsPdf(EmailAttachment attachment, byte[] data) =>
         data.AsSpan(0, Math.Min(data.Length, 1024)).IndexOf("%PDF-"u8) >= 0
@@ -256,10 +278,13 @@ internal static class AttachmentPages
             return;
         }
 
+        // One context for all sections, so a list that runs over them stays one list and each style is copied once.
+        CloneContext context = new(document);
+        SourceLook.Keep(attached, document, context);
         bool first = true;
         foreach (Section source in attached.Sections)
         {
-            Section copy = document.Import(source);
+            Section copy = (Section)source.CloneInto(context, deep: true, finish: false);
             if (first)
             {
                 copy.PageSetup.SectionStart = SectionStart.NewPage;
@@ -269,6 +294,8 @@ internal static class AttachmentPages
 
             document.Sections.Add(copy);
         }
+
+        context.Finish();
     }
 
     /// <summary>Single line spacing, so a picture's line is no taller than the picture where the message's style spaces lines out.</summary>

@@ -1,4 +1,5 @@
 using Egap.Pdf.Content;
+using Egap.Pdf.Fonts;
 
 namespace Egap.Pdf.PdfA;
 
@@ -62,6 +63,33 @@ internal sealed class ColorScan(PdfDocument document)
             PdfDictionary? resources = resourcesOf is null ? stream.Dictionary.Get<PdfDictionary>("Resources") : resourcesOf(stream);
             Content(Parse(() => PdfContent.Parse(stream.GetDecodedBytes())), resources);
             Group(stream.Dictionary, resources);
+        }
+    }
+
+    /// <summary>
+    /// Scans the glyph procedures of the codes Type 3 fonts show. A glyph that starts with <c>d1</c> takes the colour of
+    /// the text (ISO 32000-1 9.6.5), so it paints no colour of its own.
+    /// </summary>
+    public void Glyphs(Dictionary<PdfDictionary, HashSet<int>> used)
+    {
+        HashSet<(PdfStream, PdfDictionary?)> done = [];
+        foreach ((PdfDictionary font, HashSet<int> codes) in used)
+        {
+            if (font.GetName("Subtype")?.Value != "Type3" || font.Get<PdfDictionary>("CharProcs") is not PdfDictionary procedures)
+            {
+                continue;
+            }
+
+            PdfFont type3 = PdfFont.FromDictionary(font);
+            PdfDictionary? resources = font.Get<PdfDictionary>("Resources");
+            foreach (int code in codes)
+            {
+                if (type3.GetGlyphName(code) is string glyph && procedures.Get(glyph)?.Resolve() is PdfStream stream && done.Add((stream, resources))
+                    && Parse(() => PdfContent.Parse(stream.GetDecodedBytes())) is PdfContent content && content.FirstOrDefault()?.Operator != "d1")
+                {
+                    Content(content, resources);
+                }
+            }
         }
     }
 

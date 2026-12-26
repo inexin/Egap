@@ -16,13 +16,11 @@ namespace Egap.Pdf.Rendering;
 /// </summary>
 internal sealed partial class PageRenderer
 {
-    private static readonly ConditionalWeakTable<PdfStream, Dictionary<(RgbaF32 Tint, string? Ink, InkMap? Inks), (Picture? Picture, long Cost)>> Cells = [];
+    /// <summary>This render's cells that hold optional content, so they are not shared with other renders.</summary>
+    private Dictionary<(PdfStream, CellKey), (Picture? Picture, long Cost)>? layeredCells;
 
-    /// <summary>Forgets a tiling pattern's recorded cells, after its content was rewritten in place.</summary>
-    internal static void ForgetPattern(PdfStream pattern)
-    {
-        Cells.Remove(pattern);
-    }
+    /// <summary>Whether this renderer records a pattern cell, replayed at other scales than it is recorded at.</summary>
+    private bool recording;
 
     /// <summary>For the cell of an uncoloured pattern: the colour every fill and stroke takes, whatever the content sets.</summary>
     private RgbaF32? uncolored;
@@ -157,15 +155,31 @@ internal sealed partial class PageRenderer
         return recorder.Finish();
     }
 
+    /// <summary>The on and off settings that change what a cell draws.</summary>
+    private int CellSettings()
+    {
+        return (settings.AntialiasPaths ? 1 : 0) | (settings.AntialiasText ? 2 : 0) | (settings.AntialiasImages ? 4 : 0) | (settings.SystemFonts ? 8 : 0)
+            | (settings.Text ? 16 : 0) | (settings.TransferFunctions ? 32 : 0) | (settings.Strict ? 64 : 0);
+    }
+
     /// <summary>
     /// The pattern cell as a picture in pattern space, made once per pattern and colour; null when it cannot be drawn.
     /// <paramref name="cost"/> is the operators one tile of it replays.
     /// </summary>
     private Picture? Cell(PdfStream pattern, PdfRectangle box, RgbaF32 tint, bool uncoloredPattern, Egami.Colors.InkColor? inkTint, out long cost)
     {
-        // A cell drawn for plates keeps its inks, so it is recorded per ink set as well as per colour.
-        Dictionary<(RgbaF32, string?, InkMap?), (Picture?, long)> byColor = Cells.GetValue(pattern, _ => []);
-        (RgbaF32, string?, InkMap?) key = (tint, inkTint?.ToString(), Inks);
+        // A cell drawn for plates keeps its inks, so it is recorded per ink set as well as per colour, and per setting that
+        // changes what it draws. A pattern without resources of its own takes those it is used under.
+        PdfDictionary? own = pattern.Dictionary.Get<PdfDictionary>("Resources");
+        CellKey key = new(tint, inkTint?.ToString(), Inks, colors, CellSettings(), settings.MaxOperations, settings.MaxImagePixels, own is null ? Resources : null);
+        if (layeredCells?.TryGetValue((pattern, key), out (Picture? Picture, long Cost) here) == true)
+        {
+            layered = true;
+            cost = here.Cost;
+            return here.Picture;
+        }
+
+        Dictionary<CellKey, (Picture?, long)> byColor = cache.Cells.GetValue(pattern, _ => []);
         lock (byColor)
         {
             if (byColor.TryGetValue(key, out (Picture? Picture, long Cost) known))
@@ -177,6 +191,7 @@ internal sealed partial class PageRenderer
 
         Picture? picture = null;
         cost = 1;
+        bool hasLayers = false;
         try
         {
             PictureRecorder recorder = new(new RectF((float)box.Left, (float)box.Bottom, (float)box.Width, (float)box.Height));
@@ -186,15 +201,18 @@ internal sealed partial class PageRenderer
                 uncolored = uncoloredPattern ? tint : null,
                 plates = plates,
                 uncoloredInk = uncoloredPattern ? inkTint : null,
+                recording = true,
+                layeredCells = layeredCells ??= [],
             };
-            PdfContent content = PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes(FormattableString.Invariant($"{box.Left} {box.Bottom} {box.Width} {box.Height} re W n")));
-            content.AddRange(PdfContent.Read(pattern));
+            PdfContent content = [.. ClipTo(box), .. PdfContent.Read(pattern)];
             try
             {
-                inner.Render(content, pattern.Dictionary.Get<PdfDictionary>("Resources") ?? Resources, PdfMatrix.Identity, readOptions);
+                inner.Render(content, own ?? Resources, PdfMatrix.Identity, readOptions);
             }
             finally
             {
+                hasLayers = inner.layered;
+                layered |= hasLayers;
                 Collected.AddRange(inner.Collected);
                 operations += inner.operations;
                 cost = Math.Max(1, inner.operations + inner.replayed);
@@ -205,6 +223,12 @@ internal sealed partial class PageRenderer
         catch (Exception e) when (e is PdfException and not PdfLimitException || e is ArgumentException)
         {
             Warn(PdfWarningCode.MalformedContent, $"A tiling pattern's cell could not be drawn: {e.Message}");
+        }
+
+        if (hasLayers)
+        {
+            (layeredCells ??= [])[(pattern, key)] = (picture, cost);
+            return picture;
         }
 
         lock (byColor)

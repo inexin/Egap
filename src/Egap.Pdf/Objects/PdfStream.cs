@@ -144,6 +144,9 @@ internal sealed class BytesData(byte[] bytes) : StreamData
         return (byte[])bytes.Clone();
     }
 
+    /// <summary>The bytes themselves, for a reader that does not write to them.</summary>
+    public byte[] Array => bytes;
+
     /// <summary>The bytes without a copy, for the writer.</summary>
     public ReadOnlySpan<byte> Span => bytes;
 }

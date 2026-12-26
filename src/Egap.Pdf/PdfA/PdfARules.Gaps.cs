@@ -15,7 +15,10 @@ internal sealed partial class PdfARules
     {
         PresentationSteps();
         Profiles();
-        SeparationNames();
+        if (part > 1)
+        {
+            SeparationNames();
+        }
     }
 
     /// <summary>
@@ -228,13 +231,14 @@ internal sealed partial class PdfARules
     private int compared;
 
     /// <summary>
-    /// Whether two parts of colour spaces are the same: one object, or equal names, numbers and arrays of them. Arrays are
-    /// compared without recursion, each pair once, so arrays that hold each other or are named many times end.
+    /// Whether two parts of colour spaces are the same: one object, or equal names, numbers, strings, and arrays,
+    /// dictionaries and streams of them, streams by their decoded data. Compared without recursion, each pair once, so
+    /// objects that hold each other or are named many times end.
     /// </summary>
     private bool Same(PdfObject a, PdfObject b)
     {
         Stack<(PdfObject, PdfObject)>? pending = null;
-        HashSet<(PdfArray, PdfArray)>? arrays = null;
+        HashSet<(PdfObject, PdfObject)>? met = null;
         while (true)
         {
             if (!ReferenceEquals(a, b) && !(a is PdfReference ra && b is PdfReference rb && ra.Equals(rb)))
@@ -250,7 +254,7 @@ internal sealed partial class PdfARules
                         }
 
                         // A pair met again is being compared already: any difference under it ends the whole comparison.
-                        if ((arrays ??= []).Add((p, q)))
+                        if ((met ??= []).Add((p, q)))
                         {
                             if (p.Count > MaxComparedItems - compared)
                             {
@@ -263,6 +267,20 @@ internal sealed partial class PdfARules
                             {
                                 pending.Push((p[i], q[i]));
                             }
+                        }
+                    }
+                    else if (x is PdfStream s && y is PdfStream t)
+                    {
+                        if ((met ??= []).Add((s, t)) && !(SameEntries(s.Dictionary, t.Dictionary, ofStream: true, pending ??= new()) && SameBytes(s, t)))
+                        {
+                            return false;
+                        }
+                    }
+                    else if (x is PdfDictionary d && y is PdfDictionary e)
+                    {
+                        if ((met ??= []).Add((d, e)) && !SameEntries(d, e, ofStream: false, pending ??= new()))
+                        {
+                            return false;
                         }
                     }
                     else if (!SameValue(x, y))
@@ -281,14 +299,48 @@ internal sealed partial class PdfARules
         }
     }
 
+    /// <summary>
+    /// Whether two dictionaries have the same keys, their values left on <paramref name="pending"/>; how a stream's data is
+    /// stored does not count.
+    /// </summary>
+    private bool SameEntries(PdfDictionary d, PdfDictionary e, bool ofStream, Stack<(PdfObject, PdfObject)> pending)
+    {
+        if (d.Count > MaxComparedItems - compared)
+        {
+            return false;
+        }
+
+        compared += d.Count;
+        int matched = 0;
+        foreach ((PdfName key, PdfObject value) in d.Entries)
+        {
+            if (ofStream && StorageKey(key))
+            {
+                continue;
+            }
+
+            if (e.Get(key) is not PdfObject other)
+            {
+                return false;
+            }
+
+            matched++;
+            pending.Push((value, other));
+        }
+
+        return matched == e.Entries.Count(entry => !(ofStream && StorageKey(entry.Key)));
+
+        static bool StorageKey(PdfName key) => key.Value is "Length" or "Filter" or "DecodeParms" or "DL";
+    }
+
     private static bool SameValue(PdfObject x, PdfObject y)
     {
         return (x, y) switch
         {
             (PdfName p, PdfName q) => p.Value == q.Value,
-            (PdfStream p, PdfStream q) => p.Dictionary.ToString() == q.Dictionary.ToString() && SameBytes(p, q),
-            (PdfDictionary p, PdfDictionary q) => p.ToString() == q.ToString(),
-            _ => x.ToString() == y.ToString(),
+            (PdfInteger or PdfReal, PdfInteger or PdfReal) => global::Egap.Pdf.Objects.ObjectValues.Number(x) == global::Egap.Pdf.Objects.ObjectValues.Number(y),
+            (PdfString p, PdfString q) => p.Bytes.SequenceEqual(q.Bytes),
+            _ => x.GetType() == y.GetType() && x.ToString() == y.ToString(),
         };
     }
 }

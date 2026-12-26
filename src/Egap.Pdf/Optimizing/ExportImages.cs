@@ -164,7 +164,8 @@ internal sealed class ExportImages(PdfDocument document, PdfOptimizeOptions opti
             : null;
         Raster raster = sized ?? decoded;
         SurveyedImageKind kind = Kind(raster);
-        if (options.LossyImages && kind != SurveyedImageKind.Bilevel && (kind == SurveyedImageKind.Photo || jpeg))
+        if (options.LossyImages && kind != SurveyedImageKind.Bilevel && (kind == SurveyedImageKind.Photo || jpeg)
+            && raster.Width <= ImageRecompressor.MaxJpegSide && raster.Height <= ImageRecompressor.MaxJpegSide)
         {
             int quality = settings.JpegQuality;
             if (jpeg && JpegOptimizer.Quality(image.Data.Span) is int had)
@@ -233,7 +234,7 @@ internal sealed class ExportImages(PdfDocument document, PdfOptimizeOptions opti
         return stream;
     }
 
-    /// <summary>One image, or one part of it, and the largest it is drawn.</summary>
+    /// <summary>One image, or one part of it, and the widest and tallest it is drawn.</summary>
     private sealed class Entry(EncodedImage image, Rect part, PdfPage page, PdfReference xObject)
     {
         public EncodedImage Image { get; } = image;
@@ -244,23 +245,20 @@ internal sealed class ExportImages(PdfDocument document, PdfOptimizeOptions opti
 
         public PdfReference XObject { get; } = xObject;
 
-        private double largestArea = -1, width, height;
+        private double width = -1, height = -1;
 
-        /// <summary>Samples per inch across at the largest placement.</summary>
+        /// <summary>Samples per inch across where it is drawn widest.</summary>
         public double ResolutionX => width > 0 ? Part.Width * 72 / width : double.PositiveInfinity;
 
-        /// <summary>Samples per inch down at the largest placement.</summary>
+        /// <summary>Samples per inch down where it is drawn tallest.</summary>
         public double ResolutionY => height > 0 ? Part.Height * 72 / height : double.PositiveInfinity;
 
-        /// <summary>The effective resolution: the lower of the two at the largest placement.</summary>
-        public double? Resolution => largestArea < 0 ? null : Math.Min(ResolutionX, ResolutionY);
+        /// <summary>The effective resolution: the lower of the two.</summary>
+        public double? Resolution => width < 0 ? null : Math.Min(ResolutionX, ResolutionY);
 
         public void Show(double shownWidth, double shownHeight)
         {
-            if (shownWidth * shownHeight > largestArea)
-            {
-                (largestArea, width, height) = (shownWidth * shownHeight, shownWidth, shownHeight);
-            }
+            (width, height) = (Math.Max(width, shownWidth), Math.Max(height, shownHeight));
         }
     }
 }

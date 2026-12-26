@@ -113,8 +113,27 @@ internal static class StandardFontEmbedder
             // The font's own name first, then WinAnsi's, which the new encoding is built on.
             foreach (string? candidate in (string?[])[parsed.GetGlyphName(code), WinAnsiEncoding.GlyphName((byte)code)])
             {
-                if (candidate is string glyph && glyph != ".notdef" && GlyphList.ToUnicode(glyph) is { Length: > 0 } text
-                    && unicode?.GetGlyph(char.ConvertToUtf32(text, 0)) is ushort id && id != 0)
+                if (candidate is not string glyph || glyph == ".notdef" || GlyphList.ToUnicode(glyph) is not { Length: > 0 } text)
+                {
+                    continue;
+                }
+
+                int point;
+                if (text.Length == 1 || (text.Length == 2 && char.IsSurrogatePair(text, 0)))
+                {
+                    point = char.ConvertToUtf32(text, 0);
+                }
+                else if (Ligature(text) is (int single, string name))
+                {
+                    (point, glyph) = (single, name);
+                }
+                else
+                {
+                    // Text of several characters that is no ligature has no one glyph: the code counts as lacking.
+                    break;
+                }
+
+                if (unicode?.GetGlyph(point) is ushort id && id != 0)
                 {
                     codes[code] = (glyph, text, id);
                     break;
@@ -123,6 +142,20 @@ internal static class StandardFontEmbedder
         }
 
         return codes;
+    }
+
+    /// <summary>The character and glyph name of the Latin ligature that stands for <paramref name="text"/>, or null.</summary>
+    private static (int Character, string Name)? Ligature(string text)
+    {
+        return text switch
+        {
+            "ff" => (0xFB00, "ff"),
+            "fi" => (0xFB01, "fi"),
+            "fl" => (0xFB02, "fl"),
+            "ffi" => (0xFB03, "ffi"),
+            "ffl" => (0xFB04, "ffl"),
+            _ => null,
+        };
     }
 
     /// <summary>The face's Unicode cmap (Windows Unicode BMP or full, or a Unicode platform table), or null for a symbol font.</summary>
@@ -236,6 +269,8 @@ internal static class StandardFontEmbedder
         Font metrics = new(face, 1000);
         Dictionary<int, double> widths = codes.ToDictionary(c => c.Key, c => (double)metrics.GetAdvance(c.Value.Glyph));
         byte[] program = subset.Data.ToArray();
+        // A standard font's own widths stay where they differ from the face's: text is placed by them.
+        keepWidths |= plan.Standard is not null && WidthsDiffer(font, widths);
         if (keepWidths && font.Get<PdfArray>("Widths") is PdfArray pdfWidths && font.GetInt("FirstChar") is long first)
         {
             // The subset numbers glyphs densely in ascending order; each takes the width of the first code showing it.
@@ -286,6 +321,13 @@ internal static class StandardFontEmbedder
         font["FontDescriptor"] = document.Objects.Add(descriptor);
         SetWidths(font, widths);
         font["ToUnicode"] = ToUnicode(document, codes.Where(c => c.Value.Text is not null).ToDictionary(c => c.Key, c => c.Value.Text!));
+    }
+
+    /// <summary>Whether <c>/Widths</c> gives a code a width more than a unit from the face's.</summary>
+    private static bool WidthsDiffer(PdfDictionary font, Dictionary<int, double> widths)
+    {
+        return font.Get<PdfArray>("Widths") is PdfArray given && font.GetInt("FirstChar") is long first
+            && widths.Any(w => w.Key >= first && w.Key - first < given.Count && given.GetNumber((int)(w.Key - first)) is double width && Math.Abs(width - w.Value) > 1);
     }
 
     /// <summary>

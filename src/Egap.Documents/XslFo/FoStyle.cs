@@ -52,6 +52,9 @@ internal sealed class FoStyle : IFoExpressionContext
 
     public FoStyle? Parent { get; }
 
+    /// <summary>For a table cell, the properties of the table-column it starts in, for from-table-column().</summary>
+    public FoStyle? TableColumn { get; set; }
+
     public FoElement Element { get; }
 
     /// <summary>The width of the reference area the object is in, in points.</summary>
@@ -70,6 +73,20 @@ internal sealed class FoStyle : IFoExpressionContext
 
     /// <summary>Whether the object's own attributes set the property.</summary>
     public bool Has(string name) => specified.ContainsKey(name);
+
+    /// <summary>Whether the object's own attributes set any property whose name starts with <paramref name="prefix"/>.</summary>
+    public bool HasAny(string prefix)
+    {
+        foreach (string name in specified.Keys)
+        {
+            if (name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The property's specified text on this object, or null.</summary>
     public string? Raw(string name) => specified.GetValueOrDefault(name);
@@ -205,6 +222,12 @@ internal sealed class FoStyle : IFoExpressionContext
             [{ Kind: FoValueKind.Length } value, ..] => value.Resolve(ParentFontSize),
             _ => ParentFontSize,
         };
+        // Text of size 0 is not seen: the smallest size the model holds stands for it.
+        if (size == 0)
+        {
+            return 0.5;
+        }
+
         return double.IsFinite(size) && size > 0 ? Math.Min(size, 1638) : ParentFontSize;
     }
 
@@ -288,8 +311,18 @@ internal sealed class FoStyle : IFoExpressionContext
     }
 
     /// <summary>The border on an edge, or null when there is none.</summary>
-    public Border? Border(FoEdge edge)
+    public Border? Border(FoEdge edge) => BorderLine(edge, out bool transparent) is { } border && !transparent ? border : null;
+
+    private bool IsTransparent(string name) => Get(name) switch
     {
+        [{ Kind: FoValueKind.Color } value, ..] => value.Color is { A: 0 },
+        [{ Kind: FoValueKind.Name, Text: { } named }, ..] => FoColors.Named(named) is { A: 0 },
+        _ => false,
+    };
+
+    private Border? BorderLine(FoEdge edge, out bool transparent)
+    {
+        transparent = false;
         string style = Keyword(Corresponding("border", edge, "-style")) ?? "none";
         if (style is "none" or "hidden")
         {
@@ -315,7 +348,10 @@ internal sealed class FoStyle : IFoExpressionContext
             return null;
         }
 
-        Rgba8 color = Color(Corresponding("border", edge, "-color")) ?? Color("color") ?? new Rgba8(0, 0, 0, 255);
+        string colorName = Corresponding("border", edge, "-color");
+        Rgba8? own = Color(colorName);
+        transparent = own is null && IsTransparent(colorName);
+        Rgba8 color = own ?? Color("color") ?? new Rgba8(0, 0, 0, 255);
         BorderStyle line = style switch
         {
             "dotted" => BorderStyle.Dotted,
@@ -331,7 +367,10 @@ internal sealed class FoStyle : IFoExpressionContext
     }
 
     /// <summary>The width a border takes on an edge, 0 when there is none.</summary>
-    public double BorderWidth(FoEdge edge) => Border(edge) is { } border ? border.Width : 0;
+    public double BorderWidth(FoEdge edge) => BorderLine(edge, out _) is { } border ? border.Width : 0;
+
+    /// <summary>The room a border that is not drawn takes on an edge.</summary>
+    public double UnseenBorderWidth(FoEdge edge) => BorderLine(edge, out bool transparent) is { } border && transparent ? border.Width : 0;
 
     /// <summary>Whether the margin corresponding to an edge is set here.</summary>
     private bool HasMargin(FoEdge edge) => Has("margin-" + Absolute(edge));
@@ -417,6 +456,18 @@ internal sealed class FoStyle : IFoExpressionContext
 
     IReadOnlyList<FoValue>? IFoExpressionContext.Function(string function, string property)
     {
+        if (function == "from-table-column")
+        {
+            for (FoStyle? style = this; style is not null && !style.Element.Is("table"); style = style.Parent)
+            {
+                if (style.TableColumn is { } column)
+                {
+                    column.Prime(property);
+                    return column.Computed(property);
+                }
+            }
+        }
+
         switch (function)
         {
             case "from-parent" or "inherited-property-value" or "from-table-column" or "merge-property-values":

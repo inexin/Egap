@@ -153,7 +153,11 @@ public sealed record PdfStamp
 
     internal PdfBatesSequence? Sequence { get; private init; }
 
-    /// <summary>A text stamp from a template, such as <c>"Page {page} of {total-pages}"</c>, at the bottom centre.</summary>
+    /// <summary>
+    /// A text stamp from a template, such as <c>"Page {page} of {total-pages}"</c>, at the bottom centre. Without a
+    /// <see cref="Font"/> it is drawn in Helvetica, which writes Western European (WinAnsi) characters only and no line
+    /// breaks; <see cref="PdfDocument.Stamp"/> throws for any other.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="template"/> is null.</exception>
     public static PdfStamp Text(string template)
     {

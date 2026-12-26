@@ -23,11 +23,24 @@ internal sealed class Inventory
     /// <summary>Each ICC profile's kind, read once: a colour space is looked at again for every glyph and path.</summary>
     private readonly Dictionary<PdfStream, PdfColorSpaceKinds> profileKinds = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>A width this little under the limit is at the limit: the arithmetic of a scaled matrix leaves such a rest.</summary>
+    private const double HairlineTolerance = 0.005;
+
     /// <summary>
-    /// The tiling patterns walked on this page, with the resources they took when they have none: the depth, what a walk
+    /// The most walks of patterns a page keeps apart by the scale they are used at; past it a pattern's first walk at any
+    /// scale serves, so patterns that scale themselves cannot multiply without end.
+    /// </summary>
+    private const int MaxScaledWalks = 1000;
+
+    /// <summary>
+    /// The tiling patterns walked on this page, with the resources they took when they have none and how they are scaled and
+    /// turned: the depth, what a walk
     /// nearer the depth limit cut off being walked again, and what one use counts (null while the walk goes on).
     /// </summary>
-    private readonly Dictionary<(PdfStream Pattern, PdfDictionary? Resources), (int Depth, Items? Counted)> patterns = [];
+    private readonly Dictionary<(PdfStream Pattern, PdfDictionary? Resources, double A, double B, double C, double D), (int Depth, Items? Counted)> patterns = [];
+
+    /// <summary>The Separation and DeviceN spaces of this page whose alternate space has been looked at.</summary>
+    private readonly HashSet<PdfArray> alternatesSeen = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfDictionary> fontsSeen = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The most items copied for further uses of patterns on one page; past it the counts stop growing.</summary>
@@ -52,6 +65,9 @@ internal sealed class Inventory
         this.document = document;
         this.hairline = hairline;
     }
+
+    /// <summary>The kinds of the alternate spaces of the Separation and DeviceN spaces painted with, by page.</summary>
+    public HashSet<(PdfColorSpaceKinds Kind, int Page, string Name)> Alternates { get; } = [];
 
     /// <summary>Every item: output intents, then each page's.</summary>
     public List<PdfPreflightItem> Run(CancellationToken cancellationToken)
@@ -113,6 +129,7 @@ internal sealed class Inventory
         order.Clear();
         fontsSeen.Clear();
         patterns.Clear();
+        alternatesSeen.Clear();
         recounted = 0;
         pageNumber = number;
         Boxes(pdfPage);
@@ -121,7 +138,7 @@ internal sealed class Inventory
             Add(PdfPreflightItemKind.Transparency, "group:page", "the page is a transparency group");
         }
 
-        Walker walker = new(this);
+        Walker walker = new(this, PdfMatrix.Identity);
         try
         {
             walker.Walk(pdfPage.GetContent(), pdfPage.Resources, PdfMatrix.Identity, document.Options);
@@ -141,8 +158,9 @@ internal sealed class Inventory
 
             try
             {
-                new Walker(this).Walk(PdfContent.Read(appearance), appearance.Dictionary.Get<PdfDictionary>("Resources") ?? pdfPage.Resources,
-                    AppearanceMatrix(appearance, annotation.Rectangle), document.Options);
+                PdfMatrix placed = AppearanceMatrix(appearance, annotation.Rectangle);
+                new Walker(this, placed).Walk(PdfContent.Read(appearance), appearance.Dictionary.Get<PdfDictionary>("Resources") ?? pdfPage.Resources,
+                    placed, document.Options);
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
@@ -284,6 +302,11 @@ internal sealed class Inventory
                 return under;
             case "Separation" when array.Count > 1 && array.GetName(1)?.Value is string colorant:
                 Note(array, [colorant]);
+                if (colorant != "None")
+                {
+                    Alternate(array, resources, depth);
+                }
+
                 return colorant switch
                 {
                     "None" => null,
@@ -292,9 +315,19 @@ internal sealed class Inventory
                 };
             case "DeviceN" when array.Count > 1 && array[1].Resolve() is PdfArray names:
                 Note(array, [.. names.Select(n => n.Resolve()).OfType<PdfName>().Select(n => n.Value)]);
+                Alternate(array, resources, depth);
                 return Colorants("DeviceN", [.. names.Select(n => n.Resolve()).OfType<PdfName>().Select(n => n.Value)]);
             default:
                 return null;
+        }
+    }
+
+    /// <summary>Notes the alternate space of a Separation or DeviceN space, which a device without the ink paints with.</summary>
+    private void Alternate(PdfArray space, PdfDictionary? resources, int depth)
+    {
+        if (space.Count > 2 && alternatesSeen.Add(space) && Describe(space[2], resources, depth + 1) is Space alternate)
+        {
+            Alternates.Add((alternate.Kind, pageNumber, alternate.Name));
         }
     }
 
@@ -389,9 +422,12 @@ internal sealed class Inventory
     /// Counts one use of a tiling pattern: its content is walked the first time on the page, into items of its own, and
     /// further uses count those again without walking it. A pattern that paints with itself adds nothing for that inner use.
     /// </summary>
-    private void Tiling(PdfStream pattern, PdfDictionary? resources, int depth, Action walk)
+    private void Tiling(PdfStream pattern, PdfDictionary? resources, PdfMatrix start, int depth, Action walk)
     {
-        (PdfStream, PdfDictionary?) key = (pattern, pattern.Dictionary.ContainsKey("Resources") ? null : resources);
+        PdfDictionary? taken = pattern.Dictionary.ContainsKey("Resources") ? null : resources;
+        (PdfStream, PdfDictionary?, double, double, double, double) key = patterns.Count < MaxScaledWalks
+            ? (pattern, taken, Math.Round(start.A, 4), Math.Round(start.B, 4), Math.Round(start.C, 4), Math.Round(start.D, 4))
+            : (pattern, taken, 0, 0, 0, 0);
         if (patterns.TryGetValue(key, out (int Depth, Items? Counted) before) && before.Depth <= depth)
         {
             if (before.Counted is { } again && (recounted += again.Order.Count) <= MaxRecounted)
@@ -534,9 +570,15 @@ internal sealed class Inventory
     }
 
     /// <summary>The walk over one content stream and what it draws.</summary>
-    private sealed class Walker(Inventory inventory) : PdfContentWalker
+    private sealed class Walker(Inventory inventory, PdfMatrix start) : PdfContentWalker
     {
         private int depth;
+
+        /// <summary>The default space of the content stream being walked, which a pattern's matrix starts from (8.7.2).</summary>
+        private PdfMatrix start = start;
+
+        /// <summary>The default spaces of the streams the current form is drawn in.</summary>
+        private readonly Stack<PdfMatrix> outer = new();
 
         protected override void OnPaintPath(PdfPath path, PdfPathPaint paint)
         {
@@ -550,7 +592,7 @@ internal sealed class Inventory
             {
                 Paint(State.StrokeColor, "strokes", fill: false);
                 double width = State.LineWidth * Scale(State.Matrix);
-                if (width < inventory.hairline)
+                if (width < inventory.hairline - HairlineTolerance)
                 {
                     double rounded = Math.Round(width, 3);
                     inventory.Add(PdfPreflightItemKind.Hairline, string.Create(CultureInfo.InvariantCulture, $"hairline:{rounded}"),
@@ -587,10 +629,10 @@ internal sealed class Inventory
         {
             PdfImage pdfImage = image is not null ? new PdfImage(image, Resources, inventory.document) : new PdfImage(inlineImage!, Resources, ReadOptions);
             Transparency(fill: true);
-            if (pdfImage.IsStencilMask)
+            bool stencil = pdfImage.IsStencilMask;
+            if (stencil)
             {
                 Paint(State.FillColor, "image masks", fill: true);
-                return;
             }
 
             if (pdfImage.Parameters.ContainsKey("SMask") || (pdfImage.Parameters.GetInt("SMaskInData") ?? 0) != 0)
@@ -598,8 +640,9 @@ internal sealed class Inventory
                 inventory.Add(PdfPreflightItemKind.Transparency, "image-smask", "image with a soft mask");
             }
 
-            Space? space = inventory.Describe(pdfImage.Parameters.Get("ColorSpace"), Resources, 0);
-            if (space is null && pdfImage.ImageCodec?.Value == "JPXDecode")
+            // A stencil mask paints in the fill colour, and counts there.
+            Space? space = inventory.Describe(stencil ? State.FillColor.Space : pdfImage.Parameters.Get("ColorSpace"), Resources, 0);
+            if (space is null && !stencil && pdfImage.ImageCodec?.Value == "JPXDecode")
             {
                 space = new Space(PdfColorSpaceKinds.CalibratedRgb, "JPEG 2000 own colour space", null, [], "JPX");
             }
@@ -619,7 +662,7 @@ internal sealed class Inventory
                 b.Spots = space?.Spots ?? [];
                 b.BitsPerComponent = pdfImage.BitsPerComponent;
             }, b => b.Dpi = dpi is double d && (b.Dpi is null || d < b.Dpi) ? d : b.Dpi);
-            if (space is not null)
+            if (space is not null && !stencil)
             {
                 inventory.Add(PdfPreflightItemKind.ColorSpace, $"space:{space.Key}:images", $"{space.Name} for images", b =>
                 {
@@ -645,8 +688,12 @@ internal sealed class Inventory
                 inventory.Add(PdfPreflightItemKind.Transparency, "group:form", "a form is a transparency group");
             }
 
+            outer.Push(start);
+            start = State.Matrix;
             return true;
         }
+
+        protected override void OnEndForm(PdfStream form, PdfName name) => start = outer.Pop();
 
         private void Shading(PdfObject? shading)
         {
@@ -695,12 +742,12 @@ internal sealed class Inventory
         private void Tiling(PdfStream tiling)
         {
             PdfDictionary? resources = Resources;
-            inventory.Tiling(tiling, resources, depth, () =>
+            PdfMatrix matrix = (PdfMatrix.FromArray(tiling.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * start;
+            inventory.Tiling(tiling, resources, matrix, depth, () =>
             {
-                Walker inner = new(inventory) { depth = depth + 1 };
+                Walker inner = new(inventory, matrix) { depth = depth + 1 };
                 try
                 {
-                    PdfMatrix matrix = PdfMatrix.FromArray(tiling.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity;
                     inner.Walk(PdfContent.Read(tiling), tiling.Dictionary.Get<PdfDictionary>("Resources") ?? resources, matrix, inventory.document.Options);
                 }
                 catch (PdfException e) when (e is not PdfLimitException)
