@@ -1,8 +1,10 @@
+using System.Buffers;
 using System.Globalization;
 using System.Xml.Linq;
 
 using Egami.Pixels;
 
+using Egap.Documents;
 using Egap.Documents.Charts;
 
 using static Egap.Documents.Odf.OdfNames;
@@ -24,6 +26,7 @@ internal sealed class OdpChartWriter
     private static readonly XNamespace Dr3dNs = OdpWriter.Dr3dNs;
     private const string Table = "local-table";
     private const int MaxSeries = 255, MaxPoints = 4000;
+    private static readonly SearchValues<char> ElapsedUnits = SearchValues.Create("hmsHMS");
 
     private readonly Chart chart;
     private readonly Theme theme;
@@ -35,10 +38,15 @@ internal sealed class OdpChartWriter
     private readonly int seriesCount;
     private readonly float baseSize;
     private readonly bool baseSizeSet;
+    private readonly long maxCells;
+
+    /// <summary>The cells with a value or text that the data table holds.</summary>
+    public long Cells { get; private set; }
 
     /// <summary>A chart for a frame <paramref name="width"/> by <paramref name="height"/> points, its colours from <paramref name="theme"/>.</summary>
-    public OdpChartWriter(Chart chart, Theme theme, double width, double height)
+    public OdpChartWriter(Chart chart, Theme theme, double width, double height, long maxCells)
     {
+        this.maxCells = maxCells;
         this.chart = chart;
         this.theme = theme;
         this.width = width;
@@ -791,7 +799,7 @@ internal sealed class OdpChartWriter
     /// </summary>
     internal static XElement? DataStyle(string code)
     {
-        string plain = code.Split(';')[0].Replace("\"", "", StringComparison.Ordinal).Replace("\\", "", StringComparison.Ordinal);
+        (string plain, string? currency, bool currencyFirst) = Plain(code.Split(';')[0]);
         if (plain.Length == 0 || plain.Contains('@', StringComparison.Ordinal) || plain.Equals("General", StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -820,12 +828,77 @@ internal sealed class OdpChartWriter
             number.Add(new XAttribute(NumberNs + "grouping", "true"));
         }
 
-        if (plain.Contains('%', StringComparison.Ordinal))
+        XElement style = plain.Contains('%', StringComparison.Ordinal)
+            ? new XElement(NumberNs + "percentage-style", number, new XElement(NumberNs + "text", "%"))
+            : new XElement(NumberNs + "number-style", number);
+        if (currency is not null)
         {
-            return new XElement(NumberNs + "percentage-style", number, new XElement(NumberNs + "text", "%"));
+            XElement symbol = new(NumberNs + "text", currency);
+            if (currencyFirst)
+            {
+                style.AddFirst(symbol);
+            }
+            else
+            {
+                style.Add(symbol);
+            }
         }
 
-        return new XElement(NumberNs + "number-style", number);
+        return style;
+    }
+
+    /// <summary>
+    /// A section of a format code without its quotes, escapes and bracketed parts (ECMA-376 Part 1, 18.8.31): a colour, condition
+    /// or locale shows nothing, elapsed hours, minutes and seconds keep their letters, and the currency symbol of [$x-lcid] is
+    /// returned by itself, with whether it comes before the digits.
+    /// </summary>
+    private static (string Plain, string? Currency, bool CurrencyFirst) Plain(string code)
+    {
+        System.Text.StringBuilder plain = new(code.Length);
+        string? currency = null;
+        bool first = false, quoted = false;
+        for (int i = 0; i < code.Length; i++)
+        {
+            char c = code[i];
+            int close;
+            if (c == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (c == '\\')
+            {
+                if (i + 1 < code.Length)
+                {
+                    plain.Append(code[++i]);
+                }
+            }
+            else if (c == '[' && !quoted && (close = code.IndexOf(']', i + 1)) >= 0)
+            {
+                ReadOnlySpan<char> inside = code.AsSpan(i + 1, close - i - 1);
+                if (inside.StartsWith("$"))
+                {
+                    int dash = inside.IndexOf('-');
+                    ReadOnlySpan<char> symbol = inside[1..(dash < 0 ? inside.Length : dash)];
+                    if (symbol.Length > 0)
+                    {
+                        currency = symbol.ToString();
+                        first = !plain.ToString().AsSpan().ContainsAny('0', '#');
+                    }
+                }
+                else if (!inside.ContainsAnyExcept(ElapsedUnits))
+                {
+                    plain.Append(inside);
+                }
+
+                i = close;
+            }
+            else
+            {
+                plain.Append(c);
+            }
+        }
+
+        return (plain.ToString(), currency, first);
     }
 
     private static XElement DateStyle(string code)
@@ -874,7 +947,7 @@ internal sealed class OdpChartWriter
                         style.Add(new XElement(NumberNs + "am-pm"));
                         run = 5;
                     }
-                    else if (c != '[' && c != ']')
+                    else
                     {
                         style.Add(new XElement(NumberNs + "text", new string(c, run)));
                     }
@@ -1185,7 +1258,13 @@ internal sealed class OdpChartWriter
     private sealed record Column(string? Header, List<Cell> Cells);
 
     /// <summary>A cell of the data table: a number, a text, or both (a number with how it shows), or neither.</summary>
-    private readonly record struct Cell(double? Value, string? Text);
+    private readonly record struct Cell(double? Value, string? Text)
+    {
+        public bool IsBlank => Value is null && Text is null;
+    }
+
+    /// <summary>The most columns or rows one table element stands for: what every reader of repeats takes.</summary>
+    private const int MaxRepeat = 100;
 
     private static string Header(string? name) => name ?? "";
 
@@ -1262,20 +1341,67 @@ internal sealed class OdpChartWriter
                 : new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "string"), new XElement(TextNs + "p", column.Header)));
         }
 
+        // The table ends at its last row with anything in it: the series' ranges say how many points they have. Blank cells
+        // and rows are written as one that repeats.
+        int used = 1;
+        foreach (Column column in columns)
+        {
+            for (int row = column.Cells.Count - 1; row >= used; row--)
+            {
+                if (!column.Cells[row].IsBlank)
+                {
+                    used = row + 1;
+                    break;
+                }
+            }
+        }
+
         XElement body = new(TableNs + "table-rows");
-        for (int row = 0; row < rows; row++)
+        for (int row = 0; row < used; row++)
         {
             XElement tableRow = new(TableNs + "table-row");
-            foreach (Column column in columns)
+            if (IsBlankRow(row))
             {
-                Cell cell = row < column.Cells.Count ? column.Cells[row] : default;
-                tableRow.Add(cell switch
+                int repeat = 1;
+                while (repeat < MaxRepeat && row + repeat < used && IsBlankRow(row + repeat))
                 {
-                    { Value: { } value } => new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "float"), new XAttribute(OfficeNs + "value", Number(value)),
-                        new XElement(TextNs + "p", cell.Text ?? Number(value))),
-                    { Text: { } text } => new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "string"), new XElement(TextNs + "p", text)),
-                    _ => new XElement(TableNs + "table-cell"),
-                });
+                    repeat++;
+                }
+
+                if (repeat > 1)
+                {
+                    tableRow.Add(new XAttribute(TableNs + "number-rows-repeated", repeat));
+                }
+
+                AddBlanks(tableRow, columns.Count);
+                row += repeat - 1;
+            }
+            else
+            {
+                int blanks = 0;
+                foreach (Column column in columns)
+                {
+                    Cell cell = row < column.Cells.Count ? column.Cells[row] : default;
+                    if (cell.IsBlank)
+                    {
+                        blanks++;
+                        continue;
+                    }
+
+                    AddBlanks(tableRow, blanks);
+                    blanks = 0;
+                    if (++Cells > maxCells)
+                    {
+                        throw new DocumentLimitException("The presentation's charts have more data cells than the limit allows.");
+                    }
+
+                    tableRow.Add(cell.Value is { } value
+                        ? new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "float"), new XAttribute(OfficeNs + "value", Number(value)),
+                            new XElement(TextNs + "p", cell.Text ?? Number(value)))
+                        : new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "string"), new XElement(TextNs + "p", cell.Text)));
+                }
+
+                AddBlanks(tableRow, blanks);
             }
 
             body.Add(tableRow);
@@ -1290,11 +1416,37 @@ internal sealed class OdpChartWriter
             body);
     }
 
-    /// <summary>Fills in the domains' last row once the table's height is known.</summary>
-    private static void FixDomains(XElement content)
+    private bool IsBlankRow(int row)
     {
-        XElement? table = content.Descendants(TableNs + "table").FirstOrDefault();
-        int rows = table?.Element(TableNs + "table-rows")?.Elements(TableNs + "table-row").Count() ?? 0;
+        foreach (Column column in columns)
+        {
+            if (row < column.Cells.Count && !column.Cells[row].IsBlank)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void AddBlanks(XElement row, int count)
+    {
+        for (; count > 0; count -= MaxRepeat)
+        {
+            XElement cell = new(TableNs + "table-cell");
+            if (count > 1)
+            {
+                cell.Add(new XAttribute(TableNs + "number-columns-repeated", Math.Min(count, MaxRepeat)));
+            }
+
+            row.Add(cell);
+        }
+    }
+
+    /// <summary>Fills in the domains' last row once the table's height is known.</summary>
+    private void FixDomains(XElement content)
+    {
+        int rows = columns.Max(c => c.Cells.Count);
         foreach (XElement domain in content.Descendants(ChartNs + "domain"))
         {
             if (domain.Attribute(TableNs + "cell-range-address") is { } address)

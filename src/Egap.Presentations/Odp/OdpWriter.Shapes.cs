@@ -256,7 +256,8 @@ internal sealed partial class OdpWriter
 
             element.Add(new XAttribute(DrawNs + "name", shape.Name), new XAttribute(DrawNs + "id", NewId()));
             Position(element, box, rotation);
-            bool empty = text.Count == 0 || (frame is not null && !frame.Paragraphs.Any(p => p.Elements().Any(e => e.Name == A + "r" || e.Name == A + "fld")));
+            bool empty = text.Count == 0 || (frame is not null && !frame.Paragraphs.Any(p => p.Elements().Any(e => e.Name == A + "r" || e.Name == A + "fld" || e.Name == A + "br"
+                || (e.Name == PptxNames.A14 + "m" && e.Descendants().Any(t => t.Name.LocalName == "t" && t.Value.Length > 0)))));
             if (presentationClass is not null)
             {
                 element.Add(new XAttribute(PresentationNs + "class", presentationClass));
@@ -492,6 +493,12 @@ internal sealed partial class OdpWriter
         string? preset = (string?)look.Properties.Element(A + "prstGeom")?.Attribute("prst");
         if ((preset is not null and not "rect") || look.Properties.Element(A + "custGeom") is not null)
         {
+            // A picture fill holds the whole picture as it is: one that is cropped or adjusted is drawn as Egap shows it.
+            if (IsCroppedOrAdjusted(blipFill!, blip!))
+            {
+                return Rendered(picture, sheet, place, own);
+            }
+
             // A picture cut to a shape: the shape, filled with the picture stretched over it.
             graphic.SetAttributeValue(DrawNs + "fill", "bitmap");
             graphic.SetAttributeValue(DrawNs + "fill-image-name", named.Add(FillImage(href), "Bitmap"));
@@ -535,6 +542,18 @@ internal sealed partial class OdpWriter
             new XAttribute(XLinkNs + "href", href), new XAttribute(XLinkNs + "type", "simple"), new XAttribute(XLinkNs + "show", "embed"), new XAttribute(XLinkNs + "actuate", "onLoad"),
             new XElement(TextNs + "p")), Titles(picture));
         return frame;
+    }
+
+    /// <summary>Whether a picture is cropped (<c>a:srcRect</c>), transparent, grey or brightened.</summary>
+    private static bool IsCroppedOrAdjusted(XElement blipFill, XElement blip)
+    {
+        static bool Set(XElement? element, string attribute, double unchanged = 0) =>
+            DrawingNs.Double((string?)element?.Attribute(attribute)) is double value && value != unchanged;
+
+        XElement? crop = blipFill.Element(A + "srcRect");
+        XElement? lum = blip.Element(A + "lum");
+        return Set(crop, "l") || Set(crop, "t") || Set(crop, "r") || Set(crop, "b")
+            || Set(blip.Element(A + "alphaModFix"), "amt", 100000) || blip.Element(A + "grayscl") is not null || Set(lum, "bright") || Set(lum, "contrast");
     }
 
     /// <summary>A picture's crop (<c>a:srcRect</c>, thousandths of a percent) as fo:clip: rect(top, right, bottom, left) on the picture at its own size.</summary>

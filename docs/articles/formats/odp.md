@@ -48,7 +48,8 @@ when it opens one:
   banding flags.
 - Charts: an embedded chart object becomes a chart with its type (bar, column, line, area, pie, ring, scatter, bubble,
   radar, stock and their stacked and 3D kinds), series and categories from its own table, titles, legend, axes, data
-  labels, markers and number formats. Any other embedded object shows the picture the file holds for it.
+  labels, markers and number formats. Series of different types (bar, line and area) combine in one chart, and series on
+  a second value axis keep it. Any other embedded object shows the picture the file holds for it.
 - Formulas: a MathML object becomes an equation.
 - Notes pages: the notes text of each page.
 - The meta part's title, author, subject, keywords, dates and custom properties, and the show settings.
@@ -108,6 +109,11 @@ that PowerPoint, LibreOffice and Egap read it back alike:
   keeps its first and last stops, a pattern fill its foreground colour, a title over the plot area becomes a title and
   plot area placed where PowerPoint places them, and a 3-D chart's camera is PowerPoint's for its rotation. PowerPoint
   draws a 3-D area chart's depth differently from the source.
+- A picture cut to a shape other than a rectangle that is also cropped, transparent, grey or brightened is written as a
+  picture of itself, so that it looks the same.
+- A file with more master pages than `DocumentLimits.MaxEntries` (10,000), or whose charts hold more points and cells
+  than 400 times that (4,000,000), throws `DocumentLimitException`. So does saving a deck whose charts need more data
+  cells than 200 times that (2,000,000). Table column widths and row heights read from a file are at most 56 inches.
 - What ODF has no form for is written as a picture of itself drawn by Egap's renderer, with its alternative text:
   the newer chart types (waterfall, funnel, histogram, treemap, sunburst, box and whisker, map), SmartArt, WordArt bent along a path, ink, embedded objects, pictures with colour changes other than
   transparency, grey scale, brightness and contrast (duotone, recolouring, artistic effects), and tiled pictures. Such a
