@@ -132,6 +132,19 @@ public sealed class StampTests
     }
 
     [Fact]
+    public void AStampsLayerLeavesAPdfATwoFileWithItsConfigurationNamed()
+    {
+        using PdfDocument archive = PdfDocument.Create(new PdfCreateOptions { Conformance = PdfAConformance.PdfA2b });
+        archive.Pages.AddBlank();
+        Egami.Fonts.Typeface noto = Egami.Fonts.Typeface.FromFile(Path.Combine(Fonts, "NotoSans-Latin.ttf"));
+
+        archive.Stamp(PdfStamp.Text("Copy") with { Font = noto, Layer = "Stamps" });
+
+        PdfDictionary configuration = archive.Catalog.Get<PdfDictionary>("OCProperties")!.Get<PdfDictionary>("D")!;
+        Assert.Equal("Default", configuration.GetText("Name"));
+    }
+
+    [Fact]
     public void ACallersFontIsEmbeddedAndPdfANeedsOne()
     {
         using PdfDocument pdf = Pages(1, 0);

@@ -155,7 +155,7 @@ internal static partial class Stamper
 
             if (stamp.Layer is string name)
             {
-                layer ??= Layer(document, name);
+                layer ??= Layer(document, name, part > 1);
             }
 
             PdfContentWriter content = new();
@@ -378,7 +378,7 @@ internal static partial class Stamper
     }
 
     /// <summary>The optional content group of that name, made and listed (shown, in the viewer's layer list) when there is none.</summary>
-    private static PdfReference Layer(PdfDocument document, string name)
+    private static PdfReference Layer(PdfDocument document, string name, bool nameConfiguration)
     {
         PdfDictionary catalog = document.Catalog;
         if (catalog.Get<PdfDictionary>("OCProperties") is not PdfDictionary properties)
@@ -391,6 +391,17 @@ internal static partial class Stamper
             properties["OCGs"] = groups = [];
         }
 
+        if (properties.Get<PdfDictionary>("D") is not PdfDictionary defaults)
+        {
+            properties["D"] = defaults = [];
+        }
+
+        // PDF/A-2 and later need every optional content configuration named.
+        if (nameConfiguration && defaults.Get("Name") is null)
+        {
+            defaults["Name"] = PdfString.FromText("Default");
+        }
+
         foreach (PdfObject item in groups)
         {
             if (item is PdfReference existing && existing.Resolve() is PdfDictionary group && group.GetText("Name") == name)
@@ -401,11 +412,6 @@ internal static partial class Stamper
 
         PdfReference made = document.Objects.Add(new PdfDictionary { ["Type"] = PdfName.Get("OCG"), ["Name"] = PdfString.FromText(name) });
         groups.Add(made);
-        if (properties.Get<PdfDictionary>("D") is not PdfDictionary defaults)
-        {
-            properties["D"] = defaults = [];
-        }
-
         if (defaults.Get<PdfArray>("Order") is not PdfArray order)
         {
             defaults["Order"] = order = [];
