@@ -13,6 +13,42 @@ public sealed class EditingTests
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     [Fact]
+    public void AChainOfRelatedPartsIsCopiedWithoutDeepeningTheStack()
+    {
+        const int length = 500;
+        const string type = "http://example.com/relationships/egap-test";
+        Presentation deck = Presentation.Create();
+        for (int i = 0; i < length; i++)
+        {
+            deck.Package.AddPart($"/ppt/x/p{i}.bin", "application/octet-stream", [1]);
+        }
+
+        for (int i = 0; i + 1 < length; i++)
+        {
+            deck.Package.AddRelationship($"/ppt/x/p{i}.bin", type, $"/ppt/x/p{i + 1}.bin", "rId1", external: false);
+        }
+
+        List<int> depths = [];
+        PartCopier copier = new(deck.Package, deck.Package)
+        {
+            Redirect = (_, _) =>
+            {
+                depths.Add(new System.Diagnostics.StackTrace().FrameCount);
+                return null;
+            },
+        };
+        string copy = copier.Copy("/ppt/x/p0.bin");
+
+        Assert.Equal(length - 1, depths.Count);
+        Assert.InRange(depths.Max() - depths.Min(), 0, 2);
+        for (int i = 0; i + 1 < length; i++)
+        {
+            copy = Assert.Single(deck.Package.Relationships(copy)).TargetName;
+            Assert.Equal(copier.Copies[$"/ppt/x/p{i + 1}.bin"], copy);
+        }
+    }
+
+    [Fact]
     public void ADuplicateFollowsItsSlideWithItsOwnPartsAndSharedPictures()
     {
         Presentation deck = Presentation.Create();
