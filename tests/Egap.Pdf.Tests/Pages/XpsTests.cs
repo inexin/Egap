@@ -489,6 +489,91 @@ public sealed partial class XpsTests
         Assert.InRange(left, 4, 30);
     }
 
+    // OpenType VORG: the records are sorted by glyph; a glyph without one takes the default top origin.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PlacesSidewaysGlyphsByTheVerticalOriginTable(bool listed)
+    {
+        ushort glyph = Noto.GetGlyph('I');
+        SortedDictionary<ushort, short> origins = new() { [1] = 100, [(ushort)(glyph - 1)] = 200, [(ushort)(glyph + 1)] = 300 };
+        if (listed)
+        {
+            origins[glyph] = 1500;
+        }
+
+        using PdfDocument pdf = ConvertVertical(WithVerticalOrigins(origins, defaultOrigin: listed ? (short)0 : (short)1500), 1);
+        using PdfDocument other = ConvertVertical(WithVerticalOrigins(origins, defaultOrigin: 0), 1);
+
+        // The listed origin and the default place the glyph alike.
+        Assert.Equal(listed, Ink(pdf, 0, 96) == Ink(other, 0, 96));
+        Assert.True(Ink(pdf, 0, 96).Right > 0);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void LooksUpVerticalOriginsQuickly()
+    {
+        ushort glyph = Noto.GetGlyph('I');
+        SortedDictionary<ushort, short> origins = [];
+        for (int i = 0; i < ushort.MaxValue; i++)
+        {
+            if (i != glyph)
+            {
+                origins[(ushort)i] = 800;
+            }
+        }
+
+        byte[] font = WithVerticalOrigins(origins, defaultOrigin: 800);
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        using PdfDocument pdf = ConvertVertical(font, 200);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+    }
+
+    private static PdfDocument ConvertVertical(byte[] font, int runs)
+    {
+        XpsFile xps = new();
+        xps.Add("/Resources/vertical.ttf", "application/vnd.ms-opentype", font);
+        string glyphs = $"<Glyphs Fill=\"#000000\" FontUri=\"/Resources/vertical.ttf\" FontRenderingEmSize=\"32\" OriginX=\"40\" OriginY=\"48\" IsSideways=\"true\" UnicodeString=\"{new string('I', runs == 1 ? 1 : 1000)}\"/>";
+        xps.Document(Page(string.Concat(Enumerable.Repeat(glyphs, runs)), 96, 96));
+        return PdfDocument.FromXps(xps.Bytes());
+    }
+
+    /// <summary>The test font with a <c>VORG</c> table added.</summary>
+    private static byte[] WithVerticalOrigins(SortedDictionary<ushort, short> origins, short defaultOrigin)
+    {
+        byte[] table = new byte[(8 + (4 * origins.Count) + 3) & ~3];
+        BinaryPrimitives.WriteUInt16BigEndian(table, 1);
+        BinaryPrimitives.WriteInt16BigEndian(table.AsSpan(4), defaultOrigin);
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(6), (ushort)origins.Count);
+        int at = 8;
+        foreach ((ushort id, short y) in origins)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(at), id);
+            BinaryPrimitives.WriteInt16BigEndian(table.AsSpan(at + 2), y);
+            at += 4;
+        }
+
+        // One more directory entry moves every table 16 bytes on.
+        int count = BinaryPrimitives.ReadUInt16BigEndian(NotoBytes.AsSpan(4)), directory = 12 + (16 * count);
+        byte[] made = new byte[((NotoBytes.Length + 16 + 3) & ~3) + table.Length];
+        NotoBytes.AsSpan(0, directory).CopyTo(made);
+        NotoBytes.AsSpan(directory).CopyTo(made.AsSpan(directory + 16));
+        BinaryPrimitives.WriteUInt16BigEndian(made.AsSpan(4), (ushort)(count + 1));
+        for (int i = 0; i < count; i++)
+        {
+            Span<byte> offset = made.AsSpan(12 + (16 * i) + 8);
+            BinaryPrimitives.WriteUInt32BigEndian(offset, BinaryPrimitives.ReadUInt32BigEndian(offset) + 16);
+        }
+
+        "VORG"u8.CopyTo(made.AsSpan(directory));
+        BinaryPrimitives.WriteUInt32BigEndian(made.AsSpan(directory + 8), (uint)(made.Length - table.Length));
+        BinaryPrimitives.WriteUInt32BigEndian(made.AsSpan(directory + 12), (uint)table.Length);
+        table.CopyTo(made.AsSpan(made.Length - table.Length));
+        return made;
+    }
+
     // 9.1.7.3 embedded font obfuscation
     [Fact]
     public void ReadsAnObfuscatedFont()

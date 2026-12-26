@@ -25,7 +25,7 @@ internal sealed partial class PageRenderer
     protected override void OnImage(PdfStream? image, PdfInlineImage? inlineImage, PdfName? name)
     {
         PdfGraphicsState state = State;
-        if (image is not null && settings.Layers?.IsVisible(image.Dictionary.Get<PdfDictionary>("OC")) == false)
+        if (image is not null && !Visible(image.Dictionary.Get<PdfDictionary>("OC")))
         {
             return;
         }
@@ -50,7 +50,8 @@ internal sealed partial class PageRenderer
 
         // How large the unit square is on the device, for the reduction and the sampling.
         float wide = new Vector2(device.M11, device.M12).Length(), high = new Vector2(device.M21, device.M22).Length();
-        int reduction = Reduction(source, wide, high);
+        // A pattern cell is recorded once for every scale it is replayed at, so its images are decoded whole.
+        int reduction = recording ? 1 : Reduction(source, wide, high);
 
         // The image's own /Intent, else the graphics state's (8.6.5.8).
         PdfImageOptions options = new()
@@ -58,9 +59,12 @@ internal sealed partial class PageRenderer
             KeepFinerMasks = true,
             MinimumSize = reduction == 1 ? null : new Size((source.Width + reduction - 1) / reduction, (source.Height + reduction - 1) / reduction),
             Colors = colors.Context.WithIntent(ColorContext.IntentOf(source.Intent ?? state.RenderingIntent)),
+            PixelLimit = settings.MaxImagePixels,
         };
+        ColorUse use = source.IsStencilMask ? default
+            : new ColorUse(colors, ColorContext.IntentOf(source.Intent ?? state.RenderingIntent), ColorUse.NamedSpace(source.ColorSpace, Resources));
 
-        if (!source.IsStencilMask && DrawInkImage(source, options, state, name, image, reduction))
+        if (!source.IsStencilMask && DrawInkImage(source, options, use, state, name, image, reduction))
         {
             return;
         }
@@ -69,12 +73,19 @@ internal sealed partial class PageRenderer
         try
         {
             raster = image is not null
-                ? cache.Images.GetOrDecode(image, reduction, settings.ImageCacheLimit, () => source.ToRaster(options))
+                ? cache.Images.GetOrDecode(image, reduction, use, settings.ImageCacheLimit, () => source.ToRaster(options))
                 : source.ToRaster(options);
         }
         catch (PdfException e) when (e is not PdfLimitException)
         {
             Warn(PdfWarningCode.MalformedContent, $"The image {(name is null ? "inline" : "/" + name.Value)} could not be drawn: {e.Message}");
+            return;
+        }
+
+        // A cached raster may have been decoded by a render with a larger limit.
+        if ((long)raster.Width * raster.Height > settings.MaxImagePixels)
+        {
+            Warn(PdfWarningCode.MalformedContent, $"The image {(name is null ? "inline" : "/" + name.Value)} has more pixels than the limit of {settings.MaxImagePixels:N0}; it was left out.");
             return;
         }
 
@@ -107,7 +118,8 @@ internal sealed partial class PageRenderer
         }
         finally
         {
-            if (!ReferenceEquals(mapped, raster))
+            // A canvas that records keeps the image and draws it later.
+            if (!ReferenceEquals(mapped, raster) && PdfPage.DrawsAtOnce(canvas))
             {
                 mapped.Dispose();
             }

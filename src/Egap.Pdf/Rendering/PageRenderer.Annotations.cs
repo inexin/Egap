@@ -50,7 +50,7 @@ internal sealed partial class PageRenderer
     private bool Shows(PdfAnnotation annotation, PdfAnnotationRendering which)
     {
         PdfAnnotationFlags flags = annotation.Flags;
-        if (settings.Layers?.IsVisible(annotation.Dictionary.Get<PdfDictionary>("OC")) == false)
+        if (!Visible(annotation.Dictionary.Get<PdfDictionary>("OC")))
         {
             return false;
         }
@@ -87,13 +87,27 @@ internal sealed partial class PageRenderer
         return (stored, annotation.Rectangle);
     }
 
+    /// <summary>
+    /// The operators that clip to a box. Built from its numbers, not written and read again: a tiny number would be written
+    /// with an exponent, which content does not have.
+    /// </summary>
+    private static PdfOperation[] ClipTo(PdfRectangle box)
+    {
+        return
+        [
+            new PdfOperation("re", new PdfReal(box.Left), new PdfReal(box.Bottom), new PdfReal(box.Width), new PdfReal(box.Height)),
+            new PdfOperation("W"),
+            new PdfOperation("n"),
+        ];
+    }
+
     /// <summary>Draws a form XObject's content under a matrix, clipped to its box, as a layer when it is a transparency group.</summary>
     private void DrawAppearance(PdfStream form, PdfMatrix placement, PdfDictionary? fallbackResources)
     {
         PdfContent content = [];
         if (PdfRectangle.FromArray(form.Dictionary.Get<PdfArray>("BBox")) is PdfRectangle box)
         {
-            content.AddRange(PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes(FormattableString.Invariant($"{box.Left} {box.Bottom} {box.Width} {box.Height} re W n"))));
+            content.AddRange(ClipTo(box));
         }
 
         content.AddRange(PdfContent.Read(form));

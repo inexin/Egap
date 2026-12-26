@@ -156,11 +156,11 @@ internal sealed partial class PdfARules
                 if (Inherited(page, box) is PdfArray { Count: 4 } array && array.GetNumber(0) is double x0 && array.GetNumber(1) is double y0
                     && array.GetNumber(2) is double x1 && array.GetNumber(3) is double y1)
                 {
-                    double unit = page.GetNumber("UserUnit") ?? 1;
-                    double width = Math.Abs(x1 - x0) * unit, height = Math.Abs(y1 - y0) * unit;
+                    // The limit is in units of default user space, which /UserUnit scales (ISO 19005-2 6.1.13).
+                    double width = Math.Abs(x1 - x0), height = Math.Abs(y1 - y0);
                     if (width < 3 || height < 3 || width > 14400 || height > 14400)
                     {
-                        Issue("6.1.13", $"the {box} is {width:0.#} by {height:0.#} points, outside the 3 to 14400 PDF/A allows", page: i + 1);
+                        Issue("6.1.13", $"the {box} is {width:0.#} by {height:0.#} units, outside the 3 to 14400 PDF/A allows", page: i + 1);
                         break;
                     }
                 }

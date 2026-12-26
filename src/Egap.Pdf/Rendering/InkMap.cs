@@ -24,8 +24,7 @@ internal sealed class InkMap(InkSet inks, TransferTable? transfer = null)
     public InkSet Inks => inks;
 
     /// <summary>sRGB into the process inks, as the ink canvas converts it: relative colorimetric with black point compensation.</summary>
-    public ColorTransform FromSrgb => LazyInitializer.EnsureInitialized(ref fromSrgb, () => ColorTransform.Create(ColorProfile.Srgb, inks.Profile,
-        new ColorTransformOptions { Intent = RenderingIntent.RelativeColorimetric, BlackPointCompensation = true }));
+    public ColorTransform FromSrgb => LazyInitializer.EnsureInitialized(ref fromSrgb, () => ColorContext.Between(ColorProfile.Srgb, inks.Profile, RenderingIntent.RelativeColorimetric));
 
     /// <summary>How the space prints, or null when it is drawn as sRGB.</summary>
     public InkPlan? Plan(ImageColorSpace space)
@@ -80,7 +79,7 @@ internal sealed class InkMap(InkSet inks, TransferTable? transfer = null)
                 && !own.IsEquivalentTo(inks.Profile):
                 {
                     // ICCBased CMYK in another press's profile is colour-managed into this one (8.6.5.5), as a RIP does.
-                    ColorTransform transform = ColorTransform.Create(own, inks.Profile, new ColorTransformOptions { Intent = RenderingIntent.RelativeColorimetric, BlackPointCompensation = true });
+                    ColorTransform transform = ColorContext.Between(own, inks.Profile, RenderingIntent.RelativeColorimetric);
                     return new InkPlan(cmyk, (c, t) =>
                     {
                         Span<float> from = [Unit(c[0]), Unit(c[1]), Unit(c[2]), Unit(c[3])];

@@ -11,6 +11,9 @@ namespace Egap.Pdf.Rendering;
 /// <summary>A shading made ready to paint: the paint in shading space, its bounding box there, and its background.</summary>
 internal sealed record ShadingPaint(Paint? Paint, PdfRectangle? BBox, RgbaF32? Background, PdfDictionary Dictionary, MeshShading? Mesh = null)
 {
+    /// <summary>The background in inks, for plates whose ink set its colour space prints on.</summary>
+    public InkColor? InkBackground { get; init; }
+
     private Picture? picture;
 
     private Picture? boxed;
@@ -80,11 +83,14 @@ internal static class Shadings
         // A space whose numbers cannot be used, such as a range that ends before it starts, is found here and not while painting.
         _ = Convert(space, []);
         RgbaF32? background = dictionary.Get<PdfArray>("Background") is PdfArray bg ? Convert(space, Numbers(bg), transfer) : null;
+        InkColor? inked = dictionary.Get<PdfArray>("Background") is PdfArray back && inks?.Plan(space) is InkPlan { PaintsNothing: false } under
+            ? under.Color(Padded(Numbers(back), space.Components))
+            : null;
         int type = (int)(dictionary.GetInt("ShadingType") ?? 0);
         if (type is >= 4 and <= 7)
         {
             return shading is PdfStream mesh
-                ? new ShadingPaint(null, box, background, dictionary, MeshShading.Read(mesh, type, space, inks, transfer))
+                ? new ShadingPaint(null, box, background, dictionary, MeshShading.Read(mesh, type, space, inks, transfer)) { InkBackground = inked }
                 : throw new InvalidDataException("A mesh shading is not a stream.");
         }
 
@@ -92,7 +98,7 @@ internal static class Shadings
         if (type == 1 && inks?.Plan(space) is InkPlan { PaintsNothing: false } plan)
         {
             FunctionShading function = Function(dictionary, space, null);
-            return new ShadingPaint(null, box, background, dictionary, MeshShading.Sampled(function.Function, space, function.Domain, function.Matrix, plan));
+            return new ShadingPaint(null, box, background, dictionary, MeshShading.Sampled(function.Function, space, function.Domain, function.Matrix, plan)) { InkBackground = inked };
         }
 
         Paint paint = type switch
@@ -102,7 +108,7 @@ internal static class Shadings
             3 => Radial(dictionary, space, inks, transfer),
             _ => throw new InvalidDataException($"The shading type {type} is not known."),
         };
-        return new ShadingPaint(paint, box, background, dictionary);
+        return new ShadingPaint(paint, box, background, dictionary) { InkBackground = inked };
     }
 
     /// <summary>A colour in the shading's space as sRGB, through the transfer function when there is one; components past the space's count are ignored.</summary>
@@ -208,6 +214,13 @@ internal static class Shadings
     {
         PdfArray? extend = d.Get<PdfArray>("Extend");
         return (extend?.Count > 0 && extend[0].Resolve() is PdfBoolean { Value: true }, extend?.Count > 1 && extend[1].Resolve() is PdfBoolean { Value: true });
+    }
+
+    private static double[] Padded(double[] numbers, int components)
+    {
+        double[] padded = new double[Math.Max(components, 1)];
+        numbers.AsSpan(0, Math.Min(numbers.Length, padded.Length)).CopyTo(padded);
+        return padded;
     }
 
     private static double[] Numbers(PdfArray? array)

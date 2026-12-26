@@ -266,7 +266,7 @@ internal sealed class PsType3Face(PdfDocument document, double em)
     public double Em { get; private set; } = em;
 
     private readonly List<PdfType3Font> fonts = [];
-    private readonly Dictionary<long, (int Font, byte Code)> slots = [];
+    private readonly Dictionary<long, (int Font, byte Code, (double W1x, double W1y, double Vx, double Vy)? Vertical)> slots = [];
 
     /// <summary>The glyphs built for every show, by their content too, so equal ones share a code.</summary>
     private readonly Dictionary<(long Selector, string Content), (int Font, byte Code)> uncached = [];
@@ -281,10 +281,11 @@ internal sealed class PsType3Face(PdfDocument document, double em)
     public int FontCount => fonts.Count;
 
     /// <summary>A cached glyph captured before: the PDF font and code that show it, and its advance in glyph space.</summary>
-    public bool TryGet(long selector, out PdfReference font, out byte code, out double wx, out double wy)
+    public bool TryGet(long selector, out PdfReference font, out byte code, out double wx, out double wy, out (double W1x, double W1y, double Vx, double Vy)? vertical)
     {
-        if (slots.TryGetValue(selector, out (int Font, byte Code) slot))
+        if (slots.TryGetValue(selector, out (int Font, byte Code, (double W1x, double W1y, double Vx, double Vy)? Vertical) slot))
         {
+            vertical = slot.Vertical;
             PdfType3Font f = fonts[slot.Font];
             font = f.Reference;
             code = slot.Code;
@@ -295,6 +296,7 @@ internal sealed class PsType3Face(PdfDocument document, double em)
         font = null!;
         code = 0;
         wx = wy = 0;
+        vertical = null;
         return false;
     }
 
@@ -303,7 +305,7 @@ internal sealed class PsType3Face(PdfDocument document, double em)
     /// the same content as before gives that one's code. <paramref name="preferredCode"/> is the code a simple font shows it by, kept so text extraction
     /// reads codes as the program wrote them; CIDs (-1) take the next free code, in a new PDF font when one is full.
     /// </summary>
-    public (PdfReference Font, byte Code) Add(long selector, bool cached, int preferredCode, string? glyphName, string? text, byte[] content, PdfDictionary resources, double wx, double wy, double[]? box, out bool added)
+    public (PdfReference Font, byte Code) Add(long selector, bool cached, int preferredCode, string? glyphName, string? text, byte[] content, PdfDictionary resources, double wx, double wy, double[]? box, out bool added, (double W1x, double W1y, double Vx, double Vy)? vertical = null)
     {
         // Resource names are the document's, so equal content uses equal resources.
         (long, string) contentKey = (selector, cached ? "" : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)));
@@ -365,7 +367,7 @@ internal sealed class PsType3Face(PdfDocument document, double em)
         font.Add((byte)code, glyphName, text, content, resources, wx, wy, box);
         if (cached)
         {
-            slots[selector] = (index, (byte)code);
+            slots[selector] = (index, (byte)code, vertical);
         }
         else
         {
@@ -414,6 +416,15 @@ internal sealed class PsType3Face(PdfDocument document, double em)
             string name = glyphName is { Length: > 0 and < 100 } && Array.IndexOf(names, glyphName) < 0 && !glyphName.Contains(' ', StringComparison.Ordinal)
                 ? glyphName
                 : "g" + code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (name != glyphName)
+            {
+                // The program's own glyphs may be named this way too.
+                string made = name;
+                for (int n = 2; Array.IndexOf(names, name) >= 0; n++)
+                {
+                    name = made + "." + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
             names[code] = name;
             texts[code] = text;
             PdfStream proc = new();

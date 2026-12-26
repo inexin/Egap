@@ -71,8 +71,10 @@ public sealed record PdfAConvertOptions
     public bool AllowFontSubstitution { get; init; }
 
     /// <summary>
-    /// The ICC profile of the output intent added to a file that has none, such as a CMYK printing profile for a file that
-    /// paints in DeviceCMYK. Left out, the intent is sRGB, which suits RGB and gray content only (design Q12).
+    /// The ICC profile of the output intent given to a file without a PDF/A one, or whose PDF/A intents name different
+    /// profiles, such as a CMYK printing profile for a file that paints in DeviceCMYK. Left out, the first profile of the
+    /// file's output intents that suits the colours it paints is kept; without one the intent is sRGB, which suits RGB and
+    /// gray content only (design Q12).
     /// </summary>
     public ReadOnlyMemory<byte>? OutputIntentProfile { get; init; }
 
