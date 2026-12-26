@@ -414,7 +414,6 @@ internal static class SheetObjectWriter
             element.SetAttributeValue("count", Attr(sheet.Tables.Count));
             foreach (SheetTable table in sheet.Tables)
             {
-                table.SyncColumns();
                 string id;
                 if (table.Source is { } read && table.RelationshipId is { } readId && relationships.Any(r => r.Id == readId))
                 {

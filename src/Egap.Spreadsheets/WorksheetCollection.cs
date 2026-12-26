@@ -77,14 +77,17 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
     public bool Remove(Worksheet sheet)
     {
         ArgumentNullException.ThrowIfNull(sheet);
-        if (!sheets.Remove(sheet))
+        int at = sheets.IndexOf(sheet);
+        if (at < 0)
         {
             return false;
         }
 
+        string[] order = [.. sheets.Select(s => s.Name)];
+        sheets.RemoveAt(at);
         workbook.Names.RemoveLocalTo(sheet);
         sheet.Detach();
-        workbook.SheetRemoved(sheet.Name);
+        workbook.SheetRemoved(sheet.Name, order);
         workbook.Recompile();
         return true;
     }

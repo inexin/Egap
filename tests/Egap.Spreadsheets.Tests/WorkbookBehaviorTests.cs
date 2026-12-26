@@ -237,6 +237,41 @@ public sealed class WorkbookBehaviorTests
         Assert.Equal("Region2", sheet["B1"].Value.Text);
     }
 
+    [Theory]
+    [InlineData(WorkbookFormat.Xlsx)]
+    [InlineData(WorkbookFormat.Ods)]
+    public void ASaveNamesAColumnEverywhereBeforeItWritesAnything(WorkbookFormat format)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet first = book.Worksheets[0];
+        Worksheet second = book.Worksheets.Add("Data");
+        Column(second, "A1", "Qty", 2, 3);
+        second.Tables.Add("A1:A3", "T");
+        first["A1"].Formula = "SUM(T[Qty])";
+        book.Names.Add("Total", "SUM(T[Qty])");
+        first.ConditionalFormats.Add("A1", ConditionalFormatRule.Expression("SUM(T[Qty])>0", Red));
+        first.DataValidations.Add(RangeAddress.Parse("B1"), DataValidationType.Custom, "SUM(T[Qty])>0");
+        second["A1"].Value = "Amount";
+
+        byte[] saved = Save(book, format);
+        if (format == WorkbookFormat.Xlsx)
+        {
+            using ZipArchive zip = new(new MemoryStream(saved));
+            foreach (string name in (string[])["xl/workbook.xml", Sheet1])
+            {
+                using StreamReader reader = new(zip.GetEntry(name)!.Open(), Encoding.UTF8);
+                string xml = reader.ReadToEnd();
+                Assert.DoesNotContain("Qty", xml, StringComparison.Ordinal);
+                Assert.Contains("T[Amount]", xml, StringComparison.Ordinal);
+            }
+        }
+
+        Workbook loaded = Workbook.Load(new MemoryStream(saved));
+        loaded.CalculateFull();
+        Assert.Equal(5, loaded.Worksheets[0]["A1"].Value.Number);
+        Assert.Equal(saved, Save(book, format));
+    }
+
     [Fact]
     public void ANumberTypedIntoATableHeaderNamesTheColumn()
     {
@@ -577,6 +612,38 @@ public sealed class WorkbookBehaviorTests
         Assert.Equal("#REF!", book.Names.Single().Formula);
     }
 
+    [Theory]
+    [InlineData("Alpha", "SUM('B 2:Delta'!A1)", 9)]
+    [InlineData("Delta", "SUM(Alpha:Gamma!A1)", 6)]
+    [InlineData("Gamma", "SUM(Alpha:Delta!A1)", 7)]
+    [InlineData("Alpha,B 2,Gamma", "SUM(Delta!A1)", 4)]
+    [InlineData("Delta,Gamma,B 2", "SUM(Alpha!A1)", 1)]
+    [InlineData("Alpha,B 2,Gamma,Delta", "SUM(#REF!)", null)]
+    public void RemovingTheEndSheetOfAReferenceAcrossSheetsNarrowsIt(string removed, string formula, int? sum)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet summary = book.Worksheets[0];
+        summary.Name = "Out";
+        string[] names = ["Alpha", "B 2", "Gamma", "Delta"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            book.Worksheets.Add(names[i])["A1"].Value = i + 1;
+        }
+
+        summary["A1"].Formula = "SUM(Alpha:Delta!A1)";
+        book.Names.Add("Across", "Alpha:Delta!$A$1");
+        book.Calculate();
+        foreach (string name in removed.Split(','))
+        {
+            book.Worksheets.Remove(book.Worksheets[name]);
+        }
+
+        book.Calculate();
+        Assert.Equal(formula, summary["A1"].Formula);
+        Assert.Equal(formula["SUM(".Length..^1].Replace("A1", "$A$1", StringComparison.Ordinal), book.Names.Single().Formula);
+        Assert.Equal(sum is { } number ? number : CellValue.FromError(CellError.Reference), summary["A1"].Value);
+    }
+
     [Fact]
     public void MovingASheetRecalculatesReferencesAcrossSheets()
     {
@@ -637,6 +704,13 @@ public sealed class WorkbookBehaviorTests
     {
         using MemoryStream stream = new();
         book.Save(stream);
+        return stream.ToArray();
+    }
+
+    private static byte[] Save(Workbook book, WorkbookFormat format)
+    {
+        using MemoryStream stream = new();
+        book.Save(stream, new WorkbookSaveOptions { Format = format });
         return stream.ToArray();
     }
 

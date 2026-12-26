@@ -175,8 +175,12 @@ public sealed partial class Workbook
         Calculator = null;
     }
 
-    /// <summary>Turns references to a sheet that is gone into <c>#REF!</c>, as Excel does when a sheet is deleted.</summary>
-    internal void SheetRemoved(string name) => RewriteFormulas((text, _, cell) => Formulas.SheetRemove.Apply(text, cell ?? default, name), links: false);
+    /// <summary>
+    /// Turns references to a sheet that is gone into <c>#REF!</c> and narrows 3-D references that ended at it, as Excel does
+    /// when a sheet is deleted. <paramref name="order"/> is the sheets' names in tab order, the removed one still among them.
+    /// </summary>
+    internal void SheetRemoved(string name, IReadOnlyList<string> order) =>
+        RewriteFormulas((text, _, cell) => Formulas.SheetRemove.Apply(text, cell ?? default, name, order), links: false);
 
     /// <summary>Writes a table's new name into whatever refers to the table.</summary>
     internal void TableRenamed(string from, string to)
@@ -696,6 +700,16 @@ public sealed partial class Workbook
         if (encrypt && format == WorkbookFormat.Fods)
         {
             throw new NotSupportedException("A flat FODS file cannot be encrypted; save as ODS or OTS to use a password.");
+        }
+
+        // A header cell that changed names its column now: that rewrites the formulas, rules and references that use the
+        // name, wherever they are, so it is done for every table before any part is written.
+        foreach (Worksheet sheet in Worksheets)
+        {
+            foreach (SheetTable table in sheet.Tables)
+            {
+                table.SyncColumns();
+            }
         }
 
         if (format is WorkbookFormat.Ods or WorkbookFormat.Ots or WorkbookFormat.Fods)
