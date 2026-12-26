@@ -28,16 +28,19 @@ The reader follows the OpenDocument 1.3 specification and what LibreOffice write
 - Character and paragraph formatting: fonts, sizes, colours, highlighting, underlines and strikes, raised and lowered
   text, spacing, scaling, caps, hidden text, languages, alignment, indents, spacing, line height, borders, shading,
   tab stops, keeping together and with the next paragraph, widows and orphans, and page and column breaks.
-- Lists from list styles, with each level's numbering, labels and indents; a new list restarts its numbers, and a list
-  that continues another (`text:continue-numbering`, `text:continue-list`) goes on counting. Headings are numbered by
-  the outline style.
+- Lists from list styles, with each level's numbering, labels and indents, numbered paragraphs too; a new list restarts
+  its numbers, and a list that continues another (`text:continue-numbering`, `text:continue-list`) goes on counting.
+  Headings are numbered by the outline style, and restart where the file says.
 - Tables with their columns, header rows, cells spanning columns and rows, nested tables, borders, shading, padding
   and alignment.
 - Page styles as sections: each master page's size, orientation, margins, columns and page numbering, its headers and
-  footers, and a different first page or left page. Sections with columns become continuous sections.
+  footers, and a different first page or left page. Sections and indexes with columns become continuous sections. Hidden
+  sections are left out with a warning, and saving as ODT keeps them.
 - Footnotes and endnotes, comments with their ranges, authors, dates and whether they are resolved, bookmarks, and links.
 - Fields as Word's fields: page numbers and counts, dates and times, document information, file names, chapters,
-  sequences, references to bookmarks, sequences and notes, custom properties and mail merge columns. A table of contents
+  sequences, references to bookmarks, sequences and notes, custom properties and mail merge columns. The number of the
+  next or previous page, or one counted on from the page's own, is a formula field such as `{ = { PAGE } + 1 }`, which
+  the layout shows with its stored number, with a warning. A table of contents
   or other index is a `TOC` field holding its entries. Fields Word has nothing like, such as variables, keep their text.
 - Tracked insertions and deletions with their authors and dates, a deletion that spans paragraphs too, and inserted and
   deleted table rows as LibreOffice marks them. Tracked formatting changes are read as accepted, with a warning.
@@ -50,7 +53,9 @@ The reader follows the OpenDocument 1.3 specification and what LibreOffice write
   of its own, so `RunFormat.CombineUpright` is not written.
 - Frames: pictures (stored in the package or, in a flat file, inline), text boxes, rectangles, ellipses and lines,
   inline or floating, placed and wrapped as the frame says. A frame holding only a table, as LibreOffice writes Word's
-  floating tables, is a floating table. A picture that is a PDF file, as LibreOffice stores PDF images, reads as a PDF
+  floating tables, is a floating table. A frame's padding is a text box's insets, and a link around a frame (`draw:a`)
+  a `Hyperlink`. A text box keeps its rotation; a turned picture is shown unturned, with a warning. A picture that is a
+  PDF file, as LibreOffice stores PDF images, reads as a PDF
   picture of its first page, with the frame's replacement image in `Picture.Fallback`.
 
 Charts, formulas and other embedded objects come in as islands that keep their markup and draw the picture the file
@@ -90,15 +95,18 @@ specification and writes what the reader reads:
   outline level.
 - Sections as master pages and page layouts, with their headers and footers, a different first page (as ODF 1.3 writes
   it, or as a first master page for ODF 1.2) and different left pages, page numbering and columns. A continuous section
-  with columns is a `text:section`.
+  with columns is a `text:section`, and so is the section before it when it has columns too. Headers of continuous
+  sections, odd and even page starts and vertical alignment get a warning.
 - Tables with their columns, header rows and spans (as covered cells), nested tables, borders, shading and padding.
-  Cells spanning past 1,024 columns are narrowed, with a warning.
-- Footnotes and endnotes, comments with their ranges, bookmarks, links, and tracked insertions and deletions, a deletion
+  Cells spanning past 1,024 columns are narrowed, and rows that start or end partway across the table are filled with
+  empty cells, with a warning.
+- Footnotes and endnotes, comments with their ranges and replies (as LibreOffice writes them), bookmarks, links, and tracked insertions and deletions, a deletion
   across paragraphs too. Inserted and deleted table rows are marked as LibreOffice marks them. Moves are written as a
   deletion and an insertion, with a `MovesSplit` warning, and tracked format changes as accepted, with a
   `ChangesAccepted` warning.
 - Fields as OpenDocument's own where there is one: page numbers and counts, dates and times, document information,
-  references to bookmarks and notes, sequences and the table of contents. Other fields keep their last result, with a
+  references to bookmarks and notes, sequences (a sequence numbered by chapter keeps its number as text) and the table
+  of contents. Other fields keep their last result, with a
   warning, and so does a field whose result holds tracked changes, which are kept.
 - Pictures (stored in the package, inline in a flat file), text boxes, rectangles, ellipses and lines. A PDF picture is
   stored as a one-page PDF file with a PNG replacement in the same frame (`Picture.Fallback` when set), as LibreOffice
