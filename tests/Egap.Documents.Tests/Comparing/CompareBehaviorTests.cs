@@ -128,7 +128,7 @@ public sealed class CompareBehaviorTests
         Comment comment = new(b, "A");
         comment.AddParagraph("Why?");
         paragraph.Inlines.Clear();
-        paragraph.AddRun("The clause applies with a long ");
+        paragraph.AddRun("The clause applies with a long renewed and ");
         paragraph.Inlines.Add(new CommentRangeStart(b, comment));
         paragraph.AddRun("new");
         paragraph.Inlines.Add(new CommentRangeEnd(b, comment));
@@ -149,7 +149,7 @@ public sealed class CompareBehaviorTests
         }
 
         Document result = comparison.Document;
-        Assert.Equal(reject ? "The clause applies." : "The clause applies with a long new clause.", string.Concat(result.Descendants<Run>().Where(r => r.GetAncestor<Comment>() is null).Select(r => r.Text)));
+        Assert.Equal(reject ? "The clause applies." : "The clause applies with a long renewed and new clause.", string.Concat(result.Descendants<Run>().Where(r => r.GetAncestor<Comment>() is null).Select(r => r.Text)));
         Assert.Equal(0, result.Revisions.Count);
     }
 
