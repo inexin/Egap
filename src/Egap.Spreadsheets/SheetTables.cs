@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Xml.Linq;
 
+using Egap.Spreadsheets.Formulas;
+
 namespace Egap.Spreadsheets;
 
 /// <summary>The function a table's totals row shows for a column.</summary>
@@ -285,8 +287,8 @@ public sealed class SheetTableCollection : IReadOnlyList<SheetTable>
     internal static void CheckName(Workbook book, string name, SheetTable? renamed)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        bool valid = name.Length <= 255 && (char.IsLetter(name[0]) || name[0] is '_' or '\\')
-            && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '\\')
+        bool valid = name.Length <= 255 && FormulaParser.IsNameStart(name[0])
+            && name.All(c => c is not ('?' or '$') && FormulaParser.IsWordChar(c))
             && !CellAddress.TryParse(name, out _) && !name.Equals("R", StringComparison.OrdinalIgnoreCase) && !name.Equals("C", StringComparison.OrdinalIgnoreCase);
         if (!valid)
         {
