@@ -438,7 +438,7 @@ internal sealed partial class Paginator
             double reserved = hasFootnotes ? NotesRoomOf(items.Where(i => !i.Done).SelectMany(i => i.Item.Blocks)) : 0;
             double foot0 = Math.Max(Math.Min(at + MinSplitRoom, ColumnBottom), ColumnBottom - reserved);
             double room = foot0 - at;
-            (int, double) notes = page!.MarkNotes(column);
+            NoteMark notes = MarkNotes();
             List<(SplitItem Item, List<LayoutBox> Blocks, double Top, double Height)> parts = [];
 
             // The highest last row of the items not done, which rows below wait for; and the items done in this part, taken
@@ -503,7 +503,7 @@ internal sealed partial class Paginator
             if (!atTop && parts.All(p => p.Blocks.Count == 0 && !p.Item.Done))
             {
                 // Nothing of what is left of the line fits here: it starts the next part.
-                page.RestoreNotes(column, notes);
+                RestoreNotes(notes);
                 endPart();
                 at = y;
                 columnX = FollowColumn(items, columnX);

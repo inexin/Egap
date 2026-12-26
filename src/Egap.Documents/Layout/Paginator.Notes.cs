@@ -22,6 +22,25 @@ internal sealed partial class Paginator
     private readonly List<(Footnote Note, Cursor Start)> carriedNotes = [];
     private (PageBuilder? Page, int Column) carriedInto;
 
+    /// <summary>The footnotes of the column and those going on after it, to go back to when what follows is not kept.</summary>
+    private NoteMark MarkNotes()
+    {
+        (int count, double height) = page!.MarkNotes(column);
+        return new NoteMark(count, height, carriedNotes.Count);
+    }
+
+    /// <summary>
+    /// Takes back the footnotes added since <paramref name="mark"/>, with the rest of any that was split, so that laying
+    /// their lines again adds them whole.
+    /// </summary>
+    private void RestoreNotes(NoteMark mark)
+    {
+        page!.RestoreNotes(column, (mark.Count, mark.Height));
+        carriedNotes.RemoveRange(mark.Carried, carriedNotes.Count - mark.Carried);
+    }
+
+    private readonly record struct NoteMark(int Count, double Height, int Carried);
+
     /// <summary>The footnotes referenced in the text between <paramref name="start"/> and <paramref name="end"/>.</summary>
     private static IEnumerable<Footnote> NotesIn(ParagraphContent content, int start, int end)
     {

@@ -562,14 +562,14 @@ internal sealed partial class Paginator
                     Cursor[] start = resume ?? new Cursor[row.Cells.Count];
                     int going = part?.Next.Count ?? 0;
                     List<Merge>? coming = part?.Carried;
-                    (int, double) notes = page!.MarkNotes(column);
+                    NoteMark notes = MarkNotes();
                     RowBox piece = PlaceRow(plan, row, at, room, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !emptyHere, merges: part);
 
                     // Footnotes of the part's lines take room under it: laid again in less when they leave too little.
                     for (int again = 0; again < 3 && at + piece.Bounds.Height > ColumnBottom - reserve + 0.01 && NotesAdded(notes); again++)
                     {
                         room -= at + piece.Bounds.Height - (ColumnBottom - reserve);
-                        page.RestoreNotes(column, notes);
+                        RestoreNotes(notes);
                         part?.Undo(going, coming);
                         piece = PlaceRow(plan, row, at, Math.Max(0, room), start, out next, repeated: false, mayPlaceNothing: !emptyHere, merges: part);
                     }
@@ -584,7 +584,7 @@ internal sealed partial class Paginator
                     }
                     else
                     {
-                        page.RestoreNotes(column, notes);
+                        RestoreNotes(notes);
                         part?.Undo(going, coming);
 
                         if (emptyHere)
@@ -640,7 +640,7 @@ internal sealed partial class Paginator
         return hasFootnotes ? NotesRoomOf(row.Cells.Where(c => c.RowSpan != 0).SelectMany(c => c.Cell.Blocks)) : 0;
     }
 
-    private bool NotesAdded((int Count, double Height) mark) => page!.MarkNotes(column).Count > mark.Count;
+    private bool NotesAdded(NoteMark mark) => page!.MarkNotes(column).Count > mark.Count;
 
     private static bool SameWidths(RowPlan one, RowPlan other)
     {
@@ -1007,7 +1007,7 @@ internal sealed partial class Paginator
                                 if (forced || (mayBreak && (within is not null || (page is not null && row.Height > page.Geometry.BodyBottom - page.Geometry.BodyTop + 0.01))))
                                 {
                                     Cursor[] from = within ?? new Cursor[row.Cells.Count];
-                                    (int Count, double Height) notes = measuring == 0 && page is not null ? page.MarkNotes(column) : default;
+                                    NoteMark notes = measuring == 0 && page is not null ? MarkNotes() : default;
                                     RowBox piece = PlaceRow(plan, row, rowTop, limit - (rowTop - top), from, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced);
                                     if (next is not null && piece.Bounds.Height > 0.01 && Progressed(from, next) && (forced || EachProgressed(row, from, next)))
                                     {
@@ -1017,9 +1017,9 @@ internal sealed partial class Paginator
                                         return (boxes, rowTop - top, new Cursor(b, r, next));
                                     }
 
-                                    if (measuring == 0)
+                                    if (measuring == 0 && page is not null)
                                     {
-                                        page?.RestoreNotes(column, notes);
+                                        RestoreNotes(notes);
                                     }
                                 }
 

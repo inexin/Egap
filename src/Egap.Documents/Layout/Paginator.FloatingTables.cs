@@ -281,7 +281,7 @@ internal sealed partial class Paginator
             {
                 Cursor[] start = resume ?? new Cursor[row.Cells.Count];
                 bool forced = placed == 0 && !mayMove;
-                (int, double) notes = page.MarkNotes(column);
+                NoteMark notes = MarkNotes();
                 RowBox piece = PlaceRow(plan, row, at, bottom - at, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced, merges: part);
                 if (next is not null && piece.Bounds.Height > 0.01 && Progressed(start, next) && (forced || EachProgressed(row, start, next)))
                 {
@@ -292,7 +292,7 @@ internal sealed partial class Paginator
                 }
                 else
                 {
-                    page.RestoreNotes(column, notes);
+                    RestoreNotes(notes);
                 }
             }
 

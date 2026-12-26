@@ -1,4 +1,4 @@
-using Egami.Fonts.Layout;
+﻿using Egami.Fonts.Layout;
 
 using Egap.Documents.Layout;
 
@@ -74,5 +74,62 @@ public sealed class LongFootnoteTests
 
         Assert.Same(layout.Pages[0], Assert.Single(layout.FindBoxes(picture)).Page);
         Assert.EndsWith("on page 1", TextOf(layout.Pages[0].Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Notes)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("cell", false)]
+    [InlineData("cell", true)]
+    [InlineData("floating table", false)]
+    [InlineData("floating table", true)]
+    [InlineData("flex item", false)]
+    [InlineData("flex item", true)]
+    [InlineData("grid item", false)]
+    [InlineData("grid item", true)]
+    [InlineData("boxed group", false)]
+    [InlineData("boxed group", true)]
+    public void ALongFootnoteOfTextInATableOrContainerIsDrawnWhole(string holder, bool afterText)
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        section.PageSetup.PageHeight = 400;
+        if (afterText)
+        {
+            section.Body.AddParagraph("before");
+        }
+
+        Paragraph paragraph = holder switch
+        {
+            "cell" => CellOf(section.Body.AddTable(1, 1)),
+            "floating table" => CellOf(Floating(section.Body.AddTable(1, 1))),
+            "flex item" => section.Body.Blocks.Add(new FlexContainer(document)).AddItem().AddParagraph("noted"),
+            "grid item" => section.Body.Blocks.Add(new GridContainer(document)).AddItem().AddParagraph("noted"),
+            _ => Boxed(section.Body.Blocks.Add(new ContentControl(document))),
+        };
+        Footnote note = paragraph.AddFootnote("note line 0");
+        List<Paragraph> noted = [(Paragraph)note.Story.Blocks[0]];
+        for (int i = 1; i < 90; i++)
+        {
+            noted.Add((Paragraph)note.Story.AddParagraph($"note line {i}"));
+        }
+
+        section.Body.AddParagraph("after");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.All(noted, p => Assert.Single(layout.FindBoxes(p), b => b.Box is LineBox));
+
+        static Paragraph CellOf(Table table) => table.Rows[0].Cells[0].AddParagraph("noted");
+
+        static Table Floating(Table table)
+        {
+            table.Format.Position = new TablePosition();
+            return table;
+        }
+
+        static Paragraph Boxed(ContentControl control)
+        {
+            control.Box = BoxStyle.Padded(4);
+            return control.AddParagraph("noted");
+        }
     }
 }
