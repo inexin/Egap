@@ -45,6 +45,9 @@ internal sealed class PptBuilder
     /// <summary>A PNG picture for the first slide, in the Pictures stream; null for none.</summary>
     public byte[]? Picture { get; set; }
 
+    /// <summary>The picture's blip record, in place of the one made from <see cref="Picture"/>.</summary>
+    public byte[]? PictureRecord { get; set; }
+
     /// <summary>A WAV sound the picture plays (an ExWAVAudioEmbeddedContainer and the SoundCollectionContainer); needs <see cref="Picture"/>.</summary>
     public byte[]? Sound { get; set; }
 
@@ -156,7 +159,7 @@ internal sealed class PptBuilder
         }
 
         byte[] document = stream.ToArray();
-        byte[]? pictures = Picture is null ? null : Blip(Picture);
+        byte[]? pictures = Picture is null ? null : PictureRecord ?? Blip(Picture);
         if (encryptor is not null)
         {
             // Each persist object, its record header too, is one run of the key of its id; the user edit and the
@@ -247,7 +250,7 @@ internal sealed class PptBuilder
         byte[] fbse = new byte[36];
         fbse[0] = 6;
         fbse[1] = 6;
-        BinaryPrimitives.WriteInt32LittleEndian(fbse.AsSpan(20), 8 + 17 + Picture!.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(fbse.AsSpan(20), PictureRecord?.Length ?? (8 + 17 + Picture!.Length));
         BinaryPrimitives.WriteInt32LittleEndian(fbse.AsSpan(24), 1);
         BinaryPrimitives.WriteInt32LittleEndian(fbse.AsSpan(28), 0);
         byte[] dgg = Container(0xF000, Record(0xF006, Ints(2048, 2, 1, 1), 0), Container(0xF001, 1, Record(0xF007, fbse, 6, 2)));

@@ -36,7 +36,9 @@ internal sealed class PptReader
     private readonly Dictionary<int, string> slidePartsById = [];
     private readonly List<string> slidePartsByNumber = [];
     private readonly List<MasterInfo> masters = [];
-    private List<ImageData?> blips = [];
+    // Where the drawing group's pictures lie: each is read when a shape uses it.
+    private List<(byte[] Data, int Start, int End)?> blips = [];
+    private readonly OfficeArtPictures pictures;
     private PptMasterStyle?[] documentStyles = new PptMasterStyle?[9];
 
     // The document's header and footer settings for slides, and the slides to give the placeholders of their settings.
@@ -57,6 +59,11 @@ internal sealed class PptReader
         this.file = file;
         Limits = limits;
         roundTripBytes = limits.MaxTotalSize;
+
+        // As for a Word document's pictures, a part's ratio limit holds for them against the whole file.
+        long fileLength = (long)file.Stream.Length + file.Pictures.Length;
+        pictures = new OfficeArtPictures(Math.Min(limits.MaxPartSize, 1L << 28),
+            (long)Math.Min(limits.MaxTotalSize, Math.Max(1 << 20, fileLength * limits.MaxCompressionRatio)));
         Package = PptxPackage.Create();
         Defaults = new OfficeArtShape();
     }
@@ -114,7 +121,8 @@ internal sealed class PptReader
     }
 
     /// <summary>A picture of the blip store by its 1-based index (a pib), or null.</summary>
-    public ImageData? Blip(int pib) => pib >= 1 && pib <= blips.Count ? blips[pib - 1] : null;
+    public ImageData? Blip(int pib) =>
+        pib >= 1 && pib <= blips.Count && blips[pib - 1] is { } place ? pictures.Blip(place.Data, place.Start, place.End) : null;
 
     /// <summary>The part name of a picture in the package (adding it once by <paramref name="key"/>), or null when Egap draws no such picture.</summary>
     public string? Media(byte[] bytes, object key)
@@ -538,7 +546,7 @@ internal sealed class PptReader
             return;
         }
 
-        blips = OfficeArt.Store(dgg.Data, dgg.Start, dgg.End, file.Pictures, Limits.MaxPartSize);
+        blips = OfficeArt.Store(dgg.Data, dgg.Start, dgg.End, file.Pictures);
         Defaults = OfficeArt.Defaults(dgg.Data, dgg.Start, dgg.End);
     }
 

@@ -49,6 +49,27 @@ public sealed class PptLimitTests
     }
 
     [Fact]
+    public void PicturesInflatingBeyondTheRatioLimitAreRefused()
+    {
+        // A deflated EMF of 2 MB of zeros, in a file of a few KB.
+        using MemoryStream deflated = new();
+        using (ZLibStream deflater = new(deflated, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            deflater.Write(new byte[2 << 20]);
+        }
+
+        byte[] header = new byte[34];
+        BinaryPrimitives.WriteInt32LittleEndian(header, 2 << 20);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), (int)deflated.Length);
+        PptBuilder builder = OneSlide();
+        builder.Picture = [0];
+        builder.PictureRecord = PptBuilder.Record(0xF01A, [.. new byte[16], .. header, .. deflated.ToArray()], 0x3D4);
+
+        Assert.Single(Load(builder).Slides);
+        Assert.Throws<DocumentLimitException>(() => Load(builder, new DocumentLimits { MaxCompressionRatio = 10 }));
+    }
+
+    [Fact]
     public void ASlideOrMasterListedAgainIsReadOnce()
     {
         PptBuilder builder = OneSlide();

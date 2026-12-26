@@ -250,6 +250,38 @@ public sealed class DocDrawingTests
         Assert.Throws<DocumentLimitException>(() => DocReader.Read(bytes, new DocumentLimits { MaxCompressionRatio = 10 }, out _));
     }
 
+    [Fact]
+    public void ABlipStoreIsReadWithoutDecodingItsPictures()
+    {
+        // Eight store entries, each with its blip: a megabyte of stored metafile apiece.
+        byte[] header = new byte[34];
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), 1 << 20);
+        header[32] = 0xFE;
+        byte[] blip = Record(0, 0x3D4, 0xF01A, new byte[16], header, new byte[1 << 20]);
+        byte[] entry = Record(2, 6, 0xF007, new byte[36], blip);
+        byte[] group = Container(0xF000, Container(0xF001, [.. Enumerable.Repeat(entry, 8)]));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        int count = OfficeArt.Store(group, 0, group.Length, []).Count;
+
+        Assert.Equal(8, count);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 64 * 1024);
+    }
+
+    [Fact]
+    public void PicturesThatCannotBeInflatedCountAgainstTheTotal()
+    {
+        // A stored deflate block that ends in an invalid one: nothing comes of it, after its bytes were read.
+        byte[] data = [0x78, 0x01, 0x00, 0x04, 0x00, 0xFB, 0xFF, 1, 2, 3, 4, 0x07];
+        byte[] header = new byte[34];
+        BinaryPrimitives.WriteInt32LittleEndian(header, 4096);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), data.Length);
+        byte[] blip = Record(0, 0x3D4, 0xF01A, new byte[16], header, data);
+        OfficeArtPictures pictures = new(1 << 20, 1000);
+
+        Assert.Throws<DocumentLimitException>(() => pictures.Blip(blip, 0, blip.Length));
+    }
+
     private static byte[] Anchor(int spid) => [.. Int(spid), .. Int(0), .. Int(0), .. Int(1440), .. Int(1440), .. BitConverter.GetBytes((ushort)0), .. Int(0)];
 
     [Fact]
