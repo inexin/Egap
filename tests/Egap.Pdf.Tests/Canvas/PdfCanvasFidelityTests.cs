@@ -2,8 +2,8 @@ using System.Numerics;
 using System.Text;
 
 using Egami;
-using Egami.Drawing;
 using Egami.Colors;
+using Egami.Drawing;
 using Egami.Fonts;
 using Egami.Operations;
 using Egami.Pixels;
