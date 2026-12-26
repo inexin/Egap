@@ -61,7 +61,7 @@ internal abstract class BlockCache : PdfSource
                 recent.Remove(node);
                 recent.AddFirst(node);
                 chunk = node.Value.Bytes;
-                return true;
+                return position - chunkStart < chunk.Count;
             }
 
             int count = (int)Math.Min(blockSize, Length - chunkStart);
@@ -69,7 +69,7 @@ internal abstract class BlockCache : PdfSource
             int read = ReadBlock(chunkStart, bytes);
             BlockReads++;
             chunk = new ArraySegment<byte>(bytes, 0, read);
-            if (read == 0)
+            if (position - chunkStart >= read)
             {
                 // The file shrank under us; report the end rather than spin.
                 return false;

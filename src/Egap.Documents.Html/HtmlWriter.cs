@@ -25,6 +25,11 @@ internal sealed partial class HtmlWriter
     private readonly List<Footnote> notes = [];
     private readonly HashSet<Style> used = [];
     private readonly Dictionary<Style, string> classNames = [];
+    private readonly HashSet<string> classesTaken = new(StringComparer.Ordinal);
+
+    // Inside a table that runs right to left, where what runs left to right says so; whether a row was marked as changed.
+    private bool insideRightToLeft;
+    private bool markedRows;
 
     // Markup view: each author's place in the palette, the authors whose colours the style sheet needs, and the change
     // whose ins or del element is open.
@@ -116,9 +121,16 @@ internal sealed partial class HtmlWriter
             }
 
             css.Append(Invariant, $" margin: {Points(setup.MarginTop ?? 72)} {Points(setup.MarginRight ?? 72)} {Points(setup.MarginBottom ?? 72)} {Points(setup.MarginLeft ?? 72)};");
-            HeaderFooterBoxes(document.Sections[0], css);
+            (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields = Fields();
+            Section first = document.Sections[0];
+            HeaderFooterBoxes(first, css, fields);
             css.Append(" }\n");
-            FirstPageBoxes(document.Sections[0], css);
+            FirstPageBoxes(first, css, fields);
+            EvenPageBoxes(first, css, fields);
+            if (document.Sections.Skip(1).Any(s => Differs(s, setup)))
+            {
+                warnings.Add(ConversionWarningKind.PageLayoutDropped, "the page setup, headers and footers of later sections");
+            }
         }
 
         // The style classes carry everything; the browser's own heading and paragraph defaults are reset.
@@ -136,6 +148,11 @@ internal sealed partial class HtmlWriter
         }
 
         css.Append("body {").Append(Declarations(body)).Append(" }\n");
+        if (markedRows)
+        {
+            css.Append("tr.egap-row-deleted > * { text-decoration: line-through; }\ntr.egap-row-inserted > * { text-decoration: underline; }\n");
+        }
+
         if (authorsUsed is not null)
         {
             css.Append(".egap-format-change { text-decoration: underline dotted; }\n");
@@ -195,16 +212,43 @@ internal sealed partial class HtmlWriter
             }
 
             name = clean.ToString();
+            for (int i = 2; !classesTaken.Add(name); i++)
+            {
+                name = clean.ToString() + "-" + i.ToString(Invariant);
+            }
+
             classNames[style] = name;
         }
 
         return name;
     }
 
-    private void HeaderFooterBoxes(Section section, StringBuilder css)
+    /// <summary>The kinds of the document's fields and the nodes of its page number results, which counters stand for.</summary>
+    private (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) Fields()
     {
-        Dictionary<FieldStart, FieldKind> kinds = document.GetFields().ToDictionary(f => f.Start, f => f.Kind);
-        foreach ((HeaderFooterKind kind, MarginBoxPosition position) in (ReadOnlySpan<(HeaderFooterKind, MarginBoxPosition)>)[(HeaderFooterKind.HeaderPrimary, MarginBoxPosition.TopCenter), (HeaderFooterKind.FooterPrimary, MarginBoxPosition.BottomCenter)])
+        Dictionary<FieldStart, FieldKind> kinds = [];
+        HashSet<Node> pageResults = [];
+        foreach (Field field in document.GetFields())
+        {
+            kinds[field.Start] = field.Kind;
+            if (field.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages)
+            {
+                pageResults.UnionWith(field.ResultNodes);
+            }
+        }
+
+        return (kinds, pageResults);
+    }
+
+    private static readonly (HeaderFooterKind Primary, HeaderFooterKind First, HeaderFooterKind Even, MarginBoxPosition Position)[] RunningStories =
+    [
+        (HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderFirst, HeaderFooterKind.HeaderEven, MarginBoxPosition.TopCenter),
+        (HeaderFooterKind.FooterPrimary, HeaderFooterKind.FooterFirst, HeaderFooterKind.FooterEven, MarginBoxPosition.BottomCenter),
+    ];
+
+    private void HeaderFooterBoxes(Section section, StringBuilder css, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
+    {
+        foreach ((HeaderFooterKind kind, _, _, MarginBoxPosition position) in RunningStories)
         {
             if (section.HeadersFooters[kind] is not { } story || section.MarginBoxes[position] is not null)
             {
@@ -212,45 +256,98 @@ internal sealed partial class HtmlWriter
             }
 
             // A header or footer of text and page numbers becomes a margin box; anything more is left out.
-            string text = ContentOf(story, kinds);
+            string text = StoryContent(story, fields);
             if (text.Length > 0)
             {
                 css.Append(' ').Append('@').Append(BoxName(position)).Append(" { content: ").Append(text).Append("; }");
-            }
-
-            if (story.Descendants<Picture>().Any() || story.Descendants<Table>().Any())
-            {
-                warnings.Add(ConversionWarningKind.PageLayoutDropped, "pictures and tables in headers and footers");
             }
         }
 
         foreach (MarginBox box in section.MarginBoxes.Where(b => !b.FirstPage))
         {
-            MarginBoxRule(box, kinds, css);
+            MarginBoxRule(box, fields, css);
         }
     }
 
-    /// <summary>The first page's own margin boxes, as an @page :first rule.</summary>
-    private void FirstPageBoxes(Section section, StringBuilder css)
+    /// <summary>A header's or footer's text as a CSS content value, with a warning for what a margin box cannot hold.</summary>
+    private string StoryContent(HeaderFooter story, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
     {
-        if (!section.MarginBoxes.Any(b => b.FirstPage))
+        if (story.Descendants<Picture>().Any() || story.Descendants<Table>().Any())
+        {
+            warnings.Add(ConversionWarningKind.PageLayoutDropped, "pictures and tables in headers and footers");
+        }
+
+        return ContentOf(story, fields);
+    }
+
+    /// <summary>The first page's own margin boxes, header and footer, as an @page :first rule.</summary>
+    private void FirstPageBoxes(Section section, StringBuilder css, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
+    {
+        StringBuilder rules = new();
+        foreach (MarginBox box in section.MarginBoxes.Where(b => b.FirstPage))
+        {
+            MarginBoxRule(box, fields, rules);
+        }
+
+        if (section.PageSetup.DifferentFirstPage == true)
+        {
+            OtherPageStories(section, rules, fields, first: true);
+        }
+
+        if (rules.Length > 0)
+        {
+            css.Append("@page :first {").Append(rules).Append(" }\n");
+        }
+    }
+
+    /// <summary>The even pages' header and footer, as an @page :left rule.</summary>
+    private void EvenPageBoxes(Section section, StringBuilder css, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
+    {
+        if (!document.Settings.EvenAndOddHeaders)
         {
             return;
         }
 
-        Dictionary<FieldStart, FieldKind> kinds = document.GetFields().ToDictionary(f => f.Start, f => f.Kind);
-        css.Append("@page :first {");
-        foreach (MarginBox box in section.MarginBoxes.Where(b => b.FirstPage))
+        StringBuilder rules = new();
+        OtherPageStories(section, rules, fields, first: false);
+        if (rules.Length > 0)
         {
-            MarginBoxRule(box, kinds, css);
+            css.Append("@page :left {").Append(rules).Append(" }\n");
         }
-
-        css.Append(" }\n");
     }
 
-    private void MarginBoxRule(MarginBox box, Dictionary<FieldStart, FieldKind> kinds, StringBuilder css)
+    private void OtherPageStories(Section section, StringBuilder rules, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields, bool first)
     {
-        string text = ContentOf(box, kinds);
+        foreach ((HeaderFooterKind primary, HeaderFooterKind firstKind, HeaderFooterKind evenKind, MarginBoxPosition position) in RunningStories)
+        {
+            // A margin box of the style sheet's own stands where the header or footer would.
+            if (section.MarginBoxes.Any(b => b.Position == position && (!b.FirstPage || first)))
+            {
+                continue;
+            }
+
+            string text = section.HeadersFooters[first ? firstKind : evenKind] is { } story ? StoryContent(story, fields) : "";
+            if (text.Length > 0 || section.HeadersFooters[primary] is { } shown && ContentOf(shown, fields).Length > 0)
+            {
+                rules.Append(" @").Append(BoxName(position)).Append(" { content: ").Append(text.Length > 0 ? text : "none").Append("; }");
+            }
+        }
+    }
+
+    /// <summary>Whether a later section has pages unlike the first one's, which the one page rule does not say.</summary>
+    private static bool Differs(Section section, PageSetup first)
+    {
+        PageSetup setup = section.PageSetup;
+        return setup.PageWidth != first.PageWidth || setup.PageHeight != first.PageHeight
+            || (setup.MarginTop ?? 72) != (first.MarginTop ?? 72) || (setup.MarginRight ?? 72) != (first.MarginRight ?? 72)
+            || (setup.MarginBottom ?? 72) != (first.MarginBottom ?? 72) || (setup.MarginLeft ?? 72) != (first.MarginLeft ?? 72)
+            || section.HeadersFooters.Any(h => h.Descendants<Run>().Any() || h.Descendants<Picture>().Any())
+            || section.MarginBoxes.Any();
+    }
+
+    private void MarginBoxRule(MarginBox box, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields, StringBuilder css)
+    {
+        string text = ContentOf(box, fields);
         css.Append(" @").Append(BoxName(box.Position)).Append(" { content: ").Append(text.Length > 0 ? text : box.Blocks.Count > 0 ? "\"\"" : "none").Append(';');
         if (box.Paragraphs.FirstOrDefault() is { } paragraph && paragraph.Format.Alignment is { } alignment && alignment != MarginBox.DefaultAlignment(box.Position))
         {
@@ -282,7 +379,7 @@ internal sealed partial class HtmlWriter
     }
 
     /// <summary>A story's text and page numbers as a CSS content value, paragraphs joined by line breaks.</summary>
-    private static string ContentOf(Story story, Dictionary<FieldStart, FieldKind> kinds)
+    private static string ContentOf(Story story, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
     {
         StringBuilder content = new();
         bool firstParagraph = true;
@@ -294,7 +391,7 @@ internal sealed partial class HtmlWriter
             }
 
             firstParagraph = false;
-            FieldWalk(paragraph.Inlines, content, kinds);
+            FieldWalk(paragraph.Inlines, content, fields);
         }
 
         return content.ToString().Trim();
@@ -321,16 +418,19 @@ internal sealed partial class HtmlWriter
     };
 
     /// <summary>A header's inlines as a CSS content value: strings, with PAGE and NUMPAGES fields as counters.</summary>
-    private static void FieldWalk(NodeCollection<Inline> inlines, StringBuilder content, Dictionary<FieldStart, FieldKind> kinds)
+    private static void FieldWalk(NodeCollection<Inline> inlines, StringBuilder content, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
     {
+        // The open fields, true while in one's code: a field without a separator is all code, and ends at its end mark.
+        Stack<bool> open = new();
         int code = 0;
         foreach (Inline inline in inlines)
         {
             switch (inline)
             {
                 case FieldStart start:
+                    open.Push(true);
                     code++;
-                    FieldKind kind = kinds.GetValueOrDefault(start);
+                    FieldKind kind = fields.Kinds.GetValueOrDefault(start);
                     if (kind == FieldKind.Page)
                     {
                         content.Append(" counter(page)");
@@ -341,13 +441,19 @@ internal sealed partial class HtmlWriter
                     }
 
                     break;
-                case FieldSeparator:
+                case FieldSeparator when open.Count > 0 && open.Peek():
+                    open.Pop();
+                    open.Push(false);
                     code--;
-                    code = Math.Max(0, code);
                     break;
-                case FieldEnd:
+                case FieldEnd when open.Count > 0:
+                    if (open.Pop())
+                    {
+                        code--;
+                    }
+
                     break;
-                case Run run when code == 0 && !InPageField(run):
+                case Run run when code == 0 && !fields.PageResults.Contains(run):
                     content.Append(' ').Append(CssQuote(Printable(run.Text)));
                     break;
                 case Tab:
@@ -355,12 +461,6 @@ internal sealed partial class HtmlWriter
                     break;
             }
         }
-    }
-
-    private static bool InPageField(Run run)
-    {
-        return run.Ancestors().OfType<Paragraph>().FirstOrDefault() is { } paragraph && paragraph.Document.GetFields()
-            .Any(f => f.Kind is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages && f.ResultNodes.Contains(run));
     }
 
     // ---- Blocks -------------------------------------------------------------------------------------------------------
@@ -447,23 +547,34 @@ internal sealed partial class HtmlWriter
     private static void KeepSpaces(Paragraph paragraph, List<(string, string)> css)
     {
         bool lineStart = true, space = false;
+        Stack<bool> fields = new();
         int fieldCode = 0;
         if (Collapses(paragraph.Inlines, ref lineStart, ref space, ref fieldCode))
         {
             css.Add(("white-space", "pre-wrap"));
         }
 
-        static bool Collapses(NodeCollection<Inline> inlines, ref bool lineStart, ref bool space, ref int fieldCode)
+        bool Collapses(NodeCollection<Inline> inlines, ref bool lineStart, ref bool space, ref int fieldCode)
         {
             for (int i = 0; i < inlines.Count; i++)
             {
                 switch (inlines[i])
                 {
                     case FieldStart:
+                        fields.Push(true);
                         fieldCode++;
                         break;
-                    case FieldSeparator:
-                        fieldCode = Math.Max(0, fieldCode - 1);
+                    case FieldSeparator when fields.Count > 0 && fields.Peek():
+                        fields.Pop();
+                        fields.Push(false);
+                        fieldCode--;
+                        break;
+                    case FieldEnd when fields.Count > 0:
+                        if (fields.Pop())
+                        {
+                            fieldCode--;
+                        }
+
                         break;
                     case Run run when fieldCode == 0:
                         foreach (char c in run.Text)
@@ -518,6 +629,10 @@ internal sealed partial class HtmlWriter
         {
             body.Append(" dir=\"rtl\"");
         }
+        else if (insideRightToLeft)
+        {
+            body.Append(" dir=\"ltr\"");
+        }
 
         // Only a bookmark at the paragraph's start is its id; one further in is written in place, as an anchor.
         if (paragraph is { Inlines: [BookmarkStart bookmark, ..] })
@@ -561,9 +676,9 @@ internal sealed partial class HtmlWriter
                     body.Append(Invariant, $" start=\"{number}\"");
                 }
 
-                if (format.Bidi)
+                if (format.Bidi || insideRightToLeft)
                 {
-                    body.Append(" dir=\"rtl\"");
+                    body.Append(format.Bidi ? " dir=\"rtl\"" : " dir=\"ltr\"");
                 }
 
                 body.Append(" style=\"").Append(Attribute(Declarations(listCss).Trim())).Append("\">\n");
@@ -625,6 +740,30 @@ internal sealed partial class HtmlWriter
     private void WriteTable(Table table, int depth)
     {
         TableFormat format = table.GetEffectiveFormat();
+        // The final view shows the changes accepted: a deleted row is no longer there.
+        List<Row> shown = new(table.Rows.Count);
+        foreach (Row row in table.Rows)
+        {
+            if (!markup && row.Revision is { } revision)
+            {
+                warnings.Add(ConversionWarningKind.ChangesAccepted, "tracked changes, written as if accepted");
+                if (revision.Removes)
+                {
+                    continue;
+                }
+            }
+
+            shown.Add(row);
+        }
+
+        if (shown.Count == 0 && table.Rows.Count > 0)
+        {
+            return;
+        }
+
+        // A right-to-left table has its columns from the right, and the model's left and right are its start and end.
+        bool rightToLeft = format.Bidi == true;
+        string start = rightToLeft ? "right" : "left";
         List<(string, string)> css = [];
         if (format.Width is { Unit: WidthUnit.Percent } percent)
         {
@@ -658,19 +797,28 @@ internal sealed partial class HtmlWriter
         }
         else if (format.Indent is { } indent && indent != 0)
         {
-            css.Add(("margin-left", Points(indent)));
+            css.Add(("margin-" + start, Points(indent)));
         }
 
-        AddBorders(css, format.BorderTop, format.BorderRight, format.BorderBottom, format.BorderLeft);
+        AddBorders(css, format.BorderTop, rightToLeft ? format.BorderLeft : format.BorderRight, format.BorderBottom, rightToLeft ? format.BorderRight : format.BorderLeft);
         body.Append("<table");
+        if (rightToLeft || insideRightToLeft)
+        {
+            body.Append(rightToLeft ? " dir=\"rtl\"" : " dir=\"ltr\"");
+        }
+
         if (css.Count > 0)
         {
             body.Append(" style=\"").Append(Attribute(Declarations(css).Trim())).Append('"');
         }
 
         body.Append(">\n");
-        int headerRows = table.Rows.TakeWhile(r => r.Format.IsHeader == true).Count();
-        for (int r = 0; r < table.Rows.Count; r++)
+        bool outer = insideRightToLeft;
+        insideRightToLeft = rightToLeft;
+        int headerRows = shown.TakeWhile(r => r.Format.IsHeader == true).Count();
+        // By grid column, the last row a cell written above reaches.
+        Dictionary<int, int> covered = [];
+        for (int r = 0; r < shown.Count; r++)
         {
             if (r == 0 && headerRows > 0)
             {
@@ -682,13 +830,28 @@ internal sealed partial class HtmlWriter
                 body.Append("</thead>\n<tbody>\n");
             }
 
-            Row row = table.Rows[r];
-            body.Append("<tr>");
-            int column = 0;
-            foreach (Cell cell in row.Cells)
+            Row row = shown[r];
+            WriteRowStart(row);
+            int column = Math.Max(0, row.Format.GridBefore ?? 0);
+            if (column > 0)
             {
+                // The row starts further in, after columns no cell of it is in.
+                body.Append("<td");
+                if (column > 1)
+                {
+                    body.Append(Invariant, $" colspan=\"{column}\"");
+                }
+
+                body.Append(" style=\"border: none; padding: 0\"></td>");
+            }
+
+            for (int c = 0; c < row.Cells.Count; c++)
+            {
+                Cell cell = row.Cells[c];
                 int span = cell.Format.GridSpan ?? 1;
-                if (cell.Format.VerticalMerge == VerticalMerge.Continue)
+                // A cell that continued a merge from a row left out stands for itself.
+                if (cell.Format.VerticalMerge == VerticalMerge.Continue
+                    && (shown.Count == table.Rows.Count || covered.GetValueOrDefault(column, -1) >= r))
                 {
                     column += span;
                     continue;
@@ -701,12 +864,15 @@ internal sealed partial class HtmlWriter
                     body.Append(Invariant, $" colspan=\"{span}\"");
                 }
 
-                if (cell.Format.VerticalMerge == VerticalMerge.Restart && RowSpan(table, r, column) is var rows && rows > 1)
+                int rows = cell.Format.VerticalMerge is VerticalMerge.Restart or VerticalMerge.Continue ? RowSpan(shown, r, column) : 1;
+                if (rows > 1)
                 {
                     body.Append(Invariant, $" rowspan=\"{rows}\"");
+                    covered[column] = r + rows - 1;
                 }
 
-                List<(string, string)> cellCss = CellCss(cell, format);
+                // Which of its sides are at the table's edge, as the layout picks its borders.
+                List<(string, string)> cellCss = CellCss(cell, format, (r == 0, c == row.Cells.Count - 1, r + rows >= shown.Count, c == 0));
                 if (cellCss.Count > 0)
                 {
                     body.Append(" style=\"").Append(Attribute(Declarations(cellCss).Trim())).Append('"');
@@ -723,24 +889,35 @@ internal sealed partial class HtmlWriter
 
         if (headerRows > 0)
         {
-            body.Append(headerRows == table.Rows.Count ? "</thead>\n" : "</tbody>\n");
+            body.Append(headerRows == shown.Count ? "</thead>\n" : "</tbody>\n");
         }
 
         body.Append("</table>\n");
-        if (table.Descendants<Table>().Any())
-        {
-            // Nested tables are written as they are; HTML holds them.
-        }
+        insideRightToLeft = outer;
     }
 
-    private static int RowSpan(Table table, int row, int column)
+    /// <summary>The row's start tag; in the markup view, a changed row says so.</summary>
+    private void WriteRowStart(Row row)
+    {
+        if (!markup || row.Revision is not { } revision)
+        {
+            body.Append("<tr>");
+            return;
+        }
+
+        markedRows = true;
+        body.Append("<tr class=\"").Append(revision.Removes ? "egap-row-deleted " : "egap-row-inserted ").Append(AuthorClass(revision.Author))
+            .Append("\" data-author=\"").Append(Attribute(revision.Author)).Append("\">");
+    }
+
+    private static int RowSpan(List<Row> shown, int row, int column)
     {
         int rows = 1;
-        for (int r = row + 1; r < table.Rows.Count; r++)
+        for (int r = row + 1; r < shown.Count; r++)
         {
-            int at = 0;
+            int at = Math.Max(0, shown[r].Format.GridBefore ?? 0);
             Cell? below = null;
-            foreach (Cell cell in table.Rows[r].Cells)
+            foreach (Cell cell in shown[r].Cells)
             {
                 if (at == column)
                 {
@@ -762,18 +939,22 @@ internal sealed partial class HtmlWriter
         return rows;
     }
 
-    private List<(string, string)> CellCss(Cell cell, TableFormat table)
+    private List<(string, string)> CellCss(Cell cell, TableFormat table, (bool Top, bool Right, bool Bottom, bool Left) edge)
     {
         CellFormat format = cell.GetEffectiveFormat();
         List<(string, string)> css = [];
-        AddBorders(css, format.BorderTop ?? table.BorderInsideHorizontal ?? table.BorderTop, format.BorderRight ?? table.BorderInsideVertical ?? table.BorderRight,
-            format.BorderBottom ?? table.BorderInsideHorizontal ?? table.BorderBottom, format.BorderLeft ?? table.BorderInsideVertical ?? table.BorderLeft);
+        Border? borderTop = format.BorderTop ?? (edge.Top ? table.BorderTop : table.BorderInsideHorizontal);
+        Border? borderRight = format.BorderRight ?? (edge.Right ? table.BorderRight : table.BorderInsideVertical);
+        Border? borderBottom = format.BorderBottom ?? (edge.Bottom ? table.BorderBottom : table.BorderInsideHorizontal);
+        Border? borderLeft = format.BorderLeft ?? (edge.Left ? table.BorderLeft : table.BorderInsideVertical);
+        bool rightToLeft = table.Bidi == true;
+        AddBorders(css, borderTop, rightToLeft ? borderLeft : borderRight, borderBottom, rightToLeft ? borderRight : borderLeft);
         double top = format.MarginTop ?? table.CellMarginTop ?? 0;
         double right = format.MarginRight ?? table.CellMarginRight ?? document.Settings.WordCompatibility.DefaultCellMargin;
         double bottom = format.MarginBottom ?? table.CellMarginBottom ?? 0;
         double left = format.MarginLeft ?? table.CellMarginLeft ?? document.Settings.WordCompatibility.DefaultCellMargin;
-        css.Add(("padding", $"{Points(top)} {Points(right)} {Points(bottom)} {Points(left)}"));
-        if (format.Shading is { } shading && Color(shading.Fill) is { } fill)
+        css.Add(("padding", $"{Points(top)} {Points(rightToLeft ? left : right)} {Points(bottom)} {Points(rightToLeft ? right : left)}"));
+        if ((format.Shading ?? table.Shading) is { } shading && Color(shading.Fill) is { } fill)
         {
             css.Add(("background-color", fill));
         }
@@ -1105,14 +1286,36 @@ internal sealed partial class HtmlWriter
 
     private void WritePicture(Picture picture)
     {
+        (double cropLeft, double cropTop, double cropRight, double cropBottom) = picture.Crop;
+        bool cut = PictureCrop.Cuts(picture);
+        if (cut && PictureCrop.LeavesNothing(picture))
+        {
+            warnings.Add(ConversionWarningKind.PictureDropped, "pictures cropped away whole");
+            return;
+        }
+
         string? url = options.ImageWriter?.Invoke(picture);
+        // A writer of this library's own cuts the pictures it stores.
+        bool whole = cut && url is not null && !options.CutsPictures;
         if (url is null && options.EmbedImages && picture.Image.Bytes.Length > 0)
         {
             ImageData image = Layout.PictureDrawers.Viewable(picture.Image, picture.Document);
+            if (cut)
+            {
+                ImageData? shown = PictureCrop.Cut(image, picture);
+                whole = shown is null;
+                image = shown ?? image;
+            }
+
             url = $"data:{image.ContentType};base64,{Convert.ToBase64String(image.Bytes.Span)}";
         }
 
-        url ??= picture.SourceUrl;
+        if (url is null)
+        {
+            url = picture.SourceUrl;
+            whole = cut;
+        }
+
         if (url is null)
         {
             warnings.Add(ConversionWarningKind.PictureDropped, "pictures without an address (give HtmlSaveOptions.ImageWriter or EmbedImages)");
@@ -1120,6 +1323,11 @@ internal sealed partial class HtmlWriter
         }
 
         body.Append("<img src=\"").Append(Attribute(url)).Append("\" alt=\"").Append(Attribute(picture.Description ?? "")).Append('"');
+        if (whole)
+        {
+            warnings.Add(ConversionWarningKind.FormattingDropped, "cropping of pictures that could not be cut, written whole");
+        }
+
         if (picture.Title is { } title)
         {
             body.Append(" title=\"").Append(Attribute(title)).Append('"');
@@ -1127,14 +1335,32 @@ internal sealed partial class HtmlWriter
 
         // A size of 0 is the picture's own (one not loaded), which CSS says by saying nothing.
         List<(string, string)> css = [];
-        if (picture.Width > 0)
+        double width = picture.Width, height = picture.Height;
+        if (cropLeft < 0 || cropTop < 0 || cropRight < 0 || cropBottom < 0)
         {
-            css.Add(("width", Points(picture.Width)));
+            // A negative crop leaves part of the picture's box empty, which margins do.
+            double spanX = 1 - cropLeft - cropRight, spanY = 1 - cropTop - cropBottom;
+            foreach ((string side, double part, double size) in ((string, double, double)[])
+                [("left", -cropLeft / spanX, width), ("top", -cropTop / spanY, height), ("right", -cropRight / spanX, width), ("bottom", -cropBottom / spanY, height)])
+            {
+                if (part > 0 && size > 0)
+                {
+                    css.Add(("margin-" + side, Points(part * size)));
+                }
+            }
+
+            width *= (1 - Math.Max(0, cropLeft) - Math.Max(0, cropRight)) / spanX;
+            height *= (1 - Math.Max(0, cropTop) - Math.Max(0, cropBottom)) / spanY;
         }
 
-        if (picture.Height > 0)
+        if (width > 0)
         {
-            css.Add(("height", Points(picture.Height)));
+            css.Add(("width", Points(width)));
+        }
+
+        if (height > 0)
+        {
+            css.Add(("height", Points(height)));
         }
 
         if (picture.Floating is { } floating)
@@ -1162,11 +1388,18 @@ internal sealed partial class HtmlWriter
         {
             string number = (i + 1).ToString(Invariant);
             body.Append("<li id=\"fn").Append(number).Append("\">");
-            foreach (Paragraph paragraph in notes[i].Story.Paragraphs)
+            foreach (Block block in notes[i].Story.Blocks)
             {
-                WriteInlines(paragraph.Inlines);
-                body.Append(' ');
-                WritePositioned(1);
+                if (block is Paragraph paragraph)
+                {
+                    WriteInlines(paragraph.Inlines);
+                    body.Append(' ');
+                    WritePositioned(1);
+                }
+                else
+                {
+                    WriteBlocks([block], 1);
+                }
             }
 
             body.Append("<a href=\"#fnref").Append(number).Append("\">↩</a></li>\n");

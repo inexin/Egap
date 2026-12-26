@@ -251,17 +251,6 @@ internal static class MacWordProperties
         return [.. output];
     }
 
-    /// <summary>The page-break-before sprm, for the paragraph a page or section break ends the one before.</summary>
-    public static byte[] WithPageBreakBefore(byte[] grpprl)
-    {
-        byte[] more = new byte[grpprl.Length + 3];
-        grpprl.CopyTo(more, 0);
-        more[^3] = PFPageBreakBefore & 0xFF;
-        more[^2] = PFPageBreakBefore >> 8;
-        more[^1] = 1;
-        return more;
-    }
-
     // A sprm's argument size: a length (the length byte counting after itself for tabs, a length word for the cell
     // definitions, which counts itself), or fixed. -1 when the code is not one of the paragraph codes known here.
     private static int ArgumentSize(byte sprm, ReadOnlySpan<byte> rest) => sprm switch
@@ -279,16 +268,13 @@ internal static class MacWordProperties
     // of the RTF as At Least 12, 24 or 18 points. [Verified: b-spacing-borders in Word 4.0 and 5.1a.]
     private static void LineSpacing(List<byte> output, short value)
     {
-        if (value == 0)
-        {
-            return;
-        }
-
+        // 0 is Auto: single spacing, which must be said so that a style's spacing does not stay.
+        (short line, byte multiple) = value == 0 ? ((short)240, (byte)1) : (value, (byte)0);
         output.Add(PDyaLine & 0xFF);
         output.Add(PDyaLine >> 8);
-        output.Add((byte)value);
-        output.Add((byte)(value >> 8));
-        output.Add(0);
+        output.Add((byte)line);
+        output.Add((byte)(line >> 8));
+        output.Add(multiple);
         output.Add(0);
     }
 
@@ -352,19 +338,16 @@ internal static class MacWordProperties
     // Word 97's BRC80 is the width in eighths of a point, the type, the colour, and the space (bits 0-4) with the shadow (5).
     private static void Border(List<byte> output, ushort sprm, ushort brc)
     {
+        // No line is written as no border, so that a style's border does not stay.
         int line = brc & 0x1FF;
-        if (line == 0)
-        {
-            return;
-        }
-
         (int type, int width) = line switch
         {
+            0 => (0, 0),
             0x80 => (2, 18),
             0x49 => (3, 6),
             _ => (1, 6),
         };
-        int space = Math.Min(31, (brc >> 9) & 0x1F);
+        int space = line == 0 ? 0 : Math.Min(31, (brc >> 9) & 0x1F);
         output.Add((byte)(sprm & 0xFF));
         output.Add((byte)(sprm >> 8));
         output.Add((byte)width);
@@ -400,13 +383,8 @@ internal static class MacWordProperties
             <= 95 => 13,
             _ => 1,
         };
-        if (pattern == 0)
-        {
-            return;
-        }
-
-        // Black on the automatic background.
-        Word(output, PShd80, (ushort)(1 | (pattern << 10)));
+        // Black on the automatic background; no pattern is written as no shading, so that a style's does not stay.
+        Word(output, PShd80, pattern == 0 ? (ushort)0 : (ushort)(1 | (pattern << 10)));
     }
 
     // The row's cell definitions: a length word (even), the cell count, then the row's left edge and each cell's right edge, as

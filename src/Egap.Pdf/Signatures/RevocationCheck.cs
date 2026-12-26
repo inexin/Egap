@@ -10,7 +10,8 @@ namespace Egap.Pdf.Signatures;
 /// The revocation verdict (Phase 5 design Q8): every certificate of the signer's chain below the trust anchor needs an OCSP
 /// response or CRL saying it was not revoked at the time the signature is known to exist (its timestamp, else the
 /// verification time). Data comes from the file first (the DSS, the CMS's CRLs and Adobe's revocation attribute), then
-/// from the options' revocation source, which is the only way anything is fetched.
+/// from the options' revocation source, which is the only way anything is fetched. A timestamp authority's chain is checked
+/// too: there a revocation of any date is final, and what cannot be found out is only a warning.
 /// </summary>
 internal static class RevocationCheck
 {
@@ -44,12 +45,15 @@ internal static class RevocationCheck
         return store;
     }
 
-    public static PdfVerdict Check(IReadOnlyList<X509Certificate2> chain, CmsSignedData? cms, CmsSignerInfo? signer, Store dss, PdfVerifyOptions options, DateTimeOffset time, PdfSignatureReport report)
+    public static PdfVerdict Check(IReadOnlyList<X509Certificate2> chain, CmsSignedData? cms, CmsSignerInfo? signer, Store dss, PdfVerifyOptions options, DateTimeOffset time, PdfSignatureReport report, bool authority = false)
     {
+        // What leaves a signer's certificate undecided is only worth a warning for a timestamp authority's.
+        Action<string> undecided = authority ? report.Warning : report.Problem;
+        PdfVerdict missing = authority ? PdfVerdict.Valid : PdfVerdict.Indeterminate;
         if (chain.Count == 0)
         {
-            report.Problem("Revocation was not checked: no certificate chain was built.");
-            return PdfVerdict.Indeterminate;
+            undecided("Revocation was not checked: no certificate chain was built.");
+            return missing;
         }
 
         List<ReadOnlyMemory<byte>> ocsps = [.. dss.Ocsps];
@@ -85,21 +89,25 @@ internal static class RevocationCheck
                 }
                 catch (HttpRequestException e)
                 {
-                    report.Problem($"Revocation data for {certificate.Subject} could not be fetched: {e.Message}");
+                    undecided($"Revocation data for {certificate.Subject} could not be fetched: {e.Message}");
                 }
             }
 
             string who = certificate.GetNameInfo(X509NameType.SimpleName, false);
             if (data is null)
             {
-                report.Problem($"There is no revocation data for {who}.");
-                verdict = Worse(verdict, PdfVerdict.Indeterminate);
+                undecided($"There is no revocation data for {who}.");
+                verdict = Worse(verdict, missing);
                 continue;
             }
 
             RevocationAnswer answer = data.Answer;
             switch (answer.Status)
             {
+                case RevocationStatus.Revoked when authority:
+                    report.Problem($"{who}, of the timestamp authority's chain, has been revoked ({answer.Source}).");
+                    verdict = PdfVerdict.Invalid;
+                    break;
                 case RevocationStatus.Revoked when answer.RevokedAt is { } revoked && revoked <= time:
                     report.Problem($"{who} was revoked on {revoked:yyyy-MM-dd HH:mm} UTC ({answer.Source}), before the signature is known to exist.");
                     verdict = PdfVerdict.Invalid;
@@ -108,18 +116,28 @@ internal static class RevocationCheck
                     report.Warning($"{who} was revoked after the time its timestamp proves ({answer.Source}).");
                     break;
                 case RevocationStatus.Unknown:
-                    report.Problem($"The OCSP responder does not know {who}.");
-                    verdict = Worse(verdict, PdfVerdict.Indeterminate);
+                    undecided($"The OCSP responder does not know {who}.");
+                    verdict = Worse(verdict, missing);
                     break;
                 default:
-                    if (answer.ThisUpdate < time && answer.NextUpdate is { } next && next < time)
+                    if (!PdfRevocationSource.Covers(answer, time))
                     {
-                        report.Problem($"The {answer.Source} data for {who} expired before the signature is known to exist.");
-                        verdict = Worse(verdict, PdfVerdict.Indeterminate);
+                        undecided(answer.NextUpdate is null
+                            ? $"The {answer.Source} data for {who} names no next update and is too old to say anything about the time the signature is known to exist."
+                            : $"The {answer.Source} data for {who} expired before the signature is known to exist.");
+                        verdict = Worse(verdict, missing);
                     }
 
                     break;
             }
+        }
+
+        // A chain that stops short of a root or an anchor leaves its last certificate unchecked: its issuer is not at hand.
+        X509Certificate2 last = chain[^1];
+        if (!LongTermWriter.IsSelfIssued(last) && last.Extensions[OcspNoCheck] is null && !options.TrustAnchors.Any(a => a.RawData.AsSpan().SequenceEqual(last.RawData)))
+        {
+            undecided($"Revocation of {last.GetNameInfo(X509NameType.SimpleName, false)} was not checked: its issuer's certificate is not at hand.");
+            verdict = Worse(verdict, missing);
         }
 
         return verdict;

@@ -85,4 +85,60 @@ public sealed class LinearizationTests
         using PdfDocument pdf = ThreePages();
         Assert.Throws<PdfException>(() => Save(pdf, new PdfSaveOptions { Linearize = true, Encryption = PdfEncryption.Aes256("u", "o") }));
     }
+
+    [Fact]
+    public void AParentOnlyAWidgetLeadsToIsKept()
+    {
+        using PdfDocument pdf = ThreePages();
+        PdfReference field = pdf.Objects.Add(new PdfDictionary { ["FT"] = PdfName.Get("Tx"), ["T"] = PdfString.FromText("Name"), ["V"] = PdfString.FromText("Ann") });
+        PdfReference widget = pdf.Objects.Add(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("Annot"),
+            ["Subtype"] = PdfName.Get("Widget"),
+            ["Parent"] = field,
+            ["Rect"] = new PdfArray([0, 0, 10, 10]),
+        });
+        pdf.Pages[1].Dictionary["Annots"] = new PdfArray([widget]);
+
+        using PdfDocument saved = PdfDocument.Open(Save(pdf));
+
+        PdfDictionary kept = saved.Pages[1].Dictionary.Get<PdfArray>("Annots")!.Get<PdfDictionary>(0)!.Get<PdfDictionary>("Parent")!;
+        Assert.Equal(("Name", "Ann"), (kept.GetText("T"), kept.GetText("V")));
+    }
+
+    [Fact]
+    public void AThumbnailIsKept()
+    {
+        using PdfDocument pdf = ThreePages();
+        PdfStream thumbnail = new(new PdfDictionary { ["Width"] = 1, ["Height"] = 1, ["BitsPerComponent"] = 8, ["ColorSpace"] = PdfName.Get("DeviceGray") });
+        thumbnail.SetDecodedBytes([0x80]);
+        pdf.Pages[1].Dictionary["Thumb"] = pdf.Objects.Add(thumbnail);
+
+        using PdfDocument saved = PdfDocument.Open(Save(pdf));
+
+        PdfStream kept = Assert.IsType<PdfStream>(saved.Pages[1].Dictionary.Get("Thumb")!.Resolve());
+        Assert.Equal([0x80], kept.GetDecodedBytes());
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ManyPagesSharingObjectsAreLinearizedInTime()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfDictionary fonts = new();
+        for (int i = 0; i < 100; i++)
+        {
+            fonts[$"F{i}"] = pdf.Objects.Add(new PdfDictionary { ["Type"] = PdfName.Get("Font"), ["Subtype"] = PdfName.Get("Type1"), ["BaseFont"] = PdfName.Get("Helvetica") });
+        }
+
+        PdfReference resources = pdf.Objects.Add(new PdfDictionary { ["Font"] = fonts });
+        for (int i = 0; i < 8000; i++)
+        {
+            pdf.Pages.AddBlank(new PdfRectangle(0, 0, 200, 200)).Dictionary["Resources"] = resources;
+        }
+
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        Save(pdf);
+        Assert.InRange(System.Diagnostics.Stopwatch.GetElapsedTime(started), TimeSpan.Zero, TimeSpan.FromSeconds(10));
+    }
 }

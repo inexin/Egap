@@ -44,6 +44,8 @@ over its box. An item without provenance, as in JSON that Docling made from a fi
 item before it, with an empty box. Each item is read once. Items nested more than 256 deep, and tables far larger than
 their cells, throw `DocumentLimitException`. `DoclingJson.ToDocument`, and `Document.Load` for a file that names the `DoclingDocument` schema, give a flow
 document instead: texts as paragraphs in the styles of their roles, list items in lists (numbered ones keep their numbers), tables with their cells and spans,
-pictures with the images the JSON carries, and page headers and footers in each section's header and footer.
+pictures with the images the JSON carries, and page headers and footers in each section's header and footer. A list
+group inside a list nests its items a level further in, line feeds in a text become line breaks, and code is in Courier
+New.
 
 Docling JSON holds page layouts, not flow documents, so `Document.Save` does not write it; use `DoclingJson.Write`.

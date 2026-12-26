@@ -21,6 +21,8 @@ internal sealed partial class DocReader
         TextBox,
     }
 
+    private const int MaxGridColumns = 1024;
+
     /// <summary>A built cell with its left and right edges in twips, for the grid.</summary>
     private readonly record struct PlacedCell(Cell Cell, int Left, int Right);
 
@@ -58,6 +60,7 @@ internal sealed partial class DocReader
         private readonly List<TableLevel> tables = [];
         private readonly Stack<FieldStart> fields = new();
         private readonly StringBuilder pending = new();
+        private readonly List<Inline> carriedMarks = [];
         private Paragraph? paragraph;
         private DocChp? pendingChp;
 
@@ -95,6 +98,7 @@ internal sealed partial class DocReader
                 // The paragraph ending a row holds nothing but its mark, and the row's properties.
                 TableLevel table = LevelAt(level);
                 table.Definition = row.Build();
+                RowEndMarks(table, start, mark);
                 EndRow(level);
                 return;
             }
@@ -102,6 +106,12 @@ internal sealed partial class DocReader
             NodeCollection<Block> container = Container(level);
             paragraph = new Paragraph(document);
             ApplyParagraph(paragraph, pap, mark);
+            foreach (Inline carried in carriedMarks)
+            {
+                Add(carried);
+            }
+
+            carriedMarks.Clear();
             ReadRuns(start, mark, pap.Style);
             if (last == '\f' && reader.mac is not null && !reader.macSectionMarks.Contains(mark))
             {
@@ -141,6 +151,18 @@ internal sealed partial class DocReader
             {
                 target.Format.List = reader.lists[ilfo] ?? List.None;
             }
+            else if (pap.Ilfo is < 0 and int negated)
+            {
+                // [MS-DOC] 2.6.2: $F801 takes the paragraph out of any list; $F802 to $FFFF name a list by the negated
+                // index, with the paragraph's own indents kept rather than the list level's.
+                List? list = negated > -0x7FF ? reader.lists[-negated] : null;
+                target.Format.List = list ?? List.None;
+                if (list is not null)
+                {
+                    target.Format.LeftIndent ??= reader.StyleIndent(pap.Style, f => f.LeftIndent);
+                    target.Format.FirstLineIndent ??= reader.StyleIndent(pap.Style, f => f.FirstLineIndent);
+                }
+            }
             else if (pap.Anld is { } anld && reader.lists.Number(anld, pap.NLvlAnm) is { } number)
             {
                 target.Format.List = number;
@@ -162,6 +184,30 @@ internal sealed partial class DocReader
             {
                 target.MarkRevision = revision;
             }
+        }
+
+        // A bookmark's or comment's mark at a row's end mark, which holds no content of its own: a range's end goes at the
+        // end of the row's last cell, and a start in the paragraph after the row.
+        private void RowEndMarks(TableLevel table, int start, int mark)
+        {
+            for (int i = reader.FirstMarker(start); i < reader.markers.Count && reader.markers[i].Cp <= mark; i++)
+            {
+                Inline inline = reader.markers[i].Make();
+                if (reader.markers[i].Order == 0 && LastParagraph(table) is { } last)
+                {
+                    last.Inlines.AddTrusted(inline);
+                }
+                else
+                {
+                    carriedMarks.Add(inline);
+                }
+            }
+        }
+
+        private static Paragraph? LastParagraph(TableLevel table)
+        {
+            Cell? cell = table.Current ?? (table.Cells.Count > 0 ? table.Cells[^1] : null);
+            return cell is { Blocks.Count: > 0 } && cell.Blocks[^1] is Paragraph last ? last : null;
         }
 
         // ---- Runs ----
@@ -197,6 +243,11 @@ internal sealed partial class DocReader
                 }
 
                 pendingChp = chp;
+                if (reader.fib.IsWord6 && reader.mac is null && !reader.fib.IsMac)
+                {
+                    reader.DecodeRun(cp, next, chp, style);
+                }
+
                 for (int i = cp; i < next; i++)
                 {
                     Character(chars[i], i, chp);
@@ -588,7 +639,7 @@ internal sealed partial class DocReader
         }
 
         /// <summary>Sets the table's grid from its cells' edges and the span of each cell over it.</summary>
-        private static void FinishTable(TableLevel level)
+        private void FinishTable(TableLevel level)
         {
             Table table = level.Table!;
             level.Table = null;
@@ -609,8 +660,13 @@ internal sealed partial class DocReader
                 }
             }
 
+            // A row holds at most 63 cells, but rows may have edges of their own: all of them make the grid.
             int[] grid = [.. edges];
-            if (grid.Length >= 2 && grid.Length <= 64)
+            if (grid.Length > MaxGridColumns + 1)
+            {
+                reader.warnings.Add(ConversionWarningKind.FormattingDropped, $"A table of the Word document has more than {MaxGridColumns} column edges; its column spans are left out.");
+            }
+            else if (grid.Length >= 2)
             {
                 double[] widths = new double[grid.Length - 1];
                 for (int i = 0; i < widths.Length; i++)
@@ -656,11 +712,35 @@ internal sealed partial class DocReader
         public void Finish()
         {
             CloseTablesAbove(0);
+            if (carriedMarks.Count > 0 && blocks.Count > 0 && blocks[^1].Descendants<Paragraph>().LastOrDefault() is { } last)
+            {
+                foreach (Inline carried in carriedMarks)
+                {
+                    last.Inlines.AddTrusted(carried);
+                }
+
+                carriedMarks.Clear();
+            }
+
             if (blocks.Count == 0 && kind != StoryKind.Main)
             {
                 blocks.AddTrusted(new Paragraph(document));
             }
         }
+    }
+
+    // The indent a paragraph style gives, from itself or a style it is based on; 0 when none does.
+    private double StyleIndent(int istd, Func<ParagraphFormat, double?> indent)
+    {
+        for (int depth = 0; depth < 16 && styles[istd] is { } style; depth++, istd = style.Base)
+        {
+            if (indent(style.Pap.Format) is double value)
+            {
+                return value;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>The first marker at or after <paramref name="cp"/>.</summary>

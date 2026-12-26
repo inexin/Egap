@@ -10,11 +10,12 @@ internal static class DocFonts
     /// Reads SttbfFfn ([MS-DOC] 2.9.286): a count, a zero extra-data size, then per font a size byte and an FFN
     /// ([MS-DOC] 2.9.82) whose name, null-terminated UTF-16, starts 39 bytes in. Word 6's table is its size in bytes, then
     /// per font a size byte (less one), ffid, a weight word, a charset, the alternate name's index and the name, 8-bit and
-    /// null-terminated.
+    /// null-terminated. A Word 6 name is in its font's code page; <paramref name="codePages"/> gets each font's, falling
+    /// back on <paramref name="codePage"/>, the document's.
     /// </summary>
-    public static List<string> Read(ReadOnlySpan<byte> table, bool word6, int maxEntries)
+    public static List<string> Read(ReadOnlySpan<byte> table, bool word6, int maxEntries, int codePage, Dictionary<string, int> codePages)
     {
-        return word6 ? ReadWord6(table, maxEntries) : Read97(table, maxEntries);
+        return word6 ? ReadWord6(table, maxEntries, codePage, codePages) : Read97(table, maxEntries);
     }
 
     private static List<string> Read97(ReadOnlySpan<byte> sttbf, int maxEntries)
@@ -50,7 +51,7 @@ internal static class DocFonts
         return fonts;
     }
 
-    private static List<string> ReadWord6(ReadOnlySpan<byte> table, int maxEntries)
+    private static List<string> ReadWord6(ReadOnlySpan<byte> table, int maxEntries, int codePage, Dictionary<string, int> codePages)
     {
         List<string> fonts = [];
         if (table.Length < 2)
@@ -64,7 +65,10 @@ internal static class DocFonts
             int size = table[at] + 1;
             ReadOnlySpan<byte> name = table.Slice(at + 6, Math.Max(0, Math.Min(size - 6, end - at - 6)));
             int zero = name.IndexOf((byte)0);
-            fonts.Add(Encoding.Latin1.GetString(zero >= 0 ? name[..zero] : name));
+            int own = codePage == DocCodePages.MacRoman ? codePage : DocCodePages.OfCharset(table[at + 4], codePage);
+            string font = DocCodePages.Decode(own == DocCodePages.Symbol ? codePage : own, zero >= 0 ? name[..zero] : name);
+            fonts.Add(font);
+            codePages.TryAdd(font, own);
             at += size;
         }
 

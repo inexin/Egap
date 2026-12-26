@@ -204,7 +204,7 @@ internal sealed class EpubReader
             CssStyleSheet parsed;
             try
             {
-                parsed = CssStyleSheet.Parse(Encoding.UTF8.GetString(bytes));
+                parsed = CssStyleSheet.Parse(HtmlReader.DecodeStyleSheet(bytes));
             }
             catch (FormatException)
             {

@@ -425,9 +425,9 @@ internal sealed partial class MacWordParser
                 ReadOnlySpan<byte> part = Part(zone, ref at, namesSize);
                 for (int p = 0; p < part.Length && names.Count < limits.MaxEntries;)
                 {
-                    int length = Math.Min(part[p], part.Length - p - 1);
-                    names.Add(MacRoman(part.Slice(p + 1, length)));
-                    p += 1 + part[p];
+                    int count = part[p] == 0xFF ? 0 : part[p];
+                    names.Add(MacRoman(part.Slice(p + 1, Math.Min(count, part.Length - p - 1))));
+                    p += 1 + count;
                 }
 
                 chps = Blocks(Part(zone, ref at));
@@ -671,8 +671,7 @@ internal sealed partial class MacWordParser
     }
 
     // Paragraph runs as an istd and a grpprl. A run ends at a paragraph's mark, but a page may hold several paragraphs in one
-    // run, so a run is cut after each paragraph end ($0D, a table cell or row mark $07, a page or section break $0C); the
-    // paragraph a break ends the one before starts a page.
+    // run, so a run is cut after each paragraph end ($0D, a table cell or row mark $07, a page or section break $0C).
     private List<(long From, long To, byte[] Block)> Paragraphs(List<(long From, long To, byte[] Block)> runs, Dictionary<int, int> stcToIstd)
     {
         List<(long, long, byte[])> output = new(runs.Count);
@@ -688,26 +687,20 @@ internal sealed partial class MacWordParser
             }
 
             byte[] plain = Block(istd, sprms);
-            byte[] afterBreak = Block(istd, MacWordProperties.WithPageBreakBefore(sprms));
             long end = Math.Min(to, data.Length);
             long start = from;
-            bool broken = false;
             for (long fc = from; fc < end; fc++)
             {
-                byte b = data[fc];
-                if (b is not (0x0D or 0x07 or 0x0C))
+                if (data[fc] is 0x0D or 0x07 or 0x0C)
                 {
-                    continue;
+                    output.Add((start, fc + 1, plain));
+                    start = fc + 1;
                 }
-
-                output.Add((start, fc + 1, broken ? afterBreak : plain));
-                start = fc + 1;
-                broken = b == 0x0C;
             }
 
             if (start < to)
             {
-                output.Add((start, to, broken ? afterBreak : plain));
+                output.Add((start, to, plain));
             }
         }
 

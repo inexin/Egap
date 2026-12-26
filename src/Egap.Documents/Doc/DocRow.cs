@@ -241,6 +241,9 @@ internal sealed class DocRow(bool word6)
                 case 0xD670 or 0xD671 or 0xD672:
                     Shadings(ref raw, operand, sprm switch { 0xD671 => 22, 0xD672 => 44, _ => 0 });
                     break;
+                case >= 0xD61A and <= 0xD61D:
+                    BorderColors(definition, sprm - 0xD61A, operand);
+                    break;
                 case 0xD609:
                     shading ??= new Shading?[WordProperties.MaxCells];
                     for (int i = 0; (2 * i) + 3 <= operand.Length && i < shading.Length; i++)
@@ -274,6 +277,44 @@ internal sealed class DocRow(bool word6)
         }
 
         return definition;
+    }
+
+    // BrcCvOperand ([MS-DOC] 2.9.19): its size, then a COLORREF per cell for the border of one side (top, left, bottom,
+    // right); $FFFFFFFF where the cell has no such border.
+    private static void BorderColors(WordRowDefinition definition, int side, ReadOnlySpan<byte> operand)
+    {
+        for (int i = 0; i < definition.Cells.Count && 1 + (4 * (i + 1)) <= operand.Length; i++)
+        {
+            ReadOnlySpan<byte> value = operand.Slice(1 + (4 * i), 4);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(value) == 0xFFFFFFFF)
+            {
+                continue;
+            }
+
+            CellFormat cell = definition.Cells[i].Format;
+            Border? border = side switch { 0 => cell.BorderTop, 1 => cell.BorderLeft, 2 => cell.BorderBottom, _ => cell.BorderRight };
+            if (border is null || border.Style == BorderStyle.None)
+            {
+                continue;
+            }
+
+            border = border with { Color = DocProperties.ColorRef(value) };
+            switch (side)
+            {
+                case 0:
+                    cell.BorderTop = border;
+                    break;
+                case 1:
+                    cell.BorderLeft = border;
+                    break;
+                case 2:
+                    cell.BorderBottom = border;
+                    break;
+                default:
+                    cell.BorderRight = border;
+                    break;
+            }
+        }
     }
 
     // TDefTableOperand ([MS-DOC] 2.9.310): a size word, the cell count, each cell edge, then a TC80 per cell (Word 6's TC

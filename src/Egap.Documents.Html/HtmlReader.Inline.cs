@@ -60,8 +60,8 @@ internal sealed partial class HtmlReader
         }
     }
 
-    /// <summary>Whether the walk is in a ruby's base, where no further ruby can go.</summary>
-    private bool inRuby;
+    /// <summary>The ruby base being filled, where no further ruby or link can go.</summary>
+    private NodeCollection<Inline>? rubyBase;
 
     private void RubyContent(HtmlElement element, HtmlStyle style, Flow flow, Frame frame)
     {
@@ -95,7 +95,7 @@ internal sealed partial class HtmlReader
             return;
         }
 
-        if (inRuby)
+        if (rubyBase is not null)
         {
             // A ruby in another's base (annotations on both sides): the base is kept, with the outer annotation alone.
             Warn(ConversionWarningKind.FormattingDropped, "Ruby annotations inside another ruby's base");
@@ -130,22 +130,45 @@ internal sealed partial class HtmlReader
             }
         }
 
-        NodeCollection<Inline> outer = Target(flow, frame, currentLink);
+        // A link in the base links the whole ruby, as a ruby's base holds none of its own.
+        string? link = currentLink;
+        if (link is null && LinkIn(bases) is (string href, bool partly))
+        {
+            link = href;
+            if (partly)
+            {
+                Warn(ConversionWarningKind.FormattingDropped, "Links on part of a ruby base, made to cover all of it");
+            }
+        }
+
+        NodeCollection<Inline> outer = Target(flow, frame, link);
         outer.Add(ruby);
         Paragraph? paragraph = flow.Current;
         flow.Target = ruby.Inlines;
-        inRuby = true;
+        rubyBase = ruby.Inlines;
         foreach (HtmlNode node in bases)
         {
             Node(node, style, flow, frame);
         }
 
-        inRuby = false;
+        rubyBase = null;
 
         if (flow.Current == paragraph && flow.Target == ruby.Inlines)
         {
             flow.Target = outer;
         }
+    }
+
+    /// <summary>The address of the first link in a ruby's base, and whether text of the base lies outside it.</summary>
+    private static (string Href, bool Partly)? LinkIn(List<HtmlNode> bases)
+    {
+        HtmlElement? link = bases.OfType<HtmlElement>().SelectMany(e => e.Descendants().OfType<HtmlElement>().Prepend(e))
+            .FirstOrDefault(e => e.IsHtml("a") && e.GetAttribute("href", null) is not null);
+        return link is null ? null : (link.GetAttribute("href", null)!, TextOf(bases) != TextOf([link]));
+
+        static string TextOf(IEnumerable<HtmlNode> nodes) => string.Concat(nodes
+            .SelectMany(n => n is HtmlElement e ? e.Descendants().OfType<HtmlText>() : n is HtmlText t ? [t] : [])
+            .Select(t => t.Data)).Trim();
     }
 
     private void Node(HtmlNode node, HtmlStyle style, Flow flow, Frame frame)
@@ -218,7 +241,8 @@ internal sealed partial class HtmlReader
                     lines.Add(string.Empty);
                 }
 
-                for (int i = 0; i < lines.Count; i++)
+                // Only as many lines as the rows attribute can ask for are padded: a text may have millions.
+                for (int i = 0; i < Math.Min(lines.Count, 100); i++)
                 {
                     lines[i] = lines[i].Length >= cols ? lines[i] : lines[i] + new string('\u00A0', cols - lines[i].Length);
                 }
@@ -239,6 +263,12 @@ internal sealed partial class HtmlReader
             if (i > 0)
             {
                 control.Inlines.Add(new Break(document, BreakKind.Line));
+            }
+
+            // An empty line past the padded ones is its break alone.
+            if (lines[i].Length == 0 && i >= 100)
+            {
+                continue;
             }
 
             Run run = new(document, lines[i].Length == 0 ? "\u00A0" : lines[i]);
@@ -655,7 +685,9 @@ internal sealed partial class HtmlReader
 
         ImageData image = pdf ?? new ImageData(bytes, ContentTypeOf(bytes, source!));
         double? width = style.Length("width", flow.Width);
-        double? height = style.Length("height", flow.Width);
+        // A height in per cent is of the container's height, and counts as auto where that is not set (CSS 2 10.5).
+        double? height = Percent(style, "height") is not double share ? style.Length("height")
+            : style.Parent is { } around && Percent(around, "height") is null && around.Length("height") is double set ? set * share / 100 : null;
         (double intrinsicWidth, double intrinsicHeight) = ImageSize.Intrinsic(image);
         if (width is null && height is null)
         {
@@ -670,7 +702,7 @@ internal sealed partial class HtmlReader
             height = intrinsicWidth > 0 ? width.Value * intrinsicHeight / intrinsicWidth : width;
         }
 
-        double maxWidth = Math.Max(1, flow.Width - frame.Left - frame.Right);
+        double maxWidth = Math.Max(1, flow.Room - frame.Left - frame.Right);
         if (style.Length("max-width", flow.Width) is { } max)
         {
             maxWidth = Math.Min(maxWidth, max);
@@ -891,8 +923,8 @@ internal sealed partial class HtmlReader
                     {
                         if (inner is HtmlElement row && StyleOf(row, childStyle) is var rowStyle && rowStyle.Keyword("display") == "table-row")
                         {
-                            AnonymousRow(target, strays, child, childStyle, head);
-                            target.Add(RowOf(row, rowStyle, head));
+                            AnonymousRow(target, strays, child, childStyle, head, child);
+                            target.Add(RowOf(row, rowStyle, head) with { Group = child });
                         }
                         else
                         {
@@ -900,7 +932,7 @@ internal sealed partial class HtmlReader
                         }
                     }
 
-                    AnonymousRow(target, strays, child, childStyle, head);
+                    AnonymousRow(target, strays, child, childStyle, head, child);
                     break;
                 case "table-column" or "table-column-group" or "table-caption" or "none":
                     break;
@@ -921,10 +953,21 @@ internal sealed partial class HtmlReader
     /// </summary>
     private void FillRows(Table table, HtmlElement element, List<TableRow> sources, double available)
     {
-        // The columns row spans still cover, each with its width and the rows left.
-        SortedDictionary<int, (int Span, int Remaining)> spans = [];
-        foreach (TableRow source in sources)
+        // The columns row spans still cover, each with its width and the last row it reaches, in its row group.
+        SortedDictionary<int, (int Span, int Last)> spans = [];
+        double tableWidth = table.Format.Width is { Unit: WidthUnit.Points } fixedWidth ? fixedWidth.Value
+            : table.Format.Width is { Unit: WidthUnit.Percent } share ? available * share.Value / 100 : available;
+        int columns = Math.Max(1, sources.Count == 0 ? 1 : sources.Max(s => s.Cells.Sum(c => ColumnSpanOf(c.Element))));
+        HtmlElement? group = null;
+        for (int index = 0; index < sources.Count; index++)
         {
+            TableRow source = sources[index];
+            if (source.Group != group)
+            {
+                spans.Clear();
+                group = source.Group;
+            }
+
             Row row = new(document);
             table.Rows.Add(row);
             if (source.Header)
@@ -950,9 +993,9 @@ internal sealed partial class HtmlReader
             int column = 0;
             foreach (TableCell content in source.Cells)
             {
-                column = FillSpans(row, spans, column);
+                column = FillSpans(row, spans, column, index);
                 HtmlElement? cellElement = content.Element;
-                int colspan = cellElement is null ? 1 : Math.Clamp(IntAttribute(cellElement, "colspan") ?? 1, 1, 1000);
+                int colspan = ColumnSpanOf(cellElement);
                 int rowspan = cellElement is null ? 1 : Math.Clamp(IntAttribute(cellElement, "rowspan") ?? 1, 0, 65534);
                 Cell cell = new(document);
                 row.Cells.Add(cell);
@@ -964,12 +1007,12 @@ internal sealed partial class HtmlReader
                 if (rowspan != 1)
                 {
                     cell.Format.VerticalMerge = VerticalMerge.Restart;
-                    spans[column] = (colspan, rowspan == 0 ? int.MaxValue : rowspan - 1);
+                    spans[column] = (colspan, rowspan == 0 ? int.MaxValue : index + rowspan - 1);
                 }
 
                 if (cellElement is not null)
                 {
-                    FillCell(cell, cellElement, content.Style, available);
+                    FillCell(cell, cellElement, content.Style, available, tableWidth * colspan / columns, tableWidth);
                 }
                 else
                 {
@@ -979,14 +1022,7 @@ internal sealed partial class HtmlReader
                 column += colspan;
             }
 
-            FillSpans(row, spans, column);
-            if (spans.Count > 0)
-            {
-                foreach (int ended in spans.Where(s => s.Value.Remaining <= 0).Select(s => s.Key).ToList())
-                {
-                    spans.Remove(ended);
-                }
-            }
+            EndRow(row, spans, column, index);
 
             if (row.Cells.Count == 0)
             {
@@ -1004,9 +1040,9 @@ internal sealed partial class HtmlReader
     /// Continuation cells for the row spans that cover <paramref name="column"/> and the columns straight after them; the
     /// next free column.
     /// </summary>
-    private int FillSpans(Row row, SortedDictionary<int, (int Span, int Remaining)> spans, int column)
+    private int FillSpans(Row row, SortedDictionary<int, (int Span, int Last)> spans, int column, int index)
     {
-        while (spans.TryGetValue(column, out (int Span, int Remaining) spanned) && spanned.Remaining > 0)
+        while (spans.TryGetValue(column, out (int Span, int Last) spanned) && spanned.Last >= index)
         {
             if (spannedCells >= MaxSpannedCells)
             {
@@ -1025,15 +1061,57 @@ internal sealed partial class HtmlReader
             }
 
             continuation.AddParagraph();
-            spans[column] = (spanned.Span, spanned.Remaining - 1);
             column += spanned.Span;
         }
 
         return column;
     }
 
+    /// <summary>
+    /// The end of a row: the columns row spans cover past its last cell are filled, with empty cells up to them, and the
+    /// spans that have ended (or that a cell of this row covered) are let go.
+    /// </summary>
+    private void EndRow(Row row, SortedDictionary<int, (int Span, int Last)> spans, int column, int index)
+    {
+        column = FillSpans(row, spans, column, index);
+        if (spans.Count == 0)
+        {
+            return;
+        }
+
+        List<int> ended = [];
+        foreach ((int at, (int Span, int Last) spanned) in spans.ToList())
+        {
+            if (at >= column && spanned.Last >= index && spannedCells < MaxSpannedCells)
+            {
+                spannedCells++;
+                Cell gap = new(document);
+                row.Cells.Add(gap);
+                if (at - column > 1)
+                {
+                    gap.Format.GridSpan = at - column;
+                }
+
+                gap.AddParagraph();
+                column = FillSpans(row, spans, at, index);
+            }
+
+            if (spanned.Last <= index)
+            {
+                ended.Add(at);
+            }
+        }
+
+        foreach (int at in ended)
+        {
+            spans.Remove(at);
+        }
+    }
+
+    private static int ColumnSpanOf(HtmlElement? cell) => cell is null ? 1 : Math.Clamp(IntAttribute(cell, "colspan") ?? 1, 1, 1000);
+
     /// <summary>A row of a table: its element (null for one CSS makes around loose content) and its cells.</summary>
-    private readonly record struct TableRow(HtmlElement? Element, HtmlStyle Style, bool Header, List<TableCell> Cells);
+    private readonly record struct TableRow(HtmlElement? Element, HtmlStyle Style, bool Header, List<TableCell> Cells, HtmlElement? Group = null);
 
     /// <summary>A cell: a cell element, or the loose content of an anonymous cell with the style around it.</summary>
     private readonly record struct TableCell(HtmlElement? Element, HtmlStyle Style, List<HtmlNode>? Nodes);
@@ -1080,7 +1158,7 @@ internal sealed partial class HtmlReader
     }
 
     /// <summary>A row around the loose content of a table or a row group.</summary>
-    private void AnonymousRow(List<TableRow> rows, List<HtmlNode> loose, HtmlElement parent, HtmlStyle style, bool header)
+    private void AnonymousRow(List<TableRow> rows, List<HtmlNode> loose, HtmlElement parent, HtmlStyle style, bool header, HtmlElement? group = null)
     {
         if (loose.Count == 0)
         {
@@ -1106,7 +1184,7 @@ internal sealed partial class HtmlReader
         loose.Clear();
         if (cells.Count > 0)
         {
-            rows.Add(new TableRow(null, style, header, cells));
+            rows.Add(new TableRow(null, style, header, cells, group));
         }
     }
 
@@ -1159,7 +1237,7 @@ internal sealed partial class HtmlReader
         return element.GetAttribute(name, null) is { } value && int.TryParse(value.Trim(), out int number) ? number : null;
     }
 
-    private void FillCell(Cell cell, HtmlElement element, HtmlStyle style, double tableWidth)
+    private void FillCell(Cell cell, HtmlElement element, HtmlStyle style, double tableWidth, double share, double room)
     {
         CellFormat format = cell.Format;
         // calc() may give less than 0 where a plain padding cannot.
@@ -1211,7 +1289,11 @@ internal sealed partial class HtmlReader
             format.NoWrap = true;
         }
 
-        Flow flow = new(cell, Math.Max(1, tableWidth));
+        // Percentages inside the cell are of the cell: its own width where given, else its columns' share of the table.
+        double content = format.Width is { Unit: WidthUnit.Points } given ? given.Value
+            : format.Width is { Unit: WidthUnit.Percent } part ? room * part.Value / 100 : share;
+        content -= format.MarginLeft.GetValueOrDefault() + format.MarginRight.GetValueOrDefault();
+        Flow flow = new(cell, Math.Max(1, content)) { Room = Math.Max(1, tableWidth) };
         Frame frame = new(element, style, null);
         string? outerLink = currentLink;
         Children(element, style, flow, frame);

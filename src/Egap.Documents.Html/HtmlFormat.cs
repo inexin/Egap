@@ -69,9 +69,12 @@ public sealed class HtmlSaveOptions
 {
     /// <summary>
     /// Stores a picture and returns the URL the page uses for it (a file beside the page, say); null leaves it to
-    /// <see cref="EmbedImages"/>.
+    /// <see cref="EmbedImages"/>. The page shows the stored file whole: crop it here when <see cref="Picture.Crop"/> asks.
     /// </summary>
     public Func<Picture, string?>? ImageWriter { get; init; }
+
+    /// <summary>Set by the web archive and EPUB writers, whose <see cref="ImageWriter"/> stores cropped pictures cut.</summary>
+    internal bool CutsPictures { get; init; }
 
     /// <summary>Whether pictures no writer stored are embedded as data URLs; on by default.</summary>
     public bool EmbedImages { get; init; } = true;

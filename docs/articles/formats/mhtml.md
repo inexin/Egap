@@ -23,8 +23,9 @@ Document.LoadDocx("report.docx").SaveAsMhtml("report.mhtml");
 ## Reading
 
 Archives in Chromium's shape and in Word's are both read. The page is the part the archive's `start` parameter names, or
-else its first HTML part, decoded in the charset the part names. Its links find the archive's other parts by their
-`Content-Location` or by `cid:` URL, base64 and quoted-printable bodies alike. What the archive does not hold is fetched
+else its first HTML part, decoded in the charset the part names; a byte order mark wins over the charset, and
+`iso-8859-1` and `us-ascii` are read as windows-1252, as browsers read them. Its links find the archive's other parts by
+their `Content-Location` (a relative one needs no base) or by `cid:` URL, base64 and quoted-printable bodies alike. What the archive does not hold is fetched
 only through `HtmlLoadOptions.ResourceResolver`, and never when you give none:
 
 ```csharp

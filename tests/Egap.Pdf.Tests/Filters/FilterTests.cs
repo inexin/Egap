@@ -397,7 +397,7 @@ public sealed class FilterTests
         ObjectParser parser = new(new Lexer(new SourceReader(PdfSource.FromMemory(file)), log), PdfReadOptions.Default, null);
         PdfStream stream = Assert.IsType<PdfStream>(parser.ParseIndirectObject(0).Value);
 
-        Assert.InRange(stream.GetDecodedBytes().Length, 1, 19_999);
+        Assert.InRange(stream.GetDecodedBytes().Length, 1, 20_000);
         PdfWarning warning = Assert.Single(log.ToArray());
         Assert.Equal(PdfWarningCode.DamagedFilterData, warning.Code);
         Assert.Equal(7, warning.ObjectNumber);
@@ -628,5 +628,54 @@ public sealed class FilterTests
             int mask = ((1 << bits) - 1) << shift;
             row[bit >> 3] = (byte)((row[bit >> 3] & ~mask) | (value << shift));
         }
+    }
+
+    [Fact]
+    public void FlateReadsDataWhoseHeaderCheckValueIsWrong()
+    {
+        byte[] data = Text(10_000);
+        byte[] encoded = FlateFilter.Encode(data);
+        encoded[1] ^= 1;
+
+        Assert.Equal(data, FlateFilter.Decode(encoded, Context()));
+    }
+
+    [Fact]
+    public void FlateKeepsAllOfDataWhoseChecksumIsWrong()
+    {
+        byte[] data = Text(200_000);
+        byte[] encoded = FlateFilter.Encode(data);
+        encoded[^1] ^= 1;
+        DecodeContext context = Context();
+
+        Assert.Equal(data, FlateFilter.Decode(encoded, context));
+        Assert.Equal(1, context.Log.Count);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(4_000)]
+    [InlineData(60_000)]
+    public void FlateKeepsWhatDecodesBeforeTheDamage(int length)
+    {
+        // A zlib header, one stored block that is not the last, then a block of the reserved type.
+        byte[] data = Text(length);
+        byte[] encoded = [0x78, 0x9C, 0x00, (byte)length, (byte)(length >> 8), (byte)~length, (byte)(~length >> 8), .. data, 0x07, 0x00];
+        DecodeContext context = Context();
+
+        Assert.Equal(data, FlateFilter.Decode(encoded, context));
+        Assert.Equal(1, context.Log.Count);
+    }
+
+    [Fact]
+    public void APredictorsRowsAreNoLongerThanItsData()
+    {
+        PdfDictionary parameters = new() { ["Predictor"] = new PdfInteger(12), ["Columns"] = new PdfInteger(16_000_000) };
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        byte[] decoded = Predictor.Apply([0, 7], parameters, Context());
+
+        Assert.Equal([7], decoded);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1_000_000);
     }
 }

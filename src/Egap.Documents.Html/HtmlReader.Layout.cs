@@ -195,6 +195,19 @@ internal sealed partial class HtmlReader
             Lists = StartList(element, parent.Lists),
             HeadingLevel = element.LocalName is ['h', >= '1' and <= '6'] ? element.LocalName[1] - '0' : null,
         };
+
+        // The label and heading level still waiting for a first paragraph around the box are its first paragraph's.
+        Frame? item = null, heading = null;
+        for (Frame? f = parent; f is not null; f = f.Parent)
+        {
+            item ??= f.Item is null ? null : f;
+            heading ??= f.HeadingLevel is null ? null : f;
+        }
+
+        item = item is { Started: false, Paragraphs.Count: 0 } ? item : null;
+        heading = heading is { Started: false, Paragraphs.Count: 0 } ? heading : null;
+        frame.Item = item?.Item;
+        frame.HeadingLevel ??= heading?.HeadingLevel;
         double inner = Math.Max(1, box.Width.Unit == WidthUnit.Points ? box.Width.Value - box.Horizontal : width - box.MarginsX - box.Horizontal);
         Flow inside = new(flow.Container, inner);
         inside.PendingBookmarks.AddRange(flow.PendingBookmarks);
@@ -203,6 +216,18 @@ internal sealed partial class HtmlReader
         Children(element, style, inside, frame);
         Close(inside);
         KeepPending(inside, flow.Container.Blocks, first, flow);
+        if (frame.Paragraphs.Count > 0)
+        {
+            if (item is not null)
+            {
+                item.Started = true;
+            }
+
+            if (heading is not null)
+            {
+                heading.Started = true;
+            }
+        }
 
         // The last child's bottom margin stays inside a box with bottom padding or a border; else it collapses through it.
         double trailing = inside.PendingSpace;
@@ -214,11 +239,7 @@ internal sealed partial class HtmlReader
 
         ContentControl group = new(document) { Box = box };
         group.Properties.Kind = ContentControlKind.Group;
-        foreach (Block block in flow.Container.Blocks.Skip(first).ToList())
-        {
-            flow.Container.Blocks.Remove(block);
-            group.Blocks.Add(block);
-        }
+        MoveBlocks(flow.Container.Blocks, first, group.Blocks);
 
         if (style.Keyword("break-inside") is "avoid" or "avoid-page" || style.Keyword("page-break-inside") == "avoid")
         {
@@ -400,8 +421,25 @@ internal sealed partial class HtmlReader
                     continue;
                 }
 
-                if (child is not HtmlElement childElement || childElement.NamespaceUri != HtmlElement.HtmlNamespace)
+                if (child is not HtmlElement childElement)
                 {
+                    continue;
+                }
+
+                if (childElement.NamespaceUri != HtmlElement.HtmlNamespace)
+                {
+                    // An equation is an item; anything else of SVG or MathML goes the way it does elsewhere, with its warning.
+                    if (childElement.NamespaceUri == HtmlElement.MathMLNamespace && childElement.LocalName == "math")
+                    {
+                        Flow equation = new(add(), inner);
+                        Element(childElement, style, equation, new Frame(element, style, null));
+                        Close(equation);
+                    }
+                    else
+                    {
+                        Element(childElement, style, flow, frame);
+                    }
+
                     continue;
                 }
 
