@@ -360,16 +360,11 @@ internal static class Comments
 
             // A comment's thread is the one its parents lead up to, so a reply to a reply joins the first comment's thread.
             Dictionary<(string?, string?), SlideComment> roots = [];
-            List<(XElement Element, (string?, string?) Root)> replies = [];
+            List<(XElement Element, (string?, string?)? Root)> replies = [];
+            Dictionary<(string?, string?), (string?, string?)?> tops = [];
             foreach ((XElement element, (string?, string?) key) in entries)
             {
-                (string?, string?) top = key;
-                HashSet<(string?, string?)> seen = [top];
-                while (parents.GetValueOrDefault(top) is { } up && parents.ContainsKey(up) && seen.Add(up))
-                {
-                    top = up;
-                }
-
+                (string?, string?)? top = TopOf(key, parents, tops);
                 if (top == key)
                 {
                     SlideComment thread = new(slide, element, null);
@@ -382,9 +377,9 @@ internal static class Comments
                 }
             }
 
-            foreach ((XElement element, (string?, string?) top) in replies)
+            foreach ((XElement element, (string?, string?)? top) in replies)
             {
-                if (roots.TryGetValue(top, out SlideComment? thread))
+                if (top is { } first && roots.TryGetValue(first, out SlideComment? thread))
                 {
                     thread.ReplyList.Add(new SlideComment(slide, element, thread));
                 }
@@ -409,6 +404,49 @@ internal static class Comments
                 threads.Add(comment);
             }
         }
+    }
+
+    /// <summary>
+    /// The comment that <paramref name="key"/>'s parents lead up to, or null when they lead round in a circle. What is found
+    /// is kept in <paramref name="tops"/> for every comment on the way, so that each link is followed once.
+    /// </summary>
+    private static (string?, string?)? TopOf((string?, string?) key, Dictionary<(string?, string?), (string?, string?)?> parents,
+        Dictionary<(string?, string?), (string?, string?)?> tops)
+    {
+        List<(string?, string?)> way = [];
+        HashSet<(string?, string?)> seen = [];
+        (string?, string?) at = key;
+        (string?, string?)? top;
+        while (true)
+        {
+            if (tops.TryGetValue(at, out top))
+            {
+                break;
+            }
+
+            way.Add(at);
+            seen.Add(at);
+            if (parents.GetValueOrDefault(at) is not { } up || !parents.ContainsKey(up) || up == at)
+            {
+                top = at;
+                break;
+            }
+
+            if (seen.Contains(up))
+            {
+                top = null;
+                break;
+            }
+
+            at = up;
+        }
+
+        foreach ((string?, string?) passed in way)
+        {
+            tops[passed] = top;
+        }
+
+        return top;
     }
 
     public static SlideComment AddThread(Slide slide, CommentAuthor author, string text)
