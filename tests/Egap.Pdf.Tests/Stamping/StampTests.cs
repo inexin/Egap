@@ -144,6 +144,34 @@ public sealed class StampTests
         Assert.Equal("Default", configuration.GetText("Name"));
     }
 
+    [Theory]
+    [InlineData("ЧЕРНОВИК", "U+0427")]
+    [InlineData("Draft\ncopy", "U+000A")]
+    [InlineData("{title}", "U+03A9")]
+    public void TextHelveticaCannotWriteIsRefusedAndNothingIsStamped(string template, string named)
+    {
+        using PdfDocument pdf = Pages(2, 0);
+        pdf.Metadata.Title = "Ω";
+        PdfBatesSequence numbers = new();
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => pdf.Stamp(PdfStamp.Bates(numbers) with { Template = template + " {bates}" }));
+
+        Assert.Contains(named, refused.Message, StringComparison.Ordinal);
+        Assert.Equal(1, numbers.Next);
+        Assert.All(pdf.Pages, p => Assert.DoesNotContain("000001", p.ExtractText(), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APdfAOneFileRefusesAStampsLayer()
+    {
+        using PdfDocument archive = PdfDocument.Create(new PdfCreateOptions { Conformance = PdfAConformance.PdfA1b });
+        archive.Pages.AddBlank();
+        Egami.Fonts.Typeface noto = Egami.Fonts.Typeface.FromFile(Path.Combine(Fonts, "NotoSans-Latin.ttf"));
+
+        Assert.Throws<InvalidOperationException>(() => archive.Stamp(PdfStamp.Text("Copy") with { Font = noto, Layer = "Stamps" }));
+        Assert.Null(archive.Catalog.Get("OCProperties"));
+    }
+
     [Fact]
     public void ACallersFontIsEmbeddedAndPdfANeedsOne()
     {
