@@ -53,6 +53,9 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     /// <summary>Whether OCSP is answered; off, clients fall back to the CRL.</summary>
     public bool OcspUp { get; set; } = true;
 
+    /// <summary>Whether the timestamp authority's certificate is revoked too.</summary>
+    public bool TsaRevoked { get; set; }
+
     public int OcspRequests { get; private set; }
 
     public int CrlRequests { get; private set; }
@@ -116,6 +119,11 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     {
         CertificateRevocationListBuilder builder = new();
         builder.AddEntry(Revoked, RevokedAt, X509RevocationReason.KeyCompromise);
+        if (TsaRevoked)
+        {
+            builder.AddEntry(Tsa, RevokedAt, X509RevocationReason.KeyCompromise);
+        }
+
         return builder.Build(Root, BigInteger.One, DateTimeOffset.UtcNow.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, DateTimeOffset.UtcNow.AddMinutes(-5));
     }
 
@@ -129,7 +137,8 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
         fields.ReadOctetString();
         fields.ReadOctetString();
         BigInteger serialNumber = fields.ReadInteger();
-        bool revoked = serialNumber == new BigInteger(Revoked.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true);
+        bool revoked = serialNumber == new BigInteger(Revoked.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true)
+            || (TsaRevoked && serialNumber == new BigInteger(Tsa.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true));
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
         AsnWriter data = new(AsnEncodingRules.DER);

@@ -77,6 +77,32 @@ public sealed class ValidationDataTests
     }
 
     [Theory]
+    [InlineData(-240, PdfVerdict.Indeterminate)]
+    [InlineData(-25, PdfVerdict.Indeterminate)]
+    [InlineData(-23, PdfVerdict.Valid)]
+    public void AnAnswerWithoutANextUpdateDoesNotLast(int issuedHoursAgo, PdfVerdict expected)
+    {
+        using Pki pki = new();
+        byte[] crl = pki.Crl(Now.AddHours(issuedHoursAgo), null, revoked: false);
+
+        Assert.Equal(expected, pki.Check([crl], new PdfVerifyOptions()));
+    }
+
+    [Fact]
+    public void RevocationWithoutTheIssuerAtHandIsNotKnown()
+    {
+        using TestCertificateAuthority ca = new();
+        SignedCms cms = new(new ContentInfo([1, 2, 3]), detached: true);
+        cms.ComputeSignature(new CmsSigner(ca.Signer) { IncludeOption = X509IncludeOption.EndCertOnly });
+        using PdfDocument pdf = PdfDocument.Open(SignedFiles.Signed(contents: cms.Encode()));
+
+        PdfSignatureReport report = Assert.Single(pdf.Signatures).Verify(new PdfVerifyOptions());
+
+        Assert.Equal(PdfVerdict.Indeterminate, report.Revocation);
+        Assert.Contains(report.Problems, p => p.Contains("issuer", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(new byte[] { 0x30, 0x03, 0x02, 0x01, 0x05 })]
     [InlineData(new byte[] { 0x30, 0x05, 0xA7, 0x03, 0x02, 0x01, 0x05 })]
     public void RevocationInformationOfAnUnknownKindIsSkipped(byte[] attribute)
@@ -256,7 +282,7 @@ public sealed class ValidationDataTests
 
         public X509Certificate2 Leaf { get; }
 
-        public byte[] Crl(DateTimeOffset thisUpdate, DateTimeOffset nextUpdate, bool revoked, params (string Oid, bool Critical, byte[] Value)[] extensions)
+        public byte[] Crl(DateTimeOffset thisUpdate, DateTimeOffset? nextUpdate, bool revoked, params (string Oid, bool Critical, byte[] Value)[] extensions)
         {
             AsnWriter tbs = new(AsnEncodingRules.DER);
             using (tbs.PushSequence())
@@ -265,7 +291,11 @@ public sealed class ValidationDataTests
                 WriteAlgorithm(tbs);
                 tbs.WriteEncodedValue(Root.SubjectName.RawData);
                 tbs.WriteUtcTime(thisUpdate);
-                tbs.WriteUtcTime(nextUpdate);
+                if (nextUpdate is { } next)
+                {
+                    tbs.WriteUtcTime(next);
+                }
+
                 if (revoked)
                 {
                     using (tbs.PushSequence())
