@@ -437,8 +437,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             clip.Add(new PdfOperation("re", Number(far.Left), Number(far.Bottom), Number(far.Width), Number(far.Height)));
             foreach (PdfRectangle area in group)
             {
-            // Each corner mapped on its own, as the current space may be turned or skewed against the page.
-            PdfPoint[] corners =
+                // Each corner mapped on its own, as the current space may be turned or skewed against the page.
+                PdfPoint[] corners =
                 [
                     inverse.Transform(new PdfPoint(area.Left, area.Bottom)), inverse.Transform(new PdfPoint(area.Right, area.Bottom)),
                     inverse.Transform(new PdfPoint(area.Right, area.Top)), inverse.Transform(new PdfPoint(area.Left, area.Top)),
@@ -449,7 +449,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                     clip.Add(new PdfOperation("l", Number(corners[i].X), Number(corners[i].Y)));
                 }
 
-            clip.Add(new PdfOperation("h"));
+                clip.Add(new PdfOperation("h"));
             }
 
             clip.Add(new PdfOperation("W*"));
