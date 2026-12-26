@@ -22,6 +22,10 @@ internal sealed partial class OdtWriter
     private int sectionCount;
     private int tocCount;
 
+    // Sections whose columns are written around their text, not on their master page: a continuous section after them on the
+    // same page has columns of its own.
+    private readonly HashSet<int> columnsInBody = [];
+
     /// <summary>The master page the next paragraph or table of the body starts, and the page number it restarts at.</summary>
     private (string Master, int? PageNumber)? pendingMaster;
 
@@ -50,12 +54,7 @@ internal sealed partial class OdtWriter
         for (int i = 0; i < document.Sections.Count; i++)
         {
             Section section = document.Sections[i];
-            if (i > 0 && section.PageSetup.SectionStart == SectionStart.Continuous)
-            {
-                // A section that does not start a page has the page of the section before it; its columns are a text section's.
-                sectionMasters.Add(sectionMasters[^1]);
-                continue;
-            }
+            bool continuous = i > 0 && section.PageSetup.SectionStart == SectionStart.Continuous;
 
             // Word's sections take the headers and footers of the section before them unless they have their own.
             foreach (HeaderFooter story in section.HeadersFooters)
@@ -63,8 +62,23 @@ internal sealed partial class OdtWriter
                 current[story.Kind] = story;
             }
 
+            WarnPageSetup(section, continuous);
+            if (continuous)
+            {
+                // A section that does not start a page has the page of the section before it; its columns are a text section's.
+                sectionMasters.Add(sectionMasters[^1]);
+                continue;
+            }
+
             bool first = section.PageSetup.DifferentFirstPage == true;
-            string key = string.Join(',', current.OrderBy(c => c.Key).Select(c => c.Key + ":" + Id(c.Value))) + "|" + first + "|" + PageKey(section.PageSetup);
+            bool split = Columns(section.PageSetup) is not null && i + 1 < document.Sections.Count
+                && document.Sections[i + 1].PageSetup.SectionStart == SectionStart.Continuous;
+            if (split)
+            {
+                columnsInBody.Add(i);
+            }
+
+            string key = string.Join(',', current.OrderBy(c => c.Key).Select(c => c.Key + ":" + Id(c.Value))) + "|" + first + "|" + split + "|" + PageKey(section.PageSetup);
             if (key == previousKey)
             {
                 sectionMasters.Add(sectionMasters[^1]);
@@ -73,7 +87,7 @@ internal sealed partial class OdtWriter
 
             previousKey = key;
             string name = count++ == 0 ? "Standard" : "Section" + Int(count);
-            sectionMasters.Add(WriteMaster(name, section.PageSetup, current, first));
+            sectionMasters.Add(WriteMaster(name, section.PageSetup, current, first, columns: !split));
         }
 
         if (document.Sections.Count > 0 && document.Sections.Any(s => s.MarginBoxes.Count > 0))
@@ -101,6 +115,26 @@ internal sealed partial class OdtWriter
         }
     }
 
+    /// <summary>What a section's page setup says that a page style cannot.</summary>
+    private void WarnPageSetup(Section section, bool continuous)
+    {
+        if (continuous && section.HeadersFooters.Count > 0)
+        {
+            warnings.Add(ConversionWarningKind.PageLayoutDropped,
+                "The headers and footers of a continuous section apply from the next section that starts a page: OpenDocument changes page styles between pages only.");
+        }
+
+        if (section.PageSetup.SectionStart is SectionStart.OddPage or SectionStart.EvenPage)
+        {
+            warnings.Add(ConversionWarningKind.PageLayoutDropped, "OpenDocument has no odd or even page starts; they were written as new pages.");
+        }
+
+        if (section.PageSetup.VerticalAlignment is not (null or VerticalAlignment.Top))
+        {
+            warnings.Add(ConversionWarningKind.PageLayoutDropped, "OpenDocument has no vertical alignment of a page; the text starts at the top.");
+        }
+    }
+
     private static string PageKey(PageSetup p)
     {
         return string.Join(',', p.PageWidth, p.PageHeight, p.Orientation, p.MarginTop, p.MarginBottom, p.MarginLeft, p.MarginRight, p.HeaderDistance,
@@ -109,16 +143,23 @@ internal sealed partial class OdtWriter
     }
 
     /// <summary>Writes a master page (and for ODF 1.2 a first-page master before it), and returns the master the section starts with.</summary>
-    private string WriteMaster(string name, PageSetup setup, Dictionary<HeaderFooterKind, HeaderFooter> stories, bool firstPage)
+    private string WriteMaster(string name, PageSetup setup, Dictionary<HeaderFooterKind, HeaderFooter> stories, bool firstPage, bool columns)
     {
         HeaderFooter? header = stories.GetValueOrDefault(HeaderFooterKind.HeaderPrimary);
         HeaderFooter? footer = stories.GetValueOrDefault(HeaderFooterKind.FooterPrimary);
-        string layout = PageLayout(setup, header is not null, footer is not null);
-        XElement master = new(StyleNs + "master-page", new XAttribute(StyleNs + "name", name), new XAttribute(StyleNs + "page-layout-name", layout));
         bool even = document.Settings.EvenAndOddHeaders;
         bool firstHere = firstPage && Odf13;
-        AddHeaderFooter(master, "header", header, even ? stories.GetValueOrDefault(HeaderFooterKind.HeaderEven) : null, firstHere ? stories.GetValueOrDefault(HeaderFooterKind.HeaderFirst) : null, firstHere);
-        AddHeaderFooter(master, "footer", footer, even ? stories.GetValueOrDefault(HeaderFooterKind.FooterEven) : null, firstHere ? stories.GetValueOrDefault(HeaderFooterKind.FooterFirst) : null, firstHere);
+        HeaderFooter? headerEven = even ? stories.GetValueOrDefault(HeaderFooterKind.HeaderEven) : null;
+        HeaderFooter? footerEven = even ? stories.GetValueOrDefault(HeaderFooterKind.FooterEven) : null;
+        HeaderFooter? headerFirst = firstHere ? stories.GetValueOrDefault(HeaderFooterKind.HeaderFirst) : null;
+        HeaderFooter? footerFirst = firstHere ? stories.GetValueOrDefault(HeaderFooterKind.FooterFirst) : null;
+
+        // An area is on for any of its stories: a first-page header needs it as much as the others do.
+        string layout = PageLayout(setup, header is not null || headerEven is not null || headerFirst is not null,
+            footer is not null || footerEven is not null || footerFirst is not null, columns);
+        XElement master = new(StyleNs + "master-page", new XAttribute(StyleNs + "name", name), new XAttribute(StyleNs + "page-layout-name", layout));
+        AddHeaderFooter(master, "header", header, headerEven, headerFirst, firstHere);
+        AddHeaderFooter(master, "footer", footer, footerEven, footerFirst, firstHere);
         if (!firstPage || firstHere)
         {
             masterPages.Add(master);
@@ -130,7 +171,7 @@ internal sealed partial class OdtWriter
         HeaderFooter? firstFooter = stories.GetValueOrDefault(HeaderFooterKind.FooterFirst);
         string firstName = "First_20_" + name;
         XElement first = new(StyleNs + "master-page", new XAttribute(StyleNs + "name", firstName),
-            new XAttribute(StyleNs + "display-name", "First " + name), new XAttribute(StyleNs + "page-layout-name", PageLayout(setup, firstHeader is not null, firstFooter is not null)),
+            new XAttribute(StyleNs + "display-name", "First " + name), new XAttribute(StyleNs + "page-layout-name", PageLayout(setup, firstHeader is not null, firstFooter is not null, columns)),
             new XAttribute(StyleNs + "next-style-name", name));
         AddHeaderFooter(first, "header", firstHeader, null, null, false);
         AddHeaderFooter(first, "footer", firstFooter, null, null, false);
@@ -147,14 +188,9 @@ internal sealed partial class OdtWriter
         }
 
         XElement element = new(StyleNs + what);
-        if (main is null)
-        {
-            element.Add(new XAttribute(StyleNs + "display", "false"));
-        }
-
         WriteStory(main?.Blocks, element);
         master.Add(element);
-        if (document.Settings.EvenAndOddHeaders && main is not null)
+        if (document.Settings.EvenAndOddHeaders)
         {
             XElement left = new(StyleNs + what + "-left");
             WriteStory(even?.Blocks, left);
@@ -174,18 +210,19 @@ internal sealed partial class OdtWriter
     /// the header and footer, Word's are where the body starts: the page margin is the header's distance, and the header's
     /// height reaches to Word's margin.
     /// </summary>
-    private string PageLayout(PageSetup setup, bool header, bool footer)
+    private string PageLayout(PageSetup setup, bool header, bool footer, bool withColumns)
     {
         // Word's negative top and bottom margins are kept clear of a header or footer that grows; the size is the same.
         double top = Math.Abs(setup.MarginTop ?? 72);
         double bottom = Math.Abs(setup.MarginBottom ?? 72);
         double headerDistance = Math.Clamp(setup.HeaderDistance ?? 36, 0, top);
         double footerDistance = Math.Clamp(setup.FooterDistance ?? 36, 0, bottom);
+        double gutterAtTop = document.Settings.GutterAtTop ? setup.Gutter ?? 0 : 0;
         XElement props = new(StyleNs + "page-layout-properties",
             new XAttribute(FoNs + "page-width", Pt(setup.PageWidth ?? 612)),
             new XAttribute(FoNs + "page-height", Pt(setup.PageHeight ?? 792)),
             new XAttribute(StyleNs + "print-orientation", setup.Orientation == PageOrientation.Landscape ? "landscape" : "portrait"),
-            new XAttribute(FoNs + "margin-top", Pt(header ? headerDistance : top)),
+            new XAttribute(FoNs + "margin-top", Pt((header ? headerDistance : top) + gutterAtTop)),
             new XAttribute(FoNs + "margin-bottom", Pt(footer ? footerDistance : bottom)),
             new XAttribute(FoNs + "margin-left", Pt((setup.MarginLeft ?? 72) + (document.Settings.GutterAtTop ? 0 : setup.Gutter ?? 0))),
             new XAttribute(FoNs + "margin-right", Pt(setup.MarginRight ?? 72)));
@@ -200,7 +237,7 @@ internal sealed partial class OdtWriter
             props.Add(new XAttribute(FoNs + "background-color", background));
         }
 
-        if (Columns(setup) is { } columns)
+        if (withColumns && Columns(setup) is { } columns)
         {
             props.Add(columns);
         }
@@ -289,25 +326,23 @@ internal sealed partial class OdtWriter
                     ? (sectionMasters[0], section.PageSetup.PageNumberStart)
                     : null;
             }
-            else if (section.PageSetup.SectionStart == SectionStart.Continuous)
-            {
-                if (section.PageSetup.ColumnCount is > 1 || section.PageSetup.Columns is { Count: > 1 })
-                {
-                    XElement columns = new(TextNs + "section", new XAttribute(TextNs + "name", "Section" + Int(++sectionCount)));
-                    XElement props = new(StyleNs + "section-properties", Columns(section.PageSetup));
-                    if (section.PageSetup.BalanceColumns == false)
-                    {
-                        props.Add(new XAttribute(TextNs + "dont-balance-text-columns", "true"));
-                    }
-
-                    columns.Add(new XAttribute(TextNs + "style-name", Auto("section", null, null, props)));
-                    container.Add(columns);
-                    target = new BlockTarget(columns, main: true);
-                }
-            }
-            else
+            else if (section.PageSetup.SectionStart != SectionStart.Continuous)
             {
                 pendingMaster = (sectionMasters[i], section.PageSetup.PageNumberStart);
+            }
+
+            if ((columnsInBody.Contains(i) || (i > 0 && section.PageSetup.SectionStart == SectionStart.Continuous)) && Columns(section.PageSetup) is { } own)
+            {
+                XElement columns = new(TextNs + "section", new XAttribute(TextNs + "name", "Section" + Int(++sectionCount)));
+                XElement props = new(StyleNs + "section-properties", own);
+                if (section.PageSetup.BalanceColumns == false)
+                {
+                    props.Add(new XAttribute(TextNs + "dont-balance-text-columns", "true"));
+                }
+
+                columns.Add(new XAttribute(TextNs + "style-name", Auto("section", null, null, props)));
+                container.Add(columns);
+                target = new BlockTarget(columns, main: true);
             }
 
             WriteBlocks(section.Body.Blocks, target);
@@ -320,20 +355,39 @@ internal sealed partial class OdtWriter
         }
 
         CloseInsertion();
-        if (document.Extensions.Get<OdtExtension>(OdtExtension.Format)?.Declarations is { } declarations && options.KeepUnknownMarkup)
+
+        // Forms come first in office:text, then tracked changes, then the declarations (ODF 1.3 Part 3, 3.4).
+        List<XElement> kept = document.Extensions.Get<OdtExtension>(OdtExtension.Format)?.Declarations is { } declarations && options.KeepUnknownMarkup
+            ? [.. declarations.Select(Keep)]
+            : [];
+        DeclareSequences(kept);
+        text.AddFirst(kept.Where(d => d.Name.Namespace != OfficeNs || d.Name.LocalName != "forms"));
+        InsertChanges(text);
+        text.AddFirst(kept.Where(d => d.Name.Namespace == OfficeNs && d.Name.LocalName == "forms"));
+        return text;
+    }
+
+    /// <summary>Declares the sequences the body and the headers count in (ODF 1.3 Part 3, 7.4.11), beside any kept declarations.</summary>
+    private void DeclareSequences(List<XElement> kept)
+    {
+        if (sequences.Count == 0)
         {
-            // Forms come first in office:text, then tracked changes, then the declarations (ODF 1.3 Part 3, 3.4).
-            List<XElement> kept = [.. declarations.Select(Keep)];
-            text.AddFirst(kept.Where(d => d.Name.Namespace != OfficeNs || d.Name.LocalName != "forms"));
-            InsertChanges(text);
-            text.AddFirst(kept.Where(d => d.Name.Namespace == OfficeNs && d.Name.LocalName == "forms"));
-        }
-        else
-        {
-            InsertChanges(text);
+            return;
         }
 
-        return text;
+        XElement? decls = kept.FirstOrDefault(d => d.Name == TextNs + "sequence-decls");
+        if (decls is null)
+        {
+            decls = new XElement(TextNs + "sequence-decls");
+            int at = kept.FindIndex(d => d.Name.Namespace == TextNs && d.Name.LocalName is "user-field-decls" or "dde-connection-decls" or "alphabetical-index-auto-mark-file");
+            kept.Insert(at < 0 ? kept.Count : at, decls);
+        }
+
+        HashSet<string> declared = new(decls.Elements().Select(d => d.Attr(TextNs, "name") ?? ""), StringComparer.Ordinal);
+        foreach (string name in sequences.Where(n => !declared.Contains(n)))
+        {
+            decls.Add(new XElement(TextNs + "sequence-decl", new XAttribute(TextNs + "display-outline-level", "0"), new XAttribute(TextNs + "name", name)));
+        }
     }
 
     private void InsertChanges(XElement text)
@@ -504,8 +558,12 @@ internal sealed partial class OdtWriter
         (List? list, int level) = ListOf(paragraph);
         int? outline = OutlineOf(paragraph);
         bool heading = outline is not null;
+
+        // A heading in another list of the outline's definition is a heading still, which may restart its number.
+        bool restarted = heading && list is not null && outlineList is not null && list != outlineList && list.Definition == outlineList.Definition && level == outline;
+        int? restart = restarted && levelsStarted.Add((list!, level)) ? list!.Overrides[level].StartAt : null;
         XElement container;
-        if (list is not null && !(heading && list == outlineList))
+        if (list is not null && !(heading && list == outlineList) && !restarted)
         {
             container = ListItem(target, list, level);
         }
@@ -553,7 +611,14 @@ internal sealed partial class OdtWriter
             return element;
         }
 
-        ParagraphWriter writer = new(this, Make(null, withMaster: true), Make) { Skip = trailing };
+        XElement first = Make(null, withMaster: true);
+        if (restart is { } start)
+        {
+            // Outside Make, whose closure every paragraph pays for.
+            first.Add(new XAttribute(TextNs + "restart-numbering", "true"), new XAttribute(TextNs + "start-value", Int(Math.Max(0, start))));
+        }
+
+        ParagraphWriter writer = new(this, first, Make) { Skip = trailing };
         if (paragraph.FormatRevision is not null)
         {
             FormatChangeDropped();
@@ -692,16 +757,19 @@ internal sealed partial class OdtWriter
     {
         string parent = ParagraphStyleName(paragraph?.Style);
         ParagraphFormat format = paragraph?.Format ?? new ParagraphFormat();
+        double indent = 0;
         if (paragraph is not null && format.TabStops is not null)
         {
             // A paragraph's tab stops add to its style's in the model, and replace them in ODF.
+            ResolvedParagraphFormat effective = paragraph.GetEffectiveFormat();
             ParagraphFormat merged = new();
             merged.CopyRaw(format);
-            merged.TabStops = paragraph.GetEffectiveFormat().TabStops;
+            merged.TabStops = effective.TabStops;
             format = merged;
+            indent = effective.LeftIndent;
         }
 
-        XElement? props = ParagraphProperties(format, paragraph is null ? 0 : IndentOf(paragraph.Style, paragraph.Format));
+        XElement? props = ParagraphProperties(format, indent);
         if (pageNumber is not null || breakBefore is not null || breakAfter is not null)
         {
             props ??= new XElement(StyleNs + "paragraph-properties");
@@ -721,7 +789,7 @@ internal sealed partial class OdtWriter
             }
         }
 
-        XElement? text = markFormat && paragraph is not null && !paragraph.MarkFormat.IsEmpty ? TextProperties(paragraph.MarkFormat, null) : null;
+        XElement? text = markFormat && paragraph is not null && !paragraph.MarkFormat.IsEmpty ? TextProperties(paragraph.MarkFormat, StyleSize(paragraph.Style)) : null;
         text = Hyphenate(text, paragraph?.Format.SuppressAutoHyphens);
         if (props is null && text is null && master is null)
         {

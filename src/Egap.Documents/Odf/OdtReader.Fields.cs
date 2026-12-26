@@ -128,7 +128,7 @@ internal sealed partial class OdtReader
                     context.Paragraph.MarkRevision = revision;
                     Paragraph next = new(document) { Style = context.Paragraph.Style };
                     next.Format.CopyRaw(context.Paragraph.Format);
-                    context.Blocks.Blocks.AddTrusted(next);
+                    AddBlock(context.Blocks, next);
                     context.Paragraph = next;
                     context.Inlines = next.Inlines;
                     string? kind = Inherited(Find("paragraph", content.Attr(TextNs, "style-name")), "paragraph", "paragraph-properties", FoNs, "break-before");
@@ -231,6 +231,12 @@ internal sealed partial class OdtReader
             code = (at < 0 ? code : code[..at]) + " \\@ " + '"' + picture + '"';
         }
 
+        if (name == "page-number" && PageOffset(element) is var offset and not 0)
+        {
+            AddOffsetPage(context, offset, NumberSwitch(element.Attr(StyleNs, "num-format")), result, format, characterStyle);
+            return true;
+        }
+
         string? bookmark = name == "sequence" ? element.Attr(TextNs, "ref-name") : null;
         if (bookmark is not null)
         {
@@ -253,6 +259,45 @@ internal sealed partial class OdtReader
         }
 
         return true;
+    }
+
+    /// <summary>How far from its own page a page number field counts (ODF 1.3 Part 3, 19.851 and 19.869).</summary>
+    private static int PageOffset(XElement element)
+    {
+        int selected = element.Attr(TextNs, "select-page") switch
+        {
+            "previous" => -1,
+            "next" => 1,
+            _ => 0,
+        };
+        return selected + Math.Clamp(OdfUnits.Int(element.Attr(TextNs, "page-adjust")) ?? 0, -32767, 32767);
+    }
+
+    /// <summary>
+    /// The number of another page as Word writes it, <c>{ = { PAGE } + 1 }</c>: a formula field with a PAGE field in its code.
+    /// </summary>
+    private void AddOffsetPage(InlineContext context, int offset, string? numberSwitch, string result, RunFormat format, CharacterStyle? characterStyle)
+    {
+        Warn(ConversionWarningKind.LayoutApproximated, "Page numbers of other pages were read as formula fields, which the layout shows with their stored numbers.");
+        AddInline(context, new FieldStart(document), null, null);
+        AddInline(context, new Run(document, "= "), format, characterStyle);
+        AddInline(context, new FieldStart(document), null, null);
+        AddInline(context, new Run(document, "PAGE"), format, characterStyle);
+        AddInline(context, new FieldSeparator(document), null, null);
+
+        // The page the stored number counts from, so that updating the formula gives the stored number again.
+        int own = int.TryParse(result, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int shown) ? shown - offset : 1;
+        AddInline(context, new Run(document, own.ToString(System.Globalization.CultureInfo.InvariantCulture)), format, characterStyle);
+        AddInline(context, new FieldEnd(document), null, null);
+        string sum = string.Create(System.Globalization.CultureInfo.InvariantCulture, $" {(offset < 0 ? '-' : '+')} {Math.Abs(offset)}{numberSwitch}");
+        AddInline(context, new Run(document, sum), format, characterStyle);
+        AddInline(context, new FieldSeparator(document), null, null);
+        if (result.Length > 0)
+        {
+            AddInline(context, new Run(document, result), format, characterStyle);
+        }
+
+        AddInline(context, new FieldEnd(document), null, null);
     }
 
     private static string? FieldCode(XElement element)
@@ -299,7 +344,9 @@ internal sealed partial class OdtReader
                 }
 
             case "sequence":
-                return element.Attr(TextNs, "name") is { Length: > 0 } sequence ? $"SEQ {Quote(sequence)}{format ?? " \\* ARABIC"}" : null;
+                return element.Attr(TextNs, "name") is { Length: > 0 } sequence
+                    ? $"SEQ {Quote(sequence)}{SequenceSwitch(element.Attr(TextNs, "formula"), sequence)}{format ?? " \\* ARABIC"}"
+                    : null;
             case "bookmark-ref" or "reference-ref" or "sequence-ref":
                 {
                     if (element.Attr(TextNs, "ref-name") is not { Length: > 0 } target)
@@ -333,6 +380,23 @@ internal sealed partial class OdtReader
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// What a sequence's formula says beyond counting on: "ooow:5" sets the number (Word's \r), "ooow:Figure" repeats it
+    /// (Word's \c).
+    /// </summary>
+    private static string SequenceSwitch(string? formula, string name)
+    {
+        string value = formula is null ? "" : formula[(formula.IndexOf(':', StringComparison.Ordinal) + 1)..].Trim();
+        if (value == name)
+        {
+            return " \\c";
+        }
+
+        return int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number)
+            ? " \\r " + number.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "";
     }
 
     private static string? NumberSwitch(string? numFormat) => numFormat switch

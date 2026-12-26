@@ -67,7 +67,7 @@ internal sealed partial class OdtReader
             {
                 if (face.Attr(StyleNs, "name") is { } name && face.Attr(SvgNs, "font-family") is { } family)
                 {
-                    fonts.TryAdd(name, family.Trim().Trim('\'', '"'));
+                    fonts.TryAdd(name, FirstFamily(family));
                 }
             }
         }
@@ -217,6 +217,24 @@ internal sealed partial class OdtReader
         return chain;
     }
 
+    /// <summary>
+    /// One side of a box property (<c>fo:margin</c>, <c>fo:padding</c>) from the style, its parents or the family's default
+    /// style: the side's own attribute, else the shorthand for all four, of the nearest that has either.
+    /// </summary>
+    private string? InheritedSide(OdfStyle? style, string family, string properties, string property, string side)
+    {
+        foreach (OdfStyle s in Chain(style))
+        {
+            if (s.Properties(properties) is { } own && (own.Attr(FoNs, property + "-" + side) ?? own.Attr(FoNs, property)) is { } value)
+            {
+                return value;
+            }
+        }
+
+        XElement? defaults = defaultStyles.GetValueOrDefault(family)?.Element(StyleNs + properties);
+        return defaults?.Attr(FoNs, property + "-" + side) ?? defaults?.Attr(FoNs, property);
+    }
+
     /// <summary>An attribute of a properties element, from the style, its parents or the family's default style.</summary>
     private string? Inherited(OdfStyle? style, string family, string properties, XNamespace ns, string attribute)
     {
@@ -233,7 +251,7 @@ internal sealed partial class OdtReader
 
     private void MakeModelStyles()
     {
-        HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+        StyleIds ids = new();
         if (defaultStyles.TryGetValue("paragraph", out XElement? defaults))
         {
             ApplyParagraph(defaults.Element(StyleNs + "paragraph-properties"), document.Styles.DefaultParagraphFormat, null, null);
@@ -330,6 +348,16 @@ internal sealed partial class OdtReader
             }
         }
 
+        // A style's own tab stops replace its parent's: parents first, as their lists say what their children inherit.
+        foreach (OdfStyle style in made.OrderBy(s => Chain(s).Length))
+        {
+            if (style.Model is ParagraphStyle paragraph && paragraph.ParagraphFormat.TabStops is not null)
+            {
+                ClearInheritedTabStops(paragraph.ParagraphFormat, paragraph.BasedOn as ParagraphStyle);
+                clearedStops.Clear();
+            }
+        }
+
         // "Standard" (shown as "Default Paragraph Style") is what every other paragraph style builds on.
         if (Find("paragraph", "Standard")?.Model is ParagraphStyle standard)
         {
@@ -337,12 +365,47 @@ internal sealed partial class OdtReader
         }
         else if (document.Styles.DefaultParagraphStyle is null)
         {
-            ParagraphStyle normal = document.Styles.AddParagraphStyle(UniqueId("Normal", ids), "Normal");
+            ParagraphStyle normal = document.Styles.AddParagraphStyle(ids.Unique("Normal"), "Normal");
             document.Styles.SetDefault(normal);
         }
     }
 
-    private static (string Id, string Name) Names(BuiltInStyle? builtIn, string display, HashSet<string> ids)
+    /// <summary>The style ids taken, and the next number to try for each id asked for again.</summary>
+    private sealed class StyleIds
+    {
+        /// <summary>Word's longest style id; an id made from a longer name is cut, leaving room for its number.</summary>
+        private const int MaxLength = 240;
+
+        private readonly HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, int> next = new(StringComparer.OrdinalIgnoreCase);
+
+        public bool Add(string id) => taken.Add(id);
+
+        public string Unique(string id)
+        {
+            if (id.Length > MaxLength)
+            {
+                id = id[..(char.IsHighSurrogate(id[MaxLength - 1]) ? MaxLength - 1 : MaxLength)];
+            }
+
+            if (taken.Add(id))
+            {
+                return id;
+            }
+
+            for (int i = next.GetValueOrDefault(id, 1); ; i++)
+            {
+                string unique = id + i.ToString(CultureInfo.InvariantCulture);
+                if (taken.Add(unique))
+                {
+                    next[id] = i + 1;
+                    return unique;
+                }
+            }
+        }
+    }
+
+    private static (string Id, string Name) Names(BuiltInStyle? builtIn, string display, StyleIds ids)
     {
         if (builtIn is { } b && ids.Add(BuiltInStyles.Id(b)))
         {
@@ -358,18 +421,7 @@ internal sealed partial class OdtReader
             }
         }
 
-        return (UniqueId(id.Length > 0 ? id.ToString() : "Style", ids), display.Length > 0 ? display : "Style");
-    }
-
-    private static string UniqueId(string id, HashSet<string> ids)
-    {
-        string unique = id;
-        for (int i = 1; !ids.Add(unique); i++)
-        {
-            unique = id + i.ToString(CultureInfo.InvariantCulture);
-        }
-
-        return unique;
+        return (ids.Unique(id.Length > 0 ? id.ToString() : "Style"), display.Length > 0 ? display : "Style");
     }
 
     /// <summary>A style name with ODF's escapes undone: "Heading_20_1" is "Heading 1" (_xx_ is the character with hex code xx).</summary>
@@ -564,6 +616,29 @@ internal sealed partial class OdtReader
         document.Styles.DefaultParagraphFormat.SuppressAutoHyphens ??= true;
     }
 
+    /// <summary>
+    /// The first family of a font family list, which <c>svg:font-family</c> and <c>fo:font-family</c> may be (ODF 1.3 Part 3,
+    /// 20.186), without its quotes.
+    /// </summary>
+    private static string FirstFamily(string list)
+    {
+        ReadOnlySpan<char> text = list.AsSpan().Trim();
+        if (text.Length > 1 && text[0] is '\'' or '"')
+        {
+            // The closing quote is the one a comma or the end follows: a name may hold a quote of its own.
+            for (int i = 1; i < text.Length; i++)
+            {
+                if (text[i] == text[0] && text[(i + 1)..].TrimStart() is [] or [',', ..])
+                {
+                    return text[1..i].ToString();
+                }
+            }
+        }
+
+        int comma = text.IndexOf(',');
+        return (comma < 0 ? text : text[..comma]).Trim().Trim("'\"").ToString();
+    }
+
     /// <summary>Maps <c>style:text-properties</c> (ODF 1.3 Part 3, 17.10) onto run formatting.</summary>
     private void ApplyText(XElement? props, RunFormat f, double parentSize)
     {
@@ -609,7 +684,7 @@ internal sealed partial class OdtReader
                         f.Shadow = v != "none";
                         break;
                     case "font-family":
-                        f.FontAscii = f.FontHighAnsi = v.Trim().Trim('\'', '"');
+                        f.FontAscii = f.FontHighAnsi = FirstFamily(v);
                         break;
                     case "language" or "country":
                         f.Language = Language(props, FoNs, "language", "country") ?? f.Language;
@@ -650,10 +725,10 @@ internal sealed partial class OdtReader
                         f.FontComplexScript = fonts.GetValueOrDefault(v, v);
                         break;
                     case "font-family-asian":
-                        f.FontEastAsia = v.Trim().Trim('\'', '"');
+                        f.FontEastAsia = FirstFamily(v);
                         break;
                     case "font-family-complex":
-                        f.FontComplexScript = v.Trim().Trim('\'', '"');
+                        f.FontComplexScript = FirstFamily(v);
                         break;
                     case "text-underline-style" or "text-underline-type" or "text-underline-width" or "text-underline-mode":
                         f.Underline = Underline(props);
@@ -799,8 +874,9 @@ internal sealed partial class OdtReader
         double size = parts.Length > 1 ? OdfUnits.Percent(parts[1]) ?? 100 : 100;
         if (raise == 0)
         {
+            // Said outright, so that it also undoes a raise a style under this one gives.
             f.VerticalPosition = VerticalTextPosition.Baseline;
-            f.Position = null;
+            f.Position = size < 100 ? null : 0;
         }
         else if (size < 100)
         {
@@ -822,6 +898,18 @@ internal sealed partial class OdtReader
         if (props is null)
         {
             return;
+        }
+
+        // The shorthand gives each side that has no attribute of its own (ODF 1.3 Part 3, 20.205).
+        if (OdfUnits.Length(props.Attr(FoNs, "margin")) is { } every)
+        {
+            f.LeftIndent = every;
+            f.RightIndent = every;
+            if (every >= 0)
+            {
+                f.SpaceBefore = every;
+                f.SpaceAfter = every;
+            }
         }
 
         foreach (XAttribute a in props.Attributes())
@@ -955,7 +1043,12 @@ internal sealed partial class OdtReader
         double offset = 0;
         if (tabsRelativeToIndent)
         {
-            offset = OdfUnits.Length(props.Attr(FoNs, "margin-left") ?? Inherited(style, "paragraph", "paragraph-properties", FoNs, "margin-left")) ?? 0;
+            // A list paragraph without a margin of its own has its list level's indent.
+            double? own = OdfUnits.Length(props.Attr(FoNs, "margin-left") ?? props.Attr(FoNs, "margin"));
+            double? styled = OdfUnits.Length(InheritedSide(style, "paragraph", "paragraph-properties", "margin", "left"));
+
+            // A list's indent is over its paragraph style's, and under a heading style's own.
+            offset = own ?? (listIndentWins ? listIndent ?? styled : styled ?? listIndent) ?? 0;
         }
 
         List<TabStop> stops = [];
@@ -995,6 +1088,66 @@ internal sealed partial class OdtReader
         return stops;
     }
 
+    /// <summary>
+    /// ODF's <c>style:tab-stops</c> replaces the list a paragraph would inherit, where the model's stops add up through the
+    /// styles: a <see cref="TabAlignment.Clear"/> stop takes out each inherited one that <paramref name="format"/> does not have.
+    /// </summary>
+    private void ClearInheritedTabStops(ParagraphFormat format, ParagraphStyle? from)
+    {
+        if (format.TabStops is not { } own)
+        {
+            return;
+        }
+
+        List<TabStop>? stops = null;
+        foreach (TabStop inherited in InheritedTabStops(from))
+        {
+            if (!own.Any(t => Math.Abs(t.Position - inherited.Position) < 0.01))
+            {
+                (stops ??= [.. own]).Add(inherited);
+            }
+        }
+
+        if (stops is not null)
+        {
+            format.TabStops = stops;
+        }
+    }
+
+    // The stops a style gives, as Clear stops, worked out once for each: every paragraph with stops of its own asks.
+    private readonly Dictionary<Style, TabStop[]> clearedStops = [];
+    private TabStop[]? defaultClearedStops;
+
+    /// <summary>The stops of a style and those it builds on, over the document's defaults, each as a stop that clears it.</summary>
+    private TabStop[] InheritedTabStops(ParagraphStyle? style)
+    {
+        if (style is null ? defaultClearedStops is { } known : clearedStops.TryGetValue(style, out known))
+        {
+            return known;
+        }
+
+        List<ParagraphFormat> levels = [];
+        for (Style? s = style; s is ParagraphStyle p && levels.Count < MaxStyleChain; s = s.BasedOn)
+        {
+            levels.Add(p.ParagraphFormat);
+        }
+
+        levels.Add(document.Styles.DefaultParagraphFormat);
+
+        // Word's paragraphs take 64 stops.
+        known = [.. OdtWriter.MergeTabStops(levels).Take(64).Select(t => new TabStop(t.Position, TabAlignment.Clear))];
+        if (style is null)
+        {
+            defaultClearedStops = known;
+        }
+        else
+        {
+            clearedStops[style] = known;
+        }
+
+        return known;
+    }
+
     /// <summary>The list definition made from a list style element, made on first use (ODF 1.3 Part 3, 16.30).</summary>
     private ListDefinition DefinitionOf(XElement listStyle)
     {
@@ -1011,9 +1164,12 @@ internal sealed partial class OdtReader
         definition = document.Lists.AddDefinition(++definitionIds);
         definition.Name = listStyle.Attr(StyleNs, "display-name") ?? (listStyle.Attr(StyleNs, "name") is { } n ? DecodeName(n) : null);
         listDefinitions[listStyle] = definition;
+
+        // ODF has ten levels and the model nine: a tenth takes the ninth's place only when the list has no ninth.
+        bool ninth = listStyle.Elements().Any(e => OdfUnits.Int(e.Attr(TextNs, "level")) == 9);
         foreach (XElement levelStyle in listStyle.Elements())
         {
-            if (OdfUnits.Int(levelStyle.Attr(TextNs, "level")) is not { } oneBased || oneBased is < 1 or > 10)
+            if (OdfUnits.Int(levelStyle.Attr(TextNs, "level")) is not { } oneBased || oneBased is < 1 or > 10 || (oneBased == 10 && ninth))
             {
                 continue;
             }
@@ -1041,7 +1197,7 @@ internal sealed partial class OdtReader
                         }
 
                         text.Append(levelStyle.Attr(StyleNs, "num-suffix") ?? "");
-                        level.LevelText = text.ToString();
+                        level.LevelText = LabelFormat(levelStyle.Attr(LoExtNs, "num-list-format")) ?? text.ToString();
                         break;
                     }
 
@@ -1077,6 +1233,36 @@ internal sealed partial class OdtReader
         }
 
         return definition;
+    }
+
+    /// <summary>
+    /// LibreOffice's whole list label, "%1%-%2%)", as the model's level text "%1-%2)"; null when there is none or it names a
+    /// level the model does not have.
+    /// </summary>
+    private static string? LabelFormat(string? format)
+    {
+        if (format is null || format.Length > 255)
+        {
+            return null;
+        }
+
+        StringBuilder text = new(format.Length);
+        for (int i = 0; i < format.Length; i++)
+        {
+            text.Append(format[i]);
+            if (format[i] == '%' && i + 1 < format.Length && char.IsAsciiDigit(format[i + 1]))
+            {
+                if (i + 2 >= format.Length || format[i + 1] == '0' || format[i + 2] != '%')
+                {
+                    return null;
+                }
+
+                text.Append(format[i + 1]);
+                i += 2;
+            }
+        }
+
+        return text.ToString();
     }
 
     private static void ApplyLevelPosition(XElement? props, ListLevel level)
@@ -1219,11 +1405,58 @@ internal sealed partial class OdtReader
             ReadMasterStory(same, section.HeadersFooters.GetOrAdd(even).Blocks);
         }
 
+        if (!document.Settings.EvenAndOddHeaders && (Shown(master.Element(StyleNs + what)) is not null || headerFootersSeen.Contains(primary)))
+        {
+            // Should a later master page give left pages their own, these sections' left pages keep what they have.
+            withoutEven[(section, even)] = Shown(master.Element(StyleNs + what));
+        }
+        else
+        {
+            withoutEven.Remove((section, even));
+        }
+
         if (Shown(master.Element(StyleNs + what + "-first")) is { } firstPage)
         {
             section.PageSetup.DifferentFirstPage = true;
             ReadMasterStory(firstPage, section.HeadersFooters.GetOrAdd(first).Blocks);
         }
+    }
+
+    /// <summary>
+    /// When a master page has headers or footers for left pages, the sections read before it get theirs: the same as on
+    /// their other pages.
+    /// </summary>
+    private void FinishEvenPages()
+    {
+        if (!document.Settings.EvenAndOddHeaders)
+        {
+            return;
+        }
+
+        Dictionary<(string, string), OdfStyle> savedStyles = autoScope;
+        Dictionary<string, XElement> savedLists = listScope;
+        autoScope = masterAuto;
+        listScope = masterListStyles;
+        foreach (((Section of, HeaderFooterKind even), XElement? content) in withoutEven)
+        {
+            if (of.HeadersFooters[even] is not null)
+            {
+                continue;
+            }
+
+            HeaderFooter story = of.HeadersFooters.GetOrAdd(even);
+            if (content is null)
+            {
+                story.Blocks.AddTrusted(new Paragraph(document));
+            }
+            else
+            {
+                ReadMasterStory(content, story.Blocks);
+            }
+        }
+
+        autoScope = savedStyles;
+        listScope = savedLists;
     }
 
     private void ReadFirst(Section section, XElement master, string what, HeaderFooterKind kind)
@@ -1244,6 +1477,24 @@ internal sealed partial class OdtReader
     private static XElement? Shown(XElement? element) => element is not null && element.Attr(StyleNs, "display") != "false" ? element : null;
 
     private bool pageColorRead;
+
+    /// <summary>The columns of a master page's page layout, or one column.</summary>
+    private void ApplyPageColumns(PageSetup setup, string name)
+    {
+        if (masterPages.TryGetValue(name, out XElement? master))
+        {
+            if (master.Attr(StyleNs, "next-style-name") is { } next && masterPages.TryGetValue(next, out XElement? following))
+            {
+                master = following;
+            }
+
+            if (master.Attr(StyleNs, "page-layout-name") is { } layout && pageLayouts.TryGetValue(layout, out XElement? page)
+                && page.Element(StyleNs + "page-layout-properties")?.Element(StyleNs + "columns") is { } columns)
+            {
+                ApplyColumns(columns, setup);
+            }
+        }
+    }
 
     private void ApplyPageLayout(PageSetup setup, XElement master)
     {

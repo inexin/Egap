@@ -20,6 +20,9 @@ internal sealed partial class OdtWriter
 
         public List<XElement> Elements { get; } = [];
 
+        /// <summary>The names of the common styles, as "family:name", which no automatic style may take.</summary>
+        public HashSet<string>? Reserved { get; set; }
+
         /// <summary>The name of a style like <paramref name="style"/>, which has an empty name: an earlier one's, or this one's, newly named.</summary>
         public string Add(XElement style, string family)
         {
@@ -31,9 +34,14 @@ internal sealed partial class OdtWriter
 
             // Counted by prefix: date, time and number styles share theirs.
             string start = FamilyPrefix(family);
-            int count = counts.GetValueOrDefault(start) + 1;
+            int count = counts.GetValueOrDefault(start);
+            do
+            {
+                name = prefix + start + (++count).ToString(CultureInfo.InvariantCulture);
+            }
+            while (Reserved?.Contains(family + ":" + name) == true);
+
             counts[start] = count;
-            name = prefix + start + count.ToString(CultureInfo.InvariantCulture);
             style.SetAttributeValue(StyleNs + "name", name);
             Elements.Add(style);
             byKey[key] = name;
@@ -129,6 +137,7 @@ internal sealed partial class OdtWriter
     /// <summary>Names every common style, picks the heading numbering, before the body refers to them.</summary>
     private void PrepareStyles()
     {
+        contentStyles.Reserved = masterStyles.Reserved = usedStyleNames;
         defaultParagraphStyle = document.Styles.DefaultParagraphStyle;
         if (defaultParagraphStyle is not null)
         {
@@ -220,7 +229,8 @@ internal sealed partial class OdtWriter
         foreach (string family in fontFaces.Keys)
         {
             decls.Add(new XElement(StyleNs + "font-face", new XAttribute(StyleNs + "name", family),
-                new XAttribute(SvgNs + "font-family", family.Contains(' ', StringComparison.Ordinal) ? "'" + family + "'" : family)));
+                new XAttribute(SvgNs + "font-family", !family.AsSpan().ContainsAny(' ', ',') ? family
+                    : family.Contains('\'', StringComparison.Ordinal) ? "\"" + family + "\"" : "'" + family + "'")));
         }
 
         return decls;
@@ -307,15 +317,73 @@ internal sealed partial class OdtWriter
             }
 
             element.Add(new XAttribute(StyleNs + "class", p.ParagraphFormat.OutlineLevel is >= 0 and <= 8 ? "chapter" : "text"));
-            element.Add(ParagraphProperties(p.ParagraphFormat, IndentOf(p, null)));
-            element.Add(Hyphenate(TextProperties(p.RunFormat, null), p.ParagraphFormat.SuppressAutoHyphens));
+            element.Add(ParagraphProperties(WithInheritedTabStops(p), IndentOf(p, null)));
+            element.Add(Hyphenate(TextProperties(p.RunFormat, StyleSize(p)), p.ParagraphFormat.SuppressAutoHyphens));
         }
         else if (style is CharacterStyle c)
         {
-            element.Add(TextProperties(c.RunFormat, null));
+            element.Add(TextProperties(c.RunFormat, StyleSize(c)));
         }
 
         return element;
+    }
+
+    /// <summary>The font size a style or one it builds on gives, or null.</summary>
+    private static double? StyleSize(Style? style)
+    {
+        for (; style is not null; style = style.BasedOn)
+        {
+            if (style switch { ParagraphStyle p => p.RunFormat.Size, CharacterStyle c => c.RunFormat.Size, _ => null } is { } size)
+            {
+                return size;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A style's formatting with the tab stops of the styles under it when it has stops of its own: the model adds them up, and
+    /// ODF's <c>style:tab-stops</c> replaces the parent's.
+    /// </summary>
+    private ParagraphFormat WithInheritedTabStops(ParagraphStyle style)
+    {
+        if (style.ParagraphFormat.TabStops is null)
+        {
+            return style.ParagraphFormat;
+        }
+
+        List<ParagraphFormat> levels = [];
+        for (Style? s = style; s is ParagraphStyle p; s = s.BasedOn)
+        {
+            levels.Add(p.ParagraphFormat);
+        }
+
+        levels.Add(document.Styles.DefaultParagraphFormat);
+        ParagraphFormat merged = new();
+        merged.CopyRaw(style.ParagraphFormat);
+        merged.TabStops = MergeTabStops(levels);
+        return merged;
+    }
+
+    /// <summary>The tab stops of formats given nearest first, added up as the model adds them, a Clear stop taking one out.</summary>
+    internal static List<TabStop> MergeTabStops(List<ParagraphFormat> levels)
+    {
+        List<TabStop> stops = [];
+        for (int i = levels.Count - 1; i >= 0; i--)
+        {
+            foreach (TabStop stop in levels[i].TabStops ?? [])
+            {
+                stops.RemoveAll(t => Math.Abs(t.Position - stop.Position) < 0.01);
+                if (stop.Alignment != TabAlignment.Clear)
+                {
+                    stops.Add(stop);
+                }
+            }
+        }
+
+        stops.Sort((a, b) => a.Position.CompareTo(b.Position));
+        return stops;
     }
 
     /// <summary>
@@ -473,6 +541,14 @@ internal sealed partial class OdtWriter
                 element.Add(new XAttribute(TextNs + "display-levels", Int(shown)));
             }
 
+            if (shown > 0 && level.LevelText != prefix + string.Join('.', Enumerable.Range(index + 2 - shown, shown).Select(n => "%" + Int(n))) + suffix)
+            {
+                // ODF writes dots between the numbers of consecutive levels; LibreOffice's attribute holds the label whole.
+                element.Add(new XAttribute(LoExtNs + "num-list-format", Clean(ListFormat(level.LevelText ?? ""))));
+                warnings.Add(ConversionWarningKind.FormattingDropped,
+                    "List labels other than numbers with dots between them were kept in LibreOffice's attribute; other readers show dots.");
+            }
+
             if (level.StartAt != 1)
             {
                 // A level that counts from 0 needs ODF 1.4; before it, levels count from 1 at the least.
@@ -508,6 +584,22 @@ internal sealed partial class OdtWriter
         }
 
         return element;
+    }
+
+    /// <summary>A level text as LibreOffice's list format writes it: "%1-%2" is "%1%-%2%".</summary>
+    private static string ListFormat(string text)
+    {
+        StringBuilder format = new(text.Length + 8);
+        for (int i = 0; i < text.Length; i++)
+        {
+            format.Append(text[i]);
+            if (text[i] == '%' && i + 1 < text.Length && char.IsAsciiDigit(text[i + 1]))
+            {
+                format.Append(text[++i]).Append('%');
+            }
+        }
+
+        return format.ToString();
     }
 
     /// <summary>
@@ -561,6 +653,21 @@ internal sealed partial class OdtWriter
     private XElement? ParagraphProperties(ParagraphFormat f, double indent)
     {
         XElement p = new(StyleNs + "paragraph-properties");
+        if (f.Frame is not null)
+        {
+            warnings.Add(ConversionWarningKind.LayoutApproximated, "Drop caps and framed paragraphs were written as ordinary paragraphs.");
+        }
+
+        if (f.BorderBetween is { IsVisible: true } || f.BorderBar is { IsVisible: true })
+        {
+            warnings.Add(ConversionWarningKind.FormattingDropped, "Borders between paragraphs and bar borders were left out.");
+        }
+
+        if (f.MirrorIndents == true)
+        {
+            warnings.Add(ConversionWarningKind.FormattingDropped, "Mirrored indents were written as ordinary indents.");
+        }
+
         if (f.Alignment is { } alignment)
         {
             p.Add(new XAttribute(FoNs + "text-align", alignment switch
@@ -648,7 +755,13 @@ internal sealed partial class OdtWriter
             XElement stops = new(StyleNs + "tab-stops");
             foreach (TabStop tab in tabs)
             {
-                if (tab.Alignment is TabAlignment.Clear or TabAlignment.Bar)
+                if (tab.Alignment == TabAlignment.Bar)
+                {
+                    warnings.Add(ConversionWarningKind.FormattingDropped, "Bar tab stops were left out.");
+                    continue;
+                }
+
+                if (tab.Alignment == TabAlignment.Clear)
                 {
                     continue;
                 }
@@ -901,7 +1014,7 @@ internal sealed partial class OdtWriter
                 _ => "0% 100%",
             }));
         }
-        else if (f.Position is { } raise && raise != 0)
+        else if (f.Position is { } raise)
         {
             double basis = f.Size ?? size ?? document.Styles.DefaultRunFormat.Size ?? 12;
             t.Add(new XAttribute(StyleNs + "text-position", Percent(raise / basis * 100) + " 100%"));

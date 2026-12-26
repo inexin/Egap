@@ -7,7 +7,7 @@ using Egap.Documents.Odf;
 namespace Egap.Documents.Tests;
 
 /// <summary>The ODT writer: packages, kinds and versions, encryption, protection, text, fields, changes, notes, tables and kept markup.</summary>
-public sealed class OdtWriterTests
+public sealed partial class OdtWriterTests
 {
     private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
