@@ -1,3 +1,7 @@
+using System.Text;
+
+using Egami.Fonts.Layout;
+
 using Egap.Documents.Layout;
 
 using EgamiFont = Egami.Fonts.Font;
@@ -8,9 +12,9 @@ namespace Egap.Spreadsheets.Printing;
 /// Measures cell text as Excel does on screen at 96 dpi, for AutoFit: each character a whole number of pixels, from
 /// <see cref="CharacterWidths"/> where Excel was measured and from the font hinted to whole pixels otherwise; each line as
 /// high as <see cref="PrintedRows"/> gives the font's row, or as the font's own line otherwise. The font chain loads only
-/// when the tables lack something.
+/// when the tables lack something. A character the font lacks is measured in the font that stands in for it, as it prints.
 /// </summary>
-internal sealed class TextMeter(Workbook book)
+internal sealed class TextMeter(Workbook book, FontSettings? settings = null)
 {
     /// <summary>Excel fits a column to its text's pixels times 29/28, then adds <see cref="Padding"/>.</summary>
     public const double Scale = 29.0 / 28;
@@ -22,7 +26,7 @@ internal sealed class TextMeter(Workbook book)
     private const char MissingGlyph = '\uFFFF';
 
     private readonly Dictionary<(string Name, double Size, bool Bold, bool Italic), CharacterWidths.Widths?> tables = new(CharacterWidths.KeyComparer.Instance);
-    private readonly Dictionary<(string Name, double Size, bool Bold, bool Italic, char C), int> measured = [];
+    private readonly Dictionary<(string Name, double Size, bool Bold, bool Italic, int Code), int> measured = [];
     private readonly Dictionary<(string Name, double Size, bool Bold, bool Italic), EgamiFont> faces = [];
     private SheetFonts? fonts;
     private int? digit;
@@ -42,8 +46,10 @@ internal sealed class TextMeter(Workbook book)
     {
         CharacterWidths.Widths? table = Table(font);
         int width = 0;
-        foreach (char c in text)
+        foreach (Rune rune in text.EnumerateRunes())
         {
+            // A character past the basic plane is one character, though it takes two units of the text.
+            char c = rune.IsBmp ? (char)rune.Value : '\0';
             if (c == '\r')
             {
                 continue;
@@ -56,15 +62,15 @@ internal sealed class TextMeter(Workbook book)
                 continue;
             }
 
-            if (decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
+            if (c != '\0' && decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
             {
                 width += DigitWidth(font);
                 continue;
             }
 
             // A minus sign takes the hyphen's width: Excel shows negative numbers with a hyphen in every culture.
-            int pixels = table?.Of(c == '\u2212' ? '-' : c) ?? -1;
-            width += pixels >= 0 ? pixels : Measure(font, c);
+            int pixels = rune.IsBmp ? table?.Of(c == '\u2212' ? '-' : c) ?? -1 : -1;
+            width += pixels >= 0 ? pixels : Measure(font, rune.Value);
         }
 
         return width;
@@ -78,8 +84,9 @@ internal sealed class TextMeter(Workbook book)
     {
         CharacterWidths.Widths? table = Table(font);
         double width = 0;
-        foreach (char c in text)
+        foreach (Rune rune in text.EnumerateRunes())
         {
+            char c = rune.IsBmp ? (char)rune.Value : '\0';
             if (c == '\r')
             {
                 continue;
@@ -91,14 +98,14 @@ internal sealed class TextMeter(Workbook book)
                 continue;
             }
 
-            if (decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
+            if (c != '\0' && decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
             {
                 width += table is { } digits && digits.ExactMaxDigit > 0 ? digits.ExactMaxDigit : DigitWidth(font) * Scale;
                 continue;
             }
 
-            double pixels = table?.Exact(c == '\u2212' ? '-' : c) ?? -1;
-            width += pixels >= 0 ? pixels : Measure(font, c) * Scale;
+            double pixels = rune.IsBmp ? table?.Exact(c == '\u2212' ? '-' : c) ?? -1 : -1;
+            width += pixels >= 0 ? pixels : Measure(font, rune.Value) * Scale;
         }
 
         return width;
@@ -166,7 +173,7 @@ internal sealed class TextMeter(Workbook book)
 
     private static CellFont Normal(Workbook book) => book.Styles.Count > 0 ? book.Styles[0].Font : CellFont.Default;
 
-    private SheetFonts Fonts => fonts ??= new SheetFonts(book, FontSettings.Default);
+    private SheetFonts Fonts => fonts ??= new SheetFonts(book, settings ?? FontSettings.Default);
 
     private CharacterWidths.Widths? Table(CellFont font)
     {
@@ -186,16 +193,32 @@ internal sealed class TextMeter(Workbook book)
         return widths;
     }
 
-    private int Measure(CellFont font, char c)
+    private int Measure(CellFont font, int code)
     {
-        (string, double, bool, bool, char) key = (font.Name, font.Size, font.Bold, font.Italic, c);
+        (string, double, bool, bool, int) key = (font.Name, font.Size, font.Bold, font.Italic, code);
         if (!measured.TryGetValue(key, out int pixels))
         {
             // Hinting snaps each glyph to whole pixels at the font's size in whole pixels, as GDI sizes it.
-            measured[key] = pixels = char.IsSurrogate(c) ? 0 : (int)Math.Round(Face(font).MeasureText(c.ToString()).Advance, MidpointRounding.AwayFromZero);
+            string character = char.ConvertFromUtf32(code);
+            EgamiFont face = Face(font);
+            double advance = code != MissingGlyph && face.Typeface.GetGlyph(code) == 0
+                ? Substituted(font, character)
+                : face.MeasureText(character).Advance;
+            measured[key] = pixels = (int)Math.Round(advance, MidpointRounding.AwayFromZero);
         }
 
         return pixels;
+    }
+
+    /// <summary>The width in pixels of a character the font lacks, in the font the layout takes for it.</summary>
+    private double Substituted(CellFont font, string character)
+    {
+        ParagraphStyle paragraph = new()
+        {
+            DefaultStyle = Fonts.TextStyle(font, default, Math.Round(font.Size * 96 / 72) / font.Size),
+            Fallback = Fonts.Fallback,
+        };
+        return Egami.Fonts.Layout.Paragraph.Create(character, paragraph).Layout(1e6f).LongestLine;
     }
 
     private EgamiFont Face(CellFont font)
