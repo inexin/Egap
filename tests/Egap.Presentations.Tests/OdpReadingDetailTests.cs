@@ -259,30 +259,60 @@ public sealed class OdpReadingDetailTests
     }
 
     [Theory]
-    [InlineData(3, false)]
-    [InlineData(4, true)]
-    public void AStockChartStaysAStockChart(int count, bool candles)
+    [InlineData(false, "s s s")]
+    [InlineData(true, "s s s s")]
+    [InlineData(false, "s S s")]
+    [InlineData(true, "s s S S")]
+    [InlineData(false, "S S S")]
+    [InlineData(false, "b S S S")]
+    [InlineData(false, "s c s s")]
+    [InlineData(true, "s s c s s")]
+    [InlineData(false, "s l s s")]
+    public void AStockChartStaysAStockChart(bool candles, string columns)
+    {
+        // A series a column: s a stock series and S one on the second axis, b bars (volume), l a line, c a circle.
+        string[] kinds = columns.Split(' ');
+        XElement stock = Stock(candles, kinds, out XElement chart);
+
+        // CT_StockChart (ECMA-376 Part 1) takes these and no others, with three or four series.
+        Assert.Subset(
+            new HashSet<string>(["ser", "dLbls", "dropLines", "hiLowLines", "upDownBars", "axId", "extLst"]),
+            stock.Elements().Select(e => e.Name.LocalName).ToHashSet());
+        Assert.Equal(kinds.Count(k => k is "s" or "S"), stock.Elements(C + "ser").Count());
+        Assert.Equal(2, stock.Elements(C + "axId").Count());
+        Assert.NotNull(stock.Element(C + "hiLowLines"));
+        Assert.Equal(candles, stock.Element(C + "upDownBars") is not null);
+
+        // Each series keeps a place of its own, and high stands before low.
+        List<string> order = [.. chart.Descendants(C + "order").Select(o => (string)o.Attribute("val")!)];
+        Assert.Equal(order.Count, order.Distinct().Count());
+        Assert.Equal(kinds.Length, order.Count);
+        List<int> values = [.. stock.Elements(C + "ser").Select(s => int.Parse(s.Element(C + "val")!.Descendants(C + "v").First().Value, CultureInfo.InvariantCulture))];
+        int low = values.Count - 3;
+        Assert.True(values[low] > values[low + 1]);
+    }
+
+    private static XElement Stock(bool candles, string[] kinds, out XElement chart)
     {
         string automatic = "<style:style style:name=\"plot\" style:family=\"chart\"><style:chart-properties "
             + $"chart:japanese-candle-stick=\"{(candles ? "true" : "false")}\"/></style:style>";
 
         // ODF's order: (open,) low, high, close. The values name the columns: 1 is the first.
-        StringBuilder series = new();
-        for (int i = 0; i < count; i++)
+        StringBuilder series = new("<chart:axis chart:dimension=\"y\" chart:name=\"primary-y\"/><chart:axis chart:dimension=\"y\" chart:name=\"secondary-y\"/>");
+        for (int i = 0; i < kinds.Length; i++)
         {
             char column = (char)('B' + i);
-            series.Append(CultureInfo.InvariantCulture, $"<chart:series chart:values-cell-range-address=\"local-table.${column}$2:.${column}$3\"/>");
+            string own = kinds[i] switch { "b" => " chart:class=\"chart:bar\"", "l" => " chart:class=\"chart:line\"", "c" => " chart:class=\"chart:circle\"", _ => "" };
+            string axis = kinds[i] == "S" ? " chart:attached-axis=\"secondary-y\"" : "";
+            series.Append(CultureInfo.InvariantCulture, $"<chart:series{own}{axis} chart:values-cell-range-address=\"local-table.${column}$2:.${column}$3\"/>");
         }
 
-        string row = "<table:table-row><table:table-cell/>" + string.Concat(Enumerable.Range(1, count).Select(i => $"<table:table-cell office:value-type=\"float\" office:value=\"{i}\"/>")) + "</table:table-row>";
+        string row = "<table:table-row><table:table-cell/>" + string.Concat(Enumerable.Range(1, kinds.Length).Select(i => $"<table:table-cell office:value-type=\"float\" office:value=\"{i}\"/>")) + "</table:table-row>";
         Presentation deck = Load(Page(Chart($"<chart:plot-area chart:style-name=\"plot\">{series}</chart:plot-area>"
             + $"<table:table table:name=\"local-table\"><table:table-header-rows>{row}</table:table-header-rows><table:table-rows>{row}{row}</table:table-rows></table:table>", "chart:stock", automatic)));
 
-        XElement stock = deck.Charts().Single().Descendants(C + "stockChart").Single();
-        Assert.NotNull(stock.Element(C + "hiLowLines"));
-        Assert.Equal(candles, stock.Element(C + "upDownBars") is not null);
-        IEnumerable<string> firstValues = stock.Elements(C + "ser").Select(s => s.Element(C + "val")!.Descendants(C + "v").First().Value);
-        Assert.Equal(count == 3 ? ["2", "1", "3"] : ["1", "3", "2", "4"], firstValues);
+        chart = deck.Charts().Single();
+        return chart.Descendants(C + "stockChart").Single();
     }
 
     [Fact]

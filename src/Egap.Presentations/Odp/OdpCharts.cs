@@ -93,12 +93,25 @@ internal static partial class OdpCharts
                 string own = series.Attr(ChartNs, "class") is { } type ? Kind(type) : kind;
                 if (own != kind && !(combines && own is "bar" or "line" or "area"))
                 {
-                    context.Warn("A chart series of a type that cannot share the chart is drawn as the chart's type.");
-                    own = kind;
+                    // A stock chart holds its own three or four series and no more: another is a line beside them.
+                    context.Warn(kind == "stock" ? "A chart series of a type that cannot share a stock chart is drawn as a line."
+                        : "A chart series of a type that cannot share the chart is drawn as the chart's type.");
+                    own = kind == "stock" ? "line" : kind;
                 }
 
                 return (series, index, own, secondName is not null && series.Attr(ChartNs, "attached-axis") == secondName);
             })];
+
+            // A stock chart is one plot, so its series share a value axis: the first one's.
+            if (kind == "stock")
+            {
+                bool stockAxis = placed.First(s => s.Kind == "stock").Second;
+                if (placed.Exists(s => s.Kind == "stock" && s.Second != stockAxis))
+                {
+                    context.Warn("A stock chart's series on two value axes are drawn on one.");
+                    placed = [.. placed.Select(s => (s.Series, s.Index, s.Kind, s.Kind == "stock" ? stockAxis : s.Second))];
+                }
+            }
 
             // With every series on the second axis there is only one.
             if (placed.All(s => s.Item4))
@@ -133,7 +146,12 @@ internal static partial class OdpCharts
                         break;
                 }
 
-                plot.Add(Val("varyColors", pie ? "1" : "0"));
+                // Every plot but c:stockChart has c:varyColors (ECMA-376 Part 1, CT_StockChart).
+                if (plotKind != "stock")
+                {
+                    plot.Add(Val("varyColors", pie ? "1" : "0"));
+                }
+
                 List<(XElement Series, int Index, string Kind, bool Second)> members = [.. group];
                 if (plotKind == "stock")
                 {
@@ -152,7 +170,8 @@ internal static partial class OdpCharts
                     XElement ser = Series(series, index, plotKind, categories, smooth, pie);
                     if (plotKind == "stock")
                     {
-                        ser.Element(C + "order")!.SetAttributeValue("val", group.Min(s => s.Index) + i);
+                        // The places the stock series have, in DrawingML's order: another series may stand between them.
+                        ser.Element(C + "order")!.SetAttributeValue("val", group.ElementAt(i).Index);
 
                         // Without up and down bars the last value, the close, shows only by its mark (as in PowerPoint's chart).
                         if (members.Count == 3 && i == 2)

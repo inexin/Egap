@@ -49,7 +49,7 @@ when it opens one:
 - Charts: an embedded chart object becomes a chart with its type (bar, column, line, area, pie, ring, scatter, bubble,
   radar, stock and their stacked and 3D kinds), series and categories from its own table, titles, legend, axes, data
   labels, markers and number formats. Series of different types (bar, line and area) combine in one chart, and series on
-  a second value axis keep it. Any other embedded object shows the picture the file holds for it.
+  a second value axis keep it; a stock chart's own three or four series share one. Any other embedded object shows the picture the file holds for it.
 - Formulas: a MathML object becomes an equation.
 - Notes pages: the notes text of each page.
 - The meta part's title, author, subject, keywords, dates and custom properties, and the show settings.
