@@ -1,4 +1,5 @@
-using System.Formats.Asn1;
+﻿using System.Formats.Asn1;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -148,6 +149,84 @@ public sealed class CmsTests
         Assert.True(Rfc3161TimestampToken.TryDecode(signature.Contents, out Rfc3161TimestampToken? token, out _));
         using Stream signed = signature.OpenSignedBytes();
         Assert.Equal(CmsAlgorithms.Hash(HashAlgorithmName.SHA256, signed), token!.TokenInfo.GetMessageHash().ToArray());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    [InlineData(32)]
+    [InlineData(222)]
+    public void PssVerifiesWithAnySaltLength(int saltLength)
+    {
+        (X509Certificate2 certificate, AsymmetricAlgorithm key) = SelfSigned("rsa");
+        using (certificate)
+        using (key)
+        {
+            byte[] data = "signed"u8.ToArray();
+            byte[] hash = SHA256.HashData(data);
+            byte[] signature = SignPss((RSA)key, hash, saltLength);
+            CmsAlgorithm algorithm = new(CmsOids.RsaPss, PssParameters(saltLength));
+
+            Assert.True(CmsAlgorithms.Verify(algorithm, HashAlgorithmName.SHA256, data, signature, certificate));
+            Assert.True(CmsAlgorithms.VerifyHash(algorithm, HashAlgorithmName.SHA256, hash, signature, certificate));
+            Assert.False(CmsAlgorithms.Verify(algorithm, HashAlgorithmName.SHA256, "other"u8, signature, certificate));
+            signature[10] ^= 1;
+            Assert.False(CmsAlgorithms.Verify(algorithm, HashAlgorithmName.SHA256, data, signature, certificate));
+        }
+    }
+
+    /// <summary>RSASSA-PSS with SHA-256 and a salt of the given length (RFC 8017, 9.1.1), which .NET signs only as long as the hash.</summary>
+    private static byte[] SignPss(RSA rsa, byte[] hash, int saltLength)
+    {
+        RSAParameters key = rsa.ExportParameters(true);
+        int length = key.Modulus!.Length;
+        byte[] salt = RandomNumberGenerator.GetBytes(saltLength);
+        byte[] digest = SHA256.HashData((byte[])[0, 0, 0, 0, 0, 0, 0, 0, .. hash, .. salt]);
+        byte[] data = new byte[length - digest.Length - 1];
+        data[data.Length - saltLength - 1] = 1;
+        salt.CopyTo(data, data.Length - saltLength);
+        for (int counter = 0, at = 0; at < data.Length; counter++)
+        {
+            byte[] mask = SHA256.HashData((byte[])[.. digest, 0, 0, 0, (byte)counter]);
+            for (int i = 0; i < mask.Length && at < data.Length; i++, at++)
+            {
+                data[at] ^= mask[i];
+            }
+        }
+
+        data[0] &= 0x7F;
+        BigInteger message = new((byte[])[.. data, .. digest, 0xBC], isUnsigned: true, isBigEndian: true);
+        byte[] result = BigInteger.ModPow(message, new BigInteger(key.D, isUnsigned: true, isBigEndian: true), new BigInteger(key.Modulus, isUnsigned: true, isBigEndian: true))
+            .ToByteArray(isUnsigned: true, isBigEndian: true);
+        byte[] signature = new byte[length];
+        result.CopyTo(signature, length - result.Length);
+        return signature;
+    }
+
+    private static byte[] PssParameters(int saltLength)
+    {
+        AsnWriter writer = new(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)))
+            {
+                new CmsAlgorithm(CmsOids.Sha256).Write(writer);
+            }
+
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1)))
+            {
+                AsnWriter inner = new(AsnEncodingRules.DER);
+                new CmsAlgorithm(CmsOids.Sha256).Write(inner);
+                new CmsAlgorithm(CmsOids.Mgf1, inner.Encode()).Write(writer);
+            }
+
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 2)))
+            {
+                writer.WriteInteger(saltLength);
+            }
+        }
+
+        return writer.Encode();
     }
 
     [Fact]

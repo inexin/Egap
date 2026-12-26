@@ -31,6 +31,7 @@ internal sealed class ExportImages(PdfDocument document, PdfOptimizeOptions opti
     private readonly List<Entry> order = [];
     private readonly List<PdfOptimizedImage> changed = [];
     private long savedBytes;
+    private int finished;
 
     /// <summary>The options the images are written by.</summary>
     public PdfOptimizeOptions Options => options;
@@ -77,11 +78,12 @@ internal sealed class ExportImages(PdfDocument document, PdfOptimizeOptions opti
         return (entry.XObject, part.Width, part.Height, placed);
     }
 
-    /// <summary>Writes every image drawn, once each.</summary>
+    /// <summary>Writes every image drawn, once each; after a cancelled call, the next one goes on where it stopped.</summary>
     public void Finish(CancellationToken cancellationToken = default)
     {
-        foreach (Entry entry in order)
+        for (; finished < order.Count; finished++)
         {
+            Entry entry = order[finished];
             cancellationToken.ThrowIfCancellationRequested();
             PdfStream written;
             string? encoding;

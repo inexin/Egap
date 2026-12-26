@@ -128,7 +128,11 @@ internal sealed partial class RtfWriter
             Word("ts", StyleIndex(style));
         }
 
-        Word("trleft", left);
+        // A row may start right of the grid's left edge and end short of its right edge.
+        int columns = edges is null ? 0 : edges.Length - 1;
+        int before = columns > 0 ? Math.Clamp(f.GridBefore ?? 0, 0, columns) : 0;
+        long start = before > 0 ? edges![before] : left;
+        Word("trleft", start);
 
         // The first row's definition gives the table's formatting too; its alignment and spacing are the row's as well.
         TableAlignment? alignment = index == 0 ? t.Alignment ?? f.Alignment : f.Alignment;
@@ -206,8 +210,14 @@ internal sealed partial class RtfWriter
             PositionWords(position);
         }
 
-        int column = 0;
-        long right = left;
+        if (before > 0)
+        {
+            Word("trftsWidthB", 3);
+            Word("trwWidthB", start - left);
+        }
+
+        int column = before;
+        long right = start;
         double textWidth = Docx.ContainerTables.TextWidth(table);
         foreach (Cell cell in cells)
         {

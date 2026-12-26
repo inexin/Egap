@@ -15,7 +15,7 @@ namespace Egap.Documents.Doc;
 internal sealed partial class DocReader
 {
     /// <summary>An FSPA ([MS-DOC] Spa): the shape id, its rectangle in twips and the flags word (bx, by, wr, wrk, fBelowText).</summary>
-    private readonly record struct Spa(int Spid, int Left, int Top, int Right, int Bottom, int Flags, int Order);
+    private readonly record struct Spa(int Spid, int Left, int Top, int Right, int Bottom, int Flags, int Order = 0);
 
     private readonly Dictionary<int, Spa> mainSpas = [];
     private readonly Dictionary<int, Spa> headerSpas = [];
@@ -79,8 +79,7 @@ internal sealed partial class DocReader
                 BinaryPrimitives.ReadInt32LittleEndian(spa[8..]),
                 BinaryPrimitives.ReadInt32LittleEndian(spa[12..]),
                 BinaryPrimitives.ReadInt32LittleEndian(spa[16..]),
-                BinaryPrimitives.ReadUInt16LittleEndian(spa[20..]),
-                i));
+                BinaryPrimitives.ReadUInt16LittleEndian(spa[20..])));
         }
     }
 
@@ -214,7 +213,7 @@ internal sealed partial class DocReader
             return drawings;
         }
 
-        Place(shape, (spa.Left, spa.Top, spa.Right, spa.Bottom), spa, header, Names(shape), drawings, 0);
+        Place(shape, (spa.Left, spa.Top, spa.Right, spa.Bottom), spa with { Order = shape.Order }, header, Names(shape), drawings, 0);
         return drawings;
     }
 
@@ -368,6 +367,7 @@ internal sealed partial class DocReader
         Number(0x82, "dyTextTop");
         Number(0x83, "dxTextRight");
         Number(0x84, "dyTextBottom");
+        Number(0x87, "anchorText");
         Flag(0xBF, 1, "fFitShapeToText");
         Number(0x181, "fillColor");
         Flag(0x1BF, 4, "fFilled");

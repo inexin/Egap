@@ -43,6 +43,12 @@ internal static class LongTermWriter
         WriteDss(document, collected);
         // With nothing to add, the file is copied and timestamped as it is.
         byte[] update = document.BuildUpdate(save) is (byte[] built, _) ? built : [];
+
+        // The update holds whatever else was changed too, which may break a signature.
+        if (update.Length > 0)
+        {
+            SignatureGuard.Check(document, rewrite: false, update);
+        }
         if (copyBase)
         {
             using IncrementalHash ignored = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -103,9 +109,12 @@ internal static class LongTermWriter
             if (cms.Signers is [CmsSignerInfo signer] && signer.FindCertificate(pool) is { } leaf)
             {
                 chains.Add((leaf, pool));
-                if (signer.TimestampToken is { } encoded && Rfc3161TimestampToken.TryDecode(encoded, out Rfc3161TimestampToken? token, out _) && TimestampSigner(token) is { } authority)
+                foreach (ReadOnlyMemory<byte> encoded in signer.TimestampTokens)
                 {
-                    chains.Add((authority, [.. token.AsSignedCms().Certificates]));
+                    if (Rfc3161TimestampToken.TryDecode(encoded, out Rfc3161TimestampToken? token, out _) && TimestampSigner(token) is { } authority)
+                    {
+                        chains.Add((authority, [.. token.AsSignedCms().Certificates]));
+                    }
                 }
             }
         }
