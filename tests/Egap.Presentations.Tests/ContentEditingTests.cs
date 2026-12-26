@@ -62,6 +62,29 @@ public sealed class ContentEditingTests
     }
 
     [Fact]
+    public void SavingAChartClearsOnlyTheCellsItsWorkbookHas()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        Chart chart = Chart.Create(ChartType.Column);
+        chart.Plots[0].Series.Add([1.0, 2, 3], name: "One");
+        slide.Shapes.AddChart(chart, Box);
+        Presentation back = BuildingTests.Reload(deck);
+        Chart read = ((GraphicFrame)back.Slides[0].Shapes[0]).Chart!;
+
+        // A reference far past the data, as a file may give: 26 columns of 100,000 rows.
+        read.Series[0].Values.Reference = "Sheet1!$B$2:$AA$100001";
+        using MemoryStream saved = new();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        back.Save(saved);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 60_000_000);
+        Presentation again = Presentation.Load(new MemoryStream(saved.ToArray()));
+        Chart written = ((GraphicFrame)again.Slides[0].Shapes[0]).Chart!;
+        Assert.Equal([1, 2, 3], written.Series[0].Values.Numbers);
+    }
+
+    [Fact]
     public void ReplacePutsManyMatchesAcrossRunsAndLineBreaksInPlace()
     {
         Presentation deck = Presentation.Create();
