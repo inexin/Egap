@@ -322,13 +322,15 @@ public sealed partial class SlideCollection : IReadOnlyList<Slide>
     /// </summary>
     /// <exception cref="ArgumentNullException">The layout is null.</exception>
     /// <exception cref="ArgumentException">The layout belongs to another presentation.</exception>
-    public Slide Add(SlideLayout layout) => Insert(Count, layout);
+    public Slide Add(SlideLayout layout) => Insert(Count, layout, lastSection: true);
 
     /// <summary>Adds a slide at <paramref name="index"/>, as <see cref="Add(SlideLayout)"/> does; it joins the section of the slide before it.</summary>
     /// <exception cref="ArgumentNullException">The layout is null.</exception>
     /// <exception cref="ArgumentException">The layout belongs to another presentation.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The index is negative or past <see cref="Count"/>.</exception>
-    public Slide Insert(int index, SlideLayout layout)
+    public Slide Insert(int index, SlideLayout layout) => Insert(index, layout, lastSection: false);
+
+    private Slide Insert(int index, SlideLayout layout, bool lastSection)
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentOutOfRangeException.ThrowIfNegative(index);
@@ -338,7 +340,7 @@ public sealed partial class SlideCollection : IReadOnlyList<Slide>
             throw new ArgumentException("The layout belongs to another presentation.", nameof(layout));
         }
 
-        return presentation.InsertSlide(index, layout);
+        return presentation.InsertSlide(index, layout, lastSection);
     }
 
     /// <summary>

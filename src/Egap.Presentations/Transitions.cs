@@ -28,13 +28,15 @@ public sealed record SlideTransition(SlideTransitionType Type)
 
     /// <summary>
     /// The direction of the effect as the file spells it (<c>dir</c>: <c>l</c>, <c>r</c>, <c>u</c>, <c>d</c>, <c>horz</c>,
-    /// <c>vert</c>, <c>in</c>, <c>out</c> and the like), or null for the effect's default.
+    /// <c>vert</c>, <c>in</c>, <c>out</c> and the like), or null for the effect's default. A new direction is written only
+    /// when the effect takes it: a value carried over to another effect with a <c>with</c> expression is left out.
     /// </summary>
     public string? Direction { get; init; }
 
     /// <summary>
     /// The name of the sound played with the transition, or null when there is none. A sound is kept from the file: build the
-    /// transition from the one read, with a <c>with</c> expression, to keep it; a new transition has none.
+    /// transition from the one read, with a <c>with</c> expression, to keep it; a new transition has none. Setting a
+    /// transition read from another slide brings the sound along.
     /// </summary>
     public string? SoundName => Sound?.Element(PptxNames.P + "stSnd")?.Element(PptxNames.P + "snd")?.Attribute("name")?.Value;
 
@@ -51,6 +53,9 @@ public sealed record SlideTransition(SlideTransitionType Type)
 
     /// <summary>The sound action (<c>p:sndAc</c>) as read.</summary>
     internal XElement? Sound { get; init; }
+
+    /// <summary>The slide <see cref="Sound"/> was read from, whose relationships its ids name; null without a sound.</summary>
+    internal Slide? SoundFrom { get; init; }
 }
 
 /// <summary>The speeds a transition can have in the PowerPoint 2007 schema.</summary>
@@ -225,6 +230,23 @@ internal static class Transitions
         (SlideTransitionType.WheelReverse, PptxNames.P14 + "wheelReverse"), (SlideTransitionType.Preset, PptxNames.P15 + "prstTrans"), (SlideTransitionType.Morph, P159 + "morph"),
     ];
 
+    /// <summary>Whether an effect's <c>dir</c> attribute can be <paramref name="direction"/>, as its schema type says.</summary>
+    private static bool Takes(SlideTransitionType type, string direction) => type switch
+    {
+        SlideTransitionType.Push or SlideTransitionType.Wipe or SlideTransitionType.Vortex or SlideTransitionType.Pan
+            or SlideTransitionType.Prism or SlideTransitionType.Glitter => direction is "l" or "u" or "r" or "d",
+        SlideTransitionType.Cover or SlideTransitionType.Uncover => direction is "l" or "u" or "r" or "d" or "lu" or "ru" or "ld" or "rd",
+        SlideTransitionType.Strips => direction is "lu" or "ru" or "ld" or "rd",
+        SlideTransitionType.Ripple => direction is "lu" or "ru" or "ld" or "rd" or "center",
+        SlideTransitionType.Blinds or SlideTransitionType.Checker or SlideTransitionType.Comb or SlideTransitionType.RandomBars
+            or SlideTransitionType.Doors or SlideTransitionType.Window => direction is "horz" or "vert",
+        SlideTransitionType.Split or SlideTransitionType.Zoom or SlideTransitionType.Warp or SlideTransitionType.FlyThrough
+            or SlideTransitionType.Shred => direction is "in" or "out",
+        SlideTransitionType.Switch or SlideTransitionType.Flip or SlideTransitionType.Ferris or SlideTransitionType.Gallery
+            or SlideTransitionType.Conveyor or SlideTransitionType.Reveal => direction is "l" or "r",
+        _ => false,
+    };
+
     /// <summary>The transition a slide part has, or null.</summary>
     public static SlideTransition? Read(XElement root)
     {
@@ -311,7 +333,14 @@ internal static class Transitions
 
         if (effect is not null)
         {
-            effect.SetAttributeValue("dir", value.Direction);
+            // What was read stays as it was; a direction set here is written only on an effect that has it.
+            string? direction = value.Direction;
+            if (direction != (string?)value.Effect?.Attribute("dir") || value.Effect?.Name != name)
+            {
+                direction = value.Type == SlideTransitionType.Other || (direction is not null && Takes(value.Type, direction)) ? direction : null;
+            }
+
+            effect.SetAttributeValue("dir", direction);
             if (value.Type == SlideTransitionType.Preset)
             {
                 effect.SetAttributeValue("prst", value.Preset ?? (string?)effect.Attribute("prst") ?? "fallOver");
@@ -425,5 +454,50 @@ internal static class Transitions
     private static int? Int(XAttribute? attribute)
     {
         return int.TryParse((string?)attribute, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) && value >= 0 ? value : null;
+    }
+}
+
+/// <summary>Bringing a transition's sound to another slide.</summary>
+public sealed partial class Slide
+{
+    /// <summary>
+    /// A copy of a sound action read from <paramref name="from"/>, with its relationships made here too (and the sound
+    /// copied from another presentation), or null when what it names is not there.
+    /// </summary>
+    private XElement? BringSound(XElement sound, Slide from)
+    {
+        XElement copy = new(sound);
+        PptxPackage source = from.Presentation.Package;
+        PptxPackage target = Presentation.Package;
+        foreach (XAttribute attribute in copy.Descendants(PptxNames.P + "snd").Attributes().Where(a => a.Name.Namespace == PptxNames.R).ToList())
+        {
+            if (source.Relationship(from.PartName, attribute.Value) is not { } relationship
+                || (!relationship.External && source.GetPart(relationship.TargetName) is null))
+            {
+                return null;
+            }
+
+            string type = PartCopier.Transitional(relationship.Type);
+            string to = relationship.External ? relationship.Target
+                : source == target ? relationship.TargetName
+                : new PartCopier(source, target).Copy(relationship.TargetName);
+            OpcRelationship? there = target.Relationships(PartName).FirstOrDefault(r => r.External == relationship.External
+                && OpcRelationshipTypes.Same(r.Type, type) && (r.External ? r.Target : r.TargetName) == to);
+            string id = there?.Id ?? "";
+            if (there is null)
+            {
+                int number = 1;
+                while (target.Relationship(PartName, id = "rId" + PptxNames.Text(number)) is not null)
+                {
+                    number++;
+                }
+
+                target.AddRelationship(PartName, type, to, id, relationship.External);
+            }
+
+            attribute.Value = id;
+        }
+
+        return copy;
     }
 }

@@ -36,6 +36,12 @@ internal sealed class ShapeLook
         PlaceholderType = placeholderType;
     }
 
+    /// <summary>
+    /// The part whose <c>p:spPr</c> gave the fill, whose relationships a picture fill names; null when no shape in the chain
+    /// sets one (the fill is then the style's, from the theme).
+    /// </summary>
+    public string? FillPart { get; private init; }
+
     /// <summary>The shape properties (<c>p:spPr</c>), merged down the placeholder chain.</summary>
     public XElement Properties { get; }
 
@@ -66,9 +72,11 @@ internal sealed class ShapeLook
 
         XElement? own = OwnProperties(shape);
         XElement properties;
+        string? fillPart = null;
         if (chain.Count == 1)
         {
             properties = own ?? new XElement(P + "spPr");
+            fillPart = properties.Elements().Any(DrawingFills.IsFill) ? shape.Owner.PartName : null;
         }
         else
         {
@@ -80,6 +88,11 @@ internal sealed class ShapeLook
                     List<XElement> found = OwnProperties(link)?.Elements().Where(group).ToList() ?? [];
                     if (found.Count > 0)
                     {
+                        if (DrawingFills.IsFill(found[0]))
+                        {
+                            fillPart = link.Owner.PartName;
+                        }
+
                         properties.Add(found);
                         break;
                     }
@@ -97,7 +110,7 @@ internal sealed class ShapeLook
             type = (string?)root.Attribute("type") ?? type;
         }
 
-        return new ShapeLook(properties, style, shape.Element.Element(P + "txBody"), bodies, type);
+        return new ShapeLook(properties, style, shape.Element.Element(P + "txBody"), bodies, type) { FillPart = fillPart };
     }
 
     private static XElement? OwnProperties(SlideShape shape) => shape.Element.Element(P + "spPr");

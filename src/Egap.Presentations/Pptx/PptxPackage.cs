@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -16,6 +18,7 @@ namespace Egap.Presentations.Pptx;
 internal sealed class PptxPackage
 {
     public const string ContentTypesName = "/[Content_Types].xml";
+    private static readonly SearchValues<char> PartNameCharacters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/");
     private const string RelationshipsContentType = "application/vnd.openxmlformats-package.relationships+xml";
     private const string VbaProjectRelationship = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
     private const string VbaProjectContentType = "application/vnd.ms-office.vbaProject";
@@ -61,7 +64,7 @@ internal sealed class PptxPackage
         PptxPackage package = new(limits);
         foreach (OpcPart part in opc.Parts)
         {
-            package.Add(new PackagePart(part.Name, part.ContentType, part.Data));
+            package.Add(new PackagePart(part.Name, part.ContentType, part.Data) { EntryName = part.EntryName?.Replace('\\', '/').TrimStart('/') });
         }
 
         return package;
@@ -166,7 +169,7 @@ internal sealed class PptxPackage
         string relsName = OpcPackage.RelationshipsPartName(sourceName);
         PackagePart rels = GetPart(relsName) ?? AddXmlPart(relsName, RelationshipsContentType, new XDocument(new XElement(RelationshipsNs + "Relationships")), register: false);
         XmlPart xml = Xml(rels);
-        string written = external ? target : sourceName == "/" ? target[1..] : RelativeTarget(sourceName, target);
+        string written = external ? target : sourceName == "/" ? Escape(target[1..]) : Escape(RelativeTarget(sourceName, target));
         string writtenType = RelationshipType(type);
         XElement element = new(xml.Root.Name.Namespace + "Relationship", new XAttribute("Id", id), new XAttribute("Type", writtenType), new XAttribute("Target", written));
         if (external)
@@ -214,7 +217,7 @@ internal sealed class PptxPackage
     /// <summary>Gives a part new bytes, in its place in the package, keeping its name, content type and relationships.</summary>
     public PackagePart SetData(PackagePart part, byte[] data)
     {
-        PackagePart made = new(part.Name, part.ContentType, data);
+        PackagePart made = new(part.Name, part.ContentType, data) { EntryName = part.EntryName };
         int index = order.IndexOf(part);
         parts[part.Name] = made;
         if (index >= 0)
@@ -261,7 +264,7 @@ internal sealed class PptxPackage
         if (GetPart(ContentTypesName) is { } types)
         {
             XmlPart xml = Xml(types);
-            foreach (XElement element in xml.Root.Elements().Where(e => e.Name.LocalName == "Override" && string.Equals((string?)e.Attribute("PartName"), normalized, StringComparison.OrdinalIgnoreCase)).ToList())
+            foreach (XElement element in xml.Root.Elements().Where(e => e.Name.LocalName == "Override" && Names(e, normalized)).ToList())
             {
                 element.Remove();
                 xml.MarkChanged();
@@ -432,11 +435,11 @@ internal sealed class PptxPackage
                 foreach (XElement element in types.Root!.Elements().ToList())
                 {
                     string? partName = (string?)element.Attribute("PartName");
-                    if (element.Name.LocalName == "Override" && partName is not null && dropped.Contains(partName))
+                    if (element.Name.LocalName == "Override" && partName is not null && dropped.Contains(OpcPackage.NormalizeName(partName)))
                     {
                         element.Remove();
                     }
-                    else if (element.Name.LocalName == "Override" && options.MainContentType is not null && string.Equals(partName, options.MainName, StringComparison.OrdinalIgnoreCase))
+                    else if (element.Name.LocalName == "Override" && options.MainContentType is not null && options.MainName is not null && Names(element, options.MainName))
                     {
                         element.SetAttributeValue("ContentType", options.MainContentType);
                     }
@@ -455,7 +458,7 @@ internal sealed class PptxPackage
                 data = OpcPackageWriter.Serialize(rels);
             }
 
-            ZipArchiveEntry entry = zip.CreateEntry(part.Name[1..], CompressionLevel.Optimal);
+            ZipArchiveEntry entry = zip.CreateEntry(EntryName(part), CompressionLevel.Optimal);
             entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
             using Stream output = entry.Open();
             output.Write(data);
@@ -485,6 +488,61 @@ internal sealed class PptxPackage
         }
 
         return string.Join('/', Enumerable.Repeat("..", from.Length - common).Concat(to[common..]));
+    }
+
+    private static bool Names(XElement element, string partName) =>
+        (string?)element.Attribute("PartName") is { } written && string.Equals(OpcPackage.NormalizeName(written), partName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The ZIP entry a part is written to: the one it was read from; for a new part its name, percent-escaped as part names
+    /// are, a new relationships part beside the entry of its source.
+    /// </summary>
+    private string EntryName(PackagePart part)
+    {
+        if (part.EntryName is { } read)
+        {
+            return read;
+        }
+
+        if (part.Name == ContentTypesName)
+        {
+            return part.Name[1..];
+        }
+
+        if (SourceOf(part.Name) is { } source && GetPart(source)?.EntryName is { } entry)
+        {
+            int slash = entry.LastIndexOf('/') + 1;
+            return $"{entry[..slash]}_rels/{entry[slash..]}.rels";
+        }
+
+        return Escape(part.Name[1..]);
+    }
+
+    /// <summary>A part name or relationship target with the characters a part name may not hold percent-escaped, as UTF-8.</summary>
+    private static string Escape(string name)
+    {
+        if (!name.AsSpan().ContainsAnyExcept(PartNameCharacters))
+        {
+            return name;
+        }
+
+        StringBuilder escaped = new(name.Length + 8);
+        Span<byte> utf8 = stackalloc byte[4];
+        foreach (Rune rune in name.EnumerateRunes())
+        {
+            if (rune.IsAscii && PartNameCharacters.Contains((char)rune.Value))
+            {
+                escaped.Append((char)rune.Value);
+                continue;
+            }
+
+            foreach (byte b in utf8[..rune.EncodeToUtf8(utf8)])
+            {
+                escaped.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return escaped.ToString();
     }
 
     private void Add(PackagePart part)
@@ -530,7 +588,7 @@ internal sealed class PptxPackage
         }
         else
         {
-            xml.Root.Add(new XElement(xml.Root.Name.Namespace + "Override", new XAttribute("PartName", name), new XAttribute("ContentType", contentType)));
+            xml.Root.Add(new XElement(xml.Root.Name.Namespace + "Override", new XAttribute("PartName", Escape(name)), new XAttribute("ContentType", contentType)));
         }
 
         xml.MarkChanged();
@@ -591,6 +649,9 @@ internal readonly record struct PackageSave(string? MainName, string? MainConten
 internal sealed class PackagePart(string name, string contentType, byte[] data)
 {
     public string Name { get; } = name;
+
+    /// <summary>The ZIP entry it was read from; null for a part made or copied here.</summary>
+    public string? EntryName { get; init; }
 
     public string ContentType { get; } = contentType;
 

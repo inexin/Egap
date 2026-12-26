@@ -61,6 +61,7 @@ internal static class TextRuns
 {
     private static readonly XNamespace A = PptxNames.A;
     private static readonly Rgba8 Black = new(0, 0, 0, 255);
+    private static readonly XNamespace HyperlinkColor = "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor";
 
     /// <summary>DrawingML's text size when nothing in the chain sets one: 18 points.</summary>
     public const float DefaultSize = 18;
@@ -114,9 +115,14 @@ internal static class TextRuns
         string underline = Text(sources, "u") ?? "none";
         if (rPr?.Element(A + "hlinkClick") is { } link && ((string?)link.Attribute(PptxNames.R + "id") is { Length: > 0 } || (string?)link.Attribute("action") is { Length: > 0 }))
         {
-            // A hyperlink takes the theme's hyperlink colour and an underline, as PowerPoint shows one.
-            color = DrawingColors.Slot(theme, "hlink");
-            fill = null;
+            // A hyperlink takes the theme's hyperlink colour and an underline, as PowerPoint shows one; one set to keep its
+            // text's colour takes the underline alone.
+            if (!KeepsTextColor(link))
+            {
+                color = DrawingColors.Slot(theme, "hlink");
+                fill = null;
+            }
+
             if ((string?)rPr.Attribute("u") is null)
             {
                 underline = "sng";
@@ -142,7 +148,7 @@ internal static class TextRuns
             Flag(sources, "i"),
             underline,
             Text(sources, "strike") ?? "noStrike",
-            (float)((Number(sources, "baseline") ?? 0) / 100000),
+            (float)((DrawingNs.Percent(Text(sources, "baseline")) ?? 0) / 100000),
             Text(sources, "cap") ?? "none",
             (float)((Number(sources, "spc") ?? 0) / 100),
             kern is double k ? (float)(k / 100) : null,
@@ -155,6 +161,10 @@ internal static class TextRuns
             Find(sources, "effectLst"),
             rPr?.Element(A + "hlinkClick"));
     }
+
+    /// <summary>Whether a link's extension says it keeps the colour of its text (<c>ahyp:hlinkClr val="tx"</c>).</summary>
+    private static bool KeepsTextColor(XElement link) => link.Element(A + "extLst")?.Elements(A + "ext").Elements()
+        .Any(e => e.Name == HyperlinkColor + "hlinkClr" && (string?)e.Attribute("val") == "tx") == true;
 
     /// <summary>A theme font reference (<c>+mj-lt</c>, <c>+mn-ea</c> and the rest) as the theme's font; any other name as it is.</summary>
     public static string? ThemeFont(string? name, Theme theme) => name switch
@@ -342,7 +352,7 @@ internal static class TextRuns
     private static Script ScriptOf(string text, int index, RunLook look)
     {
         char c = text[index];
-        if (char.IsHighSurrogate(c) && index + 1 < text.Length)
+        if (char.IsSurrogatePair(text, index))
         {
             int code = char.ConvertToUtf32(c, text[index + 1]);
             return code is >= 0x20000 and <= 0x3FFFF ? Script.EastAsian : Script.Latin;
@@ -394,7 +404,7 @@ internal static class TextRuns
     }
 
     private static double? Number(XElement?[] sources, string name) =>
-        double.TryParse(Text(sources, name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : null;
+        DrawingNs.Double(Text(sources, name));
 
     private static bool Flag(XElement?[] sources, string name) => Text(sources, name) is "1" or "true";
 }

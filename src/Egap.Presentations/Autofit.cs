@@ -64,10 +64,10 @@ public sealed partial class TextBody
     /// The font scale the shape's shrinking text is drawn at, from 0.25 to 1 (<c>a:normAutofit/@fontScale</c>): 1 when the
     /// text is not shrunk.
     /// </summary>
-    public double FontScale => (PptxNames.Long(OwnAutofit(), "fontScale") ?? 100_000) / 100_000.0;
+    public double FontScale => (PptxNames.Percent(OwnAutofit(), "fontScale") ?? 100_000) / 100_000.0;
 
     /// <summary>How much the shape's shrinking text's line spacing is cut, from 0 to 0.2 (<c>a:normAutofit/@lnSpcReduction</c>).</summary>
-    public double LineSpacingReduction => (PptxNames.Long(OwnAutofit(), "lnSpcReduction") ?? 0) / 100_000.0;
+    public double LineSpacingReduction => (PptxNames.Percent(OwnAutofit(), "lnSpcReduction") ?? 0) / 100_000.0;
 
     /// <summary>
     /// Fits the text to its shape as <see cref="Autofit"/> says, as PowerPoint does when the text changes: text that shrinks

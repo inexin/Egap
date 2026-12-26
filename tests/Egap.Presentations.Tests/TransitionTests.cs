@@ -39,6 +39,54 @@ public sealed class TransitionTests
         + "</mc:Choice><mc:Fallback><p:transition spd=\"slow\" advClick=\"0\" advTm=\"5000\"><p:fade/><p:sndAc><p:stSnd><p:snd r:embed=\"rId9\" name=\"chime.wav\"/></p:stSnd></p:sndAc></p:transition></mc:Fallback></mc:AlternateContent>";
 
     [Fact]
+    public void AnimationsInAnAlternateContentAreReadAndRemoved()
+    {
+        string wrapped = "<mc:AlternateContent xmlns:mc=\"" + Mc + "\"><mc:Choice xmlns:p14=\"" + P14 + "\" Requires=\"p14\">" + Timing + "</mc:Choice><mc:Fallback>" + Timing + "</mc:Fallback></mc:AlternateContent>";
+        Presentation presentation = Load("<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>" + wrapped);
+        Slide slide = presentation.Slides[0];
+        Assert.NotEmpty(slide.Timing.Effects);
+        Assert.True(slide.RemoveAnimations());
+        Assert.DoesNotContain("spTgt", PresentationTests.Entry(presentation, "ppt/slides/slide1.xml"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<p:push dir=\"u\"/>", SlideTransitionType.Fade, "<p:fade dir=")]
+    [InlineData("<p:push dir=\"u\"/>", SlideTransitionType.Dissolve, "<p:dissolve dir=")]
+    [InlineData("<p:cover dir=\"ld\"/>", SlideTransitionType.Push, "dir=\"ld\"")]
+    public void AnotherTransitionTypeTakesOnlyADirectionItHas(string effect, SlideTransitionType type, string refused)
+    {
+        Presentation presentation = Load($"<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition>{effect}</p:transition>");
+        Slide slide = presentation.Slides[0];
+        slide.Transition = slide.Transition! with { Type = type };
+        Assert.DoesNotContain(refused, PresentationTests.Entry(presentation, "ppt/slides/slide1.xml"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATransitionCopiedToAnotherSlideTakesItsSound(bool anotherDeck)
+    {
+        PptxBuilder builder = new() { SlideTail = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr><p:transition><p:fade/><p:sndAc><p:stSnd><p:snd r:embed=\"rId9\" name=\"chime.wav\"/></p:stSnd></p:sndAc></p:transition>" };
+        builder.Slides.Add("");
+        byte[] package = builder.Build();
+        string rels = PptxBuilder.Entry(package, "ppt/slides/_rels/slide1.xml.rels").Replace("</Relationships>",
+            "<Relationship Id=\"rId9\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio\" Target=\"../media/audio1.wav\"/></Relationships>", StringComparison.Ordinal);
+        package = PptxBuilder.WithEntry(package, "ppt/slides/_rels/slide1.xml.rels", System.Text.Encoding.UTF8.GetBytes(rels));
+        package = PptxBuilder.WithEntry(package, "ppt/media/audio1.wav", [1, 2, 3, 4]);
+        Presentation source = Presentation.Load(new MemoryStream(package));
+        Presentation target = anotherDeck ? Presentation.Create() : source;
+        Slide slide = target.Slides.Add(target.SlideMasters[0].Layouts[0]);
+        slide.Transition = source.Slides[0].Transition;
+
+        Presentation back = BuildingTests.Reload(target);
+        Slide copy = back.Slides[^1];
+        Assert.Equal("chime.wav", copy.Transition!.SoundName);
+        string xml = PresentationTests.Entry(back, copy.PartName[1..]);
+        string id = System.Text.RegularExpressions.Regex.Match(xml, "snd r:embed=\"([^\"]+)\"").Groups[1].Value;
+        Assert.Equal([1, 2, 3, 4], back.Package.Target(copy.PartName, id)!.Data);
+    }
+
+    [Fact]
     public void ATransitionInAnAlternateContentIsReadFromItsChoice()
     {
         Presentation presentation = Load("<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>" + Vortex);

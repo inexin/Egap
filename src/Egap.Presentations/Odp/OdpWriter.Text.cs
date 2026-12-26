@@ -290,7 +290,7 @@ internal sealed partial class OdpWriter
         {
             properties.Add(new XAttribute(FoNs + "line-height", Pt(points / 100.0)));
         }
-        else if (PptxNames.Long(lineSpacing?.Element(A + "spcPct"), "val") is long percent)
+        else if (PptxNames.Percent(lineSpacing?.Element(A + "spcPct"), "val") is double percent)
         {
             properties.Add(new XAttribute(FoNs + "line-height", Percent(percent / 100000.0)));
         }
@@ -362,7 +362,7 @@ internal sealed partial class OdpWriter
             return Math.Max(0, points / 100.0);
         }
 
-        if (PptxNames.Long(spacing.Element(A + "spcPct"), "val") is long percent)
+        if (PptxNames.Percent(spacing?.Element(A + "spcPct"), "val") is double percent)
         {
             return Math.Max(0, percent / 100000.0 * lead.Size * 1.2);
         }

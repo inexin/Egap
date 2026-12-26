@@ -16,6 +16,12 @@ internal static class DrawingNs
     /// <summary>A number as DrawingML writes it, or null.</summary>
     public static double? Double(string? text) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
+
+    /// <summary>
+    /// A percentage in thousandths of a percent, or null: written as that number (<c>62500</c>), or with a percent sign
+    /// (<c>62.5%</c>), as Strict documents write it.
+    /// </summary>
+    public static double? Percent(string? text) => text is [.., '%'] ? Double(text[..^1]) * 1000 : Double(text);
 }
 
 /// <summary>How a DrawingML colour is given.</summary>
@@ -67,8 +73,8 @@ internal static class DrawingColors
                     {
                         // Hue in 60,000ths of a degree, saturation and luminance in thousandths of a percent.
                         double hue = (DrawingNs.Double((string?)element.Attribute("hue")) ?? 0) / 21600000;
-                        double sat = (DrawingNs.Double((string?)element.Attribute("sat")) ?? 0) / 100000;
-                        double lum = (DrawingNs.Double((string?)element.Attribute("lum")) ?? 0) / 100000;
+                        double sat = (DrawingNs.Percent((string?)element.Attribute("sat")) ?? 0) / 100000;
+                        double lum = (DrawingNs.Percent((string?)element.Attribute("lum")) ?? 0) / 100000;
                         return new DrawingColorElement(DrawingColorKind.Rgb, FromHsl(hue, Math.Clamp(sat, 0, 1), Math.Clamp(lum, 0, 1), 255), "", element);
                     }
 
@@ -77,7 +83,7 @@ internal static class DrawingColors
                         // Linear-light red, green and blue in thousandths of a percent.
                         byte Encoded(string name)
                         {
-                            double c = Math.Clamp((DrawingNs.Double((string?)element.Attribute(name)) ?? 0) / 100000, 0, 1);
+                            double c = Math.Clamp((DrawingNs.Percent((string?)element.Attribute(name)) ?? 0) / 100000, 0, 1);
                             return Byte(255 * (c <= 0.0031308 ? c * 12.92 : (1.055 * Math.Pow(c, 1 / 2.4)) - 0.055));
                         }
 
@@ -96,7 +102,7 @@ internal static class DrawingColors
     public static bool TryChange(XElement change, out string name, out double value)
     {
         name = change.Name.LocalName;
-        if (DrawingNs.Double((string?)change.Attribute("val")) is { } stored)
+        if (DrawingNs.Percent((string?)change.Attribute("val")) is { } stored)
         {
             value = stored / 100000;
             return true;
