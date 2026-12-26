@@ -476,13 +476,14 @@ public sealed partial class PdfDocument : IDisposable
     /// </param>
     /// <param name="cancellationToken">Stops the work between images and passes.</param>
     /// <exception cref="InvalidOperationException"><see cref="OptimizeAsDrawn"/> was not called.</exception>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled. When images were left to write, calling again (or saving) writes them.
+    /// </exception>
     public PdfOptimizeReport FinishOptimize(bool measureSize = true, CancellationToken cancellationToken = default)
     {
         ThrowIfReadOnly();
         PdfOptimizeOptions options = OptimizingAsDrawn
             ?? throw new InvalidOperationException("The document is not being optimized as it is drawn; call OptimizeAsDrawn first.");
-        OptimizingAsDrawn = null;
         try
         {
             return Optimizing.Optimizer.EndExport(this, options, measureSize, cancellationToken);
@@ -499,6 +500,12 @@ public sealed partial class PdfDocument : IDisposable
     /// so a cropped-away part is cut out of the samples.
     /// </summary>
     public PdfOptimizeOptions? OptimizingAsDrawn { get; private set; }
+
+    /// <summary>Marks the images drawn while optimizing as written.</summary>
+    internal void EndOptimizingAsDrawn()
+    {
+        OptimizingAsDrawn = null;
+    }
 
     /// <summary>The image pass of a document being optimized as it is drawn, which the canvas hands each encoded image to.</summary>
     internal Optimizing.ExportImages? ExportImages { get; set; }
@@ -947,7 +954,8 @@ public sealed partial class PdfDocument : IDisposable
     /// Saves the document to a file. An incremental save (the default) copies the original bytes and appends the changes;
     /// with no changes the file is copied byte for byte. A document that needed repair, or a <see cref="PdfSaveMode.Rewrite"/>,
     /// is written whole (hub Q8). Saving over the file the document was opened from appends the changes in place, cutting
-    /// the file back if writing fails; a rewrite over it goes through a temporary file (design Q4).
+    /// the file back if writing fails; a rewrite over it goes through a temporary file (design Q4), as does writing over any
+    /// other file that holds something, which a failed save therefore leaves as it was.
     /// </summary>
     public void Save(string path, PdfSaveOptions? options = null)
     {
@@ -963,16 +971,7 @@ public sealed partial class PdfDocument : IDisposable
         if (WritesWhole(options))
         {
             GuardSignatures(options, rewrite: true, null);
-            if (replace)
-            {
-                ReplaceFile(full, output => Writing.RewriteWriter.Write(this, output, options));
-            }
-            else
-            {
-                using FileStream file = new(full, FileMode.Create, FileAccess.Write);
-                Writing.RewriteWriter.Write(this, file, options);
-            }
-
+            WriteFile(full, replace, output => Writing.RewriteWriter.Write(this, output, options));
             return;
         }
 
@@ -997,14 +996,60 @@ public sealed partial class PdfDocument : IDisposable
             return;
         }
 
-        if (replace)
+        WriteFile(full, replace, output => CopyWithUpdate(output, update?.Bytes));
+    }
+
+    /// <summary>
+    /// Writes the file at <paramref name="path"/>. A file that holds something is written beside it first and replaced only
+    /// when that worked, so a save that fails leaves it as it was.
+    /// </summary>
+    private void WriteFile(string path, bool opened, Action<Stream> write)
+    {
+        if (opened)
         {
-            ReplaceFile(full, output => CopyWithUpdate(output, update?.Bytes));
+            ReplaceFile(path, write);
             return;
         }
 
-        using FileStream target = new(full, FileMode.Create, FileAccess.Write);
-        CopyWithUpdate(target, update?.Bytes);
+        // Devices and pipes show a length of 0 and are written as they are.
+        string target = File.Exists(path) ? File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path : path;
+        if (new FileInfo(target) is not { Exists: true, Length: > 0 })
+        {
+            using FileStream file = new(path, FileMode.Create, FileAccess.Write);
+            write(file);
+            return;
+        }
+
+        // A file that may not be written is refused, as it would be if written in place.
+        File.OpenHandle(target, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose();
+        string temporary = TemporaryBeside(target);
+        try
+        {
+            using (FileStream output = new(temporary, FileMode.CreateNew, FileAccess.Write))
+            {
+                write(output);
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                // Keeps the replaced file's permissions and attributes.
+                File.Replace(temporary, target, null, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.SetUnixFileMode(temporary, File.GetUnixFileMode(target));
+                File.Move(temporary, target, overwrite: true);
+            }
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private static string TemporaryBeside(string path)
+    {
+        return Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
     }
 
     /// <summary>Saves the document to a stream, from its current position. See <see cref="Save(string, PdfSaveOptions?)"/>.</summary>
@@ -1234,12 +1279,17 @@ public sealed partial class PdfDocument : IDisposable
     private void ReplaceFile(string path, Action<Stream> write)
     {
         path = File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
-        string temporary = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        string temporary = TemporaryBeside(path);
         try
         {
             using (FileStream output = new(temporary, FileMode.CreateNew, FileAccess.Write))
             {
                 write(output);
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
             }
 
             // Windows will not replace a file that is open, but it renames and deletes one opened with delete sharing,
