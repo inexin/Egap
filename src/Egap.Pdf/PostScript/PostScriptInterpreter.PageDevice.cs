@@ -260,6 +260,7 @@ internal sealed partial class PostScriptInterpreter
         made = null;
         ignored = PsObject.Null;
         PsPageDevice old = PageDeviceOf(graphics);
+        Charge(request.Count / 4);
         foreach ((PsObject key, PsObject value) in request.Entries)
         {
             if (key.Type == PsType.Name && PageDeviceParameters.TryGetValue(key.AsName.ToString(), out string? takes))
@@ -285,7 +286,11 @@ internal sealed partial class PostScriptInterpreter
         {
             if (GetDictionaryValue(request, key) is { Type: PsType.Dictionary } changes && GetDictionaryValue(d, key) is { Type: PsType.Dictionary } current)
             {
-                PsDictionary sum = NewDictionaryStorage(current.AsDictionary.Count + changes.AsDictionary.Count);
+                // Each request makes the sum anew, and every saved state can keep its own: all its entries are counted.
+                int entries = current.AsDictionary.Count + changes.AsDictionary.Count;
+                Allocate(64L * Math.Max(0, entries - 1024));
+                Charge(entries / 4);
+                PsDictionary sum = NewDictionaryStorage(entries);
                 foreach (KeyValuePair<PsObject, PsObject> entry in current.AsDictionary.Entries.Concat(changes.AsDictionary.Entries))
                 {
                     sum.Entries[entry.Key] = entry.Value;
@@ -479,8 +484,17 @@ internal sealed partial class PostScriptInterpreter
     private void Transmit(PostScriptDevice device)
     {
         long kept = device.TransmitPage();
-        Charge(1000);
-        Allocate(kept, global: true);
+        try
+        {
+            Charge(1000);
+            Allocate(kept, global: true);
+        }
+        catch (PdfLimitException)
+        {
+            // The page is made: its marks must not be there to be transmitted again.
+            ErasePage();
+            throw;
+        }
     }
 
     private void ErasePage()
