@@ -7779,6 +7779,12 @@ references:
   commentId: F:Egap.Documents.ConversionWarningKind.TableSimplified
   fullName: Egap.Documents.ConversionWarningKind.TableSimplified
   nameWithType: ConversionWarningKind.TableSimplified
+- uid: Egap.Documents.ConversionWarningKind.TrackedChangesKept
+  name: TrackedChangesKept
+  href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_TrackedChangesKept
+  commentId: F:Egap.Documents.ConversionWarningKind.TrackedChangesKept
+  fullName: Egap.Documents.ConversionWarningKind.TrackedChangesKept
+  nameWithType: ConversionWarningKind.TrackedChangesKept
 - uid: Egap.Documents.DoclingImage
   name: DoclingImage
   href: api/Egap.Documents.DoclingImage.html

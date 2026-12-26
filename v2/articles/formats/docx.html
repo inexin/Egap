@@ -145,6 +145,11 @@ are kept as they are and do not move the row, which Word also ignores.</p>
 <p>A document's comments and tracked changes print to PDF as Word prints markup: changes marked in the text or in balloons
 beside the page, comments in the same pane or as PDF annotations. See
 <a href="../guides/pdf-export-and-conversion.html#print-markup-as-word-does">Print markup as Word does</a>.</p>
+<p><code>Document.Revisions</code> lists inserted, deleted and moved content, rows and paragraph marks, and changes of run and paragraph
+formatting. Changes of a table's, row's, cell's or section's properties, of column widths, of a paragraph mark's formatting,
+and cells inserted, deleted or merged are not listed: they are kept in the file, and loading warns with
+<code>ConversionWarningKind.TrackedChangesKept</code>. <code>Revisions.AcceptAll()</code> accepts them too: cells tracked as deleted go, and the
+rest of their markup is left out when the document is saved as DOCX. <code>RejectAll()</code> leaves them as they are.</p>
 <h2 id="passwords">Passwords</h2>
 <p>A Word file saved with a password to open it is encrypted: its package sits, encrypted, in a compound file.
 <code>Document.Identify</code> calls it <code>Docx</code> and <code>Document.IsEncrypted</code> says it is encrypted, so a program can ask for the password before it loads the file. Give the password

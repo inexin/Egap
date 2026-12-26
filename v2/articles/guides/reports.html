@@ -132,7 +132,8 @@ invoice.SaveAsPdf(&quot;invoice.pdf&quot;);
 invoice.Save(&quot;invoice.docx&quot;);
 </code></pre>
 <p>The page's <code>Header()</code>, <code>Content()</code> and <code>Footer()</code> each return the container to fill. Set the page's size, margins and text
-style before them: what goes into a container takes the settings in force when it was asked for.</p>
+style before them: what goes into a container takes the settings in force when it was asked for.
+Each <code>Page</code> has only the header, footer and letterhead it declares; none carries over to the next.</p>
 <h2 id="containers">Containers</h2>
 <p>Each place in a report is a <code>Container</code>. Settings come first and return the container: a box (<code>Padding</code>, <code>Background</code>,
 <code>Border</code>, <code>BorderBottom</code>, <code>CornerRadius</code>, <code>Shadow</code>, <code>Width</code>, <code>MinHeight</code>, <code>MarginTop</code>), the alignment of text inside

@@ -128,7 +128,8 @@ is under that node. Each paragraph is matched as one string, so a placeholder th
 found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs. As in
 Word, field codes are not text: a field's result is matched and changed, its code is left alone.
 <code>FindOptions</code> sets <code>MatchCase</code>, <code>WholeWord</code> and whether text with a tracked deletion is skipped (<code>SkipDeletedText</code>, on by
-default).</p>
+default). A whole word has no letter or digit right before or after it, so <code>C#</code> and <code>.NET</code> are found as
+words too.</p>
 <pre><code class="lang-csharp">using System.Text.RegularExpressions;
 using Egap.Documents;
 
@@ -345,7 +346,11 @@ and so is a formula that adds to or takes from the page number, such as <code>{ 
 locked fields and fields Egap does not know keep the result they have, as does a DOCPROPERTY field naming a property the
 document does not have (Company or Pages, which only Word holds, say). A field with more than 64 levels of fields inside it
 is not read as a field; Word stops at 20. A field's <code>\*</code> format (<code>Upper</code>, <code>ROMAN</code>, <code>CardText</code>
-and the rest) and <code>\#</code> numeric picture apply to its new result.</p>
+and the rest) and <code>\#</code> numeric picture apply to its new result; as in Word, <code>CardText</code> and <code>OrdText</code> write lower case unless
+<code>FirstCap</code>, <code>Caps</code> or <code>Upper</code> is added. An updated result keeps the character style of the old one, and its tabs and line
+breaks are <code>Tab</code> and <code>Break</code> inlines. <code>Field.Code</code> and <code>Field.Result</code> show a nested field's result, never its code.</p>
+<p>A STYLEREF field shows the text of the nearest paragraph with the style (<code>STYLEREF 1</code> names Heading 1), or with <code>\n</code>,
+<code>\s</code>, <code>\r</code> or <code>\w</code> that paragraph's number. It keeps its result when the number is not one Egap can give.</p>
 <p>A SEQ field with <code>\s n</code> starts again at 1 after a heading of level 1 to n, as chapter numbering of captions does. A REF
 field that shows a paragraph's number or position (<code>\n</code>, <code>\r</code>, <code>\w</code> or <code>\p</code>) keeps the result it has. One update writes at
 most 16 million characters into results longer than 1,024 characters; a field past that keeps its result, and so do the
@@ -385,7 +390,7 @@ invoice.UpdateFields();
 Console.WriteLine(total.Start.GetField()!.Result); // $1,204.50
 </code></pre>
 <p>An IF field compares numbers as numbers: a formula, a nested field's result or a bookmark holding one, as in
-<code>IF { = SUM(ABOVE) } &gt; 100 &quot;Yes&quot; &quot;No&quot;</code>. Other operands compare as text, <code>=</code> and <code>&lt;&gt;</code> with Word's <code>*</code> and <code>?</code> wildcards. A
+<code>IF { = SUM(ABOVE) } &gt; 100 &quot;Yes&quot; &quot;No&quot;</code>; without the false text it shows nothing then. Other operands compare as text, <code>=</code> and <code>&lt;&gt;</code> with Word's <code>*</code> and <code>?</code> wildcards. A
 nested field's result is one operand, with or without quotes around the field, also when it has spaces or is empty. A
 mail merge works out its IF fields the same way.</p>
 <h3 id="document-variables">Document variables</h3>
@@ -521,7 +526,8 @@ book.UpdateFields();
 <h2 id="mail-merge">Mail merge</h2>
 <p><code>FillMergeFields</code> fills a template's MERGEFIELD fields from one record. Each field becomes plain text in its own
 formatting, written with its number (<code>\#</code>), date (<code>\@</code>) and text (<code>\*</code>) formats and the text it puts before and after a
-value (<code>\b</code>, <code>\f</code>); IF fields that test the values are worked out. <code>MergeData</code> makes records from dictionaries, rows
+value (<code>\b</code>, <code>\f</code>); IF fields that test the values are worked out and left as text; one that also shows a
+page number stays a field. <code>MergeData</code> makes records from dictionaries, rows
 with column names and objects, without reflection that trimming would break. Implement <code>IMergeData</code> to read records
 from anywhere else. Fields the record has no value for are removed, each with a warning.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
@@ -686,8 +692,9 @@ body.AddParagraph(&quot;nce upon a time, the first letter of this paragraph sat 
 <p><code>InsertTableOfContents</code> writes a TOC field and builds its entries from the headings, each linked to its heading. Layout
 fills in the page numbers, as it does for every PAGEREF field. HTML's <code>&lt;nav data-toc&gt;</code> is read as such a field.</p>
 <p>An entry of a numbered heading starts with its number. A TOC field without <code>\o</code>, <code>\u</code>, <code>\t</code> or <code>\c</code> lists the headings of
-every level, and one with <code>\c &quot;Figure&quot;</code> (Word's table of figures) the captions that <code>SEQ Figure</code> fields number. A TOC
-field whose entries only <code>\a</code>, <code>\b</code>, <code>\f</code> or <code>\l</code> choose keeps its result.</p>
+every level, and one with <code>\c &quot;Figure&quot;</code> (Word's table of figures) the captions that <code>SEQ Figure</code> fields number. <code>\b</code> lists
+only what a bookmark covers, <code>\n 1-2</code> leaves the page numbers off those levels, and <code>\p &quot; - &quot;</code> puts that text before the
+page number instead of a dotted tab. A TOC field whose entries only <code>\a</code>, <code>\f</code> or <code>\l</code> choose keeps its result.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document handbook = Document.Load(&quot;handbook.docx&quot;);

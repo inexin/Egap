@@ -154,10 +154,11 @@ Class DocumentBuilder  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_DocumentBuilder__ctor_Egap_Documents_Document_" data-uid="Egap.Documents.DocumentBuilder.#ctor(Egap.Documents.Document)">
   DocumentBuilder(Document)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L19"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L24"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>A builder with its cursor at the end of the document, adding a section and a paragraph when it has none.</p>
+  <div class="markdown level1 summary"><p>A builder with its cursor at the end of the document, adding a section and a paragraph when it has none. When the
+document ends with a table or a content control, the paragraph after it is added when the cursor is first used there.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -190,7 +191,7 @@ Class DocumentBuilder  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_DocumentBuilder_CurrentNode" data-uid="Egap.Documents.DocumentBuilder.CurrentNode">
   CurrentNode
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L42"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L52"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The inline the cursor is before, or null at the end of the paragraph.</p>
@@ -222,7 +223,7 @@ Class DocumentBuilder  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_DocumentBuilder_CurrentParagraph" data-uid="Egap.Documents.DocumentBuilder.CurrentParagraph">
   CurrentParagraph
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L39"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L49"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The paragraph the cursor is in.</p>
@@ -254,7 +255,7 @@ Class DocumentBuilder  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_DocumentBuilder_Document" data-uid="Egap.Documents.DocumentBuilder.Document">
   Document
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L37"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The document being written.</p>
@@ -286,7 +287,7 @@ Class DocumentBuilder  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_DocumentBuilder_Font" data-uid="Egap.Documents.DocumentBuilder.Font">
   Font
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L30"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L40"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Character formatting for the text written from now on; changing it does not change text already written.</p>
@@ -318,7 +319,7 @@ Class DocumentBuilder  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Documents_DocumentBuilder_ParagraphFormat" data-uid="Egap.Documents.DocumentBuilder.ParagraphFormat">
   ParagraphFormat
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L36"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L46"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Paragraph formatting the cursor's paragraph gets and new paragraphs take with them; changes apply to the current
@@ -351,7 +352,7 @@ paragraph when <a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Do
 
   <h3 id="Egap_Documents_DocumentBuilder_ParagraphStyle" data-uid="Egap.Documents.DocumentBuilder.ParagraphStyle">
   ParagraphStyle
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L45"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L55"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The style of the cursor's paragraph; setting it restyles that paragraph.</p>
@@ -387,7 +388,7 @@ paragraph when <a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Do
 
   <h3 id="Egap_Documents_DocumentBuilder_AppendPdf_System_ReadOnlyMemory_System_Byte__Egap_Documents_Pdf_PdfAppendOptions_" data-uid="Egap.Documents.DocumentBuilder.AppendPdf(System.ReadOnlyMemory{System.Byte},Egap.Documents.Pdf.PdfAppendOptions)">
   AppendPdf(ReadOnlyMemory&lt;byte&gt;, PdfAppendOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L265"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L276"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Appends pages of a PDF file to the end of the document, as <a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_AppendPdf_System_String_Egap_Documents_Pdf_PdfAppendOptions_">AppendPdf(string, PdfAppendOptions?)</a> does.
@@ -440,7 +441,7 @@ gives way to the first page's.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_AppendPdf_System_String_Egap_Documents_Pdf_PdfAppendOptions_" data-uid="Egap.Documents.DocumentBuilder.AppendPdf(System.String,Egap.Documents.Pdf.PdfAppendOptions)">
   AppendPdf(string, PdfAppendOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L242"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L253"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Appends pages of the PDF file at <code class="paramref">path</code> to the end of the document, each in a section of its own at the
@@ -499,7 +500,7 @@ document.Save("letter.pdf");</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_ApplyParagraphFormat" data-uid="Egap.Documents.DocumentBuilder.ApplyParagraphFormat">
   ApplyParagraphFormat()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L52"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L62"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gives the cursor's paragraph the builder's <a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_ParagraphFormat">ParagraphFormat</a>.</p>
@@ -526,7 +527,7 @@ document.Save("letter.pdf");</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_EndBookmark_System_String_" data-uid="Egap.Documents.DocumentBuilder.EndBookmark(System.String)">
   EndBookmark(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L371"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L382"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the end of bookmark <code class="paramref">name</code>.</p>
@@ -563,7 +564,7 @@ document.Save("letter.pdf");</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_EndEditableRange_Egap_Documents_EditableRangeStart_" data-uid="Egap.Documents.DocumentBuilder.EndEditableRange(Egap.Documents.EditableRangeStart)">
   EndEditableRange(EditableRangeStart)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L392"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L403"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the end of the editable range <code class="paramref">start</code> began.</p>
@@ -600,7 +601,7 @@ document.Save("letter.pdf");</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_EndGroup" data-uid="Egap.Documents.DocumentBuilder.EndGroup">
   EndGroup()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L503"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L514"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Ends the innermost group and moves the cursor back to the paragraph after it.</p>
@@ -638,7 +639,7 @@ document.Save("letter.pdf");</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_EndRow" data-uid="Egap.Documents.DocumentBuilder.EndRow">
   EndRow()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L446"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L457"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Ends the current row; the next cell starts a new one.</p>
@@ -670,7 +671,7 @@ document.Save("letter.pdf");</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_EndTable" data-uid="Egap.Documents.DocumentBuilder.EndTable">
   EndTable()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L455"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L466"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Ends the table and moves the cursor back to the paragraph after it.</p>
@@ -760,7 +761,7 @@ layout and PDF export draw as vectors, with a PNG stand-in at 300 pixels per inc
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertBreak_Egap_Documents_BreakKind_" data-uid="Egap.Documents.DocumentBuilder.InsertBreak(Egap.Documents.BreakKind)">
   InsertBreak(BreakKind)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L120"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L131"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a break: a line or column break in the paragraph, a page break followed by a new paragraph as Word does.</p>
@@ -792,7 +793,7 @@ layout and PDF export draw as vectors, with a PNG stand-in at 300 pixels per inc
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertCell" data-uid="Egap.Documents.DocumentBuilder.InsertCell">
   InsertCell()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L430"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L441"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a cell to the current row (starting a row when needed) and moves the cursor into its paragraph.</p>
@@ -824,7 +825,7 @@ layout and PDF export draw as vectors, with a PNG stand-in at 300 pixels per inc
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertField_System_String_System_String_" data-uid="Egap.Documents.DocumentBuilder.InsertField(System.String,System.String)">
   InsertField(string, string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L314"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L325"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a field with <code class="paramref">code</code> and the result to show until it is updated.</p>
@@ -863,7 +864,7 @@ layout and PDF export draw as vectors, with a PNG stand-in at 300 pixels per inc
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertFootnote_System_String_Egap_Documents_NoteKind_" data-uid="Egap.Documents.DocumentBuilder.InsertFootnote(System.String,Egap.Documents.NoteKind)">
   InsertFootnote(string, NoteKind)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L399"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L410"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a footnote (or endnote) holding <code class="paramref">text</code>.</p>
@@ -902,7 +903,7 @@ layout and PDF export draw as vectors, with a PNG stand-in at 300 pixels per inc
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertHyperlink_System_String_System_String_System_Boolean_" data-uid="Egap.Documents.DocumentBuilder.InsertHyperlink(System.String,System.String,System.Boolean)">
   InsertHyperlink(string, string, bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L346"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L357"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a hyperlink to <code class="paramref">address</code> showing <code class="paramref">text</code> in the Hyperlink style.</p>
@@ -943,7 +944,7 @@ layout and PDF export draw as vectors, with a PNG stand-in at 300 pixels per inc
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertImage_Egap_Documents_ImageData_System_Double_System_Double_" data-uid="Egap.Documents.DocumentBuilder.InsertImage(Egap.Documents.ImageData,System.Double,System.Double)">
   InsertImage(ImageData, double, double)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L168"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L179"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a picture of <code class="paramref">image</code> at <code class="paramref">width</code> by <code class="paramref">height</code> points.</p>
@@ -984,7 +985,7 @@ layout and PDF export draw as vectors, with a PNG stand-in at 300 pixels per inc
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertParagraph" data-uid="Egap.Documents.DocumentBuilder.InsertParagraph">
   InsertParagraph()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L89"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Ends the paragraph at the cursor: what follows the cursor moves to a new paragraph after it, with the same style (or the
@@ -1017,7 +1018,7 @@ style's next style) and direct formatting, and the cursor moves there.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertPdfPage_System_ReadOnlyMemory_System_Byte__System_Int32_System_Nullable_System_Double__System_Nullable_System_Double__Egap_Pdf_PdfPageBox_" data-uid="Egap.Documents.DocumentBuilder.InsertPdfPage(System.ReadOnlyMemory{System.Byte},System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)">
   InsertPdfPage(ReadOnlyMemory&lt;byte&gt;, int, double?, double?, PdfPageBox)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L217"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L228"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a picture of page <code class="paramref">pageNumber</code> of a PDF file (see <a class="xref" href="Egap.Documents.ImageData.html#Egap_Documents_ImageData_FromPdf_System_ReadOnlyMemory_System_Byte__System_Int32_Egap_Pdf_PdfPageBox_">FromPdf(ReadOnlyMemory&lt;byte&gt;, int, PdfPageBox)</a>): at the
@@ -1078,7 +1079,7 @@ the page with its text and vectors.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertPdfPage_System_String_System_Int32_System_Nullable_System_Double__System_Nullable_System_Double__Egap_Pdf_PdfPageBox_" data-uid="Egap.Documents.DocumentBuilder.InsertPdfPage(System.String,System.Int32,System.Nullable{System.Double},System.Nullable{System.Double},Egap.Pdf.PdfPageBox)">
   InsertPdfPage(string, int, double?, double?, PdfPageBox)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L192"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L203"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a picture of page <code class="paramref">pageNumber</code> of the PDF file at <code class="paramref">path</code> (see
@@ -1144,7 +1145,7 @@ builder.InsertPdfPage("drawing.pdf", 2, width: 400);</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertSectionBreak_Egap_Documents_SectionStart_" data-uid="Egap.Documents.DocumentBuilder.InsertSectionBreak(Egap.Documents.SectionStart)">
   InsertSectionBreak(SectionStart)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L133"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L144"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Starts a new section at the cursor: the paragraph is ended there, and it and what follows move to a new section after
@@ -1182,7 +1183,7 @@ the current one, with a copy of its page setup and the given start.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertTab" data-uid="Egap.Documents.DocumentBuilder.InsertTab">
   InsertTab()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L162"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L173"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a tab.</p>
@@ -1214,7 +1215,7 @@ the current one, with a copy of its page setup and the given start.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_InsertTableOfContents_System_String_" data-uid="Egap.Documents.DocumentBuilder.InsertTableOfContents(System.String)">
   InsertTableOfContents(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L337"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L348"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes a table of contents field and builds its entries from the document's headings: one line per heading, linked
@@ -1253,7 +1254,7 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_MoveTo_Egap_Documents_Node_" data-uid="Egap.Documents.DocumentBuilder.MoveTo(Egap.Documents.Node)">
   MoveTo(Node)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L532"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L548"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Moves the cursor to <code class="paramref">target</code>: before an inline, or to the end of a paragraph.</p>
@@ -1285,7 +1286,7 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_MoveToBookmark_System_String_" data-uid="Egap.Documents.DocumentBuilder.MoveToBookmark(System.String)">
   MoveToBookmark(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L589"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L605"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Moves the cursor to the end of bookmark <code class="paramref">name</code> (or its start when it has no end).</p>
@@ -1323,10 +1324,12 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_MoveToDocumentEnd" data-uid="Egap.Documents.DocumentBuilder.MoveToDocumentEnd">
   MoveToDocumentEnd()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L516"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L531"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Moves the cursor to the end of the document's last body paragraph, adding a section or paragraph when missing.</p>
+  <div class="markdown level1 summary"><p>Moves the cursor to the end of the document: the end of its last body paragraph, adding a section when missing. When
+the body is empty it gets a paragraph; when it ends with a table or a content control, the paragraph after that is
+added when the cursor is first used there.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -1350,7 +1353,7 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_MoveToDocumentStart" data-uid="Egap.Documents.DocumentBuilder.MoveToDocumentStart">
   MoveToDocumentStart()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L524"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L540"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Moves the cursor to the start of the document's first body paragraph.</p>
@@ -1377,7 +1380,7 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_MoveToHeaderFooter_Egap_Documents_HeaderFooterKind_" data-uid="Egap.Documents.DocumentBuilder.MoveToHeaderFooter(Egap.Documents.HeaderFooterKind)">
   MoveToHeaderFooter(HeaderFooterKind)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L556"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L572"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Moves the cursor to the end of the first section's header or footer of <code class="paramref">kind</code>, adding it when missing.</p>
@@ -1409,7 +1412,7 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_MoveToMarginBox_Egap_Documents_MarginBoxPosition_System_Boolean_" data-uid="Egap.Documents.DocumentBuilder.MoveToMarginBox(Egap.Documents.MarginBoxPosition,System.Boolean)">
   MoveToMarginBox(MarginBoxPosition, bool)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L569"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L585"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Moves the cursor to the end of the current section's margin box at <code class="paramref">position</code>, adding it when missing.</p>
@@ -1445,7 +1448,7 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_StartBookmark_System_String_" data-uid="Egap.Documents.DocumentBuilder.StartBookmark(System.String)">
   StartBookmark(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L365"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L376"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the start of bookmark <code class="paramref">name</code>.</p>
@@ -1482,7 +1485,7 @@ to it, with its page number filled in by layout.</p>
 
   <h3 id="Egap_Documents_DocumentBuilder_StartEditableRange_Egap_Documents_EditorGroup_" data-uid="Egap.Documents.DocumentBuilder.StartEditableRange(Egap.Documents.EditorGroup)">
   StartEditableRange(EditorGroup)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L380"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L391"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the start of a range that stays editable for <code class="paramref">group</code> while the document is protected, with an
@@ -1520,7 +1523,7 @@ id no other editable range in the document has; end it with <a class="xref" href
 
   <h3 id="Egap_Documents_DocumentBuilder_StartEditableRange_System_String_" data-uid="Egap.Documents.DocumentBuilder.StartEditableRange(System.String)">
   StartEditableRange(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L386"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L397"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the start of a range that stays editable for the person named <code class="paramref">editor</code>.</p>
@@ -1557,7 +1560,7 @@ id no other editable range in the document has; end it with <a class="xref" href
 
   <h3 id="Egap_Documents_DocumentBuilder_StartGroup" data-uid="Egap.Documents.DocumentBuilder.StartGroup">
   StartGroup()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L478"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L489"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Starts a group of blocks before the cursor's paragraph and moves the cursor into it: what is written until
@@ -1598,7 +1601,7 @@ builder.EndGroup();</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_StartTable" data-uid="Egap.Documents.DocumentBuilder.StartTable">
   StartTable()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L410"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L421"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Starts a table before the cursor's paragraph; <a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_InsertCell">InsertCell()</a> adds cells, <a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_EndRow">EndRow()</a> ends rows and
@@ -1631,7 +1634,7 @@ builder.EndGroup();</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_Write_System_String_" data-uid="Egap.Documents.DocumentBuilder.Write(System.String)">
   Write(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L58"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L68"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">text</code> at the cursor in one run with <a class="xref" href="Egap.Documents.DocumentBuilder.html#Egap_Documents_DocumentBuilder_Font">Font</a>; line breaks in it become paragraphs.</p>
@@ -1663,7 +1666,7 @@ builder.EndGroup();</code></pre>
 
   <h3 id="Egap_Documents_DocumentBuilder_Writeln_System_String_" data-uid="Egap.Documents.DocumentBuilder.Writeln(System.String)">
   Writeln(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L79"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/DocumentBuilder.cs/#L89"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">text</code> and ends the paragraph.</p>

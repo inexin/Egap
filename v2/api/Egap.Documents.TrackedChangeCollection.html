@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Documents_TrackedChangeCollection" data-uid="Egap.Documents.TrackedChangeCollection" class="text-break">
-Class TrackedChangeCollection  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L206"><i class="bi bi-code-slash"></i></a>
+Class TrackedChangeCollection  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L208"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -161,7 +161,7 @@ Class TrackedChangeCollection  <a class="header-action link-secondary" title="Vi
 
   <h3 id="Egap_Documents_TrackedChangeCollection_Count" data-uid="Egap.Documents.TrackedChangeCollection.Count">
   Count
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L216"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L218"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How many tracked changes the document has.</p>
@@ -197,10 +197,13 @@ Class TrackedChangeCollection  <a class="header-action link-secondary" title="Vi
 
   <h3 id="Egap_Documents_TrackedChangeCollection_AcceptAll" data-uid="Egap.Documents.TrackedChangeCollection.AcceptAll">
   AcceptAll()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L220"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L227"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Accepts every change.</p>
+  <div class="markdown level1 summary"><p>Accepts every change. A document read from DOCX can hold tracked changes these do not list, such as a table's or a
+section's properties, inserted or deleted cells and a paragraph mark's formatting (loading warns of them): those are
+accepted too, the cells tracked as deleted going at once and the rest of their markup when the document is saved as
+DOCX. They are not counted.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -212,7 +215,7 @@ Class TrackedChangeCollection  <a class="header-action link-secondary" title="Vi
   <h4 class="section">Returns</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
-    <dd><p>How many changes were accepted.</p>
+    <dd><p>How many of the listed changes were accepted.</p>
 </dd>
   </dl>
 
@@ -230,10 +233,10 @@ Class TrackedChangeCollection  <a class="header-action link-secondary" title="Vi
 
   <h3 id="Egap_Documents_TrackedChangeCollection_GetEnumerator" data-uid="Egap.Documents.TrackedChangeCollection.GetEnumerator">
   GetEnumerator()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L233"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L248"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>The changes in document order.</p>
+  <div class="markdown level1 summary"><p>The changes in document order, as they were when the walk started, so each can be accepted or rejected as it comes.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -262,10 +265,11 @@ Class TrackedChangeCollection  <a class="header-action link-secondary" title="Vi
 
   <h3 id="Egap_Documents_TrackedChangeCollection_RejectAll" data-uid="Egap.Documents.TrackedChangeCollection.RejectAll">
   RejectAll()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L227"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L240"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Rejects every change.</p>
+  <div class="markdown level1 summary"><p>Rejects every change. Tracked changes of DOCX that these do not list stay as they are: the old properties of a
+table, row, cell or section are not restored.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -295,7 +299,7 @@ Class TrackedChangeCollection  <a class="header-action link-secondary" title="Vi
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L206" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Editing/TrackedChanges.cs/#L208" class="edit-link">Edit this page</a>
         </div>
 
 
