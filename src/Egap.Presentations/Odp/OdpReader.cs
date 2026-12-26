@@ -690,7 +690,7 @@ internal sealed partial class OdpReader
             "fade" => subtype == "fadeOverColor" ? new XElement(P + "fade", new XAttribute("thruBlk", "1")) : new XElement(P + "fade"),
             "barWipe" => new XElement(P + "wipe", new XAttribute("dir", subtype == "topToBottom" ? (reverse ? "u" : "d") : (reverse ? "l" : "r"))),
             "pushWipe" => new XElement(P + "push", new XAttribute("dir", subtype switch { "fromTop" => "d", "fromBottom" => "u", "fromRight" => "l", _ => "r" })),
-            "slideWipe" => new XElement(P + "cover", new XAttribute("dir", subtype switch { "fromTop" => "d", "fromBottom" => "u", "fromRight" => "l", _ => "r" })),
+            "slideWipe" => new XElement(P + (reverse ? "pull" : "cover"), new XAttribute("dir", subtype switch { "fromTop" => "d", "fromBottom" => "u", "fromRight" => "l", _ => "r" })),
             "ellipseWipe" => new XElement(P + "circle"),
             "irisWipe" => new XElement(P + "zoom"),
             "barnDoorWipe" => new XElement(P + "split", new XAttribute("orient", subtype == "horizontal" ? "horz" : "vert"), new XAttribute("dir", reverse ? "in" : "out")),

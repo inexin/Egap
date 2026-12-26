@@ -89,7 +89,7 @@ internal sealed partial class OdpWriter
             : masterPages.Elements(StyleNs + "master-page").First().Attr(StyleNs, "name")!;
         bool showsMaster = Shows(slide);
         XElement page = new(DrawNs + "page",
-            new XAttribute(DrawNs + "name", slide.Name.Length > 0 ? slide.Name : "Slide" + number.ToString(CultureInfo.InvariantCulture)),
+            new XAttribute(DrawNs + "name", pageNames[slide.PartName]),
             new XAttribute(DrawNs + "style-name", PageStyle(sheet, Background(slide, null), slide.Hidden, slide.Transition, showsMaster)),
             new XAttribute(DrawNs + "master-page-name", masterName),
             new XAttribute(DrawNs + "id", "Slide" + slide.SlideId.ToString(CultureInfo.InvariantCulture)));
@@ -163,7 +163,7 @@ internal sealed partial class OdpWriter
             new XAttribute(PresentationNs + "display-date-time", "false"));
         if (transition is not null)
         {
-            Transition(properties, transition, sheet.Page.Xml.Root.Element(P + "transition"));
+            Transition(properties, transition);
         }
 
         return sheet.Styles.Style("drawing-page", properties);
@@ -203,23 +203,25 @@ internal sealed partial class OdpWriter
     }
 
     /// <summary>A slide's transition as the drawing page's smil:type, smil:subtype, speed and automatic advance.</summary>
-    private static void Transition(XElement properties, SlideTransition transition, XElement? element)
+    private static void Transition(XElement properties, SlideTransition transition)
     {
-        XElement? effect = element?.Descendants().FirstOrDefault(e => e.Name.Namespace == P && e.Name.LocalName is not ("sndAc" or "stSnd" or "snd" or "endSnd"));
-        string? dir = (string?)effect?.Attribute("dir");
+        // The effect as read, wherever it stood (bare or in an mc:AlternateContent); the direction as it is now, and where it
+        // says none, the schema's default (ECMA-376 Part 1, 19.5): left, horizontal.
+        XElement? effect = transition.Effect;
+        string? dir = transition.Direction;
         (string? type, string? subtype, bool reverse) = transition.Type switch
         {
             SlideTransitionType.Fade => ("fade", (string?)effect?.Attribute("thruBlk") is "1" or "true" ? "fadeOverColor" : "crossfade", false),
-            SlideTransitionType.Wipe => ("barWipe", dir is "u" or "d" ? "topToBottom" : "leftToRight", dir is "u" or "l"),
-            SlideTransitionType.Push => ("pushWipe", dir switch { "d" => "fromTop", "u" => "fromBottom", "l" => "fromRight", _ => "fromLeft" }, false),
-            SlideTransitionType.Cover => ("slideWipe", dir switch { "d" => "fromTop", "u" => "fromBottom", "l" => "fromRight", _ => "fromLeft" }, false),
-            SlideTransitionType.Uncover => ("slideWipe", dir switch { "d" => "fromTop", "u" => "fromBottom", "l" => "fromRight", _ => "fromLeft" }, true),
+            SlideTransitionType.Wipe => ("barWipe", dir is "u" or "d" ? "topToBottom" : "leftToRight", dir is not ("d" or "r")),
+            SlideTransitionType.Push => ("pushWipe", From(dir), false),
+            SlideTransitionType.Cover => ("slideWipe", From(dir), false),
+            SlideTransitionType.Uncover => ("slideWipe", From(dir), true),
             SlideTransitionType.Circle => ("ellipseWipe", "circle", false),
             SlideTransitionType.Zoom => ("irisWipe", "rectangle", false),
-            SlideTransitionType.Split => ("barnDoorWipe", (string?)effect?.Attribute("orient") == "horz" ? "horizontal" : "vertical", (string?)effect?.Attribute("dir") == "in"),
-            SlideTransitionType.Blinds => ("blindsWipe", dir == "horz" ? "horizontal" : "vertical", false),
+            SlideTransitionType.Split => ("barnDoorWipe", (string?)effect?.Attribute("orient") == "vert" ? "vertical" : "horizontal", dir == "in"),
+            SlideTransitionType.Blinds => ("blindsWipe", dir == "vert" ? "vertical" : "horizontal", false),
             SlideTransitionType.Checker => ("checkerBoardWipe", "across", false),
-            SlideTransitionType.RandomBars => ("randomBarWipe", dir == "horz" ? "horizontal" : "vertical", false),
+            SlideTransitionType.RandomBars => ("randomBarWipe", dir == "vert" ? "vertical" : "horizontal", false),
             SlideTransitionType.Dissolve => ("dissolve", null, false),
             SlideTransitionType.Wheel => ("clockWipe", "clockwiseTwelve", false),
             SlideTransitionType.Wedge => ("fanWipe", "centerTop", false),
@@ -259,6 +261,7 @@ internal sealed partial class OdpWriter
             properties.Add(new XAttribute(PresentationNs + "transition-type", "automatic"), new XAttribute(PresentationNs + "duration", Seconds(after)));
         }
 
+        static string From(string? direction) => direction switch { "d" => "fromTop", "u" => "fromBottom", "r" => "fromLeft", _ => "fromRight" };
         static string Seconds(int milliseconds) => "PT" + Number(milliseconds / 1000.0, 3) + "S";
     }
 
