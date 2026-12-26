@@ -135,7 +135,10 @@ no target.
 templates and flat FODS files, from a path or a stream. The kind is told from the file's first bytes, not its extension.
 Formulas come in OpenFormula, the ODF formula language, and are translated to Excel's: `[.A1:.B2]` becomes `A1:B2`,
 `[$'My sheet'.A1]` becomes `'My sheet'!A1`, semicolons between arguments become commas, and functions take Excel's names.
-What-if tables, which ODS keeps as `MULTIPLE.OPERATIONS` in each cell, become Excel data tables. A reference to another
+What-if tables, which ODS keeps as `MULTIPLE.OPERATIONS` in each cell, become Excel data tables where their formulas and
+input values are in the row above and the column left of the results, as Excel needs them; elsewhere the cells keep
+`MULTIPLE.OPERATIONS` as their formula, which Excel does not calculate. Dates keep their day whatever null date the file
+sets. A reference to another
 file, `['file:///c:/rates.ods'#$Sheet1.A1]`, becomes Excel's `[1]Sheet1!A1`, and the values the file keeps for that
 file's sheets become the linked book's, which formulas calculate from and which save with the workbook. A sheet whose
 name Excel does not allow, such as one longer than 31 characters, takes the next free `SheetN`, and the formulas, names and
@@ -152,7 +155,8 @@ book.Save("budget.xlsx");
 
 Cell values of every type, formulas with their last results, array formulas, merged cells, cell styles and number formats,
 column widths, row heights, hidden and grouped rows and columns, hidden sheets and tab colours, named ranges and
-expressions, and print ranges are read. A data style whose format code would be longer than Excel's 255 characters shows
+expressions, and print ranges are read. Cells take the file's default cell style, white space in a paragraph collapses as
+ODF says, and merged cells in repeated rows are merged in each. A data style whose format code would be longer than Excel's 255 characters shows
 as General. Charts, pictures, notes, conditional
 formats, data validation and sheet protection are not read yet; ODF hashes its passwords differently from Excel, so a
 protected ODS sheet loads unprotected.
@@ -190,7 +194,7 @@ keeps the values it has. A file
 in which two sheets name the same part, or an XLS whose sheets share more records than twice its size, is not a workbook.
 Rows and cells past Excel's last row and column are left out.
 An ODS file's groups and header sections of rows and columns may nest as deep as XML may, and it may repeat hidden,
-grouped or styled rows, and formulas, up to 8,388,608 times each.
+grouped or styled rows, merged cells and formulas, up to 8,388,608 times each.
 
 From a damaged or oversized XLS, a formula whose text passes 65,536 characters keeps its value only, and a chart keeps its
 first 255 series. A shape is read from its older records when its newer XML does not read, or when that XML adds up to more
@@ -1077,7 +1081,8 @@ book.Save("sales.xlsx");
 
 A refresh follows Excel: new values become new items at the end of a field, or in order when the field is sorted;
 values the source no longer has stay in the cache as missing items; a new item stays hidden when the field already hides
-items and does not show new ones; and a page field whose chosen item is gone shows all items again. Rows and columns,
+items and does not show new ones; a collapsed item stays collapsed; and a page field whose chosen item is gone shows all
+items again. Rows and columns,
 page fields, hidden items, subtotals (the default or Sum, Count, Average, Max, Min, Product, Count Numbers, StdDev,
 StdDevP, Var and VarP), grand totals and the compact, outline, tabular and classic layouts are laid out with Excel's
 labels, which name numbers and dates by `Workbook.Culture`. The source may be a range, an Excel table or a defined name,
