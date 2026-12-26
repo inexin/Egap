@@ -28,6 +28,12 @@ internal sealed class FormulaFunction(string name, int minArguments, int maxArgu
 {
     public string Name { get; } = name;
 
+    /// <summary>Whether a call need not give what the last one gave, as RAND's and an added function's.</summary>
+    public bool Unrepeatable { get; set; } = name is "RAND" or "RANDBETWEEN" or "RANDARRAY";
+
+    /// <summary>Whether this is CHOOSE, which with an array of indexes takes its other arguments as arrays.</summary>
+    public bool ChoosesArgument { get; } = name == "CHOOSE";
+
     public int MinArguments { get; } = minArguments;
 
     public int MaxArguments { get; } = maxArguments;
@@ -86,6 +92,7 @@ internal static partial class FormulaFunctions
 
     public static void AddUser(FormulaFunction function)
     {
+        function.Unrepeatable = true;
         UserFunctions[function.Name] = function;
         Interlocked.Increment(ref userVersion);
     }
@@ -399,7 +406,11 @@ internal static partial class FormulaFunctions
         return value.Kind == EvalKind.Missing ? EvalValue.Blank : value;
     }
 
-    /// <summary>ROW and COLUMN: of the reference's first cell, or of the formula's cell when none is given.</summary>
+    /// <summary>
+    /// ROW and COLUMN: of the reference, or of the formula's cell when none is given. In an array formula, a reference of
+    /// several rows gives a column of their numbers for ROW, one of several columns a row of theirs for COLUMN; an ordinary
+    /// formula takes the first number, as Excel does.
+    /// </summary>
     private static EvalValue Position(EvalValue[] arguments, EvalContext context, bool row)
     {
         if (arguments.Length == 0 || arguments[0].Kind == EvalKind.Missing)
@@ -418,8 +429,21 @@ internal static partial class FormulaFunctions
             return Error(CellError.Value);
         }
 
-        CellAddress first = argument.Areas[0].Range.First;
-        return Number((row ? first.Row : first.Column) + 1);
+        RangeAddress range = argument.Areas[0].Range;
+        int first = (row ? range.First.Row : range.First.Column) + 1;
+        int count = row ? range.RowCount : range.ColumnCount;
+        if (count == 1 || !context.TakesRanges)
+        {
+            return Number(first);
+        }
+
+        EvalValue[] numbers = new EvalValue[count];
+        for (int i = 0; i < numbers.Length; i++)
+        {
+            numbers[i] = Number(first + i);
+        }
+
+        return EvalValue.FromArray(row ? new EvalArray(count, 1, numbers) : new EvalArray(1, count, numbers));
     }
 
     /// <summary>IFS: the value after the first condition that is TRUE; #N/A when none is.</summary>

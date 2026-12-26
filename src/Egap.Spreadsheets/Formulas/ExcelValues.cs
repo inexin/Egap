@@ -196,7 +196,8 @@ internal static class ExcelValues
     /// <summary>The date and time of a serial number, or null when it is not one.</summary>
     public static DateTime? ToDateTime(double serial, bool date1904)
     {
-        if (serial < 0 || serial >= 2958466 || double.IsNaN(serial))
+        // The day after 9999-12-31, the last a DateTime holds, in each date system.
+        if (serial < 0 || serial >= (date1904 ? 2957004 : 2958466) || double.IsNaN(serial))
         {
             return null;
         }
@@ -205,7 +206,10 @@ internal static class ExcelValues
         DateTime date = date1904
             ? new DateTime(1904, 1, 1).AddDays(day)
             : day < 61 ? new DateTime(1899, 12, 31).AddDays(day == 60 ? 59 : day) : new DateTime(1899, 12, 30).AddDays(day);
-        return date.AddSeconds(Math.Round((serial - day) * 86400));
+        double seconds = Math.Round((serial - day) * 86400);
+
+        // Within the last half second of 9999-12-31 there is no later second to round to.
+        return date.AddSeconds(seconds < 86400 || date.Date < DateTime.MaxValue.Date ? seconds : 86399);
     }
 
     /// <summary>The serial number of a date, or null before the first day of the date system.</summary>
