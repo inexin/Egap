@@ -845,10 +845,18 @@ internal sealed partial class HtmlReader
             format.Width = TableWidth.Points(Math.Clamp(width, 0, Math.Max(1, flow.Room - frame.Left - frame.Right)));
         }
 
-        bool autoLeft = style.Keyword("margin-left") == "auto";
-        bool autoRight = style.Keyword("margin-right") == "auto";
-        format.Alignment = autoLeft && autoRight ? TableAlignment.Center : autoLeft ? TableAlignment.Right : TableAlignment.Left;
-        format.Indent = frame.Left + (style.Length("margin-left", flow.Width) ?? 0);
+        // A right-to-left table has its columns from the right, and the model's left and right are its start and end.
+        bool rtl = style.Keyword("direction") == "rtl";
+        if (rtl)
+        {
+            format.Bidi = true;
+        }
+
+        (string start, string end) = rtl ? ("right", "left") : ("left", "right");
+        bool autoStart = style.Keyword("margin-" + start) == "auto";
+        bool autoEnd = style.Keyword("margin-" + end) == "auto";
+        format.Alignment = autoStart && autoEnd ? TableAlignment.Center : autoStart ? TableAlignment.Right : TableAlignment.Left;
+        format.Indent = (rtl ? frame.Right : frame.Left) + (style.Length("margin-" + start, flow.Width) ?? 0);
         format.CellMarginLeft = 0;
         format.CellMarginRight = 0;
         format.CellMarginTop = 0;
@@ -863,8 +871,8 @@ internal sealed partial class HtmlReader
         {
             format.BorderTop = tableBorder;
             format.BorderBottom = BorderOf(style, "bottom");
-            format.BorderLeft = BorderOf(style, "left");
-            format.BorderRight = BorderOf(style, "right");
+            format.BorderLeft = BorderOf(style, start);
+            format.BorderRight = BorderOf(style, end);
         }
 
         if (style.Color("background-color") is { } background)
@@ -1023,6 +1031,11 @@ internal sealed partial class HtmlReader
                     FillAnonymousCell(cell, source.Element ?? element, content.Style, content.Nodes!, available);
                 }
 
+                if (table.Format.Bidi == true)
+                {
+                    MirrorSides(cell.Format);
+                }
+
                 column += colspan;
             }
 
@@ -1033,6 +1046,13 @@ internal sealed partial class HtmlReader
                 row.Cells.Add(new Cell(document)).AddParagraph();
             }
         }
+    }
+
+    /// <summary>A cell of a right-to-left table: the style's left and right are the cell's end and start.</summary>
+    private static void MirrorSides(CellFormat format)
+    {
+        (format.MarginLeft, format.MarginRight) = (format.MarginRight, format.MarginLeft);
+        (format.BorderLeft, format.BorderRight) = (format.BorderRight, format.BorderLeft);
     }
 
     /// <summary>The most cells row spans add to the tables of one page; spans past it end at their first row.</summary>

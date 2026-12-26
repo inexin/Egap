@@ -50,6 +50,21 @@ public class HtmlReaderTests
         Assert.NotNull(run.Format.Shading);
     }
 
+    [Theory]
+    [InlineData("<table dir=rtl style='margin-right:20px'><tr><td style='padding-right:8px;border-right:1px solid'>1<td>2</table>")]
+    [InlineData("<div dir=rtl><table style='margin-right:20px'><tr><td style='padding-right:8px;border-right:1px solid'>1<td>2</table></div>")]
+    public void ARightToLeftTableHasItsColumnsFromTheRight(string html)
+    {
+        Table table = Assert.Single(HtmlFormat.Parse(html).Descendants().OfType<Table>());
+
+        Assert.True(table.Format.Bidi);
+        Assert.Equal(21, table.Format.Indent);
+        CellFormat first = table.Rows[0].Cells[0].Format;
+        Assert.Equal(6, first.MarginLeft);
+        Assert.NotNull(first.BorderLeft);
+        Assert.Null(first.BorderRight);
+    }
+
     [Fact]
     public void ATableOfAFixedWidthInACellKeepsItsWidth()
     {
