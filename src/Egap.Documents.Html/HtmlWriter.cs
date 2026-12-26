@@ -760,17 +760,24 @@ internal sealed partial class HtmlWriter
             direct.RemoveAll(format.Bidi ? d => d.Item1 is "margin-right" or "text-indent" : d => d.Item1 is "margin-left" or "text-indent");
             // White space is kept around the item's own text only: on the item it would reach the lists nested in it, and
             // make lines of the line feeds between their tags.
-            List<(string, string)> spaces = [];
-            KeepSpaces(item, spaces);
+            int own = direct.Count;
+            KeepSpaces(item, direct);
+            string? spaces = null;
+            if (direct.Count > own)
+            {
+                spaces = Declarations(direct[own..]).Trim();
+                direct.RemoveRange(own, direct.Count - own);
+            }
+
             Attributes(item, direct, item.Style ?? document.Styles.GetDefault(StyleType.Paragraph), format.Bidi);
             body.Append('>');
-            if (spaces.Count > 0)
+            if (spaces is not null)
             {
-                body.Append("<span style=\"").Append(Declarations(spaces).Trim()).Append("\">");
+                body.Append("<span style=\"").Append(spaces).Append("\">");
             }
 
             WriteInlines(item.Inlines);
-            if (spaces.Count > 0)
+            if (spaces is not null)
             {
                 body.Append("</span>");
             }

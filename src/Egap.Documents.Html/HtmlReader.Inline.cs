@@ -852,11 +852,12 @@ internal sealed partial class HtmlReader
             format.Bidi = true;
         }
 
-        (string start, string end) = rtl ? ("right", "left") : ("left", "right");
-        bool autoStart = style.Keyword("margin-" + start) == "auto";
-        bool autoEnd = style.Keyword("margin-" + end) == "auto";
+        (string start, string end, string startMargin, string endMargin) = rtl
+            ? ("right", "left", "margin-right", "margin-left") : ("left", "right", "margin-left", "margin-right");
+        bool autoStart = style.Keyword(startMargin) == "auto";
+        bool autoEnd = style.Keyword(endMargin) == "auto";
         format.Alignment = autoStart && autoEnd ? TableAlignment.Center : autoStart ? TableAlignment.Right : TableAlignment.Left;
-        format.Indent = (rtl ? frame.Right : frame.Left) + (style.Length("margin-" + start, flow.Width) ?? 0);
+        format.Indent = (rtl ? frame.Right : frame.Left) + (style.Length(startMargin, flow.Width) ?? 0);
         format.CellMarginLeft = 0;
         format.CellMarginRight = 0;
         format.CellMarginTop = 0;

@@ -140,7 +140,8 @@ internal static class HtmlNestingGuard
 
         // The formatting elements not yet closed by an end tag of their own, as the tree builder lists them, one part for
         // the page and one more for each open cell or the like.
-        List<Listed> formatting = [new()];
+        List<Listed?> formatting = [null];
+        Listed? spare = null;
         int copied = 0;
         int i = 0;
         while (i < html.Length)
@@ -273,7 +274,7 @@ internal static class HtmlNestingGuard
                     kept += keep ? 1 : 0;
                     if (!foreign && Markers.Contains(name))
                     {
-                        formatting.Add(new Listed());
+                        formatting.Add(null);
                     }
                 }
             }
@@ -303,6 +304,13 @@ internal static class HtmlNestingGuard
                 kept -= open[k].Kept ? 1 : 0;
                 if (Markers.Contains(open[k].Name) && formatting.Count > 1)
                 {
+                    // A part closed is kept for the next one, so that a table of many cells does not make one each.
+                    if (formatting[^1] is { } closed)
+                    {
+                        closed.Clear();
+                        spare = closed;
+                    }
+
                     formatting.RemoveAt(formatting.Count - 1);
                 }
             }
@@ -328,8 +336,7 @@ internal static class HtmlNestingGuard
         // whether that start tag was kept, and is left as it is when none is listed.
         void Unlist(string name, ref bool kept)
         {
-            Listed scope = formatting[^1];
-            if (!scope.Names.TryGetValue(name, out List<(int Start, int Length, int Dropped)>? entries) || entries.Count == 0)
+            if (formatting[^1] is not { } scope || !scope.Names.TryGetValue(name, out List<(int Start, int Length, int Dropped)>? entries) || entries.Count == 0)
             {
                 return;
             }
@@ -350,7 +357,12 @@ internal static class HtmlNestingGuard
         // 13.2.4.3, the Noah's Ark clause).
         bool ListFormatting(string name, int start, int length)
         {
-            Listed scope = formatting[^1];
+            if (formatting[^1] is not { } scope)
+            {
+                formatting[^1] = scope = spare ?? new();
+                spare = null;
+            }
+
             if (!scope.Names.TryGetValue(name, out List<(int Start, int Length, int Dropped)>? entries))
             {
                 scope.Names[name] = entries = [];
@@ -421,6 +433,16 @@ internal static class HtmlNestingGuard
 
         // How many of the entries are kept ones.
         public int Count;
+
+        public void Clear()
+        {
+            foreach (List<(int Start, int Length, int Dropped)> entries in Names.Values)
+            {
+                entries.Clear();
+            }
+
+            Count = 0;
+        }
     }
 
     private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';

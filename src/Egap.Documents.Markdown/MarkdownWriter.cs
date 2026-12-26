@@ -926,6 +926,15 @@ internal sealed class MarkdownWriter
         }
     }
 
+    /// <summary>The text shown of a table or other block inside a cell, on one line.</summary>
+    private string NestedText(Block block)
+    {
+        Paragraph[] nested = [.. block.Descendants<Paragraph>()];
+        return nested.Length == 0
+            ? block.GetText().Replace(ControlChar.ParagraphBreak, ' ')
+            : string.Join(' ', nested.Where(n => !IsRemoved(n, block) && !IsGone(n)).Select(ShownText));
+    }
+
     /// <summary>Whether a paragraph inside <paramref name="outer"/> is in a table row deleted as a tracked change.</summary>
     private bool IsRemoved(Paragraph paragraph, Block outer)
     {
@@ -961,11 +970,7 @@ internal sealed class MarkdownWriter
             else
             {
                 warnings.Add(ConversionWarningKind.TableSimplified, "nested tables and blocks in cells, written as text");
-                Paragraph[] nested = [.. block.Descendants<Paragraph>()];
-                string inside = nested.Length == 0
-                    ? block.GetText().Replace(ControlChar.ParagraphBreak, ' ')
-                    : string.Join(' ', nested.Where(n => !IsRemoved(n, block) && !IsGone(n)).Select(ShownText));
-                parts.Add(Escape(inside.ReplaceLineEndings(" ").Trim(), atLineStart: false));
+                parts.Add(Escape(NestedText(block).ReplaceLineEndings(" ").Trim(), atLineStart: false));
             }
         }
     }
