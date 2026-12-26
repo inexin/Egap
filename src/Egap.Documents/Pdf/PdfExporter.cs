@@ -181,7 +181,18 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
             return layout.Pages;
         }
 
-        IEnumerable<PageLayout> chosen = options.Pages is null ? layout.Pages : options.Pages.Resolve(layout.Pages.Count).Distinct().Select(i => layout.Pages[i]);
+        IEnumerable<PageLayout> chosen = layout.Pages;
+        if (options.Pages is { } range)
+        {
+            List<int> indices = [.. range.Resolve(layout.Pages.Count).Distinct()];
+            if (options.EmbedSource && indices.Count > 0 && indices.Count < layout.Pages.Count)
+            {
+                throw new ArgumentException($"The page range '{range}' leaves pages out, and the embedded source would still hold them: write every page, or do not embed the source.", nameof(options));
+            }
+
+            chosen = indices.Select(i => layout.Pages[i]);
+        }
+
         if (options.BlankPages == BlankPageMode.Omit)
         {
             chosen = chosen.Where(p => !p.IsInserted);

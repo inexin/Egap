@@ -147,6 +147,22 @@ public sealed class PdfExportFidelityTests : IDisposable
     }
 
     [Fact]
+    public void ASourceIsEmbeddedOnlyWithEveryPage()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        body.AddParagraph("First page");
+        body.AddParagraph("Second page").Format.PageBreakBefore = true;
+        PdfExportOptions options = new() { EmbedSource = true, Pages = PdfPageRange.Parse("1") };
+
+        Assert.Throws<ArgumentException>(() => Reopen(document, options));
+        Assert.Throws<ArgumentException>(() => PdfConvert.FromDocument(document, new PdfConvertOptions { EmbedSource = true, Export = options with { EmbedSource = false, Layout = Isolated } }));
+        using PdfDocument pdf = Reopen(document, options with { Pages = PdfPageRange.Parse("2,1") });
+        Assert.Equal(2, pdf.Pages.Count);
+        Assert.Single(pdf.Attachments);
+    }
+
+    [Fact]
     public void PagesFromPicturesGetWhatTheExportAsksFor()
     {
         using MemoryStream picture = new();

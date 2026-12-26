@@ -283,7 +283,8 @@ imported into another PDF; otherwise the pages are analysed and a `PdfToDocument
 `PdfToDocumentOptions.EmbeddedSource` chooses `Prefer` (the default), `Ignore` or `Require`. PDF/A-1 and PDF/A-2 do not
 allow embedded files, so the export throws with them; PDF/A-3, PDF/A-4f and plain PDF carry the copy.
 [Redacting](redaction-and-pdfa.md#redaction) a hybrid PDF takes the copy out of the file, so loading it afterwards analyses
-the pages.
+the pages. The copy holds the whole document, so the
+export throws an `ArgumentException` when `Pages` leaves any page out.
 
 ```csharp
 using Egap.Documents;

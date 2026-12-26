@@ -123,7 +123,7 @@ public sealed record PdfConvertOptions
     /// <summary>Gets whether the PDF is tagged for accessibility. Defaults to false.</summary>
     public bool Tagged { get; init; }
 
-    /// <summary>Gets whether a DOCX of the document is embedded as the PDF's source, as <see cref="PdfExportOptions.EmbedSource"/> says. Defaults to false.</summary>
+    /// <summary>Gets whether a DOCX of the document is embedded as the PDF's source, as <see cref="PdfExportOptions.EmbedSource"/> says; not with a page range in <see cref="Export"/> that leaves pages out. Defaults to false.</summary>
     public bool EmbedSource { get; init; }
 
     /// <summary>
