@@ -270,7 +270,8 @@ public static partial class PdfConvert
 
     /// <summary>
     /// A page for each image file, as <see cref="PdfDocument.FromImages(IEnumerable{string}, PdfImagePageOptions?)"/>
-    /// makes them, fitted onto <see cref="PdfConvertOptions.PageSize"/> within the margins when one is given.
+    /// makes them, fitted onto <see cref="PdfConvertOptions.PageSize"/> within the margins when one is given. The export's
+    /// page range, stamps, optimizing and PDF/A then apply.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="paths"/> is null.</exception>
     public static PdfDocument FromImages(IEnumerable<string> paths, PdfConvertOptions? options = null)
@@ -282,7 +283,8 @@ public static partial class PdfConvert
     /// <summary>
     /// Makes a PDF of a document already read, as <see cref="FromFile(string, PdfConvertOptions?)"/> does a file's: the page size,
     /// margins, table of contents, text header and footer, PDF/A and the rest of <paramref name="options"/> apply. For a document
-    /// read with options of its own format, such as an e-mail message with its attachments drawn.
+    /// read with options of its own format, such as an e-mail message with its attachments drawn. The document is not
+    /// changed: the options are set on a copy of it.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     public static PdfDocument FromDocument(Document document, PdfConvertOptions? options = null)

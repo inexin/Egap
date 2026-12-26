@@ -8,7 +8,8 @@ Markdown come from their add-on packages, Egap.Documents.Html and Egap.Documents
 
 A document saves as PDF with its links, outline and, when asked, tags for accessibility. PDF/A works the same way.
 Tagged output marks each equation as a `Formula` whose alternate text is its linear form, such as `(a+b)/2`, and which
-carries its MathML as an associated file, as PDF/UA-2 asks.
+carries its MathML as an associated file, as PDF/UA-2 asks. A numbered heading is tagged as a heading, and merged and
+header cells of a table say which rows and columns they cover.
 
 ```csharp
 using Egap.Documents;
@@ -42,7 +43,8 @@ certificate.SaveAsPdf("certificate.pdf", new PdfExportOptions
 ```
 
 With `FormFields`, HTML form controls and Word content controls become PDF form fields where they were laid out, each
-named by its HTML name or Word tag and starting with its value.
+named by its HTML name or Word tag and starting with its value. A value keeps its line breaks, and text deleted as a
+tracked change is not part of it.
 
 ```csharp
 using Egap.Documents;
@@ -188,7 +190,8 @@ again, and it can cut cropped parts away, which the optimizer on a finished PDF 
 `PdfConvert` turns HTML, Markdown, DOCX, images, DjVu books, PostScript (`.ps` and `.eps`) and XPS (`.xps` and `.oxps`) into
 PDF in one call. A page size and margins in the options replace the input's own, except for DjVu, PostScript and XPS, whose
 pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
-from `BaseDirectory`, and never from the network. `FromFile` handles HTML and Markdown files once their add-on is
+from `BaseDirectory`, and never from the network. Pages made from images and DjVu books also get the options' PDF/A level,
+page range, stamps and optimizing. `FromDocument` leaves your document as it was. `FromFile` handles HTML and Markdown files once their add-on is
 registered with `HtmlFormat.Register()` or `MarkdownFormat.Register()`.
 
 ```csharp
@@ -250,7 +253,10 @@ invoice.Save("invoice-paid.pdf");
 `PdfToDocument` analyses the pages into blocks, reading order, headings, lists, tables and figures, and builds a document you
 can save as DOCX, HTML or Markdown. Tagged PDFs, such as Word's, keep their tables' merged and nested cells.
 Lines of Chinese or Japanese text join without a space between them. A picture shows what the page shows: an image cut by
-a clipping path comes out cropped, and a scan with its writing painted over it keeps the writing.
+a clipping path comes out cropped, and a scan with its writing painted over it keeps the writing. Text written down the
+page reads column by column from the right, and text in spot, Lab and other special colours keeps its colour. Where page
+numbering starts again, or a running header or footer changes for good, a new section starts. In `Exact` mode each side of
+a wide gap keeps its place, and turned text stays turned.
 
 Comments, filled form fields and text typed on the page (free text annotations) come along, also on pages that are only a
 table or a form. Numbered clauses such as 3.1 and 3.2 keep their numbers. To keep conversion time and memory in bounds, a
@@ -303,7 +309,7 @@ Short answers to common tasks in this area. Each one is complete: open, change, 
 
 `SaveAsPdf`, `ToPdf` and `SaveAsPdfAsync` take a `CancellationToken`. A token from a `CancellationTokenSource` with a
 delay gives the export a time limit. A cancelled export throws `OperationCanceledException` and writes nothing;
-`SaveAsPdfAsync` to a file deletes the file it started.
+`SaveAsPdfAsync` to a file leaves the file that was there as it was.
 
 ```csharp
 using Egap.Documents;
