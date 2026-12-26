@@ -12,15 +12,25 @@ public sealed partial class DocumentBuilder
 
     private readonly Stack<TableState> tables = new();
     private readonly Stack<(ContentControl Group, Paragraph Paragraph, Inline? Before)> groups = new();
-    private Paragraph paragraph;
+    // The paragraph the cursor is in, and the section whose body gets one when the cursor first needs it.
+    private Paragraph? cursorParagraph;
+    private Section? end;
     private Inline? before;
 
-    /// <summary>A builder with its cursor at the end of the document, adding a section and a paragraph when it has none.</summary>
+    /// <summary>
+    /// A builder with its cursor at the end of the document, adding a section and a paragraph when it has none. When the
+    /// document ends with a table or a content control, the paragraph after it is added when the cursor is first used there.
+    /// </summary>
     public DocumentBuilder(Document document)
     {
         Document = document ?? throw new ArgumentNullException(nameof(document));
-        paragraph = null!;
         MoveToDocumentEnd();
+    }
+
+    private Paragraph Cursor
+    {
+        get => cursorParagraph ??= end!.Body.AddParagraph();
+        set => cursorParagraph = value;
     }
 
     /// <summary>The document being written.</summary>
@@ -36,7 +46,7 @@ public sealed partial class DocumentBuilder
     public ParagraphFormat ParagraphFormat { get; } = new();
 
     /// <summary>The paragraph the cursor is in.</summary>
-    public Paragraph CurrentParagraph => paragraph;
+    public Paragraph CurrentParagraph => Cursor;
 
     /// <summary>The inline the cursor is before, or null at the end of the paragraph.</summary>
     public Inline? CurrentNode => before;
@@ -44,14 +54,14 @@ public sealed partial class DocumentBuilder
     /// <summary>The style of the cursor's paragraph; setting it restyles that paragraph.</summary>
     public ParagraphStyle? ParagraphStyle
     {
-        get => paragraph.Style;
-        set => paragraph.Style = value;
+        get => Cursor.Style;
+        set => Cursor.Style = value;
     }
 
     /// <summary>Gives the cursor's paragraph the builder's <see cref="ParagraphFormat"/>.</summary>
     public void ApplyParagraphFormat()
     {
-        paragraph.Format.Apply(ParagraphFormat);
+        Cursor.Format.Apply(ParagraphFormat);
     }
 
     /// <summary>Writes <paramref name="text"/> at the cursor in one run with <see cref="Font"/>; line breaks in it become paragraphs.</summary>
@@ -88,15 +98,16 @@ public sealed partial class DocumentBuilder
     /// </summary>
     public Paragraph InsertParagraph()
     {
-        Paragraph next = new(Document) { Style = paragraph.Style?.Next ?? paragraph.Style };
-        next.Format.Apply(paragraph.Format);
+        Paragraph next = new(Document) { Style = Cursor.Style?.Next ?? Cursor.Style };
+        next.Format.Apply(Cursor.Format);
         next.Format.Apply(ParagraphFormat);
-        next.MarkFormat.Apply(paragraph.MarkFormat);
+        next.MarkFormat.Apply(Cursor.MarkFormat);
 
         // The inlines from the cursor on move along; inlines inside a hyperlink before the cursor stay in it.
+        Inline? following = before;
         if (before is not null)
         {
-            Inline top = TopLevel(before);
+            Inline top = SplitAt(before);
             List<Inline> moving = [];
             for (Node? node = top; node is Inline inline; node = node.NextSibling)
             {
@@ -110,9 +121,9 @@ public sealed partial class DocumentBuilder
             }
         }
 
-        InsertBlockAfter(paragraph, next);
-        paragraph = next;
-        before = next.Inlines.Count > 0 ? next.Inlines[0] : null;
+        InsertBlockAfter(Cursor, next);
+        Cursor = next;
+        before = following;
         return next;
     }
 
@@ -132,8 +143,8 @@ public sealed partial class DocumentBuilder
     /// </summary>
     public Section InsertSectionBreak(SectionStart start = SectionStart.NewPage)
     {
-        Section current = paragraph.GetAncestor<Section>() ?? throw new InvalidOperationException("Section breaks go in a section's body.");
-        if (paragraph.Parent != current.Body)
+        Section current = Cursor.GetAncestor<Section>() ?? throw new InvalidOperationException("Section breaks go in a section's body.");
+        if (Cursor.Parent != current.Body)
         {
             throw new InvalidOperationException("Section breaks go in a section's body, not in a table or control.");
         }
@@ -143,7 +154,7 @@ public sealed partial class DocumentBuilder
         next.PageSetup.Apply(current.PageSetup);
         next.PageSetup.SectionStart = start;
         List<Block> moving = [];
-        for (Node? node = paragraph; node is Block block; node = node.NextSibling)
+        for (Node? node = Cursor; node is Block block; node = node.NextSibling)
         {
             moving.Add(block);
         }
@@ -410,19 +421,19 @@ public sealed partial class DocumentBuilder
     public Table StartTable()
     {
         Table table = new(Document);
-        switch (paragraph.Parent)
+        switch (Cursor.Parent)
         {
             case BlockContainer container:
-                container.Blocks.Insert(paragraph.IndexInParent, table);
+                container.Blocks.Insert(Cursor.IndexInParent, table);
                 break;
             case ContentControl control:
-                control.Blocks.Insert(paragraph.IndexInParent, table);
+                control.Blocks.Insert(Cursor.IndexInParent, table);
                 break;
             default:
                 throw new InvalidOperationException("Tables go where blocks go.");
         }
 
-        tables.Push(new TableState(table, paragraph, before));
+        tables.Push(new TableState(table, Cursor, before));
         return table;
     }
 
@@ -436,8 +447,8 @@ public sealed partial class DocumentBuilder
         }
 
         Cell cell = state.Row.AddCell();
-        paragraph = cell.Paragraphs.First();
-        paragraph.Format.Apply(ParagraphFormat);
+        Cursor = cell.Paragraphs.First();
+        Cursor.Format.Apply(ParagraphFormat);
         before = null;
         return cell;
     }
@@ -456,7 +467,7 @@ public sealed partial class DocumentBuilder
     {
         TableState state = CurrentTable();
         tables.Pop();
-        paragraph = state.Paragraph;
+        Cursor = state.Paragraph;
         before = state.Before;
         return state.Table;
     }
@@ -479,21 +490,21 @@ public sealed partial class DocumentBuilder
     {
         ContentControl group = new(Document);
         group.Properties.Kind = ContentControlKind.Group;
-        switch (paragraph.Parent)
+        switch (Cursor.Parent)
         {
             case BlockContainer container:
-                container.Blocks.Insert(paragraph.IndexInParent, group);
+                container.Blocks.Insert(Cursor.IndexInParent, group);
                 break;
             case ContentControl control:
-                control.Blocks.Insert(paragraph.IndexInParent, group);
+                control.Blocks.Insert(Cursor.IndexInParent, group);
                 break;
             default:
                 throw new InvalidOperationException("Groups go where blocks go.");
         }
 
-        groups.Push((group, paragraph, before));
-        paragraph = group.AddParagraph();
-        paragraph.Format.Apply(ParagraphFormat);
+        groups.Push((group, Cursor, before));
+        Cursor = group.AddParagraph();
+        Cursor.Format.Apply(ParagraphFormat);
         before = null;
         return group;
     }
@@ -507,16 +518,21 @@ public sealed partial class DocumentBuilder
             throw new InvalidOperationException("No group is open; call StartGroup first.");
         }
 
-        paragraph = state.Paragraph;
+        Cursor = state.Paragraph;
         before = state.Before;
         return state.Group;
     }
 
-    /// <summary>Moves the cursor to the end of the document's last body paragraph, adding a section or paragraph when missing.</summary>
+    /// <summary>
+    /// Moves the cursor to the end of the document: the end of its last body paragraph, adding a section when missing. When
+    /// the body is empty it gets a paragraph; when it ends with a table or a content control, the paragraph after that is
+    /// added when the cursor is first used there.
+    /// </summary>
     public void MoveToDocumentEnd()
     {
         Section section = Document.Sections.Count > 0 ? Document.Sections[^1] : Document.AddSection();
-        paragraph = section.Body.Paragraphs.LastOrDefault() ?? section.Body.AddParagraph();
+        end = section;
+        cursorParagraph = section.Body.Blocks.Count > 0 ? section.Body.Blocks[^1] as Paragraph : section.Body.AddParagraph();
         before = null;
     }
 
@@ -524,8 +540,8 @@ public sealed partial class DocumentBuilder
     public void MoveToDocumentStart()
     {
         Section section = Document.Sections.Count > 0 ? Document.Sections[0] : Document.AddSection();
-        paragraph = section.Body.Paragraphs.FirstOrDefault() ?? section.Body.AddParagraph();
-        before = paragraph.Inlines.Count > 0 ? paragraph.Inlines[0] : null;
+        Cursor = section.Body.Paragraphs.FirstOrDefault() ?? section.Body.AddParagraph();
+        before = Cursor.Inlines.Count > 0 ? Cursor.Inlines[0] : null;
     }
 
     /// <summary>Moves the cursor to <paramref name="target"/>: before an inline, or to the end of a paragraph.</summary>
@@ -540,24 +556,24 @@ public sealed partial class DocumentBuilder
         switch (target)
         {
             case Paragraph p:
-                paragraph = p;
+                Cursor = p;
                 before = null;
                 break;
             case Inline inline when inline.Paragraph is { } p:
-                paragraph = p;
+                Cursor = p;
                 before = inline;
                 break;
             default:
-                throw new ArgumentException("The cursor goes before an inline in a paragraph or to the end of a paragraph.", nameof(target));
+                throw new ArgumentException("The cursor goes before an inline in a Cursor or to the end of a Cursor.", nameof(target));
         }
     }
 
     /// <summary>Moves the cursor to the end of the first section's header or footer of <paramref name="kind"/>, adding it when missing.</summary>
     public void MoveToHeaderFooter(HeaderFooterKind kind)
     {
-        Section section = paragraph.GetAncestor<Section>() ?? (Document.Sections.Count > 0 ? Document.Sections[0] : Document.AddSection());
+        Section section = (cursorParagraph is null ? end : cursorParagraph.GetAncestor<Section>()) ?? (Document.Sections.Count > 0 ? Document.Sections[0] : Document.AddSection());
         HeaderFooter story = section.HeadersFooters.GetOrAdd(kind);
-        paragraph = story.Paragraphs.LastOrDefault() ?? story.AddParagraph();
+        Cursor = story.Paragraphs.LastOrDefault() ?? story.AddParagraph();
         before = null;
     }
 
@@ -568,17 +584,17 @@ public sealed partial class DocumentBuilder
     /// <param name="firstPage">Whether the box is only for the section's first page.</param>
     public void MoveToMarginBox(MarginBoxPosition position, bool firstPage = false)
     {
-        Section section = paragraph.GetAncestor<Section>() ?? (Document.Sections.Count > 0 ? Document.Sections[0] : Document.AddSection());
+        Section section = (cursorParagraph is null ? end : cursorParagraph.GetAncestor<Section>()) ?? (Document.Sections.Count > 0 ? Document.Sections[0] : Document.AddSection());
         MarginBox box = section.MarginBoxes.GetOrAdd(position, firstPage);
         if (box.Paragraphs.LastOrDefault() is { } last)
         {
-            paragraph = last;
+            Cursor = last;
         }
         else
         {
             // A new box starts with the alignment CSS gives its position.
-            paragraph = box.AddParagraph();
-            paragraph.Format.Alignment = MarginBox.DefaultAlignment(position);
+            Cursor = box.AddParagraph();
+            Cursor.Format.Alignment = MarginBox.DefaultAlignment(position);
         }
 
         before = null;
@@ -603,7 +619,7 @@ public sealed partial class DocumentBuilder
     {
         if (before is null)
         {
-            paragraph.Inlines.Add(inline);
+            Cursor.Inlines.Add(inline);
         }
         else
         {
@@ -621,15 +637,36 @@ public sealed partial class DocumentBuilder
         return inline;
     }
 
-    private Inline TopLevel(Inline inline)
+    /// <summary>
+    /// The paragraph's inline that starts what follows the cursor before <paramref name="inline"/>: a hyperlink around it
+    /// is cut in two there, so what stands before the cursor in it stays; other inlines around it move whole.
+    /// </summary>
+    private Inline SplitAt(Inline inline)
     {
-        Node node = inline;
-        while (node.Parent is not null && node.Parent != paragraph)
+        Inline top = inline;
+        while (top.Parent is Inline outer && outer != (Node)Cursor)
         {
-            node = node.Parent;
+            if (outer is Hyperlink link && top.IndexInParent > 0)
+            {
+                Hyperlink tail = (Hyperlink)link.Clone(deep: false);
+                int at = top.IndexInParent;
+                while (link.Inlines.Count > at)
+                {
+                    Inline moved = link.Inlines[at];
+                    link.Inlines.RemoveAt(at);
+                    tail.Inlines.Add(moved);
+                }
+
+                FieldUpdater.Insert(link, tail);
+                top = tail;
+            }
+            else
+            {
+                top = outer;
+            }
         }
 
-        return (Inline)node;
+        return top;
     }
 
     private static void InsertBlockAfter(Paragraph paragraph, Paragraph next)

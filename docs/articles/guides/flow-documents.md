@@ -50,7 +50,8 @@ is under that node. Each paragraph is matched as one string, so a placeholder th
 found, and the replacement takes the formatting of the first run the match touches. Matches never cross paragraphs. As in
 Word, field codes are not text: a field's result is matched and changed, its code is left alone.
 `FindOptions` sets `MatchCase`, `WholeWord` and whether text with a tracked deletion is skipped (`SkipDeletedText`, on by
-default).
+default). A whole word has no letter or digit right before or after it, so `C#` and `.NET` are found as
+words too.
 
 ```csharp
 using System.Text.RegularExpressions;

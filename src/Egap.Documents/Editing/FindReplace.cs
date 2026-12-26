@@ -73,7 +73,9 @@ internal static class FindReplace
             // an edge of such a letter is checked against the dictionary word boundaries instead.
             bool dictionaryStart = DictionaryWords.IsComplexContext(find, first: true);
             bool dictionaryEnd = DictionaryWords.IsComplexContext(find, first: false);
-            pattern = (dictionaryStart ? string.Empty : @"\b") + pattern + (dictionaryEnd ? string.Empty : @"\b");
+            // No word character may join on at either end, whatever character the text itself starts or ends with: "C#" is a
+            // word of its own in "C# here" and not in "C#x".
+            pattern = (dictionaryStart ? string.Empty : @"(?<!\w)") + pattern + (dictionaryEnd ? string.Empty : @"(?!\w)");
             if (dictionaryStart || dictionaryEnd)
             {
                 return new DictionaryWords.WholeWordRegex(pattern, flags, Timeout, dictionaryStart, dictionaryEnd);
@@ -104,12 +106,18 @@ internal static class FindReplace
         foreach (Paragraph paragraph in scope is Paragraph p ? [p] : scope.Descendants<Paragraph>())
         {
             (string text, _) = TextOf(paragraph, options);
+            int first = found.Count;
             foreach (Match match in MatchesIn(regex, text))
             {
                 if (match.Length > 0)
                 {
                     found.Add(new TextMatch(paragraph, match.Index, match.Length, match.Value));
                 }
+            }
+
+            if (regex.RightToLeft)
+            {
+                found.Reverse(first, found.Count - first);
             }
         }
 
@@ -140,6 +148,11 @@ internal static class FindReplace
         }
 
         List<Match> matches = [.. MatchesIn(regex, text).Where(m => m.Length > 0)];
+        if (regex.RightToLeft)
+        {
+            // Such a regex gives them from the end; they are applied from the end of this list.
+            matches.Reverse();
+        }
         if (matches.Count == 0)
         {
             return 0;

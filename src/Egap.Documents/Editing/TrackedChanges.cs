@@ -229,10 +229,12 @@ public sealed class TrackedChangeCollection : IEnumerable<TrackedChange>
         return ApplyAll(accept: false);
     }
 
-    /// <summary>The changes in document order.</summary>
+    /// <summary>
+    /// The changes in document order, as they were when the walk started, so each can be accepted or rejected as it comes.
+    /// </summary>
     public IEnumerator<TrackedChange> GetEnumerator()
     {
-        return Find().GetEnumerator();
+        return Find().ToList().GetEnumerator();
     }
 
     IEnumerator IEnumerable.GetEnumerator()

@@ -345,6 +345,8 @@ public sealed partial class Document : Node
         copy.MathSettings = MathSettings;
         copy.Outline = Outline;
         copy.DiscardsSpaceAtBreaks = DiscardsSpaceAtBreaks;
+        copy.TypographicLineMetrics = TypographicLineMetrics;
+        copy.defaultLayoutOptions = defaultLayoutOptions;
         copy.pageColor = pageColor;
         copy.PageFill = PageFill;
 

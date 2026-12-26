@@ -1,3 +1,5 @@
+using System.IO.Compression;
+
 using Egap.Documents.Pdf;
 
 namespace Egap.Documents;
@@ -355,6 +357,12 @@ public sealed partial class Document
             kind = CompoundKind(stream.CanSeek ? stream : new MemoryStream(head, 0, length, writable: false), extension, out _, out encrypted);
         }
 
+        // ZIP positions are the file's, so the package's directory can only be read from a stream that starts at its file.
+        if (stream.CanSeek && start == 0 && IsUnplacedZip(head.AsSpan(0, length), kind))
+        {
+            kind = ZipKind(stream);
+        }
+
         // An encrypted OpenDocument package says so in its manifest, which a stream that cannot seek may hold too late to read.
         if (kind is DocumentFormatKind.Odt or DocumentFormatKind.Odp && stream.CanSeek && head is [0x50, 0x4B, 0x03, 0x04, ..] && Odf.OdfPackage.IsEncryptedZip(stream))
         {
@@ -452,6 +460,11 @@ public sealed partial class Document
         // A Word 6 or Word 98 file for the Macintosh comes wrapped in MacBinary or AppleSingle; its data fork is the compound file.
         bytes = MacWord.MacWordContainer.UnwrapCompound(bytes);
         kind = Identify(bytes.AsSpan(0, Math.Min(bytes.Length, HeadLength)), extension);
+        if (IsUnplacedZip(bytes.AsSpan(0, Math.Min(bytes.Length, HeadLength)), kind))
+        {
+            kind = ZipKind(new MemoryStream(bytes, writable: false));
+        }
+
         if (kind == DocumentFormatKind.Unknown)
         {
             throw new DocumentException("The file is not one Egap can read.");
@@ -596,7 +609,8 @@ public sealed partial class Document
 
         // A mail message names who wrote it and who or when; a web archive's From names its saver ("<Saved by Blink>"), if
         // anything. Apple Mail's EMLX puts the message's length on a line before it.
-        if (IsMailMessage(head) || (SkipEmlxLength(head) is { } emlx && IsMailMessage(emlx)))
+        bool cut = head.Length >= HeadLength;
+        if (IsMailMessage(head, cut) || (SkipEmlxLength(head) is { } emlx && IsMailMessage(emlx, cut)))
         {
             return DocumentFormatKind.Eml;
         }
@@ -695,6 +709,45 @@ public sealed partial class Document
         return false;
     }
 
+    /// <summary>
+    /// Whether a ZIP package was taken for Word's only because its first bytes name no part under <c>word/</c>: the walk of
+    /// local headers stops at an entry written with a data descriptor, and a first part can be longer than the bytes read.
+    /// </summary>
+    private static bool IsUnplacedZip(ReadOnlySpan<byte> head, DocumentFormatKind kind) =>
+        kind == DocumentFormatKind.Docx && head is [0x50, 0x4B, 0x03, 0x04, ..] && !HasPart(head, "word/"u8);
+
+    /// <summary>What the parts a ZIP package's central directory names say it is: Word's unless they are Excel's or PowerPoint's.</summary>
+    private static DocumentFormatKind ZipKind(Stream stream)
+    {
+        DocumentFormatKind kind = DocumentFormatKind.Docx;
+        try
+        {
+            using ZipArchive archive = new(stream, ZipArchiveMode.Read, leaveOpen: true);
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                if (entry.FullName.StartsWith("word/", StringComparison.Ordinal))
+                {
+                    return DocumentFormatKind.Docx;
+                }
+
+                if (entry.FullName.StartsWith("xl/", StringComparison.Ordinal))
+                {
+                    kind = DocumentFormatKind.Xlsx;
+                }
+                else if (kind == DocumentFormatKind.Docx && entry.FullName.StartsWith("ppt/", StringComparison.Ordinal))
+                {
+                    kind = DocumentFormatKind.Pptx;
+                }
+            }
+        }
+        catch (InvalidDataException)
+        {
+            // Not a readable package: the Word reader says what is wrong with it.
+        }
+
+        return kind;
+    }
+
     /// <summary>Whether the bytes start with <c>{\rtf</c>, after a byte order mark or white space as Word allows.</summary>
     private static bool IsRtf(ReadOnlySpan<byte> bytes)
     {
@@ -725,16 +778,25 @@ public sealed partial class Document
 
     /// <summary>
     /// Whether the bytes start with an e-mail message's header (RFC 5322): only header lines, a From field naming a person
-    /// rather than a web archive's saver, and a To, Cc, Date, Message-ID, Received or Return-Path field.
+    /// rather than a web archive's saver, and a To, Cc, Date, Message-ID, Received or Return-Path field. When the header
+    /// runs on past the bytes (<paramref name="cut"/>), as delivery and signature fields can make it, a Received or
+    /// Return-Path field is enough, for From may come later.
     /// </summary>
-    private static bool IsMailMessage(ReadOnlySpan<byte> bytes)
+    private static bool IsMailMessage(ReadOnlySpan<byte> bytes, bool cut)
     {
+        cut = cut && bytes.IndexOf("\r\n\r\n"u8) < 0 && bytes.IndexOf("\n\n"u8) < 0;
+        if (cut)
+        {
+            // The last line is only partly here.
+            bytes = bytes[..(bytes.LastIndexOf((byte)'\n') + 1)];
+        }
+
         if (!OnlyHeaders(bytes, out ReadOnlySpan<byte> headers))
         {
             return false;
         }
 
-        bool from = false, other = false;
+        bool from = false, other = false, delivered = false;
         foreach (Range range in headers.Split((byte)'\n'))
         {
             ReadOnlySpan<byte> line = headers[range].TrimEnd((byte)'\r');
@@ -753,6 +815,7 @@ public sealed partial class Document
                 || Is(name, "received"u8) || Is(name, "return-path"u8)))
             {
                 other = true;
+                delivered |= Is(name, "received"u8) || Is(name, "return-path"u8);
             }
             else if (Is(name, "snapshot-content-location"u8))
             {
@@ -760,7 +823,7 @@ public sealed partial class Document
             }
         }
 
-        return from && other;
+        return (from && other) || (cut && delivered);
 
         static bool Is(ReadOnlySpan<byte> name, ReadOnlySpan<byte> lower) => name.Length == lower.Length && IndexOfIgnoreCase(name, lower) == 0;
     }
