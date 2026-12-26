@@ -244,6 +244,13 @@ internal static partial class FormulaFunctions
     /// <summary>A computed criterion: a cell's formula, whose relative references move down with each record.</summary>
     private sealed class DatabaseComputed(string formula, Worksheet sheet, int row, int column, int firstRecord, EvalContext outer)
     {
+        /// <summary>How deep computed criteria may run D functions with computed criteria of their own.</summary>
+        private const int MaxNesting = 16;
+
+        /// <summary>The criteria cells being worked out on this thread.</summary>
+        [ThreadStatic]
+        private static HashSet<(Worksheet, int, int)>? running;
+
         private readonly CompiledFormula? compiled = Compile(formula, new CellAddress(row, column));
         private readonly Dictionary<DefinedName, CompiledFormula?> names = [];
 
@@ -260,9 +267,28 @@ internal static partial class FormulaFunctions
                 return false;
             }
 
+            // A criterion whose formula comes back to it, through a reference that only shows as it runs, is circular.
+            running ??= [];
+            if (running.Count >= MaxNesting || !running.Add((sheet, row, column)))
+            {
+                return false;
+            }
+
+            try
+            {
+                return MeetsNow(record);
+            }
+            finally
+            {
+                running.Remove((sheet, row, column));
+            }
+        }
+
+        private bool MeetsNow(int record)
+        {
             // The formula is written as for the first record, and stays in its cell, so only its relative references move.
             EvalContext context = outer.ForMovedDown(sheet, row, column, record - firstRecord, names);
-            CellValue value = FormulaEvaluator.Evaluate(compiled, context);
+            CellValue value = FormulaEvaluator.Evaluate(compiled!, context);
             return value.Kind == CellValueKind.Boolean ? value.Boolean : value.Kind == CellValueKind.Number && value.Number != 0;
         }
     }

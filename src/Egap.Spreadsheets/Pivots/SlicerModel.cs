@@ -65,6 +65,16 @@ internal sealed class SlicerModel
                 continue;
             }
 
+            // The group that holds each grouped slicer, which shows as long as the group does.
+            Dictionary<string, SheetDrawing> groups = new(StringComparer.Ordinal);
+            foreach (SheetDrawing group in sheet.Drawings)
+            {
+                foreach (string grouped in group.GroupedSlicers ?? [])
+                {
+                    groups.TryAdd(grouped, group);
+                }
+            }
+
             foreach (OpcRelationship relationship in sheetSource.Part.Relationships)
             {
                 if (relationship.External || !XlsxNames.SameType(relationship.Type, SlicerRelationship)
@@ -85,7 +95,8 @@ internal sealed class SlicerModel
 
                     Slicer slicer = new(cache, sheet, name, XlsxNames.Decode((string?)element.Attribute("caption") ?? name), element)
                     {
-                        Drawing = sheet.Drawings.FirstOrDefault(d => d.Kind == SheetDrawingKind.Slicer && string.Equals(d.SlicerName, name, StringComparison.Ordinal)),
+                        Drawing = sheet.Drawings.FirstOrDefault(d => d.Kind == SheetDrawingKind.Slicer && string.Equals(d.SlicerName, name, StringComparison.Ordinal))
+                            ?? groups.GetValueOrDefault(name),
                     };
                     list.Slicers.Add(slicer);
                     cache.Slicers.Add(slicer);
@@ -94,6 +105,23 @@ internal sealed class SlicerModel
         }
 
         return model;
+    }
+
+    /// <summary>
+    /// The slicers a refresh has to keep up to date: those loaded, or else read now when the file has any; null when there
+    /// are none.
+    /// </summary>
+    public static SlicerModel? ForRefresh(Workbook book) =>
+        book.SlicersIfLoaded
+        ?? (book.Source?.WorkbookPart.Relationships.Any(r => !r.External && XlsxNames.SameType(r.Type, CacheRelationship)) == true ? book.Slicers : null);
+
+    /// <summary>Gives the slicer caches of a refreshed pivot cache the new numbers of its items.</summary>
+    public void Renumber(PivotCache pivotCache, PivotCacheData data)
+    {
+        foreach (SlicerCache cache in Caches.Where(c => c.PivotCache == pivotCache))
+        {
+            cache.Renumber(data);
+        }
     }
 
     /// <summary>The slicers of a sheet, made or read.</summary>
@@ -238,8 +266,13 @@ internal sealed class SlicerModel
     public bool SheetChanged(Worksheet sheet) =>
         sheets.TryGetValue(sheet, out SheetSlicers? list) && list.Slicers.Any(s => s.Source is null || s.Changed || !Shown(s));
 
-    /// <summary>Whether a slicer still has its drawing object on its sheet.</summary>
-    public static bool Shown(Slicer slicer) => slicer.Drawing is { } drawing && slicer.Worksheet.Drawings.Contains(drawing);
+    /// <summary>
+    /// Whether a slicer still has its drawing object on its sheet. One read from a file that had none Egap knows of stays.
+    /// </summary>
+    public static bool Shown(Slicer slicer) => slicer.Drawing is { } drawing ? slicer.Worksheet.Drawings.Contains(drawing) : slicer.Source is not null;
+
+    /// <summary>Whether a cache had slicers and none of them shows any more.</summary>
+    private static bool Unused(SlicerCache cache) => cache.Slicers.Count > 0 && !cache.Slicers.Any(Shown);
 
     /// <summary>
     /// Writes a sheet's slicers part when it changed and gives the sheet's extension list with the part in its slicer list;
@@ -329,7 +362,7 @@ internal sealed class SlicerModel
     /// </summary>
     public void WriteWorkbook(XElement workbook, List<OpcRelationship> relationships, Func<string> nextId, string workbookName, Func<string, string> freeName, Action<string, string, byte[], List<OpcRelationship>> add, IReadOnlyDictionary<Worksheet, int> sheetIds)
     {
-        if (!Caches.Any(c => c.Made || c.Changed || !c.Slicers.Any(Shown)))
+        if (!Caches.Any(c => c.Made || c.Changed || Unused(c)))
         {
             return;
         }
@@ -351,7 +384,7 @@ internal sealed class SlicerModel
 
         foreach (SlicerCache cache in Caches)
         {
-            if (!cache.Slicers.Any(Shown))
+            if (Unused(cache))
             {
                 // A cache with no slicer left goes, with its defined name.
                 list.Elements(X14 + "slicerCache").Where(e => (string?)e.Attribute(XlsxNames.R + "id") == cache.RelationshipId).Remove();
@@ -658,6 +691,41 @@ internal sealed class SlicerCache
 
             throw;
         }
+    }
+
+    /// <summary>Moves the selection and the no-data marks to the items' numbers after a refresh.</summary>
+    public void Renumber(PivotCacheData data)
+    {
+        int field = Field;
+        if (!CanChange || field >= data.Fields.Count || data.Fields[field] is not { Shared: true } items
+            || (items.Items.Count == items.Remap.Length && items.Remap.Select((to, from) => to == from).All(same => same)))
+        {
+            return;
+        }
+
+        foreach (Dictionary<int, bool> marks in new[] { selected, noData })
+        {
+            KeyValuePair<int, bool>[] before = [.. marks];
+            marks.Clear();
+            foreach ((int item, bool value) in before)
+            {
+                if (item < items.Remap.Length && items.Remap[item] >= 0)
+                {
+                    marks[items.Remap[item]] = value;
+                }
+            }
+        }
+
+        // Items new to the source are listed too, selected until a pivot table hides them.
+        for (int item = 0; selected.Count > 0 && item < items.Items.Count; item++)
+        {
+            if (!items.Unused[item])
+            {
+                selected.TryAdd(item, true);
+            }
+        }
+
+        Changed = true;
     }
 
     /// <summary>Gives a pivot table's field an items list, which the next refresh fills, so it can hide items.</summary>

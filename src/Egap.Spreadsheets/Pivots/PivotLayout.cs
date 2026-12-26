@@ -12,6 +12,15 @@ namespace Egap.Spreadsheets.Pivots;
 /// </summary>
 internal sealed class PivotLayout
 {
+    /// <summary>The most items with no data a layout goes through, for fields that show them.</summary>
+    private const long MaxEmptyItems = 1 << 23;
+
+    /// <summary>The most value cells a layout works through, and the most cells it writes.</summary>
+    private const long MaxValueCells = 1 << 28;
+
+    private const int MaxCells = 1 << 24;
+
+    private long emptyItems;
     private readonly PivotDefinition definition;
     private readonly PivotCacheData data;
     private readonly IReadOnlyList<string> fieldNames;
@@ -162,7 +171,8 @@ internal sealed class PivotLayout
         }
 
         items.AddRange(added);
-        if (pivotField.SortType is "ascending" or "descending")
+        // A field sorted by a value keeps its items' order; the lines are ordered as the table is laid out.
+        if (pivotField.SortType is "ascending" or "descending" && !pivotField.SortsByValue)
         {
             int sign = pivotField.SortType == "ascending" ? 1 : -1;
             List<PivotItemDefinition> sorted = [.. items.Select((item, i) => (item, i))
@@ -261,6 +271,10 @@ internal sealed class PivotLayout
         }
         List<Line> rows = Axis(rowFields, rows: true, included);
         List<Line> columns = Axis(columnFields, rows: false, included);
+        if (dataCount > 0 && (long)rows.Count * columns.Count > MaxValueCells)
+        {
+            throw TooLarge();
+        }
 
         bool classic = definition.GridDropZones;
         bool columnField = columnFields.Any(f => f != PivotDefinition.DataField);
@@ -302,7 +316,7 @@ internal sealed class PivotLayout
         int width = firstDataColumn + columns.Count;
         if (anchor.Row + height > CellAddress.MaxRows || anchor.Column + width > CellAddress.MaxColumns)
         {
-            throw new InvalidOperationException($"The pivot table {definition.Name} would not fit on the sheet.");
+            throw WouldNotFit();
         }
 
         Range = new RangeAddress(anchor.Row, anchor.Column, anchor.Row + height - 1, anchor.Column + width - 1);
@@ -648,8 +662,19 @@ internal sealed class PivotLayout
         return lines;
     }
 
+    private InvalidOperationException WouldNotFit() => new($"The pivot table {definition.Name} would not fit on the sheet.");
+
+    private InvalidOperationException TooLarge() => new($"The pivot table {definition.Name} is too large to lay out.");
+
     private void Lines(List<int> fields, bool rows, int level, int[] path, List<int> records, int data, List<Line> lines)
     {
+        // The lines are counted as they come, as fields that show items with no data multiply them.
+        int most = rows ? CellAddress.MaxRows : CellAddress.MaxColumns;
+        if (lines.Count > most)
+        {
+            throw WouldNotFit();
+        }
+
         int field = fields[level];
         bool last = level == fields.Count - 1;
         if (field == PivotDefinition.DataField)
@@ -691,16 +716,34 @@ internal sealed class PivotLayout
         List<string> subtotals = fieldBelow ? pivotField.Subtotals : [];
         bool outline = rows && !last && OutlineForm(fields, level);
         bool top = outline && pivotField.SubtotalTop && subtotals is ["default"] && !dataBelow;
-        for (int position = 0; position < count; position++)
+        // Under an item with no data every item is one with no data.
+        if (records.Count == 0)
         {
+            CountEmpty(count);
+        }
+
+        int[]? order = pivotField.SortsByValue ? ByValue(pivotField, groups) : null;
+        for (int n = 0; n < count; n++)
+        {
+            int position = order is null ? n : order[n];
             PivotItemDefinition item = pivotField.Items[position];
             List<int>? group = groups[position];
-            if (group is null && !(pivotField.ShowAll && !item.Hidden && !item.Missing))
+            if (group is null)
             {
-                continue;
+                if (!(pivotField.ShowAll && !item.Hidden && !item.Missing))
+                {
+                    continue;
+                }
+
+                CountEmpty(1);
+                group = [];
             }
 
-            group ??= [];
+            if (lines.Count > most)
+            {
+                throw WouldNotFit();
+            }
+
             int[] next = [.. path, position];
             if (last)
             {
@@ -730,6 +773,48 @@ internal sealed class PivotLayout
                 lines.Add(new Line { Kind = LineKind.Blank, Path = next });
             }
         }
+    }
+
+    private void CountEmpty(int items)
+    {
+        emptyItems += items;
+        if (emptyItems > MaxEmptyItems)
+        {
+            throw TooLarge();
+        }
+    }
+
+    /// <summary>
+    /// The positions of a field's items in the order of a data field's value for each, as Excel sorts them within the item
+    /// above: an item with no value counts as 0, and equal ones keep the field's order.
+    /// </summary>
+    private int[] ByValue(PivotFieldDefinition pivotField, List<int>?[] groups)
+    {
+        DataFieldDefinition dataField = definition.DataFields[pivotField.SortData!.Value];
+        PivotFunction function = PivotDefinition.Function(dataField.Subtotal) ?? PivotFunction.Sum;
+        double[] keys = new double[groups.Length];
+        int[] order = new int[groups.Length];
+        double sign = pivotField.SortType == "ascending" ? 1 : -1;
+        for (int position = 0; position < groups.Length; position++)
+        {
+            order[position] = position;
+            Summary summary = new();
+            foreach (int record in groups[position] ?? [])
+            {
+                summary.Add(data.Records[record][dataField.Field]);
+            }
+
+            CellValue value = summary.Result(function);
+            if (value.Kind == CellValueKind.Error)
+            {
+                throw new InvalidOperationException($"The pivot table {definition.Name} sorts by a value that is an error.");
+            }
+
+            keys[position] = value.IsEmpty ? 0 : sign * value.Number;
+        }
+
+        Array.Sort(order, (a, b) => keys[a].CompareTo(keys[b]) is var c and not 0 ? c : a.CompareTo(b));
+        return order;
     }
 
     /// <summary>Every value: for each row line, the records it shares with each column line, summarized.</summary>
@@ -941,7 +1026,15 @@ internal sealed class PivotLayout
 
     private static XElement X(XNamespace ns, int value) => value == 0 ? new XElement(ns + "x") : new XElement(ns + "x", new XAttribute("v", XlsxNames.Integer(value)));
 
-    private void Put(int row, int column, CellValue value, string? format = null) => Cells.Add((row, column, value, format));
+    private void Put(int row, int column, CellValue value, string? format = null)
+    {
+        if (Cells.Count >= MaxCells)
+        {
+            throw TooLarge();
+        }
+
+        Cells.Add((row, column, value, format));
+    }
 
     /// <summary>A field's caption, which Excel shows with the field's button beside it.</summary>
     private void PutButton(int row, int column, CellValue value)

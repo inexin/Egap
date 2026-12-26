@@ -35,7 +35,9 @@ internal static class OpenFormula
     /// name with a dot in it.</param>
     /// <param name="books">The number of the linked book for another file and one of its sheets, as Excel's <c>[1]Sheet!A1</c>
     /// numbers it; without it, such a reference becomes <c>#REF!</c>.</param>
-    public static string? ToExcel(string formula, out bool exact, IReadOnlySet<string>? sheets = null, Func<string, string, int>? books = null)
+    /// <param name="renamed">The names in Excel's text of the sheets that are not called what the formula calls them.</param>
+    public static string? ToExcel(string formula, out bool exact, IReadOnlySet<string>? sheets = null, Func<string, string, int>? books = null,
+        IReadOnlyDictionary<string, string>? renamed = null)
     {
         exact = true;
         ReadOnlySpan<char> text = formula;
@@ -62,10 +64,11 @@ internal static class OpenFormula
             text = text[1..];
         }
 
-        return excel ? text.ToString() : Translate(text, ref exact, sheets, books);
+        return excel ? text.ToString() : Translate(text, ref exact, sheets, books, renamed);
     }
 
-    private static string Translate(ReadOnlySpan<char> text, ref bool exact, IReadOnlySet<string>? sheets, Func<string, string, int>? books)
+    private static string Translate(ReadOnlySpan<char> text, ref bool exact, IReadOnlySet<string>? sheets, Func<string, string, int>? books,
+        IReadOnlyDictionary<string, string>? renamed)
     {
         StringBuilder output = new(text.Length);
         int arrayDepth = 0;
@@ -106,7 +109,7 @@ internal static class OpenFormula
                             continue;
                         }
 
-                        output.Append(Reference(text[(i + 1)..Math.Max(i + 1, end)], ref exact, books));
+                        output.Append(Reference(text[(i + 1)..Math.Max(i + 1, end)], ref exact, books, renamed));
                         i = end + 1;
                         continue;
                     }
@@ -189,7 +192,7 @@ internal static class OpenFormula
                         int dot = word.IndexOf('.');
                         if (dot > 0 && dot < word.Length - 1 && sheets is not null && sheets.Contains(word[..dot]))
                         {
-                            output.Append(SheetNames.Quoted(word[..dot])).Append('!').Append(word, dot + 1, word.Length - dot - 1);
+                            output.Append(SheetNames.Quoted(Named(word[..dot], renamed))).Append('!').Append(word, dot + 1, word.Length - dot - 1);
                         }
                         else
                         {
@@ -218,8 +221,17 @@ internal static class OpenFormula
 
                     if (c == '\'' && sheets is not null && QuotedSheetName(text, i, sheets) is ({ } sheet, int nameStart, int nameEnd))
                     {
-                        output.Append(SheetNames.Quoted(sheet)).Append('!').Append(text[nameStart..nameEnd]);
+                        output.Append(SheetNames.Quoted(Named(sheet, renamed))).Append('!').Append(text[nameStart..nameEnd]);
                         i = nameEnd;
+                        continue;
+                    }
+
+                    if (c == '\'')
+                    {
+                        // A quoted name that is none of these is copied whole, so that no quote inside it is looked into again.
+                        int end = Math.Min(QuoteEnd(text, i) + 1, text.Length);
+                        output.Append(text[i..end]);
+                        i = end;
                         continue;
                     }
 
@@ -390,12 +402,7 @@ internal static class OpenFormula
     /// </summary>
     private static (string File, string Name, int End)? ExternalName(ReadOnlySpan<char> text, int at)
     {
-        int i = at + 1;
-        while (i < text.Length && !(text[i] == '\'' && (i + 1 >= text.Length || text[i + 1] != '\'')))
-        {
-            i += text[i] == '\'' ? 2 : 1;
-        }
-
+        int i = QuoteEnd(text, at);
         if (i + 2 >= text.Length || text[i + 1] != '#' || !(char.IsLetter(text[i + 2]) || text[i + 2] == '_'))
         {
             return null;
@@ -415,11 +422,30 @@ internal static class OpenFormula
         return (text[(at + 1)..i].ToString().Replace("''", "'", StringComparison.Ordinal), text[(i + 2)..end].ToString(), end);
     }
 
-    /// <summary>A bracketed reference's inside, such as <c>$Sheet1.A1:.B$2</c>, as Excel writes it.</summary>
-    private static string Reference(ReadOnlySpan<char> inside, ref bool exact, Func<string, string, int>? books = null)
+    /// <summary>Where the quote opened at <paramref name="at"/> closes, past doubled quotes; the text's end or beyond when it does not.</summary>
+    private static int QuoteEnd(ReadOnlySpan<char> text, int at)
+    {
+        int i = at + 1;
+        while (i < text.Length && !(text[i] == '\'' && (i + 1 >= text.Length || text[i + 1] != '\'')))
+        {
+            i += text[i] == '\'' ? 2 : 1;
+        }
+
+        return i;
+    }
+
+    private static string Named(string sheet, IReadOnlyDictionary<string, string>? renamed) =>
+        renamed is not null && renamed.TryGetValue(sheet, out string? name) ? name : sheet;
+
+    /// <summary>
+    /// A bracketed reference's inside, such as <c>$Sheet1.A1:.B$2</c>, as Excel writes it. <paramref name="nested"/> marks what
+    /// follows another file's name, which names no further file.
+    /// </summary>
+    private static string Reference(ReadOnlySpan<char> inside, ref bool exact, Func<string, string, int>? books = null,
+        IReadOnlyDictionary<string, string>? renamed = null, bool nested = false)
     {
         inside = inside.Trim();
-        if (inside.Length > 0 && inside[0] == '\'' && LooksExternal(inside, out int close))
+        if (!nested && inside.Length > 0 && inside[0] == '\'' && LooksExternal(inside, out int close))
         {
             // Another file's sheet: 'file:///c:/other.ods'#$Sheet1.A1, which Excel writes [1]Sheet1!A1 for its first linked book.
             string file = inside[1..close].ToString().Replace("''", "'", StringComparison.Ordinal);
@@ -441,7 +467,7 @@ internal static class OpenFormula
             }
 
             bool inner = true;
-            string local = Reference(rest, ref inner);
+            string local = Reference(rest, ref inner, nested: true);
             int bang = local.LastIndexOf('!');
             if (books is null || !inner || bang <= 0 || local.IndexOf(':') is int colon && colon >= 0 && colon < bang)
             {
@@ -478,6 +504,12 @@ internal static class OpenFormula
             Part(second, out sheet2, out cell2);
         }
 
+        if (renamed is not null)
+        {
+            sheet1 = sheet1 is null ? null : Named(sheet1, renamed);
+            sheet2 = sheet2 is null ? null : Named(sheet2, renamed);
+        }
+
         string prefix = "";
         if (sheet1 is not null)
         {
@@ -492,14 +524,8 @@ internal static class OpenFormula
     /// <summary>Whether a reference that starts with a quote names another file: the quote is followed by <c>#</c>.</summary>
     private static bool LooksExternal(ReadOnlySpan<char> inside, out int close)
     {
-        int i = 1;
-        while (i < inside.Length && !(inside[i] == '\'' && (i + 1 >= inside.Length || inside[i + 1] != '\'')))
-        {
-            i += inside[i] == '\'' ? 2 : 1;
-        }
-
-        close = i;
-        return i + 1 < inside.Length && inside[i + 1] == '#';
+        close = QuoteEnd(inside, 0);
+        return close + 1 < inside.Length && inside[close + 1] == '#';
     }
 
     /// <summary>The colon that joins the two ends of a range, outside quoted sheet names; -1 for none.</summary>
