@@ -16,7 +16,8 @@ public sealed class XslFoLoadOptions
     /// <summary>
     /// Fetches an image the file names, by absolute address, or returns null to leave it out. The reader fetches nothing by
     /// itself: without a resolver only <c>data:</c> addresses are read, and other images are left out with a
-    /// <see cref="ConversionWarningKind.ResourceNotLoaded"/> warning.
+    /// <see cref="ConversionWarningKind.ResourceNotLoaded"/> warning. Loading a file by its path without a resolver reads
+    /// images from the file's folder.
     /// </summary>
     public Func<Uri, byte[]?>? ResourceResolver { get; init; }
 

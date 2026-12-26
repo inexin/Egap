@@ -47,7 +47,8 @@ using Egap.Documents;
 Document readme = MarkdownFormat.Load("README.md", new MarkdownLoadOptions { Extensions = MarkdownExtensions.GitHub });
 ```
 
-Each reference to a footnote holds the note's text. When many references to long notes would add up to far more than the
+A footnote referred to only from another footnote is read too, after the note that refers to it. Each reference to a
+footnote holds the note's text. When many references to long notes would add up to far more than the
 file holds, later references are superscript numbers. Emphasis and links nested more than 128 deep are kept as text.
 
 Images are not fetched unless you pass `MarkdownLoadOptions.ImageResolver`, which gives the bytes for a URL or null. An
@@ -62,6 +63,10 @@ fragment, it is page 1. The writer writes a PDF picture as a PNG, or as the link
 
 The model is written as GitHub Flavored Markdown in UTF-8 with LF line ends. Markdown holds less than the model, so each
 thing left out comes back as a warning. Front matter that was read is always written back.
+
+Text marked hidden is left out, as are deleted paragraphs and table rows unless `RevisionView` keeps them. A cell merged
+over several columns is followed by empty cells. Where `**`, `*` or `~~` would not be read as emphasis, `<strong>`,
+`<em>` or `<del>` are written. A list numbered in a way Markdown has no marker for is written with plain numbers.
 
 The text in text boxes is written as plain blocks right after the paragraph that holds the text box, in the order the
 text boxes sit in it, with a `LayoutApproximated` warning. A text box inside a text box follows its own paragraph the
