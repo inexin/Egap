@@ -4,6 +4,7 @@ using System.Xml.Linq;
 
 using Egap.Documents;
 using Egap.Documents.Charts;
+using Egap.Documents.NumberFormats;
 using Egap.Documents.Office;
 using Egap.Presentations.Drawing;
 using Egap.Presentations.Pptx;
@@ -35,6 +36,10 @@ internal sealed class SlideDocumentWriter
     private ParagraphStyle? caption;
     private ParagraphStyle? notesStyle;
     private DocumentList? bulleted;
+
+    // How each level of each numbered list was set up: its DrawingML type and first number.
+    private readonly Dictionary<(DocumentList List, int Level), (string Type, int Start)> numberings = [];
+    private int plainNumberings;
     private int oleObjects;
     private int media;
     private int pictures;
@@ -102,7 +107,7 @@ internal sealed class SlideDocumentWriter
         {
             if (placed.Shape != title)
             {
-                WriteShape(section.Body, slide, placed.Shape);
+                WriteShape(section.Body, slide, placed);
             }
         }
 
@@ -123,7 +128,7 @@ internal sealed class SlideDocumentWriter
     }
 
     /// <summary>A shape where it stands on the slide, groups taken apart, with its rank in the reading order.</summary>
-    private readonly record struct Placed(SlideShape Shape, int Rank, uint Index, double Y, double X);
+    private readonly record struct Placed(SlideShape Shape, int Rank, uint Index, double Y, double X, double ScaleX, double ScaleY);
 
     /// <summary>
     /// The shapes in reading order: the title placeholder, the subtitle, the other placeholders by index, then the rest top
@@ -132,7 +137,7 @@ internal sealed class SlideDocumentWriter
     private static List<Placed> Ordered(Slide slide)
     {
         List<Placed> placed = [];
-        Collect(slide.Shapes, null, placed);
+        Collect(slide.Shapes, null, (1, 1), placed);
         placed.Sort((a, b) => a.Rank != b.Rank ? a.Rank.CompareTo(b.Rank)
             : a.Index != b.Index ? a.Index.CompareTo(b.Index)
             : Row(a.Y) != Row(b.Y) ? Row(a.Y).CompareTo(Row(b.Y))
@@ -143,7 +148,7 @@ internal sealed class SlideDocumentWriter
     /// <summary>A shape's top to the nearest point, so that shapes a rounding apart (as an OpenDocument file's inches put them) share a row.</summary>
     private static double Row(double y) => Math.Round(y / 12700);
 
-    private static void Collect(SlideShapeCollection shapes, Func<ShapeTransform, (double X, double Y)>? map, List<Placed> placed)
+    private static void Collect(SlideShapeCollection shapes, Func<ShapeTransform, (double X, double Y)>? map, (double X, double Y) scale, List<Placed> placed)
     {
         foreach (SlideShape shape in shapes)
         {
@@ -157,14 +162,17 @@ internal sealed class SlideDocumentWriter
             if (shape is GroupShape group)
             {
                 Func<ShapeTransform, (double X, double Y)>? inner = map;
+                (double X, double Y) within = scale;
                 if (transform is { } outer && group.ChildArea is { } child)
                 {
-                    double scaleX = child.Width == 0 ? 1 : (double)outer.Width / child.Width;
-                    double scaleY = child.Height == 0 ? 1 : (double)outer.Height / child.Height;
+                    // A group in a group is scaled by both.
+                    double scaleX = child.Width == 0 ? scale.X : scale.X * outer.Width / child.Width;
+                    double scaleY = child.Height == 0 ? scale.Y : scale.Y * outer.Height / child.Height;
                     inner = c => (x + ((c.X - child.X) * scaleX), y + ((c.Y - child.Y) * scaleY));
+                    within = (scaleX, scaleY);
                 }
 
-                Collect(group.Shapes, inner, placed);
+                Collect(group.Shapes, inner, within, placed);
                 continue;
             }
 
@@ -186,12 +194,13 @@ internal sealed class SlideDocumentWriter
                 index = placeholder.Index;
             }
 
-            placed.Add(new Placed(shape, rank, index, y, x));
+            placed.Add(new Placed(shape, rank, index, y, x, scale.X, scale.Y));
         }
     }
 
-    private void WriteShape(BlockContainer body, Slide slide, SlideShape shape)
+    private void WriteShape(BlockContainer body, Slide slide, Placed placed)
     {
+        SlideShape shape = placed.Shape;
         switch (shape)
         {
             case AutoShape { TextBody: { } text }:
@@ -200,7 +209,7 @@ internal sealed class SlideDocumentWriter
                 WriteText(body, slide, text.Shape, master, style);
                 break;
             case PictureShape picture:
-                WritePicture(body, picture);
+                WritePicture(body, picture, placed.ScaleX, placed.ScaleY);
                 break;
             case GraphicFrame { Kind: GraphicFrameKind.Table, Table: { } table }:
                 WriteTable(body, slide, table);
@@ -243,59 +252,96 @@ internal sealed class SlideDocumentWriter
             return;
         }
 
-        // The numbered list and numbering style of each level.
         DocumentList?[] numbered = new DocumentList?[9];
-        string?[] schemes = new string?[9];
         foreach (XElement p in bodies[0].Elements(A + "p"))
         {
-            if (Text(p).Trim().Length == 0)
-            {
-                continue;
-            }
-
-            int level = (int)Math.Clamp(PptxNames.Long(p.Element(A + "pPr"), "lvl") ?? 0, 0, 8);
-            Paragraph paragraph = body.AddParagraph();
-            if (style is not null)
-            {
-                paragraph.Style = style;
-            }
-
-            XElement? kind = Bullets.Kind(Chain(p.Element(A + "pPr"), level, bodies, masterStyle));
-
-            // A paragraph ends the sublists under its level.
-            Array.Clear(numbered, level + 1, numbered.Length - level - 1);
-            if (kind is not null)
-            {
-                DocumentList list;
-                if (kind.Name.LocalName == "buAutoNum")
-                {
-                    string type = (string?)kind.Attribute("type") ?? "arabicPeriod";
-                    if (numbered[level] is null || schemes[level] != type)
-                    {
-                        // A sublist of its parent's numbering style is a level of the parent's list.
-                        int parent = level - 1;
-                        while (parent >= 0 && numbered[parent] is null)
-                        {
-                            parent--;
-                        }
-
-                        numbered[level] = parent >= 0 && schemes[parent] == type ? numbered[parent] : document.Lists.AddNumbered();
-                        schemes[level] = type;
-                    }
-
-                    list = numbered[level]!;
-                }
-                else
-                {
-                    list = bulleted ??= document.Lists.AddBulleted();
-                }
-
-                paragraph.Format.List = list;
-                paragraph.Format.ListLevel = level;
-            }
-
-            WriteRuns(paragraph, page, p);
+            WriteParagraph(body, page, p, bodies, masterStyle, style, numbered);
         }
+    }
+
+    /// <summary>
+    /// A paragraph with text, in its list when it is bulleted or numbered. <paramref name="numbered"/> holds the text body's
+    /// numbered list of each level.
+    /// </summary>
+    private void WriteParagraph(BlockContainer body, SlideBase page, XElement p, List<XElement> bodies, XElement? masterStyle, ParagraphStyle? style,
+        DocumentList?[] numbered)
+    {
+        if (Text(p).Trim().Length == 0)
+        {
+            return;
+        }
+
+        int level = (int)Math.Clamp(PptxNames.Long(p.Element(A + "pPr"), "lvl") ?? 0, 0, 8);
+        Paragraph paragraph = body.AddParagraph();
+        if (style is not null)
+        {
+            paragraph.Style = style;
+        }
+
+        XElement? kind = Bullets.Kind(Chain(p.Element(A + "pPr"), level, bodies, masterStyle));
+
+        // A paragraph ends the sublists under its level.
+        Array.Clear(numbered, level + 1, numbered.Length - level - 1);
+        if (kind is not null)
+        {
+            paragraph.Format.List = kind.Name.LocalName == "buAutoNum" ? NumberedList(numbered, level, kind) : bulleted ??= document.Lists.AddBulleted();
+            paragraph.Format.ListLevel = level;
+        }
+
+        WriteRuns(paragraph, page.PartName, p);
+    }
+
+    /// <summary>The list of a numbered paragraph: the level's, when its numbering goes on, else one set up for it.</summary>
+    private DocumentList NumberedList(DocumentList?[] numbered, int level, XElement autoNumber)
+    {
+        (string Type, int Start) numbering = ((string?)autoNumber.Attribute("type") ?? "arabicPeriod", (int)Math.Clamp(PptxNames.Long(autoNumber, "startAt") ?? 1, 1, 32767));
+        if (numbered[level] is { } current && numberings[(current, level)] == numbering)
+        {
+            return current;
+        }
+
+        // A sublist of its parent's numbering style is a level of the parent's list, unless that level is set up otherwise.
+        int parent = level - 1;
+        while (parent >= 0 && numbered[parent] is null)
+        {
+            parent--;
+        }
+
+        DocumentList list = parent >= 0 && numberings[(numbered[parent]!, parent)].Type == numbering.Type
+            && (!numberings.TryGetValue((numbered[parent]!, level), out (string Type, int Start) used) || used == numbering)
+            ? numbered[parent]!
+            : document.Lists.AddNumbered();
+        if (numberings.TryAdd((list, level), numbering))
+        {
+            SetUp(list.Definition.Levels[level], numbering.Type, numbering.Start);
+        }
+
+        return numbered[level] = list;
+    }
+
+    /// <summary>A list level numbered as a DrawingML autonumber type (ECMA-376 Part 1, 20.1.10.61) from its first number.</summary>
+    private void SetUp(ListLevel level, string type, int start)
+    {
+        level.NumberStyle = type switch
+        {
+            _ when type.StartsWith("alphaLc", StringComparison.Ordinal) => NumberStyle.LowerLetter,
+            _ when type.StartsWith("alphaUc", StringComparison.Ordinal) => NumberStyle.UpperLetter,
+            _ when type.StartsWith("romanLc", StringComparison.Ordinal) => NumberStyle.LowerRoman,
+            _ when type.StartsWith("romanUc", StringComparison.Ordinal) => NumberStyle.UpperRoman,
+            _ => NumberStyle.Decimal,
+        };
+        if (level.NumberStyle == NumberStyle.Decimal && !type.StartsWith("arabicP", StringComparison.Ordinal) && type != "arabicParenR")
+        {
+            plainNumberings++;
+        }
+
+        string number = "%" + (level.Index + 1).ToString(CultureInfo.InvariantCulture);
+        level.LevelText = type.EndsWith("ParenBoth", StringComparison.Ordinal) ? "(" + number + ")"
+            : type.EndsWith("ParenR", StringComparison.Ordinal) ? number + ")"
+            : type.EndsWith("Period", StringComparison.Ordinal) ? number + "."
+            : type.EndsWith("Minus", StringComparison.Ordinal) ? "- " + number + " -"
+            : number;
+        level.StartAt = start;
     }
 
     /// <summary>The paragraph property elements a paragraph's bullet is looked up in, as <see cref="TextFrame.Chain"/> orders them.</summary>
@@ -317,8 +363,11 @@ internal sealed class SlideDocumentWriter
         return [.. chain];
     }
 
-    /// <summary>A paragraph's runs, line breaks and fields, with bold, italic, underline and web links.</summary>
-    private void WriteRuns(Paragraph paragraph, SlideBase page, XElement p)
+    /// <summary>
+    /// A paragraph's runs, line breaks and fields, with bold, italic, underline, strikethrough, superscript, subscript and web
+    /// links. <paramref name="partName"/> is the part the paragraph is from, whose relationships its links name.
+    /// </summary>
+    private void WriteRuns(Paragraph paragraph, string partName, XElement p)
     {
         foreach (XElement child in p.Elements())
         {
@@ -351,31 +400,59 @@ internal sealed class SlideDocumentWriter
 
             XElement? properties = child.Element(A + "rPr");
             if (properties?.Element(A + "hlinkClick") is { } link && (string?)link.Attribute(R + "id") is { Length: > 0 } id
-                && deck.Package.Relationship(page.PartName, id) is { External: true, Target: { Length: > 0 } address })
+                && deck.Package.Relationship(partName, id) is { External: true, Target: { Length: > 0 } address })
             {
-                paragraph.AddHyperlink(text, address);
+                foreach (Run linked in paragraph.AddHyperlink(text, address).Inlines.OfType<Run>())
+                {
+                    Format(linked, properties);
+                }
+
                 continue;
             }
 
-            Run run = paragraph.AddRun(text);
-            if (PptxNames.Bool(properties, "b", fallback: false))
-            {
-                run.Format.Bold = true;
-            }
-
-            if (PptxNames.Bool(properties, "i", fallback: false))
-            {
-                run.Format.Italic = true;
-            }
-
-            if ((string?)properties?.Attribute("u") is { } underline && underline != "none")
-            {
-                run.Format.Underline = UnderlineStyle.Single;
-            }
+            Format(paragraph.AddRun(text), properties);
         }
     }
 
-    private void WritePicture(BlockContainer body, PictureShape picture)
+    private static void Format(Run run, XElement? properties)
+    {
+        if (properties is null)
+        {
+            return;
+        }
+
+        if (PptxNames.Bool(properties, "b", fallback: false))
+        {
+            run.Format.Bold = true;
+        }
+
+        if (PptxNames.Bool(properties, "i", fallback: false))
+        {
+            run.Format.Italic = true;
+        }
+
+        if ((string?)properties.Attribute("u") is { } underline && underline != "none")
+        {
+            run.Format.Underline = UnderlineStyle.Single;
+        }
+
+        switch ((string?)properties.Attribute("strike"))
+        {
+            case "sngStrike":
+                run.Format.Strikethrough = true;
+                break;
+            case "dblStrike":
+                run.Format.DoubleStrikethrough = true;
+                break;
+        }
+
+        if (PptxNames.Percent(properties, "baseline") is { } baseline && baseline != 0)
+        {
+            run.Format.VerticalPosition = baseline > 0 ? VerticalTextPosition.Superscript : VerticalTextPosition.Subscript;
+        }
+    }
+
+    private void WritePicture(BlockContainer body, PictureShape picture, double scaleX, double scaleY)
     {
         if (picture.Element.Element(P + "nvPicPr")?.Element(P + "nvPr")?.Elements().Any(e => e.Name.LocalName is "videoFile" or "audioFile" or "quickTimeFile" or "wavAudioFile" or "audioCd") == true)
         {
@@ -395,8 +472,9 @@ internal sealed class SlideDocumentWriter
         }
 
         ShapeTransform? transform = picture.EffectiveTransform;
-        double width = transform is { Width: > 0 } w ? w.WidthPoints : 72;
-        double height = transform is { Height: > 0 } h ? h.HeightPoints : 72;
+        // In a group, its size is in the group's units.
+        double width = transform is { Width: > 0 } w ? w.WidthPoints * Math.Abs(scaleX) : 72;
+        double height = transform is { Height: > 0 } h ? h.HeightPoints * Math.Abs(scaleY) : 72;
         Picture inline = body.AddParagraph().AddPicture(new ImageData(part.Data, ImageData.GuessContentType(part.Data)), width, height);
         inline.Title = picture.Name.Length > 0 ? picture.Name : null;
         inline.Description = description.Length > 0 ? description : null;
@@ -471,24 +549,16 @@ internal sealed class SlideDocumentWriter
     /// <summary>A table cell's paragraphs, which take their bullets from the cell's own text body alone.</summary>
     private void WriteCellText(BlockContainer body, SlideBase page, XElement textBody)
     {
+        List<XElement> bodies = [textBody];
+        DocumentList?[] numbered = new DocumentList?[9];
         foreach (XElement p in textBody.Elements(A + "p"))
         {
-            if (Text(p).Trim().Length == 0)
-            {
-                continue;
-            }
-
-            int level = (int)Math.Clamp(PptxNames.Long(p.Element(A + "pPr"), "lvl") ?? 0, 0, 8);
-            Paragraph paragraph = body.AddParagraph();
-            if (Bullets.Kind(Chain(p.Element(A + "pPr"), level, [textBody], null)) is not null)
-            {
-                paragraph.Format.List = bulleted ??= document.Lists.AddBulleted();
-                paragraph.Format.ListLevel = level;
-            }
-
-            WriteRuns(paragraph, page, p);
+            WriteParagraph(body, page, p, bodies, null, null, numbered);
         }
     }
+
+    /// <summary>Excel's longest number format code; a longer one counts as General.</summary>
+    private const int MaxFormatLength = 255;
 
     /// <summary>The most cells a chart's table takes: its rows stop there.</summary>
     private const int MaxChartCells = 1_000_000;
@@ -531,7 +601,7 @@ internal sealed class SlideDocumentWriter
             series = [.. series.Take(ChartRenderer.MaxDrawnSeries)];
         }
 
-        IReadOnlyList<string?> categories = series.Select(s => Labels(s.Categories)).FirstOrDefault(l => l.Count > 0) ?? [];
+        IReadOnlyList<string?> categories = series.Select(s => Labels(s.Categories, chart.Date1904)).FirstOrDefault(l => l.Count > 0) ?? [];
         List<IReadOnlyList<string>> columns = [.. series.Select(s => Values(s.Values))];
         int rows = Math.Max(categories.Count, columns.Max(c => c.Count));
 
@@ -569,14 +639,35 @@ internal sealed class SlideDocumentWriter
         }
     }
 
-    private static IReadOnlyList<string?> Labels(ChartData data)
+    /// <summary>A chart's category labels; numbers as their format code shows them, as on the chart's axis.</summary>
+    private static IReadOnlyList<string?> Labels(ChartData data, bool date1904)
     {
         if (data.IsNumeric)
         {
-            return [.. data.PlottedNumbers().Select(n => n?.ToString(CultureInfo.InvariantCulture))];
+            string? code = data.FormatCode;
+            FormatSection[]? sections = code is null or "" or "General" || code.Length > MaxFormatLength ? null : FormatParser.Parse(code);
+            return [.. data.PlottedNumbers().Select(n => n is { } value ? Label(value, sections, date1904) : null)];
         }
 
         return data.PlottedTextLevels() is [var innermost, ..] ? innermost : [];
+    }
+
+    private static string Label(double value, FormatSection[]? sections, bool date1904)
+    {
+        if (sections is null || !double.IsFinite(value) || FormatSections.Choose(sections, value) is not ({ } section, var keepSign))
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        string text = NumberFormatter.Format(section, keepSign ? value : Math.Abs(value), section.Culture ?? CultureInfo.InvariantCulture, date1904);
+
+        // A fill character (*) has no column to fill here.
+        for (int mark = text.IndexOf(FormatSections.FillMark, StringComparison.Ordinal); mark >= 0; mark = text.IndexOf(FormatSections.FillMark, StringComparison.Ordinal))
+        {
+            text = text.Remove(mark, Math.Min(2, text.Length - mark));
+        }
+
+        return Clean(text);
     }
 
     /// <summary>A series's values as the table's cells, read once.</summary>
@@ -587,12 +678,12 @@ internal sealed class SlideDocumentWriter
             return [.. data.PlottedNumbers().Select(n => n?.ToString(CultureInfo.InvariantCulture) ?? "")];
         }
 
-        return [.. Labels(data).Select(t => Clean(t ?? ""))];
+        return [.. Labels(data, date1904: false).Select(t => Clean(t ?? ""))];
     }
 
     /// <summary>
-    /// A SmartArt diagram's text as a bulleted list, by its data model: each point's text at its depth in the diagram's tree
-    /// (ECMA-376 Part 1, 21.4.2), in the order of the points.
+    /// A SmartArt diagram's text as a bulleted list, by its data model: each node's and assistant's text at its depth in the
+    /// diagram's tree, siblings in their order (ECMA-376 Part 1, 21.4.2 and 21.4.3.2).
     /// </summary>
     private void WriteDiagram(BlockContainer body, Slide slide, GraphicFrame frame)
     {
@@ -613,27 +704,12 @@ internal sealed class SlideDocumentWriter
             return;
         }
 
-        Dictionary<string, string> parents = [];
-        foreach (XElement connection in root.Element(Dgm + "cxnLst")?.Elements(Dgm + "cxn") ?? [])
-        {
-            if ((string?)connection.Attribute("type") is null or "parOf" && (string?)connection.Attribute("srcId") is { } source && (string?)connection.Attribute("destId") is { } destination)
-            {
-                parents.TryAdd(destination, source);
-            }
-        }
-
         DocumentList list = bulleted ??= document.Lists.AddBulleted();
-        foreach (XElement point in root.Element(Dgm + "ptLst")?.Elements(Dgm + "pt") ?? [])
+        foreach ((XElement point, int depth) in InTreeOrder(root))
         {
-            if ((string?)point.Attribute("type") is not (null or "node") || point.Element(Dgm + "t") is not { } text)
+            if ((string?)point.Attribute("type") is not (null or "node" or "asst") || point.Element(Dgm + "t") is not { } text)
             {
                 continue;
-            }
-
-            int depth = 0;
-            for (string? at = (string?)point.Attribute("modelId"); at is not null && parents.TryGetValue(at, out string? up) && depth < 9; at = up)
-            {
-                depth++;
             }
 
             foreach (XElement p in text.Elements(A + "p"))
@@ -646,7 +722,70 @@ internal sealed class SlideDocumentWriter
                 Paragraph paragraph = body.AddParagraph();
                 paragraph.Format.List = list;
                 paragraph.Format.ListLevel = Math.Clamp(depth - 1, 0, 8);
-                WriteRuns(paragraph, slide, p);
+                WriteRuns(paragraph, part.Name, p);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A data model's points, each before its children and with its depth, by its <c>parOf</c> connections: children by
+    /// <c>srcOrd</c>. Points without a parent start trees in the order of the points; those in a circle of connections follow.
+    /// </summary>
+    private static IEnumerable<(XElement Point, int Depth)> InTreeOrder(XElement root)
+    {
+        List<XElement> points = [.. root.Element(Dgm + "ptLst")?.Elements(Dgm + "pt") ?? []];
+        Dictionary<string, XElement> byId = new(StringComparer.Ordinal);
+        foreach (XElement point in points)
+        {
+            if ((string?)point.Attribute("modelId") is { } id)
+            {
+                byId.TryAdd(id, point);
+            }
+        }
+
+        Dictionary<XElement, List<(long Order, XElement Child)>> children = [];
+        HashSet<XElement> parented = [];
+        foreach (XElement connection in root.Element(Dgm + "cxnLst")?.Elements(Dgm + "cxn") ?? [])
+        {
+            if ((string?)connection.Attribute("type") is null or "parOf" && (string?)connection.Attribute("srcId") is { } source
+                && (string?)connection.Attribute("destId") is { } destination && byId.TryGetValue(source, out XElement? parent)
+                && byId.TryGetValue(destination, out XElement? child) && parented.Add(child))
+            {
+                if (!children.TryGetValue(parent, out List<(long, XElement)>? of))
+                {
+                    children[parent] = of = [];
+                }
+
+                of.Add((PptxNames.Long(connection, "srcOrd") ?? 0, child));
+            }
+        }
+
+        HashSet<XElement> visited = [];
+        Stack<(XElement Point, int Depth)> open = new();
+        foreach (XElement start in points.Where(p => !parented.Contains(p)).Concat(points))
+        {
+            if (visited.Contains(start))
+            {
+                continue;
+            }
+
+            open.Push((start, 0));
+            while (open.TryPop(out (XElement Point, int Depth) next))
+            {
+                if (!visited.Add(next.Point))
+                {
+                    continue;
+                }
+
+                yield return next;
+                if (children.TryGetValue(next.Point, out List<(long Order, XElement Child)>? of))
+                {
+                    // Pushed last first; a stable sort keeps the connections' order where srcOrd is the same.
+                    foreach ((long _, XElement child) in of.OrderBy(c => c.Order).Reverse())
+                    {
+                        open.Push((child, next.Depth + 1));
+                    }
+                }
             }
         }
     }
@@ -657,6 +796,11 @@ internal sealed class SlideDocumentWriter
         if (oleObjects > 0)
         {
             found.Add(new ConversionWarning(ConversionWarningKind.DrawingDropped, "Embedded objects (OLE) are left out.", oleObjects));
+        }
+
+        if (plainNumberings > 0)
+        {
+            found.Add(new ConversionWarning(ConversionWarningKind.FormattingDropped, "Numbering in a script or shape a document's lists do not have is written with digits.", plainNumberings));
         }
 
         if (media > 0)
