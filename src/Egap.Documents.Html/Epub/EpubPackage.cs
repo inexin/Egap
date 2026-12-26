@@ -71,10 +71,9 @@ internal sealed class EpubPackage
         {
             // Moved, not copied: an element that still has a parent is copied, which recurses as deep as it nests.
             List<XElement> children = [.. wrapped.Elements(), .. metadata.Elements().Where(e => e != wrapped)];
-            foreach (XElement child in children)
-            {
-                child.Remove();
-            }
+            // All at once: removing one walks the nodes before it, the white space left behind included.
+            wrapped.RemoveNodes();
+            metadata.RemoveNodes();
 
             metadata = new XElement(metadata.Name, metadata.Attributes(), children);
         }

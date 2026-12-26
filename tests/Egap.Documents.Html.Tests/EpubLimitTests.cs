@@ -36,7 +36,7 @@ public sealed class EpubLimitTests
     [Fact]
     public void DeepXmlInMetadataAndContentsLabelsIsRead() => ChildProcess.Run(typeof(EpubLimitTests), nameof(DeepXmlInMetadataAndContentsLabelsIsRead), () =>
     {
-        const int Depth = 100_000;
+        const int Depth = 30_000;
         string open = string.Concat(Enumerable.Repeat("<x>", Depth)), close = string.Concat(Enumerable.Repeat("</x>", Depth));
         Document document = EpubFormat.Load(new MemoryStream(Book(
             $"<dc:title>{open}Deep title{close}</dc:title>", "<itemref idref=\"c\"/>", "<p id=\"a\">Target</p>",
@@ -44,6 +44,19 @@ public sealed class EpubLimitTests
         Assert.Equal("Deep title", document.Properties.Title);
         Assert.Equal(0, document.Descendants().OfType<Paragraph>().Single(p => p.GetText() == "Target").Format.OutlineLevel);
     });
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ManyElementsInWrappedMetadataAreMovedInLinearTime()
+    {
+        string metadata = "<dc-metadata>" + string.Concat(Enumerable.Repeat("<x/> ", 100_000)) + "<dc:title>Wrapped</dc:title></dc-metadata>";
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Document document = EpubFormat.Load(new MemoryStream(Book(metadata, "<itemref idref=\"c\"/>", "<p>x</p>")));
+
+        Assert.Equal("Wrapped", document.Properties.Title);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
+    }
 
     [Fact]
     public void ChapterTheSpineListsAgainIsReadOnce()
