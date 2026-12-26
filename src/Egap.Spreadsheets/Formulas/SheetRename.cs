@@ -50,10 +50,19 @@ internal static class SheetRename
 
                 i = end;
             }
+            else if (c == '#')
+            {
+                // An error value such as #VALUE! ends in ! but names no sheet.
+                i += ErrorLength(formula, i);
+            }
             else if (IsWordChar(c))
             {
                 int end = AfterWord(formula, i);
-                if (end < formula.Length && formula[end] == ':' && end + 1 < formula.Length && IsWordChar(formula[end + 1]))
+
+                // Two sheets before one !, as in First:Last!A1. A word after a ! or one that reads as a cell is not a first
+                // sheet (Excel quotes such a name): in Old!A1:Old!A5 each corner names its sheet for itself.
+                if (end < formula.Length && formula[end] == ':' && end + 1 < formula.Length && IsWordChar(formula[end + 1])
+                    && !(i > 0 && formula[i - 1] == '!') && !IsCell(formula[i..end]))
                 {
                     int last = AfterWord(formula, end + 1);
                     if (last < formula.Length && formula[last] == '!')
@@ -104,6 +113,23 @@ internal static class SheetRename
         return SheetNames.IsPlain(first) && SheetNames.IsPlain(last)
             ? first + ":" + last
             : "'" + (first + ":" + last).Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
+
+    private static bool IsCell(string word) => word.Contains('$', StringComparison.Ordinal) || FormulaParser.TryCell(word, out _, out _, out _, out _);
+
+    /// <summary>The length of the error value written at a <c>#</c>, or 1 for a <c>#</c> that starts none.</summary>
+    private static int ErrorLength(string formula, int at)
+    {
+        for (CellError error = CellError.Null; error <= CellError.Calc; error++)
+        {
+            string name = CellValue.ErrorText(error);
+            if (formula.AsSpan(at).StartsWith(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return name.Length;
+            }
+        }
+
+        return 1;
     }
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '\\' or '$' or '?';

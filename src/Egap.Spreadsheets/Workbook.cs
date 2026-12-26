@@ -120,7 +120,12 @@ public sealed partial class Workbook
     internal WorkbookSource? Source { get; set; }
 
     /// <summary>The pivot tables and caches read from the file, read when first needed.</summary>
-    internal PivotModel Pivots => field ??= PivotModel.Load(this);
+    internal PivotModel Pivots => pivots ??= PivotModel.Load(this);
+
+    private PivotModel? pivots;
+
+    /// <summary>Whether there may be pivot caches: read from the file, made in code, or still to be made from an XLS file.</summary>
+    private bool HasPivotCaches => Source is not null || pivots is not null || MadePivots is not null;
 
     private Pivots.SlicerModel? slicers;
 
@@ -151,7 +156,7 @@ public sealed partial class Workbook
     internal void SheetRenamed(string from, string to)
     {
         string Renamed(string text) => Formulas.SheetRename.Apply(text, from, to);
-        if (Source is not null)
+        if (HasPivotCaches)
         {
             foreach (Pivots.PivotCache cache in Pivots.Caches)
             {
@@ -243,7 +248,7 @@ public sealed partial class Workbook
     internal void CellsMoving(Worksheet edited, Formulas.SheetEdit edit, Dictionary<string, HashSet<string>?> lost)
     {
         string Shift(string text, CellAddress origin, Worksheet? home) => Formulas.ReferenceShift.Apply(text, origin, home, edited, edit, lost);
-        if (Source is not null)
+        if (HasPivotCaches)
         {
             foreach (Pivots.PivotCache cache in Pivots.Caches)
             {
@@ -587,6 +592,11 @@ public sealed partial class Workbook
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (options?.Format is null && IsCsv(path))
         {
+            if (!string.IsNullOrEmpty(options?.Password))
+            {
+                throw new NotSupportedException("A text file cannot be encrypted; save as a workbook to use a password.");
+            }
+
             Worksheet sheet = Worksheets.FirstOrDefault(s => s.Visibility == SheetVisibility.Visible)
                 ?? throw new InvalidOperationException("The workbook has no visible sheet to save as CSV.");
             sheet.SaveAsCsv(path, options?.Csv);
@@ -649,10 +659,12 @@ public sealed partial class Workbook
     /// The visible sheets laid out on pages as Excel prints the entire workbook, sheet after sheet; see
     /// <see cref="Worksheet.Paginate(SheetPrintOptions?)"/>.
     /// </summary>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public SheetPrintLayout Paginate(SheetPrintOptions? options = null) => SheetPrintLayout.Create(this, VisibleSheets, options, chartSheets: true);
 
     /// <summary>Writes the visible sheets' printed pages to a PDF file, as Excel's export of the entire workbook does.</summary>
     /// <exception cref="ArgumentException">The path is null or empty.</exception>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public void SaveAsPdf(string path, SheetPdfOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -663,10 +675,12 @@ public sealed partial class Workbook
     /// Makes a new PDF of the visible sheets' printed pages, open for more changes before it is saved; with
     /// <see cref="SheetPdfOptions.Optimize"/>, its <see cref="Egap.Pdf.PdfDocument.LastOptimizeReport"/> says what was made smaller.
     /// </summary>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public Egap.Pdf.PdfDocument ToPdf(SheetPdfOptions? options = null) => Printing.SheetPdf.ToPdf(this, VisibleSheets, options, chartSheets: true);
 
     /// <summary>Writes the visible sheets' printed pages as a PDF to a stream, which is left open.</summary>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
+    /// <exception cref="Egap.Documents.DocumentLimitException">The print has more than 200,000 pages.</exception>
     public void SaveAsPdf(Stream stream, SheetPdfOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(stream);

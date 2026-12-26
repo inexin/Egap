@@ -17,6 +17,10 @@ internal static class XlsChart
         End = 0x1034, Chart3D = 0x103A, Radar = 0x103E, Surface = 0x103F, RadarArea = 0x1040, AxisParent = 0x1041,
         SerToCrt = 0x1045, SerParent = 0x104A, Brai = 0x1051, BopPop = 0x1061, SIIndex = 0x1065, Number = 0x0203, Label = 0x0204;
 
+    // Excel's charts have at most 255 series, and at most four chart groups on each of their two axis groups.
+    private const int MaxSeries = 255;
+    private const int MaxGroups = 16;
+
     private sealed class Group
     {
         public ChartType Type = ChartType.Unknown;
@@ -120,6 +124,9 @@ internal static class XlsChart
                     break;
                 case AxisParent when data.Length >= 2:
                     secondary = BinaryPrimitives.ReadUInt16LittleEndian(data) == 1;
+                    break;
+                case ChartFormat when data.Length >= 20 && groups.Count >= MaxGroups:
+                    group = null;
                     break;
                 case ChartFormat when data.Length >= 20:
                     group = new Group { Secondary = secondary, Varied = (data[16] & 0x01) != 0, Order = BinaryPrimitives.ReadUInt16LittleEndian(data[18..]) };
@@ -321,13 +328,15 @@ internal static class XlsChart
             }
         }
 
-        for (int number = 0; number < series.Count; number++)
+        for (int number = 0, made = 0; number < series.Count && made < MaxSeries; number++)
         {
             Item one = series[number];
             if (one.Auxiliary || (one.Values is null && !one.LiteralValues))
             {
                 continue;
             }
+
+            made++;
 
             // A series names its chart group by the group's drawing order (icrt).
             int index = groups.FindIndex(g => g.Order == one.Group);

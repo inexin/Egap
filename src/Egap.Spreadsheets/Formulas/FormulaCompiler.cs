@@ -27,7 +27,11 @@ internal enum OpCode : byte
     /// <summary>The spill range of the cell on top (<c>#</c>).</summary>
     Spill,
 
-    /// <summary>Apply the binary operator <c>(BinaryOperator)A</c> to the two top values; <c>B</c> is 1 for a + or - that is the whole formula, where Excel drops rounding noise.</summary>
+    /// <summary>
+    /// Apply the binary operator <c>(BinaryOperator)A</c> to the two top values; <c>B</c> is 1 for a + or - that is the whole
+    /// formula, where Excel drops rounding noise, and 2 for a <c>:</c> with INDEX on a side, whose result may take in the
+    /// formula's own cell.
+    /// </summary>
     Binary,
 
     /// <summary>The union of the <c>A</c> references on top.</summary>
@@ -73,8 +77,11 @@ internal enum OpCode : byte
 /// <summary>One step of a compiled formula.</summary>
 internal readonly record struct Instruction(OpCode Op, int A = 0, int B = 0);
 
-/// <summary>A function and how many arguments a call passes.</summary>
-internal sealed record FunctionCall(FormulaFunction Function, int Count);
+/// <summary>
+/// A function and how many arguments a call passes; <see cref="Whole"/> when another function takes what it gives as a range
+/// or an array, not as one value.
+/// </summary>
+internal sealed record FunctionCall(FormulaFunction Function, int Count, bool Whole = false);
 
 /// <summary>
 /// A formula compiled to a list of instructions for a stack machine: operands are pushed, operators and functions pop
@@ -226,8 +233,16 @@ internal sealed class FormulaCompiler
         return operands.Count - 1;
     }
 
+    private void EmitOnLargeStack(FormulaNode node) => DeepFormula.Continue(() => Emit(node));
+
     private void Emit(FormulaNode node)
     {
+        if (!DeepFormula.HasStack)
+        {
+            EmitOnLargeStack(node);
+            return;
+        }
+
         switch (node)
         {
             case NumberNode number:
@@ -298,7 +313,7 @@ internal sealed class FormulaCompiler
             case BinaryNode binary:
                 Emit(binary.Left);
                 Emit(binary.Right);
-                code.Add(new Instruction(OpCode.Binary, (int)binary.Operator));
+                code.Add(new Instruction(OpCode.Binary, (int)binary.Operator, IsIndexRange(binary) ? 2 : 0));
                 depth--;
                 break;
             case FunctionNode function:
@@ -310,6 +325,12 @@ internal sealed class FormulaCompiler
                 break;
         }
     }
+
+    /// <summary>Whether a node is a range with INDEX on a side, as <c>C1:INDEX(C:C,5)</c>.</summary>
+    public static bool IsIndexRange(BinaryNode binary) =>
+        binary.Operator == BinaryOperator.Range && (IsIndex(binary.Left) || IsIndex(binary.Right));
+
+    private static bool IsIndex(FormulaNode node) => node is FunctionNode function && FunctionName(function.Name) == "INDEX";
 
     /// <summary>Pushes the local a word names, if it names one.</summary>
     private bool Local(FormulaNode word)
@@ -449,6 +470,11 @@ internal sealed class FormulaCompiler
             }
 
             Emit(arguments[i].Node);
+            if (!info.TakesValue(i) && code[^1] is { Op: OpCode.Call } last && operands[last.A] is FunctionCall { Function.ChoosesArgument: true } inner)
+            {
+                operands[last.A] = inner with { Whole = true };
+            }
+
             if (array)
             {
                 code.Add(new Instruction(OpCode.ArrayEnd));

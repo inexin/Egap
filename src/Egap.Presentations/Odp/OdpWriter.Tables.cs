@@ -71,8 +71,15 @@ internal sealed partial class OdpWriter
                 SlideTableCell? cell = c < row.Cells.Count ? row.Cells[c] : null;
                 if (cell is null)
                 {
-                    rowElement.Add(new XElement(TableNs + "table-cell", new XElement(TextNs + "p")));
-                    continue;
+                    // The cells a row does not have, written as one that repeats: the grid may be far larger than the rows.
+                    XElement missing = new(TableNs + "table-cell", new XElement(TextNs + "p"));
+                    if (columns - c > 1)
+                    {
+                        missing.Add(new XAttribute(TableNs + "number-columns-repeated", columns - c));
+                    }
+
+                    rowElement.Add(missing);
+                    break;
                 }
 
                 if (cell.IsCoveredHorizontally || cell.IsCoveredVertically)

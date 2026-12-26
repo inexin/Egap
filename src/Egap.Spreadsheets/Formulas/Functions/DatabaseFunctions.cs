@@ -207,7 +207,7 @@ internal static partial class FormulaFunctions
                 }
                 else if (criteria.Sheet.GetFormula(row, column) is { } formula)
                 {
-                    tests.Add(new DatabaseTest(0, null, new DatabaseComputed(formula, criteria.Sheet, row, column, table.Range.First.Row + 1), true));
+                    tests.Add(new DatabaseTest(0, null, new DatabaseComputed(formula, criteria.Sheet, row, column, table.Range.First.Row + 1, context), true));
                 }
                 else
                 {
@@ -242,7 +242,7 @@ internal static partial class FormulaFunctions
     }
 
     /// <summary>A computed criterion: a cell's formula, whose relative references move down with each record.</summary>
-    private sealed class DatabaseComputed(string formula, Worksheet sheet, int row, int column, int firstRecord)
+    private sealed class DatabaseComputed(string formula, Worksheet sheet, int row, int column, int firstRecord, EvalContext outer)
     {
         private readonly CompiledFormula? compiled = Compile(formula, new CellAddress(row, column));
         private readonly Dictionary<DefinedName, CompiledFormula?> names = [];
@@ -261,7 +261,7 @@ internal static partial class FormulaFunctions
             }
 
             // The formula is written as for the first record, and stays in its cell, so only its relative references move.
-            EvalContext context = EvalContext.ForMovedDown(sheet, row, column, record - firstRecord, names);
+            EvalContext context = outer.ForMovedDown(sheet, row, column, record - firstRecord, names);
             CellValue value = FormulaEvaluator.Evaluate(compiled, context);
             return value.Kind == CellValueKind.Boolean ? value.Boolean : value.Kind == CellValueKind.Number && value.Number != 0;
         }

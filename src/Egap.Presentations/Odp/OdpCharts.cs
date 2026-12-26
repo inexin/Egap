@@ -64,90 +64,132 @@ internal static partial class OdpCharts
             }
 
             XElement? xAxis = plotArea.Elements(ChartNs + "axis").FirstOrDefault(a => a.Attr(ChartNs, "dimension") == "x");
-            XElement? yAxis = plotArea.Elements(ChartNs + "axis").FirstOrDefault(a => a.Attr(ChartNs, "dimension") == "y");
+            List<XElement> yAxes = [.. plotArea.Elements(ChartNs + "axis").Where(a => a.Attr(ChartNs, "dimension") == "y").Take(2)];
+            XElement? yAxis = yAxes.Count > 0 ? yAxes[0] : null;
             Cells? categories = table.Range(xAxis?.Element(ChartNs + "categories")?.Attr(TableNs, "cell-range-address"));
-
-            XElement plot = new(C + PlotName(kind, threeD));
-            switch (kind)
-            {
-                case "bar":
-                    plot.Add(Val("barDir", horizontal ? "bar" : "col"), Val("grouping", grouping));
-                    break;
-                case "line" or "area":
-                    plot.Add(Val("grouping", grouping));
-                    break;
-                case "radar":
-                    plot.Add(Val("radarStyle", FilledRadar(chart, seriesElements[0]) ? "filled" : "marker"));
-                    break;
-                case "scatter":
-                    plot.Add(Val("scatterStyle", smooth ? "smoothMarker" : "lineMarker"));
-                    break;
-            }
-
             bool pie = kind is "pie" or "doughnut";
-            plot.Add(Val("varyColors", pie ? "1" : "0"));
 
-            int index = 0;
-            foreach (XElement series in seriesElements)
+            // Bars, lines and areas may share a chart, and a flat chart with axes may draw some series on a second value axis
+            // (chart:class and chart:attached-axis of a series, ODF 1.3 Part 3, 11.11).
+            bool combines = !threeD && kind is "bar" or "line" or "area";
+            string? secondName = !threeD && !pie && kind != "radar" && yAxes.Count > 1 ? yAxes[1].Attr(ChartNs, "name") : null;
+            List<(XElement Series, int Index, string Kind, bool Second)> placed = [.. seriesElements.Select((series, index) =>
             {
-                context.Count();
-                plot.Add(Series(series, index, kind, categories, smooth, pie));
-                index++;
-            }
-
-            // The 3-D plots hold fewer settings (ECMA-376 Part 1, the chart schema): c:bar3DChart has no c:overlap,
-            // c:line3DChart no c:marker and c:pie3DChart no c:firstSliceAng, and PowerPoint repairs a file that has them.
-            IReadOnlyDictionary<XName, string> yProps = Props(yAxis?.Attr(ChartNs, "style-name"), "chart-properties");
-            switch (kind)
-            {
-                case "bar":
-                    plot.Add(Val("gapWidth", yProps.Get(ChartNs, "gap-width") ?? chartProps.Get(ChartNs, "gap-width") ?? "150"));
-                    string? overlap = yProps.Get(ChartNs, "overlap") ?? chartProps.Get(ChartNs, "overlap");
-                    if (stacked || percent)
-                    {
-                        overlap = "100";
-                    }
-
-                    if (overlap is not null && !threeD)
-                    {
-                        plot.Add(Val("overlap", overlap));
-                    }
-
-                    if (threeD)
-                    {
-                        plot.Add(Val("shape", "box"));
-                    }
-
-                    break;
-                case "line" when !threeD:
-                    plot.Add(Val("marker", "1"));
-                    break;
-                case "pie" when !threeD:
-                    plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
-                    break;
-                case "doughnut":
-                    plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
-                    plot.Add(Val("holeSize", ((int)Math.Clamp(OdpValues.Percent(plotProps.Get(ChartNs, "hole-size")) ?? 50, 10, 90)).ToString(CultureInfo.InvariantCulture)));
-                    break;
-                case "bubble":
-                    plot.Add(Val("bubbleScale", "100"), Val("showNegBubbles", "0"));
-                    break;
-            }
-
-            XElement plotAreaElement = new(C + "plotArea", new XElement(C + "layout"), plot);
-            if (!pie)
-            {
-                long xId = nextAxis++, yId = nextAxis++;
-                plot.Add(Val("axId", xId.ToString(CultureInfo.InvariantCulture)), Val("axId", yId.ToString(CultureInfo.InvariantCulture)));
-                if (threeD && kind is "bar" or "line" or "area")
+                string own = series.Attr(ChartNs, "class") is { } type ? Kind(type) : kind;
+                if (own != kind && !(combines && own is "bar" or "line" or "area"))
                 {
-                    plot.Add(Val("axId", "0"));
+                    context.Warn("A chart series of a type that cannot share the chart is drawn as the chart's type.");
+                    own = kind;
                 }
 
+                return (series, index, own, secondName is not null && series.Attr(ChartNs, "attached-axis") == secondName);
+            })];
+
+            // With every series on the second axis there is only one.
+            if (placed.All(s => s.Item4))
+            {
+                yAxis = yAxes.Count > 1 ? yAxes[1] : yAxis;
+                placed = [.. placed.Select(s => (s.Series, s.Index, s.Kind, false))];
+            }
+
+            XElement plotAreaElement = new(C + "plotArea", new XElement(C + "layout"));
+            long xId = nextAxis++, yId = nextAxis++, secondX = nextAxis++, secondY = nextAxis++;
+
+            // One plot for each axis and class: areas behind bars, bars behind lines.
+            foreach (var group in placed.GroupBy(s => (s.Second, s.Kind)).OrderBy(g => g.Key.Second).ThenBy(g => g.Key.Kind switch { "area" => 0, "bar" => 1, _ => 2 }))
+            {
+                (bool second, string plotKind) = group.Key;
+                bool main = plotKind == kind;
+                XElement plot = new(C + PlotName(plotKind, threeD));
+                string plotGrouping = main ? grouping : plotKind == "bar" ? "clustered" : "standard";
+                switch (plotKind)
+                {
+                    case "bar":
+                        plot.Add(Val("barDir", horizontal ? "bar" : "col"), Val("grouping", plotGrouping));
+                        break;
+                    case "line" or "area":
+                        plot.Add(Val("grouping", plotGrouping));
+                        break;
+                    case "radar":
+                        plot.Add(Val("radarStyle", FilledRadar(chart, seriesElements[0]) ? "filled" : "marker"));
+                        break;
+                    case "scatter":
+                        plot.Add(Val("scatterStyle", smooth ? "smoothMarker" : "lineMarker"));
+                        break;
+                }
+
+                plot.Add(Val("varyColors", pie ? "1" : "0"));
+                foreach ((XElement series, int index, _, _) in group)
+                {
+                    context.Count();
+                    plot.Add(Series(series, index, plotKind, categories, smooth, pie));
+                }
+
+                // The 3-D plots hold fewer settings (ECMA-376 Part 1, the chart schema): c:bar3DChart has no c:overlap,
+                // c:line3DChart no c:marker and c:pie3DChart no c:firstSliceAng, and PowerPoint repairs a file that has them.
+                XElement? valueAxis = second ? yAxes[1] : yAxis;
+                IReadOnlyDictionary<XName, string> yProps = Props(valueAxis?.Attr(ChartNs, "style-name"), "chart-properties");
+                switch (plotKind)
+                {
+                    case "bar":
+                        plot.Add(Val("gapWidth", yProps.Get(ChartNs, "gap-width") ?? chartProps.Get(ChartNs, "gap-width") ?? "150"));
+                        string? overlap = yProps.Get(ChartNs, "overlap") ?? chartProps.Get(ChartNs, "overlap");
+                        if (main && (stacked || percent))
+                        {
+                            overlap = "100";
+                        }
+
+                        if (overlap is not null && !threeD)
+                        {
+                            plot.Add(Val("overlap", overlap));
+                        }
+
+                        if (threeD)
+                        {
+                            plot.Add(Val("shape", "box"));
+                        }
+
+                        break;
+                    case "line" when !threeD:
+                        plot.Add(Val("marker", "1"));
+                        break;
+                    case "pie" when !threeD:
+                        plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
+                        break;
+                    case "doughnut":
+                        plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
+                        plot.Add(Val("holeSize", ((int)Math.Clamp(OdpValues.Percent(plotProps.Get(ChartNs, "hole-size")) ?? 50, 10, 90)).ToString(CultureInfo.InvariantCulture)));
+                        break;
+                    case "bubble":
+                        plot.Add(Val("bubbleScale", "100"), Val("showNegBubbles", "0"));
+                        break;
+                }
+
+                if (!pie)
+                {
+                    plot.Add(Val("axId", (second ? secondX : xId).ToString(CultureInfo.InvariantCulture)), Val("axId", (second ? secondY : yId).ToString(CultureInfo.InvariantCulture)));
+                    if (threeD && plotKind is "bar" or "line" or "area")
+                    {
+                        plot.Add(Val("axId", "0"));
+                    }
+                }
+
+                plotAreaElement.Add(plot);
+            }
+
+            if (!pie)
+            {
                 bool valueX = kind is "scatter" or "bubble";
                 string xPos = horizontal ? "l" : "b", yPos = horizontal ? "b" : "l";
                 plotAreaElement.Add(Axis(xAxis, valueX ? "valAx" : "catAx", xId, yId, xPos, isValue: valueX));
                 plotAreaElement.Add(Axis(yAxis, "valAx", yId, xId, yPos, isValue: true, percent, midCategory: kind == "area"));
+                if (placed.Exists(s => s.Second))
+                {
+                    // The second value axis stands across from the first, over an x axis of its own that is not shown.
+                    plotAreaElement.Add(Axis(null, valueX ? "valAx" : "catAx", secondX, secondY, xPos, isValue: valueX));
+                    plotAreaElement.Add(Axis(yAxes[1], "valAx", secondY, secondX, horizontal ? "t" : "r", isValue: true,
+                        percent && placed.Exists(s => s.Second && s.Kind == kind), midCategory: kind == "area", crosses: "max"));
+                }
             }
 
             if (Shape(plotArea.Element(ChartNs + "wall")?.Attr(ChartNs, "style-name")) is { } wall)
@@ -219,14 +261,18 @@ internal static partial class OdpCharts
                 ser.Add(Val("explosion", ((int)explosion).ToString(CultureInfo.InvariantCulture)));
             }
 
-            int point = 0;
+            // Only points the series has values for are given a look of their own.
+            int point = 0, count = values?.Count ?? 0;
             foreach (XElement dataPoint in series.Elements(ChartNs + "data-point"))
             {
+                context.Count();
                 int repeat = Math.Clamp(int.TryParse(dataPoint.Attr(ChartNs, "repeated"), out int r) ? r : 1, 1, MaxPoints);
                 if (dataPoint.Attr(ChartNs, "style-name") is { } pointStyle && Shape(pointStyle) is { } pointShape)
                 {
-                    for (int i = 0; i < repeat && point + i < MaxPoints; i++)
+                    for (int i = 0; i < repeat && point + i < count; i++)
                     {
+                        // A point's own look is several times the XML of its value.
+                        context.CountChartData(4);
                         XElement dPt = new(C + "dPt", Val("idx", (point + i).ToString(CultureInfo.InvariantCulture)));
                         if (kind is "bar" or "bubble")
                         {
@@ -249,7 +295,7 @@ internal static partial class OdpCharts
                     }
                 }
 
-                point += repeat;
+                point = Math.Min(point + repeat, MaxPoints);
             }
 
             if (DataLabels(chartProps, styleName) is { } labels)
@@ -355,7 +401,7 @@ internal static partial class OdpCharts
         }
 
         /// <summary>An axis (c:catAx or c:valAx): scaling, visibility, title, gridlines, tick marks, its line and its labels' text.</summary>
-        private XElement Axis(XElement? axis, string name, long id, long crossId, string position, bool isValue, bool percent = false, bool midCategory = false)
+        private XElement Axis(XElement? axis, string name, long id, long crossId, string position, bool isValue, bool percent = false, bool midCategory = false, string crosses = "autoZero")
         {
             string? styleName = axis?.Attr(ChartNs, "style-name");
             IReadOnlyDictionary<XName, string> props = Props(styleName, "chart-properties");
@@ -402,7 +448,7 @@ internal static partial class OdpCharts
             element.Add(Shape(styleName, line: true) ?? new XElement(C + "spPr", new XElement(A + "ln", new XElement(A + "noFill"))));
             double? rotation = OdpValues.Degrees(props.Get(StyleNs, "rotation-angle"), tenths: false);
             element.Add(TextProperties(styleName, rotation));
-            element.Add(Val("crossAx", crossId.ToString(CultureInfo.InvariantCulture)), Val("crosses", "autoZero"));
+            element.Add(Val("crossAx", crossId.ToString(CultureInfo.InvariantCulture)), Val("crosses", crosses));
             if (name == "catAx")
             {
                 element.Add(Val("auto", "1"), Val("lblAlgn", "ctr"), Val("lblOffset", "100"), Val("noMultiLvlLbl", "0"));
@@ -615,13 +661,14 @@ internal static partial class OdpCharts
             return ((int)(((angle % 360) + 360) % 360)).ToString(CultureInfo.InvariantCulture);
         }
 
-        private static XElement StringReference(Cells cells)
+        private XElement StringReference(Cells cells)
         {
             XElement cache = new(C + "strCache", Val("ptCount", cells.Count.ToString(CultureInfo.InvariantCulture)));
             for (int i = 0; i < cells.Count; i++)
             {
                 if (cells.Texts[i] is { } text)
                 {
+                    context.CountChartData();
                     cache.Add(new XElement(C + "pt", new XAttribute("idx", i), new XElement(C + "v", text)));
                 }
             }
@@ -629,13 +676,14 @@ internal static partial class OdpCharts
             return new XElement(C + "strRef", new XElement(C + "f", cells.Formula), cache);
         }
 
-        private static XElement NumberReference(Cells cells)
+        private XElement NumberReference(Cells cells)
         {
             XElement cache = new(C + "numCache", new XElement(C + "formatCode", "General"), Val("ptCount", cells.Count.ToString(CultureInfo.InvariantCulture)));
             for (int i = 0; i < cells.Count; i++)
             {
                 if (cells.Values[i] is { } value)
                 {
+                    context.CountChartData();
                     cache.Add(new XElement(C + "pt", new XAttribute("idx", i), new XElement(C + "v", Text(value))));
                 }
             }
@@ -698,8 +746,11 @@ internal static partial class OdpCharts
     {
         private readonly List<List<(double? Value, string? Text)>> rows = [];
 
+        private readonly OdpContext context;
+
         public DataTable(XElement? table, OdpContext context)
         {
+            this.context = context;
             if (table is null)
             {
                 return;
@@ -752,6 +803,7 @@ internal static partial class OdpCharts
             {
                 for (int column = column1; column <= column2 && values.Count < MaxPoints; column++)
                 {
+                    context.CountChartData();
                     (double? value, string? text) = Cell(row - 1, column - 1);
                     values.Add(value);
                     texts.Add(text);
@@ -803,7 +855,7 @@ internal static partial class OdpCharts
             return letters;
         }
 
-        [GeneratedRegex(@"\.\$?([A-Za-z]{1,3})\$?(\d{1,6})(?::[^.]*\.\$?([A-Za-z]{1,3})\$?(\d{1,6}))?$")]
+        [GeneratedRegex(@"\.\$?([A-Za-z]{1,3})\$?([0-9]{1,6})(?::[^.]*\.\$?([A-Za-z]{1,3})\$?([0-9]{1,6}))?$")]
         private static partial Regex RangePattern();
     }
 }

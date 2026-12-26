@@ -48,19 +48,22 @@ internal static class Lambdas
     private const int MaxDepth = 8192;
 
     /// <summary>
-    /// How much work one call at the top may lead to before it gives #NUM!, so a recursion that branches ends: a call counts
-    /// for more the deeper it is, as the garbage collector walks the whole stack each time it runs.
+    /// How many calls from within LAMBDAs one cell's formula may make before they give #NUM!, so a recursion that branches
+    /// ends: a call counts for more the deeper it is, as the garbage collector walks the whole stack each time it runs.
     /// </summary>
     private const long MaxCalls = 5_000_000;
+
+    /// <summary>
+    /// What each call from outside any LAMBDA, as MAP makes one for each element, adds to <see cref="MaxCalls"/>, so large
+    /// arrays can call a LAMBDA that calls a few more.
+    /// </summary>
+    private const long CallsForEachTopCall = 16;
 
     /// <summary>The stack for calls that go deeper than the thread's own stack allows.</summary>
     private const int LargeStack = 1 << 28;
 
     [ThreadStatic]
     private static int depth;
-
-    [ThreadStatic]
-    private static long calls;
 
     [ThreadStatic]
     private static bool onLargeStack;
@@ -119,13 +122,15 @@ internal static class Lambdas
             locals[code.Captures[i].Inner] = lambda.Captured![i];
         }
 
+        EvalContext.Totals totals = lambda.Context!.Total;
         if (depth == 0)
         {
+            totals.TopCalls++;
             return AtTheTop(code.Body, lambda.Context!, locals);
         }
 
-        calls += 1 + (depth >> 6);
-        if (depth >= MaxDepth || calls > MaxCalls)
+        totals.Calls += 1 + (depth >> 6);
+        if (depth >= MaxDepth || totals.Calls > MaxCalls + (CallsForEachTopCall * totals.TopCalls))
         {
             return EvalValue.FromError(CellError.Number);
         }
@@ -153,7 +158,8 @@ internal static class Lambdas
     /// </summary>
     private static EvalValue AtTheTop(CompiledFormula body, EvalContext context, EvalValue[] locals)
     {
-        (depth, calls) = (1, 1);
+        long calls = context.Total.Calls;
+        depth = 1;
         try
         {
             if (RuntimeHelpers.TryEnsureSufficientExecutionStack())
@@ -169,6 +175,8 @@ internal static class Lambdas
             depth = 0;
         }
 
+        // The calls made before the stack ran out are made again.
+        context.Total.Calls = calls;
         return OnLargeStack(body, context, locals);
     }
 
@@ -176,13 +184,15 @@ internal static class Lambdas
     {
         EvalValue result = default;
         ExceptionDispatchInfo? failure = null;
+        int unrepeatable = 0;
         Thread thread = new(
             () =>
             {
-                (depth, calls, onLargeStack) = (1, 1, true);
+                (depth, onLargeStack) = (1, true);
                 try
                 {
                     result = FormulaEvaluator.Run(body, context, locals);
+                    unrepeatable = FormulaEvaluator.Unrepeatable;
                 }
                 catch (Exception exception)
                 {
@@ -192,6 +202,7 @@ internal static class Lambdas
             LargeStack);
         thread.Start();
         thread.Join();
+        FormulaEvaluator.Unrepeatable += unrepeatable;
         failure?.Throw();
         return result;
     }

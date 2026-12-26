@@ -180,8 +180,11 @@ public sealed class OfficeMathShapeTests
         MathObject small = (MathObject)((MathZone)MathML("<mtable><mtr><mtd/><mtd/></mtr><mtr><mtd/></mtr></mtable>")).Content.Items[0];
 
         Assert.Equal(1000, ragged.Rows.Count);
-        Assert.Equal(100, ragged.Rows.Sum(r => r.Count));
+        Assert.Equal(100 + 999, ragged.Rows.Sum(r => r.Count));
         Assert.All(small.Rows, r => Assert.Equal(2, r.Count));
+        // Office Math has no row without a cell.
+        XElement omml = Omml.Write(new MathZone(new MathRow([ragged])));
+        Assert.All(omml.Descendants().Where(e => e.Name.LocalName == "mr"), r => Assert.NotEmpty(r.Elements()));
     }
 
     [Theory]

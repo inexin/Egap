@@ -15,6 +15,9 @@ internal static partial class PdfToPresentation
 
     private const string TableUri = "http://schemas.openxmlformats.org/drawingml/2006/table";
 
+    /// <summary>The most pairs of a table's fills and what else is drawn over it that are compared; past it, its fills stay shapes.</summary>
+    private const long MaxFillComparisons = 4_000_000;
+
     /// <summary>A straight rule of a table, level (<see cref="Level"/>) or upright, at <see cref="At"/> from <see cref="From"/> to <see cref="To"/>.</summary>
     private sealed record TableRule(bool Level, double At, double From, double To, double Width, Rgba8 Colour, SceneShape Owner);
 
@@ -90,7 +93,8 @@ internal static partial class PdfToPresentation
             (Rgba8 Colour, double Alpha)?[,] fills = new (Rgba8, double)?[table.Rows, table.Columns];
             HashSet<SceneShape> filled = new(ReferenceEqualityComparer.Instance);
             PageBox reach = new(box.Left - 3, box.Top - 3, box.Right + 3, box.Bottom + 3);
-            foreach (SceneShape shape in candidates.OrderBy(s => Op(s.Path)))
+            List<(SceneShape Shape, (int R0, int C0, int R1, int C1) Cells, Rgba8 Colour, double Alpha)> covering = [];
+            foreach (SceneShape shape in candidates.OrderBy(s => Order(s.Path)))
             {
                 if (!Inside(shape.Path.Bounds, reach))
                 {
@@ -101,14 +105,7 @@ internal static partial class PdfToPresentation
                 if (shape.Fill is Rgba8 colour && shape.Kind == SceneShapeKind.Rectangle && alpha > 0.001
                     && Covering(shape.Path.Bounds, xs, ys) is (int r0, int c0, int r1, int c1))
                 {
-                    for (int r = r0; r < r1; r++)
-                    {
-                        for (int c = c0; c < c1; c++)
-                        {
-                            fills[r, c] = Over(colour, alpha, fills[r, c]);
-                        }
-                    }
-
+                    covering.Add((shape, (r0, c0, r1, c1), colour, alpha));
                     filled.Add(shape);
                     if (shape.Stroke is null)
                     {
@@ -158,6 +155,24 @@ internal static partial class PdfToPresentation
                 return null;
             }
 
+            // A fill something else is painted over stays a shape under it: a cell's fill would hide it.
+            LeaveOverpainted(mine, filled, box);
+            foreach ((SceneShape shape, (int r0, int c0, int r1, int c1), Rgba8 colour, double alpha) in covering)
+            {
+                if (!mine.Contains(shape))
+                {
+                    continue;
+                }
+
+                for (int r = r0; r < r1; r++)
+                {
+                    for (int c = c0; c < c1; c++)
+                    {
+                        fills[r, c] = Over(colour, alpha, fills[r, c]);
+                    }
+                }
+            }
+
             absorbed.UnionWith(mine);
 
             XElement grid = new(A + "tblGrid");
@@ -191,7 +206,8 @@ internal static partial class PdfToPresentation
                     int top = cell?.Row ?? r, leftColumn = cell?.Column ?? c;
                     int bottom = cell is null ? r + 1 : Math.Min(cell.Row + cell.RowSpan, table.Rows), right = cell is null ? c + 1 : Math.Min(cell.Column + cell.ColumnSpan, table.Columns);
                     PageBox area = new(xs[leftColumn], ys[top], xs[right], ys[bottom]);
-                    (XElement body, long l, long t, long rr) = cell is not null && first ? CellText(lines[cell], area) : (EmptyBody(), 0, 0, 0);
+                    long height = Length(ys[r + 1] - ys[r]);
+                    (XElement body, long l, long t, long rr) = cell is not null && first ? CellText(lines[cell], area, height) : (EmptyBody(height), 0, 0, 0);
                     tc.Add(body);
                     XElement properties = new(A + "tcPr",
                         new XAttribute("marL", PptxNames.Text(l)), new XAttribute("marR", PptxNames.Text(rr)),
@@ -226,10 +242,45 @@ internal static partial class PdfToPresentation
         }
 
         /// <summary>
+        /// Takes out of a table's shapes the <paramref name="fills"/> that an image, shading or shape of no table's painted later
+        /// meets, those under one taken out too.
+        /// </summary>
+        private void LeaveOverpainted(HashSet<SceneShape> mine, HashSet<SceneShape> fills, PageBox table)
+        {
+            List<SceneShape> own = [.. fills.Where(mine.Contains).OrderByDescending(s => Order(s.Path))];
+            if (own.Count == 0)
+            {
+                return;
+            }
+
+            List<(long Order, PageBox Box)> over =
+            [
+                .. Content.Images.Where(i => !i.Shown.IsEmpty && Meets(i.Shown, table)).Select(i => (Order(i), i.Shown)),
+                .. Content.Shadings.Where(s => Meets(s.Bounds, table)).Select(s => (Order(s), s.Bounds)),
+                .. scene.Shapes.Where(s => !mine.Contains(s) && s.Role != SceneShapeRole.TextDecoration && Meets(s.Bounds, table) && Shows(s)).Select(s => (Order(s.Path), s.Bounds)),
+            ];
+            foreach (SceneShape fill in own)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                long order = Order(fill.Path);
+
+                // What only runs along a fill's sides, such as a border's corner, is not painted over it.
+                PageBox b = fill.Bounds;
+                double x = Math.Min(1, b.Width / 4), y = Math.Min(1, b.Height / 4);
+                PageBox inner = new(b.Left + x, b.Top + y, b.Right - x, b.Bottom - y);
+                if ((long)own.Count * over.Count > MaxFillComparisons || over.Any(o => o.Order > order && Meets(o.Box, inner)))
+                {
+                    mine.Remove(fill);
+                    over.Add((order, fill.Bounds));
+                }
+            }
+        }
+
+        /// <summary>
         /// A cell's text body: its lines made into text boxes as anywhere else, their paragraphs taken in order, and the
         /// cell's left, top and right margins (in EMUs) that put them where the boxes were.
         /// </summary>
-        private (XElement Body, long Left, long Top, long Right) CellText(List<PageLine> lines, PageBox area)
+        private (XElement Body, long Left, long Top, long Right) CellText(List<PageLine> lines, PageBox area, long rowHeight)
         {
             Own(lines);
             List<XElement> boxes = [];
@@ -246,7 +297,7 @@ internal static partial class PdfToPresentation
 
             if (placed.Count == 0)
             {
-                return (EmptyBody(), 0, 0, 0);
+                return (EmptyBody(rowHeight), 0, 0, 0);
             }
 
             placed.Sort((a, b) => a.Y.CompareTo(b.Y));
@@ -334,8 +385,10 @@ internal static partial class PdfToPresentation
             return (body, marginLeft, marginTop, marginRight);
         }
 
-        private static XElement EmptyBody() =>
-            new(A + "txBody", new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), new XElement(A + "p"));
+        /// <summary>A body with no text, in a size whose line fits a row of <paramref name="rowHeight"/> EMUs: an empty line makes a row no taller.</summary>
+        private static XElement EmptyBody(long rowHeight) =>
+            new(A + "txBody", new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), new XElement(A + "p",
+                new XElement(A + "endParaRPr", new XAttribute("sz", PptxNames.Text(Math.Clamp((long)(rowHeight / EmusPerPoint * 75), 100, 1800))))));
 
         /// <summary>A cell border of a rule's width and colour, or none.</summary>
         private XElement Border(string side, TableRule? rule) => rule is null

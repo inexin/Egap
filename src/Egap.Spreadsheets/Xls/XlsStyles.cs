@@ -98,6 +98,11 @@ internal sealed class XlsStyles
         }
     }
 
+    /// <summary>The RGB value of a colour index below 64, from the file's palette or Excel's; null for any other.</summary>
+    public uint? Rgb(int index) => index is < 0 or >= 64 ? null
+        : index >= 8 && palette is not null ? palette[index - 8]
+        : Printing.SheetColors.DefaultPalette[index];
+
     /// <summary>The number format code of a format id, as the file defines it or as Excel builds it in.</summary>
     public string FormatCode(int id) => formats.GetValueOrDefault(id) ?? NumberFormatTable.BuiltIn(id) ?? BuiltInCurrency(id) ?? "General";
 

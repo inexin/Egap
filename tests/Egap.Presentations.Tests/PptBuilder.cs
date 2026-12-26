@@ -76,6 +76,21 @@ internal sealed class PptBuilder
     /// </summary>
     public (int Index, string Title)? Edit { get; set; }
 
+    /// <summary>How many times each slide, and the master, is named in its list.</summary>
+    public int Entries { get; set; } = 1;
+
+    /// <summary>Records added to the main master's container.</summary>
+    public byte[] MasterRecords { get; set; } = [];
+
+    /// <summary>Records added to the document's container, and to the first slide's.</summary>
+    public (byte[] Document, byte[] Slide) Records { get; set; } = ([], []);
+
+    /// <summary>Text records after the first slide's entry in the slide list, which an OutlineTextRefAtom names.</summary>
+    public byte[] Outline { get; set; } = [];
+
+    /// <summary>Shape records added to the first slide's drawing.</summary>
+    public List<byte[]> Shapes { get; } = [];
+
     public byte[] Build()
     {
         using MemoryStream stream = new();
@@ -286,26 +301,35 @@ internal sealed class PptBuilder
         List<byte[]> slideList = [];
         for (int i = 0; i < Slides.Count; i++)
         {
-            slideList.Add(Record(0x03F3, Ints(3 + i, 0, 0, 256 + i, 0)));
+            for (int entry = 0; entry < Entries; entry++)
+            {
+                slideList.Add(Record(0x03F3, Ints(3 + i, 0, 0, 256 + i, 0)));
+            }
+
+            if (i == 0)
+            {
+                slideList.Add(Outline);
+            }
         }
 
         return Container(
             0x03E8,
             Record(0x03E9, atom, version: 1),
-            Container(0x0FF0, 1, Record(0x03F3, Ints(2, 0, 0, MasterId, 0))),
+            Container(0x0FF0, 1, [.. Enumerable.Repeat(Record(0x03F3, Ints(2, 0, 0, MasterId, 0)), Entries)]),
             Container(0x0FF0, 0, [.. slideList]),
             Picture is null ? [] : DrawingGroup(),
             Sound is null && Movie is null ? [] : Container(0x0409, [Record(0x040A, Ints(2)), .. MediaObjects()]),
             Sound is null ? [] : Container(0x07E4, Record(0x07E5, Ints(1)), Container(0x07E6,
                 Record(0x0FBA, Encoding.Unicode.GetBytes("tone.wav"), 0), Record(0x0FBA, Encoding.Unicode.GetBytes(".WAV"), 1),
                 Record(0x0FBA, Encoding.Unicode.GetBytes("7"), 2), Record(0x07E7, Sound))),
+            Records.Document,
             Record(0x03EA, []));
     }
 
-    private static byte[] Master()
+    private byte[] Master()
     {
         byte[] scheme = Ints(0xFFFFFF, 0x000000, 0x808080, 0x000000, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00);
-        return Container(0x03F8, SlideAtom(0, 0), Record(0x07F0, scheme, 6), Drawing(1, []));
+        return Container(0x03F8, SlideAtom(0, 0), Record(0x07F0, scheme, 6), Drawing(1, []), MasterRecords);
     }
 
     private byte[] Slide(string title, string body, int index)
@@ -318,13 +342,15 @@ internal sealed class PptBuilder
             Rectangle(4 + (index * 16), (3312, 4320, 5472, 4032)),
             .. Picture is not null && index == 0 ? [PictureShape(5, (3312, 288, 1440, 4032), Sound is not null ? 1 : Movie is not null ? 2 : 0)] : (byte[][])[],
             .. Table && index == 0 ? [TableGroup(6)] : (byte[][])[],
+            .. index == 0 ? Shapes : [],
         ];
         return Container(
             0x03EE,
             SlideAtom(MasterId, 0),
             Drawing(2 + index, shapes),
             Record(0x07F0, Ints(0xFFFFFF, 0x000000, 0x808080, 0x000000, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00), 6),
-            Animations && index == 0 ? Container(0x1388, Container(0x138A, Record(0x0FBA, Encoding.Unicode.GetBytes("___PPT10")), Record(0x138B, [.. TimeTree(3, 4), .. BuildList(3)]))) : []);
+            Animations && index == 0 ? Container(0x1388, Container(0x138A, Record(0x0FBA, Encoding.Unicode.GetBytes("___PPT10")), Record(0x138B, [.. TimeTree(3, 4), .. BuildList(3)]))) : [],
+            index == 0 ? Records.Slide : []);
     }
 
     /// <summary>
@@ -361,7 +387,7 @@ internal sealed class PptBuilder
     /// An ExtTimeNodeContainer: a TimeNodeAtom of the type (0 parallel, 1 sequential, 3 behavior) with its duration when
     /// given (and fill hold), its property list, then the other records and the children.
     /// </summary>
-    private static byte[] TimeNode(int type, int? duration, byte[][] properties, byte[][] records, params byte[][] children)
+    internal static byte[] TimeNode(int type, int? duration, byte[][] properties, byte[][] records, params byte[][] children)
     {
         byte[] atom = Ints(0, 0, type, 0, 0, 0, duration ?? 0, duration is null ? 0x1 : 0x11);
         byte[] list = properties.Length == 0 ? [] : Container(0xF13D, properties);
@@ -371,7 +397,7 @@ internal sealed class PptBuilder
     }
 
     /// <summary>A TimeBehaviorContainer: its atom (attribute names used when given), the names and the target shape's text range or the shape.</summary>
-    private static byte[] Behavior(int spid, int visual, string? name)
+    internal static byte[] Behavior(int spid, int visual, string? name)
     {
         byte[] names = name is null ? [] : Container(0xF13E, 1, Variant(1, name));
         byte[] target = Container(0xF13C, Record(0x2AFB, Ints(visual, 1, spid, visual == 2 ? 0 : -1, visual == 2 ? 5 : -1)));
@@ -379,7 +405,7 @@ internal sealed class PptBuilder
     }
 
     /// <summary>A TimeVariantString ([MS-PPT] 2.8.82).</summary>
-    private static byte[] Variant(int instance, string text) => Record(0xF142, [0x03, .. Encoding.Unicode.GetBytes(text)], instance);
+    internal static byte[] Variant(int instance, string text) => Record(0xF142, [0x03, .. Encoding.Unicode.GetBytes(text)], instance);
 
     private static byte[] Single(float value) => BitConverter.GetBytes(value);
 

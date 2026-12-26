@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Egap.Spreadsheets.Printing;
 
 /// <summary>
@@ -14,6 +16,10 @@ internal sealed class SheetGrid
     private readonly int defaultRow;
     private readonly Dictionary<int, int>? fittedRows;
     private int[]? specialRows;
+    // Pages may be drawn on several threads at once.
+    private ConcurrentDictionary<int, int>? hiddenRuns;
+    private ConcurrentDictionary<(int First, int Last), double>? longRuns;
+    private double scale = 1;
     private readonly double rowDotsPerPixel;
 
     public SheetGrid(Worksheet sheet, SheetFonts fonts)
@@ -121,7 +127,17 @@ internal sealed class SheetGrid
     public double DefaultRow => defaultRow * 72.0 / SheetFonts.PrinterDpi;
 
     /// <summary>The scale the sheet prints at, 1 for 100 %: rows and columns round to whole dots at it.</summary>
-    public double Scale { get; set; } = 1;
+    public double Scale
+    {
+        get => scale;
+        set
+        {
+            // What was worked out in points holds for one scale.
+            scale = value;
+            hiddenRuns?.Clear();
+            longRuns?.Clear();
+        }
+    }
 
     public SheetFonts Fonts { get; }
 
@@ -153,6 +169,48 @@ internal sealed class SheetGrid
 
         double height = double.IsNaN(record.Height) ? record.FittedHeight : record.Height;
         return Points(double.IsNaN(height) ? defaultRow : RowDots(height));
+    }
+
+    /// <summary>
+    /// Moves <paramref name="row"/> on to the first row up to <paramref name="last"/> that has a height, and gives that height;
+    /// false when there is none. A long run of hidden rows is walked once, however often the pages ask.
+    /// </summary>
+    public bool ShownRow(ref int row, int last, out double height)
+    {
+        height = 0;
+        if (row > last)
+        {
+            return false;
+        }
+
+        height = Row(row);
+        if (height > 0)
+        {
+            return true;
+        }
+
+        if (hiddenRuns is null || !hiddenRuns.TryGetValue(row, out int next))
+        {
+            next = row + 1;
+            while (next < CellAddress.MaxRows && Row(next) <= 0)
+            {
+                next++;
+            }
+
+            if (next - row > 64)
+            {
+                (hiddenRuns ??= new())[row] = next;
+            }
+        }
+
+        row = next;
+        if (row > last)
+        {
+            return false;
+        }
+
+        height = Row(row);
+        return true;
     }
 
     /// <summary>The width of columns <paramref name="first"/> to <paramref name="last"/> together; negative when last comes first.</summary>
@@ -204,6 +262,11 @@ internal sealed class SheetGrid
         }
 
         // A long run: the default height times the rows, corrected for the rows that have their own.
+        if (longRuns is not null && longRuns.TryGetValue((first, last), out double known))
+        {
+            return known;
+        }
+
         specialRows ??= [.. sheet.RowRecords.Keys.Union(fittedRows?.Keys ?? Enumerable.Empty<int>()).Order()];
         double row = Points(defaultRow);
         double total = (last - first + 1) * row;
@@ -213,6 +276,7 @@ internal sealed class SheetGrid
             total += Row(specialRows[i]) - row;
         }
 
+        (longRuns ??= new())[(first, last)] = total;
         return total;
     }
 
