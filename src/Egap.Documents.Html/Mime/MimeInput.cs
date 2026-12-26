@@ -113,8 +113,28 @@ internal static class MimeInput
         entity.ContentId?.Trim().TrimStart('<').TrimEnd('>') is { Length: > 0 } id ? id : null;
 
     /// <summary>The Content-Location as written, or null.</summary>
-    public static string? ContentLocation(MimeEntity entity) =>
-        entity.Headers[HeaderId.ContentLocation]?.Trim() is { Length: > 0 } location ? location : null;
+    public static string? ContentLocation(MimeEntity entity)
+    {
+        int index = entity.Headers.IndexOf(HeaderId.ContentLocation);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        Header header = entity.Headers[index];
+        string value = header.Value.Trim();
+
+        // A long URL is folded over lines, and the white space the folding adds is no part of it (RFC 2557 4.4).
+        ReadOnlySpan<byte> raw = header.RawValue.AsSpan().Trim(" \t\r\n"u8);
+        if (raw.Contains((byte)'\n'))
+        {
+            string[] lines = Encoding.UTF8.GetString(raw).Split('\n', StringSplitOptions.TrimEntries);
+            string joined = string.Concat(lines);
+            value = joined.Contains("=?", StringComparison.Ordinal) ? string.Concat(value.Where(c => !char.IsWhiteSpace(c))) : joined;
+        }
+
+        return value.Length > 0 ? value : null;
+    }
 
     /// <summary>The body of a part with its transfer encoding undone, read from the message's bytes.</summary>
     /// <exception cref="DocumentLimitException">The decoded part is larger than <see cref="DocumentLimits.MaxPartSize"/>.</exception>
@@ -156,7 +176,20 @@ internal static class MimeInput
     }
 
     /// <summary>The body of a text part in the charset its Content-Type names (UTF-8 when none or an unknown one).</summary>
-    public static string BodyText(MimePart part, DocumentLimits limits) => TextEncoding(part).GetString(Body(part, limits));
+    public static string BodyText(MimePart part, DocumentLimits limits) => Decode(Body(part, limits), TextEncoding(part));
+
+    /// <summary>Text in <paramref name="encoding"/>, or in what a byte order mark at its start says, the mark left out.</summary>
+    public static string Decode(byte[] data, Encoding encoding)
+    {
+        (Encoding chosen, int mark) = data switch
+        {
+            [0xEF, 0xBB, 0xBF, ..] => (Encoding.UTF8, 3),
+            [0xFF, 0xFE, ..] => (Encoding.Unicode, 2),
+            [0xFE, 0xFF, ..] => (Encoding.BigEndianUnicode, 2),
+            _ => (encoding, 0),
+        };
+        return chosen.GetString(data, mark, data.Length - mark);
+    }
 
     /// <summary>The encoding a part's charset names, UTF-8 when it names none or one neither .NET nor its code pages know.</summary>
     public static Encoding TextEncoding(MimeEntity part) =>
@@ -164,14 +197,16 @@ internal static class MimeInput
 
     /// <summary>
     /// The encoding a MIME charset names: .NET's own (UTF-8, UTF-16, ISO-8859-1, US-ASCII), else a code page such as
-    /// windows-1252 or a CJK charset; null for one neither knows.
+    /// windows-1252 or a CJK charset; null for one neither knows. ISO-8859-1 and US-ASCII and their other names are read as
+    /// windows-1252, as the WHATWG Encoding Standard says.
     /// </summary>
     public static Encoding? Charset(string name)
     {
         name = name.Trim().Trim('"');
         try
         {
-            return Encoding.GetEncoding(name);
+            Encoding encoding = Encoding.GetEncoding(name);
+            return encoding.CodePage is 28591 or 20127 ? CodePage(1252) ?? encoding : encoding;
         }
         catch (ArgumentException)
         {
