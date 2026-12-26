@@ -212,6 +212,19 @@ public class EditingTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
+    public void WholeWordSearchSegmentsAParagraphOnce()
+    {
+        Paragraph p = new Document().AddSection().Body.AddParagraph(string.Concat(Enumerable.Repeat("กินข้าว", 6000)));
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        int found = p.Find("กิน", new FindOptions { WholeWord = true }).Count;
+
+        Assert.Equal(6000, found);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+
+    [Fact]
     public void ReplaceWithOptionsAndRegex()
     {
         Document doc = new();

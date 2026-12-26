@@ -39,6 +39,9 @@ public class PdfContentWalker
     private readonly Dictionary<PdfStream, PdfContent> forms = new(ReferenceEqualityComparer.Instance);
     private WarningLog log = new(strict: false);
     private PdfReadOptions options = PdfReadOptions.Default;
+
+    /// <summary>The read limits of the walk under way.</summary>
+    internal PdfReadOptions ReadOptions => options;
     private PdfPath path = new();
     private int pendingClip;
 
@@ -53,6 +56,7 @@ public class PdfContentWalker
     /// <summary>Whether a Type 3 glyph's procedure is running, so <c>d1</c> means something.</summary>
     private bool inType3Glyph;
     private int markedBase;
+    private int savedBase;
 
     /// <summary>The graphics state at the operation being walked.</summary>
     public PdfGraphicsState State { get; private set; } = new(PdfMatrix.Identity);
@@ -113,6 +117,7 @@ public class PdfContentWalker
         repeated = 0;
         repeating = false;
         markedBase = 0;
+        savedBase = 0;
         State = initial;
         TextMatrix = TextLineMatrix = PdfMatrix.Identity;
         path = new PdfPath();
@@ -227,8 +232,9 @@ public class PdfContentWalker
     {
         int saves = saved.Count;
         int markedAtStart = marked.Count;
-        int outerBase = markedBase;
+        int outerBase = markedBase, outerSaved = savedBase;
         markedBase = markedAtStart;
+        savedBase = saves;
         try
         {
             foreach (PdfOperation operation in content)
@@ -254,6 +260,7 @@ public class PdfContentWalker
             }
 
             markedBase = outerBase;
+            savedBase = outerSaved;
         }
     }
 
@@ -274,7 +281,7 @@ public class PdfContentWalker
                 saved.Push(State.Clone());
                 break;
             case "Q":
-                if (saved.Count > 0)
+                if (saved.Count > savedBase)
                 {
                     State = saved.Pop();
                 }
@@ -588,7 +595,7 @@ public class PdfContentWalker
 
             double spacing = state.CharacterSpacing + (space ? state.WordSpacing : 0);
             TextMatrix = (vertical is { } vm
-                ? PdfMatrix.Translation(0, (vm.Advance / 1000 * state.FontSize) - spacing)
+                ? PdfMatrix.Translation(0, (vm.Advance / 1000 * state.FontSize) + spacing)
                 : PdfMatrix.Translation(((width / 1000 * state.FontSize) + spacing) * scale, 0)) * TextMatrix;
         }
     }
@@ -872,12 +879,9 @@ public class PdfContentWalker
     /// <summary>The colour a colour space starts with (8.6.8): its components at their initial values.</summary>
     private PdfColor InitialColor(PdfName name)
     {
-        PdfObject space = name.Value switch
-        {
-            "DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern" => name,
-            _ => Resource("ColorSpace", name) ?? name,
-        };
-        if (space is PdfName && name.Value is not ("DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern" or "G" or "RGB" or "CMYK" or "CalRGB" or "CalGray" or "Lab"))
+        PdfObject? found = name.Value is "DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern" ? null : Resource("ColorSpace", name);
+        PdfObject space = found ?? name;
+        if (found is null && name.Value is not ("DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern" or "G" or "RGB" or "CMYK" or "CalRGB" or "CalGray" or "Lab"))
         {
             Warn(PdfWarningCode.MalformedContent, $"The colour space /{name.Value} is not in the resources.");
         }

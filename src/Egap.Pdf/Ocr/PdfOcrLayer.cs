@@ -39,34 +39,74 @@ public static class PdfOcrLayer
     /// <summary>The glyphless font's advance for every code, in thousandths of the font size.</summary>
     private const int Advance = 500;
 
-    /// <summary>Adds the words of an hOCR file's first page (its <c>ocr_page</c> box mapped onto the page's crop box).</summary>
+    /// <summary>
+    /// Adds the words of an hOCR file's first page, its <c>ocr_page</c> box mapped onto the page's crop box as the page shows
+    /// it. On a page turned by <see cref="PdfPage.Rotate"/> 90 or 270 the file may describe the page as shown or as stored:
+    /// whichever has the shape nearer the <c>ocr_page</c> box's is taken, as shown when neither is nearer (a square page or
+    /// box). On a page turned by 180 the file is taken to describe the page as shown. The words run the way the file's
+    /// picture does. Returns how many words were added.
+    /// </summary>
     public static int AddHocr(PdfPage page, Stream hocr)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(hocr);
-        return AddLines(page, Ocr.HocrReader.Read(hocr, page.CropBox));
+        Matrix3x2 toPage = Matrix3x2.Identity;
+        List<PdfOcrLine> lines = Ocr.HocrReader.Read(hocr, (width, height) => Placement(page, width, height, out toPage));
+        return AddLines(page, lines, toPage);
     }
 
-    /// <summary>Adds the words of an ALTO file's first page (its page size mapped onto the page's crop box).</summary>
+    /// <summary>
+    /// Adds the words of an ALTO file's first page, its page size mapped onto the page's crop box as the page shows it, on
+    /// turned pages as <see cref="AddHocr"/> does. Returns how many words were added.
+    /// </summary>
     public static int AddAlto(PdfPage page, Stream alto)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(alto);
-        return AddLines(page, Ocr.AltoReader.Read(alto, page.CropBox));
+        Matrix3x2 toPage = Matrix3x2.Identity;
+        List<PdfOcrLine> lines = Ocr.AltoReader.Read(alto, (width, height) => Placement(page, width, height, out toPage));
+        return AddLines(page, lines, toPage);
+    }
+
+    /// <summary>
+    /// The box an OCR page of <paramref name="width"/> by <paramref name="height"/> is mapped onto, and the matrix from that
+    /// box to the page's user space: the crop box itself, or the page as <c>/Rotate</c> shows it, turned back.
+    /// </summary>
+    private static PdfRectangle Placement(PdfPage page, double width, double height, out Matrix3x2 toPage)
+    {
+        PdfRectangle crop = page.CropBox.Normalize();
+        int rotate = page.Rotate;
+        toPage = Matrix3x2.Identity;
+
+        // Shapes are compared as ratios' logarithms, so a shape and its turn are equally far from a square.
+        if (rotate == 0 || (rotate != 180 && Math.Abs(Math.Log(width / height * crop.Height / crop.Width)) < Math.Abs(Math.Log(width / height * crop.Width / crop.Height)) - 1e-9))
+        {
+            return crop;
+        }
+
+        float left = (float)crop.Left, bottom = (float)crop.Bottom, right = (float)crop.Right, top = (float)crop.Top;
+        toPage = rotate switch
+        {
+            // Shown x runs up the stored page and shown y towards its left.
+            90 => new Matrix3x2(0, 1, -1, 0, left + (float)crop.Width, bottom),
+            180 => new Matrix3x2(-1, 0, 0, -1, right, top),
+            _ => new Matrix3x2(0, -1, 1, 0, left, top),
+        };
+        return rotate == 180 ? new PdfRectangle(0, 0, crop.Width, crop.Height) : new PdfRectangle(0, 0, crop.Height, crop.Width);
     }
 
     /// <summary>Reads the lines of an hOCR file's first page, mapped onto <paramref name="pageBox"/>.</summary>
     public static IReadOnlyList<PdfOcrLine> ReadHocr(Stream hocr, PdfRectangle pageBox)
     {
         ArgumentNullException.ThrowIfNull(hocr);
-        return Ocr.HocrReader.Read(hocr, pageBox);
+        return Ocr.HocrReader.Read(hocr, (_, _) => pageBox);
     }
 
     /// <summary>Reads the lines of an ALTO file's first page, mapped onto <paramref name="pageBox"/>.</summary>
     public static IReadOnlyList<PdfOcrLine> ReadAlto(Stream alto, PdfRectangle pageBox)
     {
         ArgumentNullException.ThrowIfNull(alto);
-        return Ocr.AltoReader.Read(alto, pageBox);
+        return Ocr.AltoReader.Read(alto, (_, _) => pageBox);
     }
 
     /// <summary>
@@ -77,10 +117,18 @@ public static class PdfOcrLayer
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(lines);
+        return AddLines(page, lines, Matrix3x2.Identity);
+    }
+
+    /// <summary>Adds lines whose boxes <paramref name="toPage"/> takes to the page's user space.</summary>
+    private static int AddLines(PdfPage page, IEnumerable<PdfOcrLine> lines, Matrix3x2 toPage)
+    {
         bool tagged = page.Document.Structure.Exists;
         return Write(page, lines.Select(line => line.Words
             .Where(w => !string.IsNullOrWhiteSpace(w.Text) && w.Box.Width > 0 && w.Box.Height > 0)
-            .Select(w => new PlacedWord(w.Text.Trim(), new Vector2((float)w.Box.Left, (float)w.Box.Bottom), new Vector2((float)w.Box.Width, 0), new Vector2(0, (float)w.Box.Height), tagged && IsLanguageTag(w.Language) ? w.Language : null))
+            .Select(w => new PlacedWord(w.Text.Trim(), Vector2.Transform(new Vector2((float)w.Box.Left, (float)w.Box.Bottom), toPage),
+                Vector2.TransformNormal(new Vector2((float)w.Box.Width, 0), toPage), Vector2.TransformNormal(new Vector2(0, (float)w.Box.Height), toPage),
+                tagged && IsLanguageTag(w.Language) ? w.Language : null))
             .ToList()));
     }
 
@@ -136,7 +184,8 @@ public static class PdfOcrLayer
         }
 
         // The page's own resources take the font, so inherited, shared or indirect dictionaries are never changed in place.
-        string name = Pages.PageDrawing.AddResource(page, PdfName.Get("Font"), Ocr.GlyphlessFont.For(page.Document)).Value;
+        Ocr.GlyphlessFont font = Ocr.GlyphlessFont.For(page.Document);
+        string name = Pages.PageDrawing.AddResource(page, PdfName.Get("Font"), font.Reference).Value;
         StringBuilder text = new();
         int count = 0;
         foreach (IReadOnlyList<PlacedWord> words in lines)
@@ -152,7 +201,7 @@ public static class PdfOcrLayer
                 PlacedWord word = words[i];
                 string shown = i + 1 < words.Count ? word.Text + " " : word.Text;
                 float width = word.Along.Length(), size = word.Up.Length();
-                double natural = word.Text.Length * Advance / 1000.0 * size;
+                double natural = Ocr.GlyphlessFont.CountCodes(word.Text) * Advance / 1000.0 * size;
                 double scale = natural > 0 ? width / natural * 100 : 100;
                 Vector2 x = word.Along / width, y = word.Up / size;
                 if (word.Language is { Length: > 0 } language)
@@ -161,10 +210,7 @@ public static class PdfOcrLayer
                 }
 
                 text.Append(CultureInfo.InvariantCulture, $"/{name} {Number(size)} Tf {Number(scale)} Tz {Number(x.X)} {Number(x.Y)} {Number(y.X)} {Number(y.Y)} {Number(word.Origin.X)} {Number(word.Origin.Y)} Tm <");
-                foreach (char c in shown)
-                {
-                    text.Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-                }
+                font.AppendCodes(text, shown);
 
                 text.Append("> Tj");
                 text.Append(word.Language is { Length: > 0 } ? " EMC\n" : "\n");
@@ -176,11 +222,29 @@ public static class PdfOcrLayer
 
         if (count > 0)
         {
-            // The layer goes after the page's content, wrapped so its state does not leak into anything drawn later.
+            font.Save();
+
+            // The layer goes after the page's content, wrapped so its state does not leak into anything drawn later. Every
+            // state the content leaves saved is restored, and one q more is saved for each Q it has too many.
             PdfContent content = page.GetContent();
             PdfContent layer = PdfContent.Parse(Encoding.ASCII.GetBytes("q\n" + text + "Q\n"));
-            content.Insert(0, new PdfOperation("q"));
-            content.Add(new PdfOperation("Q"));
+            (int depth, int lowest) = (0, 0);
+            foreach (PdfOperation operation in content)
+            {
+                depth += operation.Operator switch { "q" => 1, "Q" => -1, _ => 0 };
+                lowest = Math.Min(lowest, depth);
+            }
+
+            for (int i = lowest; i <= 0; i++)
+            {
+                content.Insert(0, new PdfOperation("q"));
+            }
+
+            for (int i = lowest; i <= depth; i++)
+            {
+                content.Add(new PdfOperation("Q"));
+            }
+
             foreach (PdfOperation operation in layer)
             {
                 content.Add(operation);
@@ -200,8 +264,9 @@ public static class PdfOcrLayer
     /// </summary>
     /// <param name="text">The content stream text to append to; the caller wraps it in <c>BT 3 Tr</c> and <c>ET</c>.</param>
     /// <param name="font">The glyphless font's resource name.</param>
+    /// <param name="glyphs">The glyphless font, which gives each character its code; save it after the last line.</param>
     /// <param name="lines">Each line's words: their text and their boxes (left, bottom, width, height) in user space.</param>
-    internal static int WriteLevelLines(StringBuilder text, string font, IEnumerable<IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)>> lines)
+    internal static int WriteLevelLines(StringBuilder text, string font, Ocr.GlyphlessFont glyphs, IEnumerable<IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)>> lines)
     {
         int count = 0;
         foreach (IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)> line in lines)
@@ -228,7 +293,8 @@ public static class PdfOcrLayer
             {
                 (string word, double x, _, double width, _) = line[i];
                 string shown = i + 1 < line.Count ? word + " " : word;
-                double natural = word.Length * Advance / 1000.0 * size;
+                int codes = Ocr.GlyphlessFont.CountCodes(word);
+                double natural = codes * Advance / 1000.0 * size;
                 double scale = Math.Round(natural > 0 ? width / natural * 100 : 100, 2);
                 if (!(scale > 0))
                 {
@@ -244,13 +310,10 @@ public static class PdfOcrLayer
                 }
 
                 text.Append('<');
-                foreach (char c in shown)
-                {
-                    text.Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-                }
+                glyphs.AppendCodes(text, shown);
 
                 text.Append(">]TJ\n");
-                pen += (-move / 1000 * size * th) + (shown.Length * Advance / 1000.0 * size * th);
+                pen += (-move / 1000 * size * th) + ((codes + shown.Length - word.Length) * Advance / 1000.0 * size * th);
                 count++;
             }
         }

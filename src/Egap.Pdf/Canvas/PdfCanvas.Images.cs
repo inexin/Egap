@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Security.Cryptography;
 
 using Egami;
@@ -13,9 +14,10 @@ using Egap.Pdf.Images;
 namespace Egap.Pdf;
 
 /// <summary>
-/// Images on the PDF canvas. A raster becomes an image XObject written once however often it is drawn: 8 or 16 bits as the
-/// raster has them, gray when every pixel is, alpha as a soft mask, and the raster's ICC profile as an ICCBased colour space
-/// when it is an RGB or gray profile. A JPEG drawn as an <see cref="EncodedImage"/> is embedded as it is stored, with
+/// Images on the PDF canvas. A raster becomes an image XObject written once however often it is drawn unchanged: 8 or 16
+/// bits as the raster has them, gray when every pixel is, alpha as a soft mask, and the raster's ICC profile as an ICCBased
+/// colour space when it is an RGB or gray profile. Its pixels and profile are read at each draw, so a raster changed since
+/// an earlier draw is written again and each draw shows what the raster held then. A JPEG drawn as an <see cref="EncodedImage"/> is embedded as it is stored, with
 /// <c>/DCTDecode</c>, when it is a plain 8-bit gray or colour JPEG (Phase 3 task 7's hook); anything else is decoded first.
 /// </summary>
 public sealed partial class PdfCanvas
@@ -130,7 +132,8 @@ public sealed partial class PdfCanvas
     private void PlaceDeviceImage(Raster image, RectF device)
     {
         CloseGroup();
-        PdfName name = AddResource("XObject", ImageXObject(image));
+        // The image is this fallback's own, drawn once.
+        PdfName name = AddResource("XObject", WriteImage(image));
         content.Save().Transform(device.Width, 0, 0, -device.Height, device.X, device.Y + device.Height).Draw(name).Restore();
     }
 
@@ -141,8 +144,8 @@ public sealed partial class PdfCanvas
     /// </summary>
     private void Fallback(Action<Canvas> draw, string what, float scale)
     {
-        FallbackImage? image = RasterizeFallback(draw, scale);
-        float dpi = scale * 72;
+        FallbackImage? image = pdfClip is RectF area ? FallbackSurface.Rasterize(area, Matrix, draw, scale) : RasterizeFallback(draw, scale);
+        float dpi = scale * UnitsPerInch;
         Warn(PdfWarningCode.RasterFallback, string.Create(CultureInfo.InvariantCulture, $"PDF cannot express {what}; it was drawn as an image at {dpi:0.#} dpi."));
         if (image is null)
         {
@@ -188,6 +191,39 @@ public sealed partial class PdfCanvas
         PlaceDeviceImage(part, device);
     }
 
+    /// <summary>
+    /// A canvas that stands over an area not starting at the origin, only to rasterize a fallback over it as Egami does, with
+    /// the area moved to where a canvas's clip starts.
+    /// </summary>
+    private sealed class FallbackSurface(float width, float height) : Canvas(width, height)
+    {
+        public static FallbackImage? Rasterize(RectF area, Matrix3x2 matrix, Action<Canvas> draw, float scale)
+        {
+            if (area.IsEmpty)
+            {
+                return null;
+            }
+
+            using FallbackSurface surface = new(area.Width, area.Height);
+            surface.SetMatrix(matrix * Matrix3x2.CreateTranslation(-area.X, -area.Y));
+            return surface.RasterizeFallback(draw, scale) is { } image
+                ? new FallbackImage(image.Image, new RectF(image.DeviceBounds.X + area.X, image.DeviceBounds.Y + area.Y, image.DeviceBounds.Width, image.DeviceBounds.Height))
+                : null;
+        }
+
+        protected override void OnClipPath(Egami.Drawing.Path path, ClipOp op, bool antialias)
+        {
+        }
+
+        protected override void OnDrawPath(Egami.Drawing.Path path, Stroke? stroke, Paint paint)
+        {
+        }
+
+        protected override void OnDrawImage(Raster image, RectF source, RectF destination, SamplingOptions sampling, Paint? paint)
+        {
+        }
+    }
+
     /// <summary>The smallest rectangle holding every pixel with any alpha, or <see langword="null"/> when nothing was drawn.</summary>
     private static Rect? Drawn(Raster<RgbaF32> pixels)
     {
@@ -217,10 +253,25 @@ public sealed partial class PdfCanvas
         return top < 0 ? null : new Rect(left, top, right - left + 1, bottom - top + 1);
     }
 
-    /// <summary>The raster's image XObject, written the first time it is drawn.</summary>
-    private PdfReference ImageXObject(Raster image)
+    /// <summary>
+    /// The raster's image XObject, written the first time it is drawn and again when its pixels or profile have changed since.
+    /// With <paramref name="tile"/>, the enlarged form a small pattern tile drawn with nearest sampling takes.
+    /// </summary>
+    private PdfReference ImageXObject(Raster image, bool tile = false)
     {
-        return Page.Document.WrittenResources.ForInstance(image, () => WriteImage(image));
+        Dictionary<(RasterFingerprint, bool Tile), PdfReference> written =
+            Page.Document.WrittenResources.ForInstance(image, static () => new Dictionary<(RasterFingerprint, bool), PdfReference>());
+        (RasterFingerprint, bool) key = (RasterFingerprint.Of(image), tile);
+        lock (written)
+        {
+            if (!written.TryGetValue(key, out PdfReference? xObject))
+            {
+                xObject = tile ? WriteTile(image) : WriteImage(image);
+                written.Add(key, xObject);
+            }
+
+            return xObject;
+        }
     }
 
     private PdfReference WriteImage(Raster image)

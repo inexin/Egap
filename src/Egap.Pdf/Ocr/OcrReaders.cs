@@ -44,7 +44,7 @@ internal static partial class HocrReader
 {
     private static readonly HashSet<string> LineClasses = ["ocr_line", "ocrx_line", "ocr_header", "ocr_footer", "ocr_caption", "ocr_textfloat"];
 
-    public static List<PdfOcrLine> Read(Stream stream, PdfRectangle pageBox)
+    public static List<PdfOcrLine> Read(Stream stream, Func<double, double, PdfRectangle> pageBox)
     {
         XDocument document = OcrXml.Load(stream);
         XElement? page = document.Descendants().FirstOrDefault(e => HasClass(e, "ocr_page"));
@@ -53,7 +53,7 @@ internal static partial class HocrReader
             throw new PdfException("The hOCR file has no ocr_page with a bbox.");
         }
 
-        Map map = new(pixels.Item1, pixels.Item2, pixels.Item3, pixels.Item4, pageBox);
+        Map map = new(pixels.Item1, pixels.Item2, pixels.Item3, pixels.Item4, pageBox(pixels.Item3 - pixels.Item1, pixels.Item4 - pixels.Item2));
         // One walk, in document order: each word goes to the nearest line around it, once.
         List<List<PdfOcrWord>> lines = [];
         Stack<(XElement Element, List<PdfOcrWord>? Line)> pending = new();
@@ -147,7 +147,7 @@ internal static partial class HocrReader
 /// </summary>
 internal static class AltoReader
 {
-    public static List<PdfOcrLine> Read(Stream stream, PdfRectangle pageBox)
+    public static List<PdfOcrLine> Read(Stream stream, Func<double, double, PdfRectangle> pageBox)
     {
         XDocument document = OcrXml.Load(stream);
         XElement? page = document.Descendants().FirstOrDefault(e => e.Name.LocalName == "Page");
@@ -156,7 +156,7 @@ internal static class AltoReader
             throw new PdfException("The ALTO file has no Page with a WIDTH and HEIGHT.");
         }
 
-        Map map = new(0, 0, width, height, pageBox);
+        Map map = new(0, 0, width, height, pageBox(width, height));
         List<PdfOcrLine> lines = [];
         foreach (XElement line in page.Descendants().Where(e => e.Name.LocalName == "TextLine"))
         {

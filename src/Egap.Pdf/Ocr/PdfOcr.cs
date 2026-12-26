@@ -106,7 +106,7 @@ public static class PdfOcr
         OcrImage? image;
         int removed = 0;
         string? skip = null;
-        IReadOnlyList<PdfRectangle> existing = [];
+        bool redo, hasText;
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -120,11 +120,7 @@ public static class PdfOcr
                 case PdfOcrMode.Skip when text.Invisible > 0:
                     skip = "The page has an invisible text layer; Redo replaces it.";
                     break;
-                case PdfOcrMode.Redo when text.Invisible > 0:
-                    removed = InvisibleTextRemover.Remove(page);
-                    document.ResetRenderCache();
-                    break;
-                case PdfOcrMode.Redo when text.Visible > 0:
+                case PdfOcrMode.Redo when text.Invisible == 0 && text.Visible > 0:
                     skip = "The page has text and no invisible layer to redo.";
                     break;
             }
@@ -134,12 +130,8 @@ public static class PdfOcr
                 return new PdfOcrPageReport(index, PdfOcrPageStatus.Skipped) { Message = skip };
             }
 
-            bool hasText = text.Visible > 0 || (options.Mode == PdfOcrMode.Force && text.Invisible > 0);
-            if (hasText)
-            {
-                existing = [.. page.GetText().Lines.SelectMany(l => l.Words).Select(w => w.Box)];
-            }
-
+            redo = options.Mode == PdfOcrMode.Redo && text.Invisible > 0;
+            hasText = text.Visible > 0 || (options.Mode == PdfOcrMode.Force && text.Invisible > 0);
             image = OcrImage.For(page, hasText, limits, options, cancellationToken);
         }
         finally
@@ -167,12 +159,26 @@ public static class PdfOcr
             }
 
             TimeSpan engineTime = watch.Elapsed;
-            OcrResult kept = existing.Count > 0 ? WithoutExisting(result, image.ImageToPage, existing) : result;
-            List<double> confidences = [.. kept.Words.Where(w => w.Confidence is not null && w.Confidence >= options.MinConfidence).Select(w => w.Confidence!.Value)];
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 PdfPage page = document.Pages[index];
+
+                // The old layer goes only now that the engine has answered, so a failed or cancelled page keeps it.
+                if (redo)
+                {
+                    removed = InvisibleTextRemover.Remove(page);
+                    document.ResetRenderCache();
+                }
+
+                IReadOnlyList<PdfRectangle> existing = [];
+                if (hasText)
+                {
+                    existing = [.. page.GetText().Lines.SelectMany(l => l.Words).Select(w => w.Box)];
+                }
+
+                OcrResult kept = existing.Count > 0 ? WithoutExisting(result, image.ImageToPage, existing) : result;
+                List<double> confidences = [.. kept.Words.Where(w => w.Confidence is not null && w.Confidence >= options.MinConfidence).Select(w => w.Confidence!.Value)];
                 Matrix3x2 m = image.ImageToPage;
                 int words = PdfOcrLayer.AddResult(page, kept, new PdfMatrix(m.M11, m.M12, m.M21, m.M22, m.M31, m.M32), options.MinConfidence);
                 int rotation = ((result.Rotation % 360) + 360) % 360;

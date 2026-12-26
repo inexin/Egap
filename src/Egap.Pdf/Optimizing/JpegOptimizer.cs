@@ -1,6 +1,8 @@
 using Egami;
 using Egami.Formats.Jpeg;
 
+using Egap.Pdf.Filters;
+
 namespace Egap.Pdf.Optimizing;
 
 /// <summary>
@@ -57,7 +59,15 @@ internal static class JpegOptimizer
 
         ImageChange result = new(stream, image.Width, image.Height, image.Width, image.Height, before, optimized.Length,
             surveyed.EffectiveResolution, surveyed.EffectiveResolution, "JPEG (Huffman optimized)");
+
+        // /ColorTransform says how the samples are stored, which the new bytes keep (7.4.8).
+        long? transform = FilterChain.CodecParameters(stream.Dictionary)?.GetInt("ColorTransform");
         stream.Dictionary.Remove("DecodeParms");
+        if (transform is long kept)
+        {
+            stream.Dictionary["DecodeParms"] = new PdfDictionary { ["ColorTransform"] = new PdfInteger(kept) };
+        }
+
         stream.Dictionary["Filter"] = PdfName.Get("DCTDecode");
         stream.SetEncodedBytes(optimized);
         return result;

@@ -8,6 +8,19 @@ namespace Egap.Pdf.Text;
 /// </summary>
 internal static class RightToLeftOrder
 {
+    /// <summary>Whether text has Hebrew or Arabic letters, at least as many as letters of other scripts.</summary>
+    public static bool IsRightToLeft(string text)
+    {
+        int rtl = 0, ltr = 0;
+        foreach (char c in text)
+        {
+            rtl += IsRtl(c) ? 1 : 0;
+            ltr += char.IsLetter(c) && !IsRtl(c) ? 1 : 0;
+        }
+
+        return rtl > 0 && rtl >= ltr;
+    }
+
     /// <summary>
     /// A line written right to left (more Hebrew or Arabic letters than others) in the logical order text is read in:
     /// content shows such lines left to right, so the runs are turned around, and the glyphs within each right-to-left run;

@@ -12,6 +12,9 @@ internal static class PredefinedCMaps
 {
     private const string UnicodeTables = "ToUnicode/";
 
+    /// <summary>Longer than any character collection's ordering that has a table.</summary>
+    private const int MaxOrderingLength = 32;
+
     private static readonly Lazy<(byte[] Data, Dictionary<string, (int Offset, int Length)> Index, int Start)> Archive = new(Load);
     private static readonly ConcurrentDictionary<string, CMap?> CMaps = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, (int Cid, int Length, int CodePoint)[]?> Unicode = new(StringComparer.Ordinal);
@@ -33,7 +36,17 @@ internal static class PredefinedCMaps
     /// <summary>The Unicode code point a character collection's CID stands for (Japan1, GB1, CNS1, Korea1, KR), or null.</summary>
     public static int? CidToUnicode(string ordering, int cid)
     {
-        (int Cid, int Length, int CodePoint)[]? runs = Unicode.GetOrAdd(ordering, ReadUnicode);
+        // Only collections with a table are kept: a file may give any ordering, of any length.
+        if (!Unicode.TryGetValue(ordering, out (int Cid, int Length, int CodePoint)[]? runs))
+        {
+            if (ordering.Length > MaxOrderingLength || !Archive.Value.Index.ContainsKey(UnicodeTables + ordering))
+            {
+                return null;
+            }
+
+            runs = Unicode.GetOrAdd(ordering, ReadUnicode);
+        }
+
         if (runs is null)
         {
             return null;
