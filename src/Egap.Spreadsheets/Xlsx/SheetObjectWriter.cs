@@ -768,6 +768,48 @@ internal static class SheetObjectWriter
         }
 
         string drawingName = drawingRel?.TargetName ?? parts.FreeName("/xl/drawings/drawing", "xml");
+
+        string AddImage(byte[] image, string? contentType)
+        {
+            string extension = contentType switch
+            {
+                "image/png" => "png",
+                "image/jpeg" => "jpeg",
+                "image/gif" => "gif",
+                "image/bmp" => "bmp",
+                "image/tiff" => "tiff",
+                "image/x-emf" => "emf",
+                _ => "wmf",
+            };
+            string media = parts.FreeName("/xl/media/image", extension);
+            parts.Add(media, contentType!, image, []);
+            string id = NextImageId();
+            drawingRels.Add(new OpcRelationship(id, SheetObjectReader.ImageRelationship, Relative(drawingName, media), false, media));
+            return id;
+        }
+
+        string AddChart(Chart madeChart)
+        {
+            ChartCells.Fill(madeChart, sheet.Workbook);
+            string chartName = madeChart.IsExtended ? parts.FreeName("/xl/charts/chartEx", "xml") : parts.FreeName("/xl/charts/chart", "xml");
+            List<OpcRelationship> chartRels = [];
+            if (madeChart.IsExtended)
+            {
+                // Excel opens no workbook with a cx: chart that lacks these.
+                string styleName = parts.FreeName("/xl/charts/style", "xml");
+                parts.Add(styleName, Chart.StyleContentType, Chart.ExtendedStylePart(), []);
+                string colorsName = parts.FreeName("/xl/charts/colors", "xml");
+                parts.Add(colorsName, Chart.ColorsContentType, Chart.ExtendedColorsPart(), []);
+                chartRels.Add(new OpcRelationship("rId1", Chart.StyleRelationship, Relative(chartName, styleName), false, styleName));
+                chartRels.Add(new OpcRelationship("rId2", Chart.ColorsRelationship, Relative(chartName, colorsName), false, colorsName));
+            }
+
+            parts.Add(chartName, madeChart.IsExtended ? Chart.ExtendedContentType : Chart.ContentType, madeChart.ToBytes(), chartRels);
+            string id = NextImageId();
+            drawingRels.Add(new OpcRelationship(id, madeChart.IsExtended ? Chart.ExtendedRelationship : Chart.Relationship, Relative(drawingName, chartName), false, chartName));
+            return id;
+        }
+
         XElement root = oldRoot is null ? new XElement(Xdr + "wsDr", new XAttribute(XNamespace.Xmlns + "xdr", Xdr.NamespaceName), new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName))
             : new XElement(oldRoot.Name, oldRoot.Attributes());
         int shapeId = 1 + (oldRoot?.Descendants(Xdr + "cNvPr").Select(p => XlsxNames.Int((string?)p.Attribute("id"), 0)).DefaultIfEmpty(1).Max() ?? 1);
@@ -776,44 +818,42 @@ internal static class SheetObjectWriter
             string? imageId = drawing.ImageRelationshipId;
             if (drawing.Kind is SheetDrawingKind.Picture or SheetDrawingKind.Group && (drawing.ImageChanged || imageId is null) && drawing.ImageData is { } image)
             {
-                string extension = drawing.ImageContentType switch
-                {
-                    "image/png" => "png",
-                    "image/jpeg" => "jpeg",
-                    "image/gif" => "gif",
-                    "image/bmp" => "bmp",
-                    "image/tiff" => "tiff",
-                    "image/x-emf" => "emf",
-                    _ => "wmf",
-                };
-                string media = parts.FreeName("/xl/media/image", extension);
-                parts.Add(media, drawing.ImageContentType!, image, []);
-                imageId = NextImageId();
-                drawingRels.Add(new OpcRelationship(imageId, SheetObjectReader.ImageRelationship, Relative(drawingName, media), false, media));
+                imageId = AddImage(image, drawing.ImageContentType);
             }
 
             if (drawing.Kind == SheetDrawingKind.Chart && drawing.Source is null && drawing.Chart is { } madeChart)
             {
-                ChartCells.Fill(madeChart, sheet.Workbook);
-                string chartName = madeChart.IsExtended ? parts.FreeName("/xl/charts/chartEx", "xml") : parts.FreeName("/xl/charts/chart", "xml");
-                List<OpcRelationship> chartRels = [];
-                if (madeChart.IsExtended)
-                {
-                    // Excel opens no workbook with a cx: chart that lacks these.
-                    string styleName = parts.FreeName("/xl/charts/style", "xml");
-                    parts.Add(styleName, Chart.StyleContentType, Chart.ExtendedStylePart(), []);
-                    string colorsName = parts.FreeName("/xl/charts/colors", "xml");
-                    parts.Add(colorsName, Chart.ColorsContentType, Chart.ExtendedColorsPart(), []);
-                    chartRels.Add(new OpcRelationship("rId1", Chart.StyleRelationship, Relative(chartName, styleName), false, styleName));
-                    chartRels.Add(new OpcRelationship("rId2", Chart.ColorsRelationship, Relative(chartName, colorsName), false, colorsName));
-                }
-
-                parts.Add(chartName, madeChart.IsExtended ? Chart.ExtendedContentType : Chart.ContentType, madeChart.ToBytes(), chartRels);
-                imageId = NextImageId();
-                drawingRels.Add(new OpcRelationship(imageId, madeChart.IsExtended ? Chart.ExtendedRelationship : Chart.Relationship, Relative(drawingName, chartName), false, chartName));
+                imageId = AddChart(madeChart);
             }
 
-            root.Add(Anchor(drawing, imageId, shapeId++));
+            XElement anchor = Anchor(drawing, imageId, shapeId++);
+            if (drawing.GroupParts is { } groupParts)
+            {
+                // Pictures that share their data share the part.
+                Dictionary<byte[], string> images = new(ReferenceEqualityComparer.Instance);
+                Dictionary<string, string> linked = new(StringComparer.Ordinal);
+                foreach ((string standIn, byte[]? data, string? contentType, Chart? chart) in groupParts)
+                {
+                    if (chart is not null)
+                    {
+                        linked[standIn] = AddChart(chart);
+                    }
+                    else if (data is not null)
+                    {
+                        linked[standIn] = images.TryGetValue(data, out string? shared) ? shared : images[data] = AddImage(data, contentType);
+                    }
+                }
+
+                foreach (XAttribute reference in anchor.Descendants().Attributes().Where(a => a.Name.Namespace == XlsxNames.R))
+                {
+                    if (linked.TryGetValue(reference.Value, out string? made))
+                    {
+                        reference.Value = made;
+                    }
+                }
+            }
+
+            root.Add(anchor);
         }
 
         // What the drawing held besides the anchors the model reads (anchors in markup-compatibility blocks, extensions) stays.

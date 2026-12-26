@@ -219,7 +219,7 @@ public sealed partial class Workbook
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
-                if (drawing.Chart is { } chart)
+                foreach (Egap.Documents.Charts.Chart chart in drawing.Charts)
                 {
                     chart.RewriteReferences(Renamed);
                 }
@@ -338,7 +338,10 @@ public sealed partial class Workbook
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
-                drawing.Chart?.RewriteReferences(text => Shift(text, default, sheet));
+                foreach (Egap.Documents.Charts.Chart chart in drawing.Charts)
+                {
+                    chart.RewriteReferences(text => Shift(text, default, sheet));
+                }
             }
 
             foreach ((_, System.Xml.Linq.XElement kept) in sheet.Kept)
@@ -423,7 +426,10 @@ public sealed partial class Workbook
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
-                drawing.Chart?.RewriteReferences(text => Move(text, default, sheet));
+                foreach (Egap.Documents.Charts.Chart chart in drawing.Charts)
+                {
+                    chart.RewriteReferences(text => Move(text, default, sheet));
+                }
             }
 
             foreach ((_, System.Xml.Linq.XElement kept) in sheet.Kept)

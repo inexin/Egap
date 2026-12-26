@@ -409,6 +409,11 @@ internal static class XlsReader
                     case '\u0004':
                         text.Append("..\\");
                         break;
+                    case '\u0005' when i < path.Length:
+                        // A URL ([MS-XLS] 2.5.277 transfer-protocol): its length, then the URL as it is.
+                        text.Append(path, i + 1, path.Length - i - 1);
+                        i = path.Length;
+                        break;
                     case < ' ':
                         break;
                     default:
@@ -454,6 +459,7 @@ internal static class XlsReader
             }
 
             links.Names.Add(name);
+            links.NameSheets.Add(sheet - 1);
             byte[] tokens = size > 0 && size <= record.SegmentRemaining ? record.Bytes(size).ToArray() : [];
             byte[] extra = record.SegmentRemaining > 0 ? record.Rest().ToArray() : [];
             names.Add((name, sheet, tokens, extra, builtIn, (options & 0x0001) != 0));
@@ -656,6 +662,9 @@ internal static class XlsReader
     private sealed class SheetState(State state, Worksheet sheet, bool macro)
     {
         private readonly List<(RangeAddress Range, byte[] Tokens, byte[] Extra)> sharedFormulas = [];
+        private long searches;
+        private double? standardWidth;
+        private int beforeDefaultWidth;
         private readonly Dictionary<(int, int), List<int>> sharedByFirstCell = [];
         private readonly Dictionary<(int, int), (RangeAddress Range, byte[] Tokens, byte[] Extra)> arrays = [];
         private readonly List<Pending> pending = [];
@@ -889,6 +898,9 @@ internal static class XlsReader
                             sheet.DefaultRowHeight = height / 20.0;
                         }
 
+                        // fDyZero: the rows without a record of their own are hidden.
+                        sheet.ConvertedFormat = (body[0] & 0x02) != 0 ? new XElement(XlsxNames.Main + "sheetFormatPr", new XAttribute("zeroHeight", "1")) : null;
+
                         break;
                     }
 
@@ -914,7 +926,8 @@ internal static class XlsReader
                     objects.HyperlinkTip(body);
                     break;
                 case BiffType.StandardWidth when body.Length >= 2:
-                    sheet.DefaultColumnWidth = state.ColumnWidth(BinaryPrimitives.ReadUInt16LittleEndian(body));
+                    standardWidth = state.ColumnWidth(BinaryPrimitives.ReadUInt16LittleEndian(body));
+                    sheet.DefaultColumnWidth = standardWidth;
                     break;
             }
         }
@@ -1033,11 +1046,31 @@ internal static class XlsReader
                 sheet.DefaultColumnWidth = state.DefaultColumnWidth(baseWidth);
             }
 
+            // The columns before a span that set the default width, and have no span of their own, keep the sheet's width.
+            double own = standardWidth ?? state.DefaultColumnWidth(baseWidth);
+            for (int first = 0; first < beforeDefaultWidth; first++)
+            {
+                if (sheet.ColumnSpans.Find(first) is null)
+                {
+                    int last = first;
+                    while (last + 1 < beforeDefaultWidth && sheet.ColumnSpans.Find(last + 1) is null)
+                    {
+                        last++;
+                    }
+
+                    sheet.ColumnSpans.Fill(new ColumnSpan { First = first, Last = last, Width = own, Style = -1 });
+                    first = last;
+                }
+            }
+
             if (awaitingString is { Deferred: false } awaiting)
             {
                 FinishFormula(awaiting.Row, awaiting.Column, awaiting.Style, awaiting.Text, CellValue.FromText(string.Empty));
             }
 
+            // Excel writes one shared formula for a first cell, so a cell looks at one or two; a file made otherwise gets only
+            // so many looks, and the cells past them keep the values Excel showed.
+            searches = 4_000_000 + (4L * pending.Count);
             foreach (Pending cell in pending)
             {
                 string? text = null;
@@ -1080,6 +1113,11 @@ internal static class XlsReader
             {
                 foreach (int index in list)
                 {
+                    if (--searches < 0)
+                    {
+                        return null;
+                    }
+
                     if (sharedFormulas[index].Range.Contains(cell))
                     {
                         return sharedFormulas[index];
@@ -1092,6 +1130,11 @@ internal static class XlsReader
             CellAddress first = new(anchor.Row, anchor.Column);
             foreach (var shared in sharedFormulas)
             {
+                if (--searches < 0)
+                {
+                    return null;
+                }
+
                 if (shared.Range.Contains(first) && shared.Range.Contains(cell))
                 {
                     return shared;
@@ -1142,7 +1185,8 @@ internal static class XlsReader
         private void Column(ReadOnlySpan<byte> body)
         {
             int first = BinaryPrimitives.ReadUInt16LittleEndian(body);
-            int last = Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(body[2..]), CellAddress.MaxColumns - 1);
+            // An XLS sheet ends at column IV (255); a last column of 256 means that one too ([MS-XLS] 2.4.53 ColInfo).
+            int last = Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(body[2..]), 255);
             if (first > last)
             {
                 return;
@@ -1154,8 +1198,10 @@ internal static class XlsReader
             int style = xf != XlsStyles.DefaultXf && state.Styles.IsCellXf(xf) ? state.Styles.Index(state.Book, xf) : -1;
             if (last >= 255 && (xf == XlsStyles.DefaultXf || !state.Styles.IsCellXf(xf)) && (options & 0x1701) == 0)
             {
-                // A plain span to the sheet's last column is the default width, as Excel saves it to XLSX.
+                // A plain span to the sheet's last column is the default width, as Excel saves it to XLSX; the columns before it
+                // keep the sheet's own.
                 sheet.DefaultColumnWidth = state.ColumnWidth(width);
+                beforeDefaultWidth = first;
                 return;
             }
 

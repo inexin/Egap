@@ -103,6 +103,13 @@ internal sealed class ColumnSpans
         }
     }
 
+    /// <summary>Adds a run of columns that no run holds yet, in its place.</summary>
+    public void Fill(ColumnSpan span)
+    {
+        int at = Spans.FindIndex(s => s.First > span.First);
+        Spans.Insert(at < 0 ? Spans.Count : at, span);
+    }
+
     /// <summary>Adds a run read from a file; a run that overlaps one already there is cut to the columns still free.</summary>
     public void AddRead(ColumnSpan span)
     {

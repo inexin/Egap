@@ -451,7 +451,20 @@ internal static class XlsFormula
         XlsSupBook book = links.Books[links.Sheets[sheet].Book];
         if (book.Kind == XlsSupBookKind.Self)
         {
-            return (uint)index < (uint)links.Names.Count ? links.Names[index] : "#NAME?";
+            if ((uint)index >= (uint)links.Names.Count)
+            {
+                return "#NAME?";
+            }
+
+            // A name of one sheet, which the formula reaches from elsewhere: Excel writes that sheet in front.
+            int scope = index < links.NameSheets.Count ? links.NameSheets[index] : -1;
+            if ((uint)scope >= (uint)links.SheetNames.Count)
+            {
+                return links.Names[index];
+            }
+
+            string owner = links.SheetNames[scope];
+            return (SheetNames.IsPlain(owner) ? owner : "'" + owner.Replace("'", "''", StringComparison.Ordinal) + "'") + "!" + links.Names[index];
         }
 
         if ((uint)index >= (uint)book.Names.Count)
