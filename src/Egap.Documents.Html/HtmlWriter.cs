@@ -35,6 +35,7 @@ internal sealed partial class HtmlWriter
     // whose ins or del element is open.
     private readonly bool markup;
     private readonly Dictionary<ParagraphStyle, ParagraphFormat> styleFormats = [];
+    private bool? anyStyleRightToLeft;
     private Dictionary<string, int>? authors;
     private SortedSet<int>? authorsUsed;
     private Revision? openRevision;
@@ -1740,7 +1741,10 @@ internal sealed partial class HtmlWriter
     private List<(string, string)> DirectCss(Paragraph paragraph, bool rightToLeft)
     {
         List<(string, string)> css = ParagraphCss(paragraph.Format, rightToLeft);
-        if ((paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph)) is not ParagraphStyle style)
+        // Where no style runs right to left, a left-to-right paragraph runs as its style does.
+        if ((!rightToLeft && !(anyStyleRightToLeft ??= document.Styles.DefaultParagraphFormat.Bidi == true
+                || document.Styles.Any(s => (s as ParagraphStyle)?.ParagraphFormat.Bidi == true)))
+            || (paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph)) is not ParagraphStyle style)
         {
             return css;
         }
