@@ -273,7 +273,12 @@ an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTION
 locked fields and fields Egap does not know keep the result they have, as does a DOCPROPERTY field naming a property the
 document does not have (Company or Pages, which only Word holds, say). A field with more than 64 levels of fields inside it
 is not read as a field; Word stops at 20. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
-and the rest) and `\#` numeric picture apply to its new result.
+and the rest) and `\#` numeric picture apply to its new result; as in Word, `CardText` and `OrdText` write lower case unless
+`FirstCap`, `Caps` or `Upper` is added. An updated result keeps the character style of the old one, and its tabs and line
+breaks are `Tab` and `Break` inlines. `Field.Code` and `Field.Result` show a nested field's result, never its code.
+
+A STYLEREF field shows the text of the nearest paragraph with the style (`STYLEREF 1` names Heading 1), or with `\n`,
+`\s`, `\r` or `\w` that paragraph's number. It keeps its result when the number is not one Egap can give.
 
 A SEQ field with `\s n` starts again at 1 after a heading of level 1 to n, as chapter numbering of captions does. A REF
 field that shows a paragraph's number or position (`\n`, `\r`, `\w` or `\p`) keeps the result it has. One update writes at
@@ -320,7 +325,7 @@ Console.WriteLine(total.Start.GetField()!.Result); // $1,204.50
 ```
 
 An IF field compares numbers as numbers: a formula, a nested field's result or a bookmark holding one, as in
-`IF { = SUM(ABOVE) } > 100 "Yes" "No"`. Other operands compare as text, `=` and `<>` with Word's `*` and `?` wildcards. A
+`IF { = SUM(ABOVE) } > 100 "Yes" "No"`; without the false text it shows nothing then. Other operands compare as text, `=` and `<>` with Word's `*` and `?` wildcards. A
 nested field's result is one operand, with or without quotes around the field, also when it has spaces or is empty. A
 mail merge works out its IF fields the same way.
 
@@ -620,8 +625,9 @@ body.AddParagraph("nce upon a time, the first letter of this paragraph sat three
 fills in the page numbers, as it does for every PAGEREF field. HTML's `<nav data-toc>` is read as such a field.
 
 An entry of a numbered heading starts with its number. A TOC field without `\o`, `\u`, `\t` or `\c` lists the headings of
-every level, and one with `\c "Figure"` (Word's table of figures) the captions that `SEQ Figure` fields number. A TOC
-field whose entries only `\a`, `\b`, `\f` or `\l` choose keeps its result.
+every level, and one with `\c "Figure"` (Word's table of figures) the captions that `SEQ Figure` fields number. `\b` lists
+only what a bookmark covers, `\n 1-2` leaves the page numbers off those levels, and `\p " - "` puts that text before the
+page number instead of a dotted tab. A TOC field whose entries only `\a`, `\f` or `\l` choose keeps its result.
 
 ```csharp
 using Egap.Documents;

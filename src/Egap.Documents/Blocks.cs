@@ -235,6 +235,7 @@ public sealed class Paragraph : Block
             FieldKind.Include => "INCLUDETEXT",
             FieldKind.Equation => "EQ",
             FieldKind.Formula => "=",
+            FieldKind.IndexEntry => "XE",
             _ => kind.ToString().ToUpperInvariant(),
         });
         field.Start.IsDirty = true;

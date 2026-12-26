@@ -20,6 +20,7 @@ internal sealed partial class FieldUpdater
     /// <summary>Word's result for a DOCVARIABLE field that names no variable.</summary>
     internal const string DocumentVariableNotDefined = "Error! Document Variable not defined.";
 
+    private static readonly System.Buffers.SearchValues<char> Breaks = System.Buffers.SearchValues.Create("\t\n\v\f\r\u000E");
     private static readonly System.Buffers.SearchValues<char> FormulaOperators = System.Buffers.SearchValues.Create("+-*/^%()");
     private readonly Document document;
     private readonly DateTimeOffset now;
@@ -27,7 +28,11 @@ internal sealed partial class FieldUpdater
     private readonly FieldInclude? including;
     private int[]? includes;
     private readonly Dictionary<FieldStart, int> sequenceValues = [];
-    private Dictionary<string, Bookmark>? bookmarks;
+    private Dictionary<string, (Bookmark Bookmark, bool[]? Fields)>? bookmarks;
+
+    // The body's paragraphs as STYLEREF reads them, and each table's cells as formulas count them.
+    private BodyParagraphs? paragraphs;
+    private Dictionary<Table, FormulaEvaluator.TableCells>? tables;
 
     // The updater of the whole update, which counts what it and the updaters of included text write.
     private readonly FieldUpdater total;
@@ -179,7 +184,9 @@ internal sealed partial class FieldUpdater
                 (captionLists ??= []).Add(field.Start);
                 return false;
             case FieldKind.Toc:
-                return TableOfContents.Build(field, code);
+                bool built = TableOfContents.Build(field, code);
+                Forget();
+                return built;
             case FieldKind.Index:
                 if (including is null)
                 {
@@ -190,7 +197,9 @@ internal sealed partial class FieldUpdater
             case FieldKind.IndexEntry:
                 return false;
             case FieldKind.Include when code.Instruction == "INCLUDETEXT":
-                return IncludeText(field, code);
+                bool included = IncludeText(field, code);
+                Forget();
+                return included;
             case FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef:
                 return false;
             case FieldKind.Ref when code.Has("\\N") || code.Has("\\R") || code.Has("\\W") || code.Has("\\P"):
@@ -200,7 +209,7 @@ internal sealed partial class FieldUpdater
                 return false;
             case FieldKind.DocVariable when code.Arguments.Count == 0 || !document.Variables.ContainsKey(code.Arguments[0]):
                 // Word's texts for a field without a name and for a variable the document does not have; no switch changes them.
-                SetResult(field, code.Arguments.Count == 0 ? DocumentVariableNotDefined : NoDocumentVariable);
+                Write(field, code.Arguments.Count == 0 ? DocumentVariableNotDefined : NoDocumentVariable);
                 return true;
         }
 
@@ -237,8 +246,35 @@ internal sealed partial class FieldUpdater
             result = FieldCode.FormatNumber(number, picture);
         }
 
-        SetResult(field, code.ApplyGeneralFormat(result));
+        Write(field, code.ApplyGeneralFormat(result));
         return true;
+    }
+
+    /// <summary><see cref="SetResult"/>, forgetting what was gathered from the parts the old result takes with it.</summary>
+    private void Write(Field field, string text)
+    {
+        foreach (Node node in field.ResultNodes)
+        {
+            if (node is BookmarkStart or BookmarkEnd)
+            {
+                bookmarks = null;
+            }
+            else if (node is Block)
+            {
+                paragraphs = null;
+                tables = null;
+            }
+        }
+
+        SetResult(field, text);
+    }
+
+    /// <summary>Drops everything gathered from the document, after a change that adds bookmarks, paragraphs or tables.</summary>
+    private void Forget()
+    {
+        bookmarks = null;
+        paragraphs = null;
+        tables = null;
     }
 
     /// <summary>
@@ -341,12 +377,12 @@ internal sealed partial class FieldUpdater
 
     private string? Ref(FieldCode code)
     {
-        return code.Arguments.Count > 0 && document.GetBookmark(code.Arguments[0]) is { } bookmark ? bookmark.Text.Replace(ControlChar.ParagraphBreak, ' ') : null;
+        return code.Arguments.Count > 0 && Bookmark(code.Arguments[0]) is { } bookmark ? BookmarkText(bookmark) : null;
     }
 
     private string? NoteRef(FieldCode code)
     {
-        if (code.Arguments.Count == 0 || document.GetBookmark(code.Arguments[0]) is not { } bookmark)
+        if (code.Arguments.Count == 0 || Bookmark(code.Arguments[0]) is not { } bookmark)
         {
             return null;
         }
@@ -360,25 +396,44 @@ internal sealed partial class FieldUpdater
         return note?.Mark;
     }
 
+    /// <summary>
+    /// The text of the nearest paragraph with the style at or before the field, or the first after it; with \n, \s, \r or
+    /// \w, that paragraph's number. Null, keeping the stored result, when there is none to give.
+    /// </summary>
     private string? StyleRef(Field field, FieldCode code)
     {
-        if (code.Arguments.Count == 0)
+        if (code.Arguments.Count == 0 || FindStyle(code.Arguments[0]) is not { } style || field.Start.Paragraph is not { } here)
         {
             return null;
         }
 
-        string name = code.Arguments[0];
-        Style? style = document.Styles[name] ?? document.Styles.GetByName(name);
-        if (style is null || field.Start.Paragraph is not { } here)
+        paragraphs ??= new BodyParagraphs(document);
+        if (paragraphs.Nearest(style, here) is not { } found)
         {
             return null;
         }
 
-        List<Paragraph> paragraphs = [.. document.Descendants<Paragraph>().Where(p => p.OwnerStory is Body)];
-        int index = paragraphs.IndexOf(here);
-        IEnumerable<Paragraph> before = index >= 0 ? paragraphs.Take(index + 1).Reverse() : paragraphs;
-        Paragraph? found = before.FirstOrDefault(p => p.Style == style) ?? paragraphs.FirstOrDefault(p => p.Style == style);
-        return found is null ? null : VisibleText(found);
+        bool own = code.Has("\\N") || code.Has("\\S");
+        bool full = code.Has("\\R") || code.Has("\\W");
+        if (!own && !full)
+        {
+            return VisibleText(found);
+        }
+
+        // \t drops the words of a number, such as "Chapter", which is not worked out here.
+        if (paragraphs.Number(found) is not { } number || (code.Has("\\T") && number.Label.Any(char.IsLetter)) || (full && !number.Full))
+        {
+            return null;
+        }
+
+        return number.Label.TrimEnd('.');
+    }
+
+    /// <summary>A STYLEREF argument's style: a digit from 1 to 9 names the heading of that level, else a style id or name.</summary>
+    private Style? FindStyle(string name)
+    {
+        Style? heading = name is [>= '1' and <= '9'] ? document.Styles.GetByName("heading " + name) : null;
+        return heading ?? document.Styles[name] ?? document.Styles.GetByName(name);
     }
 
     /// <summary>
@@ -389,7 +444,7 @@ internal sealed partial class FieldUpdater
     {
         // An IF takes a nested field's result as one operand, whatever spaces and quotes it holds.
         List<(int Start, int Length)>? nested = null;
-        string resolved = kind == FieldKind.If ? field.Resolve(out nested) : field.ResolvedCode;
+        string resolved = kind == FieldKind.If ? field.Resolve(out nested) : field.Code;
         FieldCode code = FieldCode.Parse(resolved, nested);
         string? result;
         if (kind == FieldKind.If)
@@ -401,16 +456,16 @@ internal sealed partial class FieldUpdater
             int equals = resolved.IndexOf('=', StringComparison.Ordinal);
             int switches = resolved.IndexOf('\\', equals + 1);
             string expression = switches < 0 ? resolved[(equals + 1)..] : resolved[(equals + 1)..switches];
-            (double value, string? error, NumberLook look) = FormulaEvaluator.EvaluateWithLook(expression, document, field.Start, Bookmark);
+            (double value, string? error, NumberLook look) = FormulaEvaluator.EvaluateWithLook(expression, document, field.Start, Bookmark, tables ??= []);
             if (error is not null)
             {
-                SetResult(field, error);
+                Write(field, error);
                 return true;
             }
 
             char decimalSymbol = document.Settings.DecimalSymbol;
             result = code.Switch("\\#") is { Length: > 0 } picture ? NumberPicture.Format(value, picture, decimalSymbol) : FormulaEvaluator.FormatDefault(value, decimalSymbol, look);
-            SetResult(field, code.ApplyGeneralFormat(result));
+            Write(field, code.ApplyGeneralFormat(result));
             return true;
         }
 
@@ -424,7 +479,7 @@ internal sealed partial class FieldUpdater
             result = FieldCode.FormatNumber(number, numberPicture);
         }
 
-        SetResult(field, code.ApplyGeneralFormat(result));
+        Write(field, code.ApplyGeneralFormat(result));
         return true;
     }
 
@@ -434,7 +489,8 @@ internal sealed partial class FieldUpdater
     /// </summary>
     private string? If(Field field, FieldCode code)
     {
-        if (code.Arguments.Count < 5)
+        // The false text may be left out: the field then shows nothing when the test fails.
+        if (code.Arguments.Count < 4)
         {
             return null;
         }
@@ -460,10 +516,10 @@ internal sealed partial class FieldUpdater
             ">=" => comparison >= 0,
             _ => false,
         };
-        return truth ? code.Arguments[3] : code.Arguments[4];
+        return truth ? code.Arguments[3] : code.Arguments.Count > 4 ? code.Arguments[4] : "";
 
         // A bookmark's name stands for its text.
-        string Operand(string text) => text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') && Bookmark(text) is { } bookmark ? bookmark.Text.Replace(ControlChar.ParagraphBreak, ' ') : text;
+        string Operand(string text) => text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') && Bookmark(text) is { } bookmark ? BookmarkText(bookmark) : text;
 
         double? Number(string text)
         {
@@ -477,7 +533,7 @@ internal sealed partial class FieldUpdater
                 return null;
             }
 
-            (double result, string? error) = FormulaEvaluator.Evaluate(text, document, field.Start, Bookmark);
+            (double result, string? error) = FormulaEvaluator.Evaluate(text, document, field.Start, Bookmark, tables ??= []);
             return error is null ? result : null;
         }
     }
@@ -501,16 +557,55 @@ internal sealed partial class FieldUpdater
     /// <summary>The bookmark named <paramref name="name"/>, as <see cref="Document.GetBookmark"/> finds it, from one walk of the document.</summary>
     private Bookmark? Bookmark(string name)
     {
-        if (bookmarks is null)
+        bookmarks ??= GatherBookmarks();
+        return bookmarks.TryGetValue(name, out (Bookmark Bookmark, bool[]? Fields) found) ? found.Bookmark : null;
+    }
+
+    /// <summary>A bookmark's text on one line, walking from the bookmark's start rather than from the top of its story.</summary>
+    private string BookmarkText(Bookmark bookmark)
+    {
+        bookmarks ??= GatherBookmarks();
+        string text = bookmarks.TryGetValue(bookmark.Name, out (Bookmark Bookmark, bool[]? Fields) found) && found.Bookmark.Start == bookmark.Start && found.Fields is { } fields && bookmark.End is { } end
+            ? TextRange.Between(bookmark.Start, end, fields)
+            : bookmark.Text;
+        return text.Replace(ControlChar.ParagraphBreak, ' ');
+    }
+
+    /// <summary>
+    /// The first bookmark of each name with, for one whose end follows its start in the same story, the fields its start is
+    /// inside, from one walk of the document.
+    /// </summary>
+    private Dictionary<string, (Bookmark Bookmark, bool[]? Fields)> GatherBookmarks()
+    {
+        Dictionary<(Story?, string), (BookmarkEnd End, int At)> ends = [];
+        List<(BookmarkStart Start, int At, bool[] Fields)> starts = [];
+        FieldLevels levels = default;
+        int at = 0;
+        foreach (Node node in document.Descendants())
         {
-            bookmarks = new(StringComparer.OrdinalIgnoreCase);
-            foreach (Bookmark bookmark in document.GetBookmarks())
+            at++;
+            if (node is BookmarkStart start)
             {
-                bookmarks.TryAdd(bookmark.Name, bookmark);
+                starts.Add((start, at, levels.Snapshot()));
+            }
+            else if (node is BookmarkEnd end)
+            {
+                ends.TryAdd((end.OwnerStory, end.Name), (end, at));
+            }
+            else
+            {
+                levels.See(node);
             }
         }
 
-        return bookmarks.GetValueOrDefault(name);
+        Dictionary<string, (Bookmark, bool[]?)> found = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((BookmarkStart start, int startAt, bool[] fields) in starts)
+        {
+            (BookmarkEnd End, int At) end = ends.GetValueOrDefault((start.OwnerStory, start.Name));
+            found.TryAdd(start.Name, (new Bookmark(start, end.End), end.End is not null && end.At > startAt ? fields : null));
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -586,7 +681,8 @@ internal sealed partial class FieldUpdater
                     depth++;
                     break;
                 case FieldSeparator when depth > 0:
-                    inCode = false;
+                    // A nested field's result is still in the code of a field whose own separator is yet to come.
+                    inCode = codes.Peek();
                     break;
                 case FieldEnd when depth > 0:
                     depth--;
@@ -605,21 +701,77 @@ internal sealed partial class FieldUpdater
     }
 
     /// <summary>
-    /// Replaces a field's result with one run of <paramref name="text"/>, formatted as the old result's first run (Word's
-    /// MERGEFORMAT keeps the formatting much the same way), adding a separator when the field had none.
+    /// Replaces a field's result with <paramref name="text"/>, formatted as the old result's first run (Word's MERGEFORMAT
+    /// keeps the formatting much the same way) and with its character style, adding a separator when the field had none.
+    /// Tabs and breaks in the text become <see cref="Tab"/> and <see cref="Break"/> inlines.
     /// </summary>
     internal static void SetResult(Field field, string text)
     {
-        RunFormat? format = field.ResultNodes.OfType<Run>().FirstOrDefault()?.Format;
-        RunFormat? keep = format is null ? null : CopyOf(format);
-        FieldSeparator separator = ClearResult(field);
-        Run run = new(field.Start.Document, text);
-        if (keep is not null)
+        Run? old = field.ResultNodes.OfType<Run>().FirstOrDefault();
+        RunFormat? keep = old is null ? null : CopyOf(old.Format);
+        CharacterStyle? style = old?.Style;
+        Inline after = ClearResult(field);
+        foreach (Inline inline in TextInlines(field.Start.Document, text, keep, style))
         {
-            run.Format.Apply(keep);
+            Insert(after, inline);
+            after = inline;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="text"/> as inlines: runs, with a <see cref="Tab"/> for each tab and a <see cref="Break"/> for each
+    /// line, page or column break in it (a CR LF pair is one line break). Text without any is one run.
+    /// </summary>
+    internal static IEnumerable<Inline> TextInlines(Document document, string text, RunFormat? format, CharacterStyle? style)
+    {
+        int start = text.AsSpan().IndexOfAny(Breaks);
+        if (start < 0)
+        {
+            yield return NewRun(text);
+            yield break;
         }
 
-        Insert(separator, run);
+        for (int from = 0; from <= text.Length;)
+        {
+            int next = text.AsSpan(from).IndexOfAny(Breaks);
+            int end = next < 0 ? text.Length : from + next;
+            if (end > from)
+            {
+                yield return NewRun(text[from..end]);
+            }
+
+            if (next < 0)
+            {
+                yield break;
+            }
+
+            char c = text[end];
+            Inline special = c switch
+            {
+                '\t' => new Tab(document),
+                '\f' => new Break(document, BreakKind.Page),
+                ControlChar.ColumnBreak => new Break(document, BreakKind.Column),
+                _ => new Break(document, BreakKind.Line),
+            };
+            if (special is Tab tab && (format is not null || style is not null))
+            {
+                tab.Formatting = NewRun("");
+            }
+
+            yield return special;
+            from = end + (c == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+        }
+
+        Run NewRun(string value)
+        {
+            Run run = new(document, value) { Style = style };
+            if (format is not null)
+            {
+                run.Format.Apply(format);
+            }
+
+            return run;
+        }
     }
 
     /// <summary>
