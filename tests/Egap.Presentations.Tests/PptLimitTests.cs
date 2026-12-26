@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 using Egap.Documents;
 using Egap.Documents.Doc;
@@ -121,6 +122,38 @@ public sealed class PptLimitTests
         // 640 elements in all.
         DocumentLimitException error = Assert.Throws<DocumentLimitException>(() => Load(builder, new DocumentLimits { MaxEntries = 10 }));
         Assert.Contains("elements", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The slides' settings (HeadersFootersContainer 3) showing <paramref name="footer"/>.</summary>
+    private static byte[] Footer(string footer) => PptBuilder.Container(0x0FD9, 3,
+        PptBuilder.Record(0x0FDA, [13, 0, 0x20, 0]), PptBuilder.Record(0x0FBA, Encoding.Unicode.GetBytes(footer), 2));
+
+    [Fact]
+    public void ALongFooterIsCutAndCountsWhereverItStands()
+    {
+        const int Places = 10_000;
+        PptBuilder builder = OneSlide();
+        byte[] fields = [.. Enumerable.Range(0, Places).SelectMany(i => PptBuilder.Record(0x0FFA, Ints(i)))];
+        builder.Shapes.Add(Shape(20, PptBuilder.Container(0xF00D, PptBuilder.Record(0x0F9F, Ints(4)), Chars(new string('*', Places)), fields)));
+        builder.Records = (Footer(new string('f', 100_000)), []);
+
+        DocumentLimitException error = Assert.Throws<DocumentLimitException>(() => Load(builder, new DocumentLimits { MaxEntries = 250 }));
+        Assert.Contains("elements", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFooterInSavedDrawingMlIsItsTextNotAField()
+    {
+        const string Body = "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>stand-in</a:t></a:r></a:p></p:txBody></p:sp>";
+        PptBuilder builder = OneSlide();
+        builder.Shapes.Add(Shape(20, PptBuilder.Container(0xF00D, PptBuilder.Record(0x0F9F, Ints(4)), Chars("*"), PptBuilder.Record(0x0FFA, Ints(0))),
+            (0x3A9, Package(RoundShape("").Replace("</p:sp>", Body, StringComparison.Ordinal)))));
+        builder.Records = (Footer(new string('f', 300)), []);
+
+        XElement shape = Load(builder).Slides[0].Shapes.Single(s => s.Name == "Round").Element;
+
+        Assert.DoesNotContain(shape.Descendants(), e => e.Name.LocalName == "fld");
+        Assert.Equal(new string('f', 255), string.Concat(shape.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value)));
     }
 
     [Theory]

@@ -20,6 +20,8 @@ public sealed class OdpWritingDetailTests
     private static readonly XNamespace Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private static readonly XNamespace Smil = "urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0";
     private static readonly XNamespace Meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
+    private static readonly XName Listener = XName.Get("event-listener", "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0");
+    private static readonly XName Href = XName.Get("href", "http://www.w3.org/1999/xlink");
 
     [Fact]
     public void AGradientOfOneSeeThroughColourStaysSeeThrough()
@@ -92,6 +94,43 @@ public sealed class OdpWritingDetailTests
 
         SlideShape kept = Assert.Single(back.Slides[0].Shapes);
         Assert.True(kept.Hidden);
+    }
+
+    [Fact]
+    public void AHiddenGroupStaysHidden()
+    {
+        Presentation deck = Blank(out Slide slide);
+        AutoShape shape = slide.Shapes.AddShape("rect", new ShapeTransform(914400, 914400, 914400, 914400), "Unseen");
+        XElement element = shape.Element;
+        element.ReplaceWith(new XElement(P + "grpSp",
+            new XElement(P + "nvGrpSpPr", new XElement(P + "cNvPr", new XAttribute("id", 9), new XAttribute("name", "G"), new XAttribute("hidden", "1")),
+                new XElement(P + "cNvGrpSpPr"), new XElement(P + "nvPr")),
+            new XElement(P + "grpSpPr"),
+            element));
+
+        byte[] saved = Save(BuildingTests.Reload(deck));
+        SlideShape kept = Assert.Single(Presentation.Load(new MemoryStream(saved)).Slides[0].Shapes);
+
+        // Each shape of the group is on the hidden layer: draw:g takes no draw:layer.
+        XElement group = Part(saved, "content.xml").Descendants(Draw + "g").Single();
+        Assert.Null(group.Attribute(Draw + "layer"));
+        Assert.All(group.Elements(), child => Assert.Equal("Invisible", (string?)child.Attribute(Draw + "layer")));
+        Assert.True(kept.Hidden);
+        Assert.False(Assert.Single(Assert.IsType<GroupShape>(kept).Shapes).Hidden);
+    }
+
+    [Fact]
+    public void ALinkToASlideOnAMasterIsKept()
+    {
+        Presentation deck = Blank(out Slide slide);
+        SlideMaster master = deck.SlideMasters[0];
+        deck.Package.AddRelationship(master.PartName, PptxNames.SlideRelationship, slide.PartName, "rId99", external: false);
+        AutoShape home = master.Shapes.AddShape("rect", new ShapeTransform(0, 0, 914400, 914400), "Home");
+        home.Element.Descendants(P + "cNvPr").Single().Add(new XElement(A + "hlinkClick", new XAttribute(R + "id", "rId99"), new XAttribute("action", "ppaction://hlinksldjump")));
+
+        XDocument styles = Part(Save(deck), "styles.xml");
+
+        Assert.Contains(styles.Descendants(Listener), e => ((string?)e.Attribute(Href))?.StartsWith('#') == true);
     }
 
     [Fact]
@@ -243,6 +282,15 @@ public sealed class OdpWritingDetailTests
     [InlineData("#,##0.0,,\"M\"")]
     [InlineData("$#,##0")]
     [InlineData("\"kr \"0.00")]
+    [InlineData("0.00E+00")]
+    [InlineData("##0.0E+0")]
+    [InlineData("0E-00")]
+    [InlineData("# ?/?")]
+    [InlineData("# ??/??")]
+    [InlineData("?/8")]
+    [InlineData("000-0000")]
+    [InlineData("General\" kg\"")]
+    [InlineData("\"$\"General")]
     public void AnAxisKeepsItsNumberFormat(string code)
     {
         Chart chart = Chart.Create(ChartType.Column);
@@ -253,6 +301,19 @@ public sealed class OdpWritingDetailTests
 
         // Quotes around a single sign may go; the parts stay.
         Assert.Equal(code.Replace("\"", "", StringComparison.Ordinal), back?.Replace("\"", "", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("0 %")]
+    [InlineData("(0%)")]
+    [InlineData("0%\" share\"")]
+    public void APercentSignAmongTextStillShowsPercentages(string code)
+    {
+        Chart chart = Chart.Create(ChartType.Column);
+        chart.Plots[0].Series.Add([0.25, 0.5], ["a", "b"], "One");
+        chart.Axes.Single(a => a.Kind == ChartAxisKind.Value).NumberFormat = code;
+
+        Assert.Equal(code, Charted(Reload(Deck(chart))).Axes.Single(a => a.Kind == ChartAxisKind.Value).NumberFormat);
     }
 
     [Fact]

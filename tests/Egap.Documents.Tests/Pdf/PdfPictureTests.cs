@@ -1,7 +1,11 @@
+using Egami.Drawing;
+
 using Egap.Documents.Layout;
 using Egap.Documents.Pdf;
 using Egap.Documents.Reports;
 using Egap.Pdf;
+
+using Path = System.IO.Path;
 
 namespace Egap.Documents.Tests.Pdf;
 
@@ -61,6 +65,41 @@ public sealed class PdfPictureTests
         paragraph.Format.LineSpacingRule = LineSpacingRule.Multiple;
         paragraph.Format.LineSpacing = 1;
         return document;
+    }
+
+    [Theory]
+    [InlineData(null, "image/jpeg")]
+    [InlineData(1, "image/jpeg")]
+    [InlineData(0, "image/png")]
+    public void AStoredJpegWhoseColorTransformIsOffIsDecoded(int? transform, string type)
+    {
+        using Egami.Raster<Egami.Pixels.Rgb8> raster = Egami.Raster.Create<Egami.Pixels.Rgb8>(8, 8, new Egami.Pixels.Rgb8(200, 40, 40));
+        using MemoryStream jpeg = new();
+        raster.Save(jpeg, Egami.Formats.Jpeg.JpegFormat.Info);
+        byte[] bytes = Hello(
+            (pdf, page) =>
+            {
+                PdfStream image = new();
+                image.SetDecodedBytes(jpeg.ToArray(), compress: false);
+                image.Dictionary["Type"] = PdfName.Get("XObject");
+                image.Dictionary["Subtype"] = PdfName.Get("Image");
+                image.Dictionary["Width"] = new PdfInteger(8);
+                image.Dictionary["Height"] = new PdfInteger(8);
+                image.Dictionary["ColorSpace"] = PdfName.Get("DeviceRGB");
+                image.Dictionary["BitsPerComponent"] = new PdfInteger(8);
+                image.Dictionary["Filter"] = PdfName.Get("DCTDecode");
+                if (transform is int value)
+                {
+                    image.Dictionary["DecodeParms"] = new PdfDictionary { ["ColorTransform"] = new PdfInteger(value) };
+                }
+
+                page.Resources = new PdfDictionary { ["XObject"] = new PdfDictionary { ["Im"] = pdf.Objects.Add(image) } };
+            },
+            "q 100 0 0 100 100 100 cm /Im Do Q");
+        using PdfDocument made = PdfDocument.Open(new MemoryStream(bytes));
+        PdfImage stored = made.Pages[0].GetImages()[0].Image;
+
+        Assert.Equal(type, Egap.Documents.Pdf.ScenePictures.Stored(stored)?.ContentType);
     }
 
     /// <summary>Every XObject a page draws, forms' own included, with its subtype.</summary>

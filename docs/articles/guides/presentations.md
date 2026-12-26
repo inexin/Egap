@@ -678,8 +678,9 @@ each slide, in the order the page paints them:
   default). A larger figure is one picture of the page over its box, without its text: SVG, which scales cleanly, with a
   PNG beside it at `FigureResolution` (200 dpi by default) for viewers without SVG. A drawing shapes cannot hold (a
   blend mode or soft mask, a clip of another shape that cuts it, a pattern of another kind, a nonzero fill PowerPoint
-  would fill otherwise, or one of more than 20,000 parts) is a PNG picture of its box. A slide with more than 64 clipped or
-  blended shapes has its drawings as one picture, and past 64 such images the rest are placed as stored. A slide holds no more than 2,000 shapes, counting those in groups,
+  would fill otherwise, or one of more than 20,000 parts) is a PNG picture of its box. A slide that needs more than 64
+  such drawn pictures has its drawings as one picture; past 64 clipped or blended images, the rest are placed as stored.
+  A slide holds no more than 2,000 shapes, counting those in groups,
   so PowerPoint stays quick: past that its largest figures are pictures, and if the shapes outside figures are still too
   many, the page's drawings are one picture under the text;
 

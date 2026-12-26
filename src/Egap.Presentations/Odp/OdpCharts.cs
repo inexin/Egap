@@ -27,6 +27,15 @@ internal static partial class OdpCharts
     /// <summary>The most levels of category labels read.</summary>
     private const int MaxLevels = 16;
 
+    /// <summary>The columns of a chart's data table that are read: an x, a y and a size for each series, and the categories in their levels.</summary>
+    private const int MaxColumns = (MaxSeries * 3) + 1 + MaxLevels;
+
+    /// <summary>The columns a row holds before each more counts against the chart data limit.</summary>
+    private const int FreeColumns = MaxSeries + 1 + MaxLevels;
+
+    /// <summary>The characters of a text copied into a chart that count as one more point.</summary>
+    private const int CharactersPerPoint = 32;
+
     /// <summary>The empty cells a range may name past the table's own rows.</summary>
     private const int MinRangeRows = 4000;
 
@@ -563,18 +572,33 @@ internal static partial class OdpCharts
                 switch (part.Name.LocalName)
                 {
                     case "number":
+                        AppendNumber(code, part);
+                        break;
+                    case "scientific-number":
                         {
-                            int decimals = int.TryParse(part.Attr(NumberNs, "decimal-places"), out int d) ? Math.Clamp(d, 0, 15) : 0;
-                            code.Append(part.Attr(NumberNs, "grouping") == "true" ? "#,##0" : "0");
-                            if (decimals > 0)
+                            int zeros = Digits(part, "min-integer-digits", 1);
+                            code.Append('#', Math.Max(0, Digits(part, "exponent-interval", 0) - zeros)).Append('0', zeros);
+                            AppendDecimals(code, Digits(part, "decimal-places", 0));
+                            code.Append('E').Append(part.Attr(NumberNs, "forced-exponent-sign") == "false" ? '-' : '+').Append('0', Digits(part, "min-exponent-digits", 2));
+                            break;
+                        }
+
+                    case "fraction":
+                        {
+                            if (part.Attr(NumberNs, "min-integer-digits") is not null)
                             {
-                                code.Append('.').Append('0', decimals);
+                                int zeros = Digits(part, "min-integer-digits", 0);
+                                code.Append(zeros == 0 ? "#" : new string('0', zeros)).Append(' ');
                             }
 
-                            // A number shown in thousands (number:display-factor) takes a comma for each thousand.
-                            if (double.TryParse(part.Attr(NumberNs, "display-factor"), NumberStyles.Float, CultureInfo.InvariantCulture, out double factor) && factor >= 1000)
+                            code.Append('?', Math.Max(1, Digits(part, "min-numerator-digits", 1))).Append('/');
+                            if (int.TryParse(part.Attr(NumberNs, "denominator-value"), NumberStyles.None, CultureInfo.InvariantCulture, out int denominator) && denominator > 0)
                             {
-                                code.Append(',', (int)Math.Clamp(Math.Round(Math.Log10(factor) / 3), 0, 5));
+                                code.Append(denominator.ToString(CultureInfo.InvariantCulture));
+                            }
+                            else
+                            {
+                                code.Append('?', Math.Max(1, Digits(part, "min-denominator-digits", 1)));
                             }
 
                             break;
@@ -605,14 +629,95 @@ internal static partial class OdpCharts
                         code.Append("AM/PM");
                         break;
                     case "text":
-                        string literal = part.Value;
-                        code.Append(literal is "%" or "." or "," or "-" or "/" or ":" or " " or "$" or "+" or "(" or ")" ? literal : "\"" + literal.Replace("\"", "", StringComparison.Ordinal) + "\"");
-                        break;
+                        {
+                            // In a percentage style, the percent sign is the one that multiplies; elsewhere it is text.
+                            string literal = part.Value;
+                            int percent = style.Name.LocalName == "percentage-style" ? literal.IndexOf('%', StringComparison.Ordinal) : -1;
+                            if (percent < 0)
+                            {
+                                AppendLiteral(code, literal);
+                                break;
+                            }
+
+                            AppendLiteral(code, literal[..percent]);
+                            code.Append('%');
+                            AppendLiteral(code, literal[(percent + 1)..]);
+                            break;
+                        }
                 }
             }
 
             string result = code.ToString();
-            return result is "" or "0" ? null : result;
+            return result is "" or "0" or "General" ? null : result;
+        }
+
+        /// <summary>The digits an attribute of a data style counts, at most 30.</summary>
+        private static int Digits(XElement part, string name, int fallback) =>
+            int.TryParse(part.Attr(NumberNs, name), NumberStyles.None, CultureInfo.InvariantCulture, out int count) ? Math.Min(count, 30) : fallback;
+
+        private static void AppendDecimals(System.Text.StringBuilder code, int decimals)
+        {
+            if (decimals > 0)
+            {
+                code.Append('.').Append('0', Math.Min(decimals, 15));
+            }
+        }
+
+        private static void AppendLiteral(System.Text.StringBuilder code, string literal)
+        {
+            if (literal.Length > 0)
+            {
+                code.Append(literal is "." or "," or "-" or "/" or ":" or " " or "$" or "+" or "(" or ")" ? literal : "\"" + literal.Replace("\"", "", StringComparison.Ordinal) + "\"");
+            }
+        }
+
+        /// <summary>A number:number as a format code: its digits, grouping, the text among them and its scale.</summary>
+        private static void AppendNumber(System.Text.StringBuilder code, XElement part)
+        {
+            bool grouping = part.Attr(NumberNs, "grouping") == "true";
+            double.TryParse(part.Attr(NumberNs, "display-factor"), NumberStyles.Float, CultureInfo.InvariantCulture, out double factor);
+            List<XElement> embedded = [.. part.Elements(NumberNs + "embedded-text")];
+            if (part.Attr(NumberNs, "decimal-places") is null && !grouping && !(factor >= 1000) && embedded.Count == 0)
+            {
+                code.Append("General");
+                return;
+            }
+
+            if (embedded.Count == 0)
+            {
+                code.Append(grouping ? "#,##0" : new string('0', Math.Max(1, Digits(part, "min-integer-digits", 1))));
+            }
+            else
+            {
+                // Each text stands before as many whole digits as its position says.
+                int zeros = Math.Max(1, Digits(part, "min-integer-digits", 1));
+                int most = embedded.Max(e => Digits(e, "position", 0));
+                int digits = Math.Max(zeros, most + (most >= zeros ? 1 : 0));
+                for (int left = digits; left >= 0; left--)
+                {
+                    foreach (XElement text in embedded.Where(e => Digits(e, "position", 0) == left))
+                    {
+                        AppendLiteral(code, text.Value);
+                    }
+
+                    if (left > 0)
+                    {
+                        code.Append(left > zeros ? '#' : '0');
+                        if (grouping && left > 1 && left % 3 == 1)
+                        {
+                            code.Append(',');
+                        }
+                    }
+                }
+            }
+
+            AppendDecimals(code, Digits(part, "decimal-places", 0));
+
+            // A number shown in thousands takes a comma for each thousand.
+            if (factor >= 1000)
+            {
+                code.Append(',', (int)Math.Clamp(Math.Round(Math.Log10(factor) / 3), 0, 5));
+            }
         }
 
         private static string Ticks(IReadOnlyDictionary<XName, string> props, string kind)
@@ -627,6 +732,7 @@ internal static partial class OdpCharts
         {
             string? styleName = title.Attr(ChartNs, "style-name");
             string text = string.Join("\n", title.Elements(TextNs + "p").Select(p => p.Value));
+            context.CountChartData(text.Length / CharactersPerPoint);
             XElement defRPr = RunProperties(styleName, "defRPr");
             List<XElement> paragraphs = [.. text.Split('\n').Select(line =>
                 new XElement(A + "p", new XElement(A + "pPr", new XElement(defRPr)), new XElement(A + "r", RunProperties(styleName, "rPr"), new XElement(A + "t", line))))];
@@ -754,7 +860,7 @@ internal static partial class OdpCharts
             {
                 if (cells.Texts[i] is { } text)
                 {
-                    context.CountChartData();
+                    CountText(text);
                     cache.Add(new XElement(C + "pt", new XAttribute("idx", i), new XElement(C + "v", text)));
                 }
             }
@@ -773,7 +879,7 @@ internal static partial class OdpCharts
                 {
                     if (cells.Texts[(row * cells.Columns) + column] is { Length: > 0 } text)
                     {
-                        context.CountChartData();
+                        CountText(text);
                         level.Add(new XElement(C + "pt", new XAttribute("idx", row), new XElement(C + "v", text)));
                     }
                 }
@@ -783,6 +889,9 @@ internal static partial class OdpCharts
 
             return new XElement(C + "multiLvlStrRef", new XElement(C + "f", cells.Formula), cache);
         }
+
+        /// <summary>Counts a text copied into a chart's cache, a long one as several points.</summary>
+        private void CountText(string text) => context.CountChartData(1 + (text.Length / CharactersPerPoint));
 
         private XElement NumberReference(Cells cells)
         {
@@ -886,11 +995,25 @@ internal static partial class OdpCharts
                     int repeat = Math.Clamp(int.TryParse(cell.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 100);
                     double? value = cell.Attr(OfficeNs, "value-type") is "float" or "percentage" or "currency" ? Number(cell.Attr(OfficeNs, "value")) : null;
                     string? text = cell.Elements(TextNs + "p").Any() ? string.Join("\n", cell.Elements(TextNs + "p").Select(p => p.Value)) : value?.ToString(CultureInfo.InvariantCulture);
-                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1 + MaxLevels; i++)
+                    int fits = Math.Min(repeat, MaxColumns - cells.Count);
+                    for (int i = 0; i < fits; i++)
                     {
                         cells.Add((value, text));
                     }
+
+                    if (fits < repeat && text is not null)
+                    {
+                        context.Warn("A chart's data table has more columns than are read; the rest are left out.");
+                    }
                 }
+
+                // Blanks at a row's end are as good as none.
+                while (cells.Count > 0 && cells[^1] is (null, null))
+                {
+                    cells.RemoveAt(cells.Count - 1);
+                }
+
+                context.CountChartData(Math.Max(0, cells.Count - FreeColumns));
 
                 for (int i = 0; i < repeatRows && rows.Count <= ChartData.MaxPoints; i++)
                 {

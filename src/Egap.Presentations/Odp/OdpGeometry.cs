@@ -401,10 +401,11 @@ internal static class OdpGeometry
 
         bool HasNumber() => i < tokens.Count && !(tokens[i].Length == 1 && char.IsAsciiLetter(tokens[i][0]));
 
-        // An arc's flags are one digit each and need nothing after them (SVG 1.1, 8.3.9): "0110 10" is 0, 1 and 10 10.
-        bool Flag()
+        // An arc's flags are one digit each and need nothing after them (SVG 1.1, 8.3.9): "0110 10" is 0, 1 and 10 10, and
+        // after the second even a point starts the next number: "00.5.5" is 0, 0, .5 and .5.
+        bool Flag(bool second = false)
         {
-            if (i < tokens.Count && tokens[i] is ['0' or '1', ..] token && (token.Length == 1 || token[1] != '.'))
+            if (i < tokens.Count && tokens[i] is ['0' or '1', ..] token && (token.Length == 1 || second || token[1] != '.'))
             {
                 if (token.Length == 1)
                 {
@@ -514,7 +515,7 @@ internal static class OdpGeometry
                 case 'A':
                     {
                         double rx = Math.Abs(Next()), ry = Math.Abs(Next()), rotation = Next();
-                        bool large = Flag(), sweep = Flag();
+                        bool large = Flag(), sweep = Flag(second: true);
                         double x = ox + Next(), y = oy + Next();
                         SvgArc(ops, cx, cy, rx, ry, rotation, large, sweep, x, y);
                         cx = x;
@@ -523,7 +524,12 @@ internal static class OdpGeometry
                     }
 
                 case 'Z':
-                    ops.Add(new('Z', []));
+                    // A path that closes before it has a point has nothing to close.
+                    if (ops.Count > 0)
+                    {
+                        ops.Add(new('Z', []));
+                    }
+
                     cx = sx;
                     cy = sy;
                     break;
