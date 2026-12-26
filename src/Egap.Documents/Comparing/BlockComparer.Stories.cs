@@ -22,6 +22,10 @@ internal sealed partial class BlockComparer
     {
         List<(Section A, Section B, Section Target)> pairs = sectionPairs
             ?? [.. Enumerable.Range(0, Math.Min(a.Sections.Count, b.Sections.Count)).Select(k => (a.Sections[k], b.Sections[k], result.Sections[k]))];
+        // Gathered before any story changes: a side without a story of its own shows the one it inherits, and so does the
+        // result, which then gets that content to mark its changes in.
+        List<(IReadOnlyList<Block> A, IReadOnlyList<Block> B, HeaderFooter Target)> stories = [];
+        List<(HeaderFooter Target, List<Block> Blocks)> filled = [];
         foreach ((Section sectionA, Section sectionB, Section sectionTarget) in pairs)
         {
             foreach (HeaderFooterKind kind in Enum.GetValues<HeaderFooterKind>())
@@ -32,10 +36,53 @@ internal sealed partial class BlockComparer
                     continue;
                 }
 
+                storyA ??= Inherited(a, sectionA, kind);
+                storyB ??= Inherited(b, sectionB, kind);
+                bool added = sectionTarget.HeadersFooters[kind] is null;
                 HeaderFooter target = sectionTarget.HeadersFooters.GetOrAdd(kind);
-                CompareContainer(storyA?.Blocks ?? (IEnumerable<Block>)[], storyB?.Blocks ?? (IEnumerable<Block>)[], target.Blocks);
+                IReadOnlyList<Block> blocksA = storyA is null ? [] : [.. storyA.Blocks];
+                IReadOnlyList<Block> blocksB = storyB is null ? [] : [.. storyB.Blocks];
+                if (added && (baseIsRevised ? storyB : storyA) is { } inherited)
+                {
+                    List<Block> copies = [.. inherited.Blocks.Select(block => (Block)block.Clone())];
+                    filled.Add((target, copies));
+                    if (baseIsRevised)
+                    {
+                        blocksB = copies;
+                    }
+                    else
+                    {
+                        blocksA = copies;
+                    }
+                }
+
+                stories.Add((blocksA, blocksB, target));
             }
         }
+
+        foreach ((HeaderFooter target, List<Block> copies) in filled)
+        {
+            Replace(target.Blocks, copies);
+        }
+
+        foreach ((IReadOnlyList<Block> blocksA, IReadOnlyList<Block> blocksB, HeaderFooter target) in stories)
+        {
+            CompareContainer(blocksA, blocksB, target.Blocks);
+        }
+    }
+
+    /// <summary>The story of <paramref name="kind"/> a section without one shows: that of the nearest section before it.</summary>
+    private static HeaderFooter? Inherited(Document document, Section section, HeaderFooterKind kind)
+    {
+        for (int i = document.Sections.IndexOf(section) - 1; i >= 0; i--)
+        {
+            if (document.Sections[i].HeadersFooters[kind] is { } story)
+            {
+                return story;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -62,6 +109,7 @@ internal sealed partial class BlockComparer
         Dictionary<int, OpenRange> open = [];
         Dictionary<int, ClosedRange> ranges = [];
         List<Comment> comments = [];
+        Dictionary<Paragraph, Dictionary<Inline, int>> positions = [];
 
         // The runs' text while any range is open, its hash so far, and the same text paragraph by paragraph for the paragraphs
         // ranges start in; where the run of the last paragraph's text began.
@@ -82,7 +130,7 @@ internal sealed partial class BlockComparer
                         starts[first] = head = new StringBuilder();
                     }
 
-                    open[start.CommentId] = new OpenRange(first, head?.Length ?? 0, text.Length, hash);
+                    open[start.CommentId] = new OpenRange(first, head?.Length ?? 0, text.Length, hash, PlaceIn(positions, first, start));
                     break;
                 case CommentRangeEnd end when open.Remove(end.CommentId, out OpenRange range):
                     Paragraph? last = end.GetAncestor<Paragraph>();
@@ -90,7 +138,7 @@ internal sealed partial class BlockComparer
                     int tailAt = last != range.Start && reached == last ? Math.Max(currentAt, range.At) : text.Length;
                     int headEnd = range.Start is not null ? starts[range.Start].Length : 0;
                     int length = text.Length - range.At;
-                    ranges[end.CommentId] = new ClosedRange(range.Start, last, range.HeadAt, headEnd, tailAt, text.Length, length, hash - (range.Hash * Power(length)));
+                    ranges[end.CommentId] = new ClosedRange(range.Start, last, range.HeadAt, headEnd, tailAt, text.Length, length, hash - (range.Hash * Power(length)), range.Place);
                     break;
                 case Run run when open.Count > 0 && run.GetAncestor<Comment>() is null:
                     Paragraph? paragraph = run.GetAncestor<Paragraph>();
@@ -128,7 +176,7 @@ internal sealed partial class BlockComparer
             if (!ranges.TryGetValue(comment.Id, out ClosedRange found))
             {
                 Paragraph? at = comment.GetAncestor<Paragraph>();
-                list.Add(new CommentRead(comment, new CommentKey(0, 0, said), at, at, default, default));
+                list.Add(new CommentRead(comment, new CommentKey(0, 0, said), at, at, default, default, PlaceIn(positions, at, comment)));
                 continue;
             }
 
@@ -144,10 +192,40 @@ internal sealed partial class BlockComparer
             }
 
             ReadOnlyMemory<char> tail = found.Last == found.Start ? head : all.AsMemory(found.TailAt, found.TailEnd - found.TailAt);
-            list.Add(new CommentRead(comment, new CommentKey(found.Length, found.Hash, said), found.Start, found.Last, head, tail));
+            list.Add(new CommentRead(comment, new CommentKey(found.Length, found.Hash, said), found.Start, found.Last, head, tail, found.Place));
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// Where <paramref name="mark"/> stands in its paragraph's text, read once for each paragraph; 0 outside a paragraph.
+    /// </summary>
+    private static int PlaceIn(Dictionary<Paragraph, Dictionary<Inline, int>> positions, Paragraph? paragraph, Inline mark)
+    {
+        if (paragraph is null)
+        {
+            return 0;
+        }
+
+        if (!positions.TryGetValue(paragraph, out Dictionary<Inline, int>? places))
+        {
+            positions[paragraph] = places = [];
+            (_, List<(int Index, int Start, int Length, bool Splittable)> spans) = Spans(paragraph.Inlines);
+            foreach ((int index, int start, _, _) in spans)
+            {
+                places[paragraph.Inlines[index]] = start;
+            }
+        }
+
+        // A mark inside a hyperlink or another inline stands where that does.
+        Node node = mark;
+        while (node.Parent is Inline outer)
+        {
+            node = outer;
+        }
+
+        return places.GetValueOrDefault((Inline)node);
     }
 
     /// <summary><see cref="HashBase"/> to the power of <paramref name="exponent"/>, modulo 2 to the 64th.</summary>
@@ -167,8 +245,8 @@ internal sealed partial class BlockComparer
 
     /// <summary>
     /// Gives the result (built on the original) the revised document's comments: those only in the original are removed with
-    /// their range, those only in the revised document are added at the same anchor text, or at the end of the paragraph that
-    /// holds it when the text is not found. Runs once the result's changes are marked.
+    /// their range, those only in the revised document are added at the same anchor text (the occurrence nearest to where it
+    /// was), or at the end of the paragraph that holds it when the text is not found. Runs once the result's changes are marked.
     /// </summary>
     private void PlaceComments()
     {
@@ -217,6 +295,20 @@ internal sealed partial class BlockComparer
             }
         }
 
+        // The list of tracked nodes each run and paragraph mark is in, so a run cut in two stays in its change whole.
+        Dictionary<(Node, TrackedChangeTarget), List<TrackedChange>>? trackedIn = null;
+        if (added.Count > 0)
+        {
+            trackedIn = [];
+            foreach (DocumentChange change in changes)
+            {
+                foreach (TrackedChange tracked in change.Tracked)
+                {
+                    trackedIn.TryAdd((tracked.Node, tracked.Target), change.Tracked);
+                }
+            }
+        }
+
         foreach (CommentRead read in added)
         {
             Paragraph? first = Placed(read.Start), last = Placed(read.End);
@@ -235,8 +327,8 @@ internal sealed partial class BlockComparer
             if (first is null || last is null || first == last)
             {
                 Paragraph target = (first ?? last)!;
-                (int start, int end) = Anchor(target, (first is null ? read.Tail : read.Head).Span);
-                Revise(target, copy, rangeEnd, rangeStart);
+                (int start, int end) = Anchor(target, (first is null ? read.Tail : read.Head).Span, read.Place, trackedIn!);
+                Revise(target, trackedIn!, copy, rangeEnd, rangeStart);
                 target.Inlines.Insert(end, copy);
                 target.Inlines.Insert(end, rangeEnd);
                 target.Inlines.Insert(start, rangeStart);
@@ -245,12 +337,12 @@ internal sealed partial class BlockComparer
             {
                 // A range over paragraphs: it starts where the start paragraph ends with the range's text there, and ends
                 // where the end paragraph starts with it.
-                int end = Position(last, read.Tail.Span, atEnd: false);
-                Revise(last, copy, rangeEnd, null);
+                int end = Position(last, read.Tail.Span, atEnd: false, trackedIn!);
+                Revise(last, trackedIn!, copy, rangeEnd, null);
                 last.Inlines.Insert(end, copy);
                 last.Inlines.Insert(end, rangeEnd);
-                int start = Position(first, read.Head.Span, atEnd: true);
-                Revise(first, rangeStart, null, null);
+                int start = Position(first, read.Head.Span, atEnd: true, trackedIn!);
+                Revise(first, trackedIn!, rangeStart, null, null);
                 first.Inlines.Insert(start, rangeStart);
             }
         }
@@ -270,22 +362,28 @@ internal sealed partial class BlockComparer
     }
 
     /// <summary>In an inserted paragraph, gives comment marks its insertion, so they go with it when it is rejected.</summary>
-    private static void Revise(Paragraph paragraph, Inline first, Inline? second, Inline? third)
+    private static void Revise(Paragraph paragraph, Dictionary<(Node, TrackedChangeTarget), List<TrackedChange>> trackedIn, Inline first, Inline? second, Inline? third)
     {
         if (paragraph.MarkRevision is { Removes: false } inserted)
         {
-            first.Revision = inserted;
-            second?.Revision = inserted;
-            third?.Revision = inserted;
+            trackedIn.TryGetValue((paragraph, TrackedChangeTarget.ParagraphMark), out List<TrackedChange>? change);
+            foreach (Inline? mark in (ReadOnlySpan<Inline?>)[first, second, third])
+            {
+                if (mark is not null)
+                {
+                    mark.Revision = inserted;
+                    change?.Add(new TrackedChange(mark, TrackedChangeTarget.Node));
+                }
+            }
         }
     }
 
     /// <summary>
-    /// Where a comment's range starts and ends among a result paragraph's inlines: around the first place
-    /// <paramref name="anchor"/> stands in the paragraph's revised text, splitting runs as needed, else empty at the
-    /// paragraph's end.
+    /// Where a comment's range starts and ends among a result paragraph's inlines: around the place
+    /// <paramref name="anchor"/> stands in the paragraph's revised text nearest to <paramref name="place"/>, splitting runs
+    /// as needed; without an anchor text, empty at that place; else empty at the paragraph's end.
     /// </summary>
-    private (int Start, int End) Anchor(Paragraph paragraph, ReadOnlySpan<char> anchor)
+    private (int Start, int End) Anchor(Paragraph paragraph, ReadOnlySpan<char> anchor, int place, Dictionary<(Node, TrackedChangeTarget), List<TrackedChange>> trackedIn)
     {
         NodeCollection<Inline> inlines = paragraph.Inlines;
         if (anchor.Length > 0 && anchorWork > 0)
@@ -294,22 +392,43 @@ internal sealed partial class BlockComparer
 
             // The text is put together and searched for each comment, a long one that repeats at a cost that grows with both.
             anchorWork -= text.Length + ((long)text.Length * Math.Clamp(text.Length - anchor.Length, 0, anchor.Length) / 256);
-            int at = anchorWork > 0 ? text.AsSpan().IndexOf(anchor, StringComparison.Ordinal) : -1;
-            if (at >= 0 && Cut(inlines, spans, at + anchor.Length, out int end, out _) && Cut(inlines, spans, at, out int start, out bool split))
+            int at = anchorWork > 0 ? Nearest(text, anchor, place) : -1;
+            if (at >= 0 && Cut(inlines, spans, at + anchor.Length, trackedIn, out int end, out _)
+                && Cut(inlines, Spans(inlines).Spans, at, trackedIn, out int start, out bool split))
             {
                 // Cutting the start's run in two puts one more inline before the end.
                 return (start, split && start <= end ? end + 1 : end);
             }
         }
 
+        else if (anchor.Length == 0 && anchorWork > 0)
+        {
+            (string text, List<(int Index, int Start, int Length, bool Splittable)> spans) = Spans(inlines);
+            anchorWork -= text.Length + inlines.Count;
+            if (Cut(inlines, spans, Math.Min(place, text.Length), trackedIn, out int index, out _))
+            {
+                return (index, index);
+            }
+        }
+
         return (inlines.Count, inlines.Count);
+    }
+
+    /// <summary>Where <paramref name="anchor"/> stands in <paramref name="text"/> nearest to <paramref name="place"/>, or -1.</summary>
+    private static int Nearest(string text, ReadOnlySpan<char> anchor, int place)
+    {
+        place = Math.Clamp(place, 0, text.Length);
+        int after = text.AsSpan(place).IndexOf(anchor, StringComparison.Ordinal);
+        after = after < 0 ? -1 : after + place;
+        int before = text.AsSpan(0, (int)Math.Min((long)place + anchor.Length, text.Length)).LastIndexOf(anchor, StringComparison.Ordinal);
+        return after < 0 || (before >= 0 && place - before <= after - place) ? before : after;
     }
 
     /// <summary>
     /// The index among a result paragraph's inlines where its revised text ends with <paramref name="text"/> (when
     /// <paramref name="atEnd"/>) or starts with it, splitting a run as needed; else the paragraph's end or start.
     /// </summary>
-    private int Position(Paragraph paragraph, ReadOnlySpan<char> text, bool atEnd)
+    private int Position(Paragraph paragraph, ReadOnlySpan<char> text, bool atEnd, Dictionary<(Node, TrackedChangeTarget), List<TrackedChange>> trackedIn)
     {
         NodeCollection<Inline> inlines = paragraph.Inlines;
         if (anchorWork <= 0)
@@ -334,7 +453,7 @@ internal sealed partial class BlockComparer
             return inlines.Count;
         }
 
-        return Cut(inlines, spans, at, out int index, out _) ? index : atEnd ? inlines.Count : 0;
+        return Cut(inlines, spans, at, trackedIn, out int index, out _) ? index : atEnd ? inlines.Count : 0;
     }
 
     /// <summary>A paragraph's revised text, and where each inline that is not deleted stands in it.</summary>
@@ -359,9 +478,12 @@ internal sealed partial class BlockComparer
 
     /// <summary>
     /// The index in <paramref name="inlines"/> where text position <paramref name="position"/> falls between inlines, a run
-    /// cut in two there when it falls inside one; false when it falls inside an inline that cannot be cut.
+    /// cut in two there when it falls inside one, both halves in the run's tracked changes; false when it falls inside an
+    /// inline that cannot be cut.
     /// </summary>
-    private static bool Cut(NodeCollection<Inline> inlines, List<(int Index, int Start, int Length, bool Splittable)> spans, int position, out int index, out bool split)
+    private static bool Cut(
+        NodeCollection<Inline> inlines, List<(int Index, int Start, int Length, bool Splittable)> spans, int position,
+        Dictionary<(Node, TrackedChangeTarget), List<TrackedChange>> trackedIn, out int index, out bool split)
     {
         split = false;
         foreach ((int i, int start, int length, bool splittable) in spans)
@@ -385,6 +507,16 @@ internal sealed partial class BlockComparer
                 tail.Text = run.Text[(position - start)..];
                 run.Text = run.Text[..(position - start)];
                 inlines.Insert(i + 1, tail);
+                foreach (TrackedChangeTarget target in (ReadOnlySpan<TrackedChangeTarget>)[TrackedChangeTarget.Node, TrackedChangeTarget.Format])
+                {
+                    if (trackedIn.TryGetValue((run, target), out List<TrackedChange>? change))
+                    {
+                        int at = change.FindIndex(t => t.Node == run && t.Target == target);
+                        change.Insert(at + 1, new TrackedChange(tail, target));
+                        trackedIn[(tail, target)] = change;
+                    }
+                }
+
                 index = i + 1;
                 split = true;
                 return true;
@@ -403,11 +535,11 @@ internal sealed partial class BlockComparer
     /// <see cref="Head"/> from the range start to the start paragraph's end (the whole anchor when the range is in one
     /// paragraph), <see cref="Tail"/> from the end paragraph's start to the range end.
     /// </summary>
-    private readonly record struct CommentRead(Comment Comment, CommentKey Key, Paragraph? Start, Paragraph? End, ReadOnlyMemory<char> Head, ReadOnlyMemory<char> Tail);
+    private readonly record struct CommentRead(Comment Comment, CommentKey Key, Paragraph? Start, Paragraph? End, ReadOnlyMemory<char> Head, ReadOnlyMemory<char> Tail, int Place);
 
     /// <summary>A comment range being read: the paragraph it starts in, and where it starts in the texts kept.</summary>
-    private readonly record struct OpenRange(Paragraph? Start, int HeadAt, int At, ulong Hash);
+    private readonly record struct OpenRange(Paragraph? Start, int HeadAt, int At, ulong Hash, int Place);
 
     /// <summary>A comment range read to its end: where its text stands in the texts kept, its length and hash.</summary>
-    private readonly record struct ClosedRange(Paragraph? Start, Paragraph? Last, int HeadAt, int HeadEnd, int TailAt, int TailEnd, int Length, ulong Hash);
+    private readonly record struct ClosedRange(Paragraph? Start, Paragraph? Last, int HeadAt, int HeadEnd, int TailAt, int TailEnd, int Length, ulong Hash, int Place);
 }
