@@ -140,7 +140,15 @@ public sealed partial class Worksheet
             throw new InvalidOperationException("The rows a filter shows come in more than one run, so the copy can't go onto the cells it copies.");
         }
 
+        // Every run is checked before the first is written, so a copy that fails changes nothing.
         int row = at.Row;
+        foreach ((int first, int last) in runs)
+        {
+            CheckPaste(new CellMove(this, new RangeAddress(first, range.First.Column, last, range.Last.Column), to, row - first, at.Column - range.First.Column), moving: false);
+            row += last - first + 1;
+        }
+
+        row = at.Row;
         foreach ((int first, int last) in runs)
         {
             RangeAddress run = new(first, range.First.Column, last, range.Last.Column);
@@ -367,13 +375,17 @@ public sealed partial class Worksheet
     {
         foreach (FormulaEntry entry in sheet.formulas.Entries)
         {
-            if (entry.Text.Length > 0 && entry.Attribute("t") is "array" or "dataTable" && !sheet.IsDynamic(entry)
+            if (IsFixedArray(entry) && !sheet.IsDynamic(entry)
                 && RangeAddress.TryParse(entry.Attribute("ref"), out RangeAddress range))
             {
                 yield return range;
             }
         }
     }
+
+    /// <summary>Whether a formula is an array formula or a what-if data table, whose text a file leaves empty.</summary>
+    private static bool IsFixedArray(FormulaEntry entry) =>
+        entry.Attribute("t") switch { "array" => entry.Text.Length > 0, "dataTable" => true, _ => false };
 
     /// <summary>Whether a range has cells both inside an area and outside it.</summary>
     private static bool Partly(RangeAddress range, RangeAddress area) => range.Intersects(area) && !area.Contains(range);
@@ -386,7 +398,9 @@ public sealed partial class Worksheet
     private List<TakenCell> Take(RangeAddress range, CellMove move, bool moving, bool sorting = false)
     {
         List<RangeAddress> spilled = [];
-        foreach (FormulaEntry entry in formulas.Entries)
+
+        // A sort has refused a range with spills, and takes a row at a time, so it does not go over the formulas each time.
+        foreach (FormulaEntry entry in sorting ? [] : formulas.Entries)
         {
             if (IsDynamic(entry) && entry.ArrayRange is { } spill && range.Contains(spill.First))
             {
@@ -399,7 +413,7 @@ public sealed partial class Worksheet
         {
             CellRecord record = store.Get(row, column);
             CellAddress cell = new(row, column);
-            XElement? extra = moving && CellExtras.TryGetValue(Key(row, column), out XElement? e) ? e : null;
+            XElement? extra = (moving || sorting) && CellExtras.TryGetValue(Key(row, column), out XElement? e) ? e : null;
             if (record.Kind != CellKind.Formula)
             {
                 if (spilled.Exists(s => s.Contains(cell) && s.First != cell))
@@ -514,12 +528,13 @@ public sealed partial class Worksheet
             }
 
             store.Set(row, column, record);
+            Changed(row, column);
+
+            // After Changed, which drops what the file kept for the cell that was here.
             if (taken.Extra is { } extra)
             {
                 CellExtras[Key(row, column)] = extra;
             }
-
-            Changed(row, column);
         }
     }
 
@@ -598,6 +613,7 @@ public sealed partial class Worksheet
                     Style = rule.Style,
                     Source = rule.Source is null ? null : new XElement(rule.Source),
                     ReadStyle = rule.ReadStyle,
+                    StatedFlags = rule.StatedFlags,
                     Drawing = rule.Drawing is null ? null : new XElement(rule.Drawing),
                 };
                 copied.FormulaList.AddRange(rule.FormulaList.Select(f => Carried(f, anchor, ranges[0].First, move, moving)!));

@@ -89,8 +89,8 @@ markers, plot groupings or manual layouts, and a `c:` chart has no bins or subto
 
 ## Making a chart
 
-`AddChart` reads a range: a first row of text gives the names, leading text columns the categories and each other column a
-series. A scatter chart takes its X values from the first column, and a bubble chart reads X, then Y and size for each series.
+`AddChart` reads a range: leading text columns give the categories and each other column a series. The first row gives the
+series their names when one of them has text there, or when the top left cell is empty. A scatter chart takes its X values from the first column, and a bubble chart reads X, then Y and size for each series.
 
 ```csharp
 using Egap.Documents.Charts;

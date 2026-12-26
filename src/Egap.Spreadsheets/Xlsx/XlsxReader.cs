@@ -146,7 +146,7 @@ internal static class XlsxReader
     {
         try
         {
-            return book.Worksheets.Add(string.IsNullOrEmpty(name) ? null : name);
+            return book.Worksheets.AddRead(string.IsNullOrEmpty(name) ? null : name);
         }
         catch (ArgumentException e)
         {

@@ -282,7 +282,10 @@ public sealed partial class Worksheet
     {
         int pixels = (int)Math.Round(size * 96 / 72 * zoom);
         double points = Math.Round(pixels * 72 / 96.0 * 2) / 2;
-        return (int)Math.Round(points * 96 / 72) == pixels ? points : points + 0.5;
+        points = (int)Math.Round(points * 96 / 72) == pixels ? points : points + 0.5;
+
+        // A font is from 1 to 409 points, which a zoom may take the size past.
+        return Math.Clamp(points, 1, 409);
     }
 
     /// <summary>A cell's pixels across at a zoom, without the column's padding, as they come to at 100 %.</summary>
@@ -311,44 +314,38 @@ public sealed partial class Worksheet
         List<string> lines = [];
         foreach (string paragraph in text.Replace("\r", "", StringComparison.Ordinal).Split('\n'))
         {
-            int start = 0;
+            int start = 0, length = 8;
             do
             {
+                int fits = LongestFit(paragraph, start, length);
+
                 // An empty line takes a line of its own, however narrow the column.
-                if (paragraph.Length == 0 || Fits(paragraph, start, paragraph.Length))
+                if (fits == paragraph.Length)
                 {
                     lines.Add(paragraph[start..]);
                     break;
                 }
 
+                // The last break the line reaches: a space it stops before, or a hyphen it ends with.
                 int end = -1;
-                for (int i = start; i < paragraph.Length; i++)
+                for (int stop = fits; stop > start; stop--)
                 {
-                    int stop = paragraph[i] == ' ' ? i : paragraph[i] == '-' ? i + 1 : -1;
-                    if (stop < 0)
+                    if (paragraph[stop] == ' ' || paragraph[stop - 1] == '-')
                     {
-                        continue;
-                    }
-
-                    if (!Fits(paragraph, start, stop))
-                    {
+                        end = stop;
                         break;
                     }
-
-                    end = stop;
                 }
 
                 if (end <= start)
                 {
                     // No break fits: the word is cut after the last character that fits, and at least one.
-                    end = start + 1;
-                    while (end < paragraph.Length && paragraph[end] != ' ' && Fits(paragraph, start, end + 1))
-                    {
-                        end++;
-                    }
+                    int space = paragraph.IndexOf(' ', start + 1);
+                    end = Math.Max(start + 1, space < 0 ? fits : Math.Min(fits, space));
                 }
 
                 lines.Add(paragraph[start..end]);
+                length = end - start + 1;
                 start = end;
                 while (start < paragraph.Length && paragraph[start] == ' ')
                 {
@@ -361,6 +358,40 @@ public sealed partial class Worksheet
         return lines;
 
         bool Fits(string paragraph, int from, int to) => Across(paragraph.AsSpan(from, to - from), font, '\0', meter) <= available;
+
+        // Where the longest text from a place that fits ends, found by measuring forward from about as far as a line took,
+        // so that a long paragraph is not measured whole for each of its lines.
+        int LongestFit(string paragraph, int from, int guess)
+        {
+            int good = from, step = guess;
+            while (good < paragraph.Length)
+            {
+                int probe = Math.Min(paragraph.Length, good + step);
+                if (!Fits(paragraph, from, probe))
+                {
+                    int bad = probe;
+                    while (bad - good > 1)
+                    {
+                        int middle = (good + bad) >>> 1;
+                        if (Fits(paragraph, from, middle))
+                        {
+                            good = middle;
+                        }
+                        else
+                        {
+                            bad = middle;
+                        }
+                    }
+
+                    break;
+                }
+
+                good = probe;
+                step *= 2;
+            }
+
+            return good;
+        }
     }
 
     /// <summary>The header rows of the sheet's filter and its tables' filters that cross a column, each as a range of one row.</summary>

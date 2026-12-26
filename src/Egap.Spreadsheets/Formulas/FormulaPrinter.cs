@@ -52,10 +52,10 @@ internal static class FormulaPrinter
     /// As <see cref="Print(ParsedFormula, Func{ReferenceNode, Area?}, Func{FormulaNode, bool}?)"/>, with a new prefix for the
     /// references <paramref name="prefixed"/> gives one for, such as <c>Sheet2!</c>, written in place of the one they have.
     /// </summary>
-    public static string Print(ParsedFormula formula, Func<ReferenceNode, Area?> moved, Func<ReferenceNode, string?> prefixed)
+    public static string Print(ParsedFormula formula, Func<ReferenceNode, Area?> moved, Func<ReferenceNode, string?> prefixed, Func<FormulaNode, bool>? gone = null)
     {
         StringBuilder output = new();
-        new Writer(output, ReferenceStyle.Written, formula.Origin, 0, 0, Stored.No, null, moved, null, prefixed).Node(formula.Root);
+        new Writer(output, ReferenceStyle.Written, formula.Origin, 0, 0, Stored.No, null, moved, gone, prefixed).Node(formula.Root);
         output.Append(formula.Trail);
         return output.ToString();
     }

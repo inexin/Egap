@@ -502,7 +502,7 @@ public sealed class RowColumnEditTests
 
         SheetDrawing drawing = sheet.Drawings.AddChart(RangeAddress.Parse("D2:J12"), ChartType.Column, RangeAddress.Parse("A1:B4"));
         sheet.InsertRows(0);
-        Assert.Contains("$B$3:$B$5", drawing.Chart!.Series[0].Values.Reference, StringComparison.Ordinal);
+        Assert.Contains("$B$2:$B$5", drawing.Chart!.Series[0].Values.Reference, StringComparison.Ordinal);
         Assert.Equal(new CellAddress(2, 3), drawing.From.Cell);
 
         sheet.DeleteColumns(1);

@@ -80,6 +80,12 @@ public sealed class NumberFormatCode
     /// <param name="date1904">Whether dates count from 1904-01-01 rather than 1900-01-01.</param>
     public string Format(CellValue value, CultureInfo? culture = null, bool date1904 = false)
     {
+        // A cell's own text may hold any character, the fill's mark among them, so its fills are left out as it is written.
+        if (value.Kind == CellValueKind.Text)
+        {
+            return FormatText(value.Text, fills: false);
+        }
+
         string text = FormatWithFill(value, culture, date1904);
         int mark = text.IndexOf(FillMark, StringComparison.Ordinal);
         if (mark < 0)
@@ -122,7 +128,8 @@ public sealed class NumberFormatCode
             case CellValueKind.Error:
                 return CellValue.ErrorText(value.Error);
             case CellValueKind.Text:
-                return FormatText(value.Text, culture);
+                // To a renderer the mark means a fill, so a text's own gives way to another control character, drawn alike.
+                return FormatText(value.Text.Replace(FillMark, '\u0002'), fills: true);
             default:
                 // The culture's short date stands in for built-in 14 and 22; formatting it does not look for a stand-in again,
                 // so a culture whose short date is the same code cannot loop.
@@ -174,7 +181,7 @@ public sealed class NumberFormatCode
     /// <summary>The code.</summary>
     public override string ToString() => Code;
 
-    private string FormatText(string text, CultureInfo culture)
+    private string FormatText(string text, bool fills)
     {
         if (TextSection() is not { } section)
         {
@@ -195,7 +202,7 @@ public sealed class NumberFormatCode
                 case TokenKind.Space:
                     output.Append(' ');
                     break;
-                case TokenKind.Fill:
+                case TokenKind.Fill when fills:
                     output.Append(FillMark).Append(token.Text.Length == 1 ? token.Text[0] : ' ');
                     break;
                 case TokenKind.General:
@@ -204,7 +211,6 @@ public sealed class NumberFormatCode
             }
         }
 
-        _ = culture;
         return output.ToString();
     }
 

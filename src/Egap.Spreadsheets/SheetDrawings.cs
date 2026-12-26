@@ -277,7 +277,7 @@ public sealed class SheetDrawingCollection : IReadOnlyList<SheetDrawing>
     }
 
     /// <summary>
-    /// Adds a chart of the cells of <paramref name="data"/>, with a series to each column. A first row of text gives the names;
+    /// Adds a chart of the cells of <paramref name="data"/>, with a series to each column. A first row gives the names when its cells over the series hold text, or its first cell is empty;
     /// the first columns, while they hold text, give the categories, and a scatter or bubble chart takes its X values from the
     /// first column whatever it holds. A bubble chart reads its columns in threes: X, Y and size.
     /// </summary>
@@ -291,18 +291,8 @@ public sealed class SheetDrawingCollection : IReadOnlyList<SheetDrawing>
         SheetDrawing drawing = AddChart(cells, type, threeD);
         Chart chart = drawing.Chart!;
         int firstRow = data.First.Row;
-        bool names = Enumerable.Range(data.First.Column, data.ColumnCount).Any(c => sheet[firstRow, c].ValueKind == CellValueKind.Text);
-        if (names)
-        {
-            firstRow++;
-        }
-
-        if (firstRow > data.Last.Row)
-        {
-            firstRow = data.First.Row;
-            names = false;
-        }
-
+        // The columns of categories are told from the second row, where there is one, as the first may hold names.
+        int sample = data.RowCount > 1 ? firstRow + 1 : firstRow;
         int labels = 0;
         if (type is ChartType.Scatter or ChartType.Bubble)
         {
@@ -310,10 +300,19 @@ public sealed class SheetDrawingCollection : IReadOnlyList<SheetDrawing>
         }
         else
         {
-            while (labels < data.ColumnCount - 1 && sheet[firstRow, data.First.Column + labels].ValueKind is CellValueKind.Text or CellValueKind.Empty)
+            while (labels < data.ColumnCount - 1 && sheet[sample, data.First.Column + labels].ValueKind is CellValueKind.Text or CellValueKind.Empty)
             {
                 labels++;
             }
+        }
+
+        // As in Excel, the first row names the series when a series column holds text there, or the top left cell is empty.
+        CellValueKind[] heads = [.. Enumerable.Range(data.First.Column + labels, data.ColumnCount - labels).Select(c => sheet[firstRow, c].ValueKind)];
+        bool names = data.RowCount > 1 && (heads.Contains(CellValueKind.Text)
+            || (sheet[firstRow, data.First.Column].ValueKind == CellValueKind.Empty && heads.Any(k => k != CellValueKind.Empty)));
+        if (names)
+        {
+            firstRow++;
         }
 
         string? categories = labels == 0 ? null : ChartCells.Reference(sheet, new RangeAddress(firstRow, data.First.Column, data.Last.Row, data.First.Column + labels - 1));

@@ -108,11 +108,29 @@ public sealed class ConditionalFormatRule
     /// <summary>The style index the file gave and the style it read there, kept while the style is the same.</summary>
     internal (int Index, CellStyle? Style)? ReadStyle { get; set; }
 
-    /// <summary>The font flags the file's differential format states, true or false, as <see cref="Storage.StyleTable.DifferentialFontFlags"/> counts them.</summary>
-    internal int StatedFontFlags { get; set; }
+    /// <summary>What the file's differential format states, even as the default, as <see cref="Storage.StyleTable.DifferentialFlags"/> counts it.</summary>
+    internal int StatedFlags { get; set; }
 
     /// <summary>The colour scale, data bar or icon set child a rule made in code writes.</summary>
     internal XElement? Drawing { get; set; }
+
+    /// <summary>
+    /// Rewrites the formulas among the thresholds of a colour scale, data bar or icon set, as references in them follow the
+    /// cells they name.
+    /// </summary>
+    internal void RewriteThresholds(Func<string, string> rewrite)
+    {
+        foreach (XElement? drawing in (XElement?[])[Drawing, Source])
+        {
+            foreach (XElement threshold in drawing?.Descendants().Where(e => e.Name.LocalName == "cfvo") ?? [])
+            {
+                if (threshold.Attribute("val") is { } value && (string?)threshold.Attribute("type") is not ("min" or "max"))
+                {
+                    value.Value = rewrite(value.Value);
+                }
+            }
+        }
+    }
 
     /// <summary>A rule for cells for which a formula, written for the top-left cell of the rule's ranges, is true.</summary>
     public static ConditionalFormatRule Expression(string formula, CellStyle style)
@@ -120,7 +138,7 @@ public sealed class ConditionalFormatRule
         ArgumentException.ThrowIfNullOrEmpty(formula);
         ArgumentNullException.ThrowIfNull(style);
         ConditionalFormatRule rule = new(ConditionalFormatType.Expression) { Style = style };
-        rule.Formulas.Add(formula);
+        rule.Formulas.Add(Stored(formula));
         return rule;
     }
 
@@ -133,10 +151,10 @@ public sealed class ConditionalFormatRule
         ArgumentException.ThrowIfNullOrEmpty(formula1);
         ArgumentNullException.ThrowIfNull(style);
         ConditionalFormatRule rule = new(ConditionalFormatType.CellIs) { Operator = comparison, Style = style };
-        rule.Formulas.Add(formula1);
+        rule.Formulas.Add(Stored(formula1));
         if (formula2 is not null)
         {
-            rule.Formulas.Add(formula2);
+            rule.Formulas.Add(Stored(formula2));
         }
 
         return rule;
@@ -186,6 +204,9 @@ public sealed class ConditionalFormatRule
 
         return new ConditionalFormatRule(ConditionalFormatType.IconSet) { Drawing = set };
     }
+
+    /// <summary>A formula as a file holds it, without a leading <c>=</c>.</summary>
+    internal static string Stored(string formula) => formula.StartsWith('=') ? formula[1..] : formula;
 
     private static ConditionalFormatRule Scale((string Type, string? Value, CellColor Color)[] stops)
     {

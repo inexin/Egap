@@ -184,7 +184,9 @@ internal static class XlsbWorkbook
         {
             try
             {
-                return book.Worksheets.Add(string.IsNullOrEmpty(name) || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null : name);
+                // A binary file can give a name characters no XML file holds; they are left out.
+                name = XmlChars.Clean(name);
+                return book.Worksheets.AddRead(string.IsNullOrEmpty(name) || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null : name);
             }
             catch (ArgumentException e)
             {

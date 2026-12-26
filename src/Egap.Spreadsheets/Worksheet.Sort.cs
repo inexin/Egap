@@ -40,7 +40,8 @@ public sealed partial class Worksheet
             throw new InvalidOperationException("The range has merged cells; Excel sorts them only when all are the same size.");
         }
 
-        if (Arrays(this).Any(a => a.Intersects(range) && a.First != a.Last))
+        if (Arrays(this).Any(a => a.Intersects(range) && a.First != a.Last)
+            || spills.Any(e => e.ArrayRange is { } spill && spill.First != spill.Last && spill.Intersects(range)))
         {
             throw new InvalidOperationException("Part of an array formula can't be changed.");
         }
@@ -108,6 +109,12 @@ public sealed partial class Worksheet
             ? new RangeAddress(line, range.First.Column, line, range.Last.Column)
             : new RangeAddress(range.First.Row, line, range.Last.Row, line);
 
+        // Notes and links found by their line once, not looked through for every line. A link goes with a line it lies in.
+        ILookup<int, CellComment> notesByLine = Comments.Where(c => range.Contains(c.Cell)).ToLookup(c => rows ? c.Cell.Row : c.Cell.Column);
+        ILookup<int, Hyperlink> linksByLine = Hyperlinks
+            .Where(l => range.Contains(l.Range) && (rows ? l.Range.First.Row == l.Range.Last.Row : l.Range.First.Column == l.Range.Last.Column))
+            .ToLookup(l => rows ? l.Range.First.Row : l.Range.First.Column);
+
         // Each line is taken as a copy to the slot it sorts into, before any is written.
         List<(List<TakenCell> Cells, RangeAddress To, List<CellComment> Notes, List<Hyperlink> Links)> moves = [];
         for (int slot = 0; slot < lines.Count; slot++)
@@ -116,7 +123,7 @@ public sealed partial class Worksheet
             RangeAddress source = Line(from);
             CellMove copy = rows ? new(this, source, this, to - from, 0) : new(this, source, this, 0, to - from);
             moves.Add((Take(source, copy, moving: false, sorting: true), Line(to),
-                [.. Comments.Where(c => source.Contains(c.Cell))], [.. Hyperlinks.Where(l => source.Contains(l.Range))]));
+                [.. notesByLine[from]], [.. linksByLine[from]]));
         }
 
         foreach (int line in lines)

@@ -66,7 +66,7 @@ internal static class XlsxStyles
         foreach (XElement dxf in Children(root, "dxfs", "dxf"))
         {
             table.DifferentialStyles.Add(ReadDifferential(dxf));
-            table.DifferentialFontFlags.Add(StatedFontFlags(dxf));
+            table.DifferentialFlags.Add(StatedFlags(dxf));
         }
 
         if (table.Fonts.Count == 0 || table.Fills.Count == 0 || table.Borders.Count == 0)
@@ -162,15 +162,19 @@ internal static class XlsxStyles
     /// A differential format (18.8.14) as a style: the font's bold, italic, underline, strikethrough and colour, the
     /// number format, the fill and the borders; what else it sets is left to the file's element.
     /// </summary>
-    internal static int StatedFontFlags(XElement dxf)
+    internal static int StatedFlags(XElement dxf)
     {
-        if (dxf.Element(Ns + "font") is not { } font)
+        int stated = 0;
+        if (dxf.Element(Ns + "font") is { } font)
         {
-            return 0;
+            stated = (font.Element(Ns + "b") is null ? 0 : 1) | (font.Element(Ns + "i") is null ? 0 : 2)
+                | (font.Element(Ns + "strike") is null ? 0 : 4) | (font.Element(Ns + "u") is null ? 0 : 8)
+                | (font.Element(Ns + "color") is null ? 0 : 16);
         }
 
-        return (font.Element(Ns + "b") is null ? 0 : 1) | (font.Element(Ns + "i") is null ? 0 : 2)
-            | (font.Element(Ns + "strike") is null ? 0 : 4) | (font.Element(Ns + "u") is null ? 0 : 8);
+        // Black text, no fill and the General format read as the default style does, so they are noted as stated.
+        return stated | (dxf.Element(Ns + "fill")?.Element(Ns + "patternFill") is null ? 0 : 32)
+            | (dxf.Element(Ns + "numFmt")?.Attribute("formatCode") is null ? 0 : 64);
     }
 
     internal static CellStyle ReadDifferential(XElement dxf)

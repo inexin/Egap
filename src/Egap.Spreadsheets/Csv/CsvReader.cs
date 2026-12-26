@@ -325,7 +325,7 @@ internal sealed class TypeDetector
             return null;
         }
 
-        bool grouped = integer.Contains(format.NumberGroupSeparator, StringComparison.Ordinal);
+        bool grouped = format.NumberGroupSeparator.Length > 0 && integer.Contains(format.NumberGroupSeparator, StringComparison.Ordinal);
         if (grouped && !GroupedRightly(integer, format.NumberGroupSeparator))
         {
             return null;

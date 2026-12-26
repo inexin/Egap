@@ -130,7 +130,7 @@ internal sealed class StyleTable
     /// For each differential format, the font flags it states, true or false: 1 bold, 2 italic, 4 strikethrough, 8
     /// underline. A rule that states a flag false takes it away from the cell, which a style alone cannot tell.
     /// </summary>
-    public List<int> DifferentialFontFlags { get; } = [];
+    public List<int> DifferentialFlags { get; } = [];
 
     /// <summary>The style at an index.</summary>
     public CellStyle this[int index] => styles[index];

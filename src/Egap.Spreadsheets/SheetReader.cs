@@ -452,6 +452,7 @@ public sealed class SheetReader : IDisposable
     {
         int depth = reader.Depth;
         int column = 0;
+        bool disordered = false;
         while (reader.Read() && reader.Depth > depth)
         {
             if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "c")
@@ -505,16 +506,37 @@ public sealed class SheetReader : IDisposable
             CellValue cell = Value(type, value, inline);
             if (!cell.IsEmpty || style != 0)
             {
-                if (cells.Count > 0 && cells[^1].Column >= column)
-                {
-                    // Cells out of order: the later one wins, as the model reads them.
-                    cells.RemoveAll(c => c.Column >= column);
-                }
-
+                disordered |= cells.Count > 0 && cells[^1].Column >= column;
                 cells.Add((column, cell, style));
             }
 
             column++;
+        }
+
+        if (disordered)
+        {
+            Arrange();
+        }
+    }
+
+    /// <summary>
+    /// Puts cells that came out of order in their columns' order, the later of two in one column winning, as the model reads
+    /// them. Sorted once for the row, so a row costs no more for its cells coming in any order.
+    /// </summary>
+    private void Arrange()
+    {
+        List<(int Column, CellValue Value, int Style)> sorted = [.. cells.OrderBy(c => c.Column)];
+        cells.Clear();
+        foreach ((int Column, CellValue Value, int Style) cell in sorted)
+        {
+            if (cells.Count > 0 && cells[^1].Column == cell.Column)
+            {
+                cells[^1] = cell;
+            }
+            else
+            {
+                cells.Add(cell);
+            }
         }
     }
 

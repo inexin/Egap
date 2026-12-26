@@ -2,6 +2,8 @@ using System.Collections;
 using System.Text;
 using System.Xml.Linq;
 
+using Egap.Spreadsheets.Formulas;
+
 namespace Egap.Spreadsheets;
 
 /// <summary>Which way a sheet prints on the paper.</summary>
@@ -222,6 +224,11 @@ public sealed class PageSetup
             return ranges;
         }
 
+        if (Calls(defined.Formula))
+        {
+            return Evaluated(defined.Formula);
+        }
+
         foreach (string part in SplitReferences(defined.Formula))
         {
             int bang = part.LastIndexOf('!');
@@ -232,6 +239,45 @@ public sealed class PageSetup
         }
 
         return ranges;
+    }
+
+    /// <summary>Whether a name's formula works its ranges out, as <c>OFFSET</c> does, rather than list them.</summary>
+    private static bool Calls(string formula)
+    {
+        bool quoted = false;
+        foreach (char c in formula)
+        {
+            if (c == '\'')
+            {
+                quoted = !quoted;
+            }
+            else if (c == '(' && !quoted)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The ranges of this sheet that a formula refers to now, as Excel prints them; none when it refers to no cells.</summary>
+    private List<RangeAddress> Evaluated(string formula)
+    {
+        // In parentheses a list of ranges, which a print area or print titles may be, reads as their union.
+        if (FormulaParser.TryParse("(" + formula + ")", r1c1: false, default) is not { } parsed)
+        {
+            return [];
+        }
+
+        try
+        {
+            EvalValue value = FormulaEvaluator.Run(FormulaCompiler.Compile(parsed), new EvalContext(sheet, 0, 0));
+            return value.Kind == EvalKind.Reference ? [.. value.Areas.Where(a => a.Sheet == sheet).Select(a => a.Range)] : [];
+        }
+        catch (FormulaException)
+        {
+            return [];
+        }
     }
 
     private void SetTitles(RangeAddress? columns, RangeAddress? rows)
