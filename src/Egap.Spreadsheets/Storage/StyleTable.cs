@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 namespace Egap.Spreadsheets.Storage;
 
 /// <summary>Keeps each distinct value once and numbers them in the order they came.</summary>
@@ -41,7 +43,7 @@ internal sealed class Interner<T>
 }
 
 /// <summary>A cell format as SpreadsheetML's <c>cellXfs</c> table keeps it: indexes into the font, fill, border and number format tables, with the alignment and protection inline.</summary>
-internal readonly record struct CellFormatRecord(int Font, int Fill, int Border, int NumberFormat, CellAlignment Alignment, CellProtection Protection);
+internal readonly record struct CellFormatRecord(int Font, int Fill, int Border, int NumberFormat, CellAlignment Alignment, CellProtection Protection, int NamedStyle = 0, bool QuotePrefix = false);
 
 /// <summary>
 /// The workbook's cell styles, each kept once with an index cells refer to, as Excel's <c>cellXfs</c>. Fonts, fills, borders
@@ -53,6 +55,11 @@ internal sealed class StyleTable
     private readonly List<CellStyle> styles = [];
     private readonly List<CellFormatRecord> records = [];
     private readonly Dictionary<CellStyle, int> indexes = [];
+
+    // The styles and fonts made by changing ones that hold more of a file than the model shows.
+    private Dictionary<(CellStyle Style, CellFormatRecord Record), int>? derived;
+    private Dictionary<(CellFont Font, int From), int>? derivedFonts;
+    private Dictionary<int, XElement[]>? fontEffects;
 
     public StyleTable()
     {
@@ -144,6 +151,79 @@ internal sealed class StyleTable
         records.Add(new CellFormatRecord(Fonts.Add(style.Font), Fills.Add(style.Fill), Borders.Add(style.Borders),
             NumberFormats.Add(style.NumberFormat), style.Alignment, style.Protection));
         indexes.Add(style, index);
+        return index;
+    }
+
+    /// <summary>
+    /// The index of <paramref name="style"/> for a cell whose style is <paramref name="from"/>. Where the file gave that one
+    /// what the model does not show (a gradient fill, a font's outline or shadow, a named style or a quote prefix), what
+    /// is left as it was keeps it.
+    /// </summary>
+    public int Add(CellStyle style, int from)
+    {
+        CellFormatRecord was = records[from];
+        XElement[]? effects = Effects(was.Font);
+        if (style == CellStyle.Default || (was.NamedStyle == 0 && !was.QuotePrefix && effects is null && !IsGradient(was.Fill)))
+        {
+            return Add(style);
+        }
+
+        CellStyle before = styles[from];
+        if (style == before)
+        {
+            return from;
+        }
+
+        CellFormatRecord record = was with
+        {
+            Font = style.Font == before.Font ? was.Font : effects is null ? Fonts.Add(style.Font) : AddFont(style.Font, was.Font, effects),
+            Fill = style.Fill == before.Fill ? was.Fill : Fills.Add(style.Fill),
+            Border = style.Borders == before.Borders ? was.Border : Borders.Add(style.Borders),
+            NumberFormat = style.NumberFormat == before.NumberFormat ? was.NumberFormat : NumberFormats.Add(style.NumberFormat),
+            Alignment = style.Alignment,
+            Protection = style.Protection,
+        };
+        derived ??= [];
+        if (!derived.TryGetValue((style, record), out int index))
+        {
+            index = styles.Count;
+            styles.Add(style);
+            records.Add(record);
+            derived.Add((style, record), index);
+        }
+
+        return index;
+    }
+
+    /// <summary>A font's outline, shadow, condense and extend elements, or null when it has none.</summary>
+    public XElement[]? Effects(int font)
+    {
+        if (fontEffects?.GetValueOrDefault(font) is { } made)
+        {
+            return made;
+        }
+
+        if (Source is null || font >= Source.Fonts.Count || !Source.Fonts[font].HasElements)
+        {
+            return null;
+        }
+
+        XElement[] found = [.. Source.Fonts[font].Elements().Where(e => e.Name.LocalName is "outline" or "shadow" or "condense" or "extend")];
+        return found.Length == 0 ? null : found;
+    }
+
+    private bool IsGradient(int fill) => Source is not null && fill < Source.Fills.Count && Source.Fills[fill].Elements().Any(e => e.Name.LocalName == "gradientFill");
+
+    private int AddFont(CellFont font, int from, XElement[] effects)
+    {
+        derivedFonts ??= [];
+        if (!derivedFonts.TryGetValue((font, from), out int index))
+        {
+            index = Fonts.AddRead(font, share: false);
+            derivedFonts.Add((font, from), index);
+            (fontEffects ??= [])[index] = effects;
+        }
+
         return index;
     }
 }
@@ -259,7 +339,7 @@ internal sealed class NumberFormatTable
     }
 
     /// <summary>The code with an id, or null when no code has it; a code the file gave for an id wins over the built-in one.</summary>
-    public string? Code(int id) => customCodes.GetValueOrDefault(id) ?? BuiltIn(id) ?? Implied(id);
+    public string? Code(int id) => customCodes.GetValueOrDefault(id) ?? BuiltIn(id);
 
     /// <summary>Whether an id's code is one the file left to the application's language.</summary>
     public bool IsImplied(int id) => !customCodes.ContainsKey(id) && Implied(id) is not null;

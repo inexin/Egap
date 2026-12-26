@@ -78,10 +78,39 @@ public sealed class ImportedCellTests
         Assert.Equal(code, cell.NumberFormat);
         Assert.Equal(text, cell.Text);
 
-        // A style made from it states the code, so it does not depend on the language of the Excel that opens it.
-        cell.UpdateStyle(s => s with { Font = s.Font with { Bold = true } });
+        // The code set on another cell is written out, so it does not depend on the language of the Excel that opens it.
+        book.Worksheets[0]["B1"].NumberFormat = code;
         (_, MemoryStream package) = XlsxSeed.RoundTrip(book);
         Assert.Contains(XlsxSeed.Xml(XlsxSeed.Parts(package), "xl/styles.xml").Descendants(Ns + "numFmt"),
             f => (string)f.Attribute("formatCode")! == code);
+    }
+    [Fact]
+    public void ChangingOnePartOfAStyleKeepsWhatElseTheFileGaveIt()
+    {
+        string styles = "<styleSheet xmlns=\"" + XlsxSeed.Main + "\"><fonts count=\"2\"><font/><font><outline/><shadow/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+            + "<fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+            + "<fill><gradientFill degree=\"90\"><stop position=\"0\"><color rgb=\"FFFF0000\"/></stop><stop position=\"1\"><color rgb=\"FF0000FF\"/></stop></gradientFill></fill></fills>"
+            + "<borders count=\"1\"><border/></borders><cellStyleXfs count=\"2\"><xf/><xf/></cellStyleXfs>"
+            + "<cellXfs count=\"2\"><xf/><xf fontId=\"1\" fillId=\"2\" xfId=\"1\" quotePrefix=\"1\"/></cellXfs></styleSheet>";
+        Workbook book = Workbook.Load(WorkbookPackages.XlsxFile("<row r=\"1\"><c r=\"A1\" s=\"1\"/></row>",
+            parts: [("xl/styles.xml", styles)], workbookRels: [("rId2", "styles", "styles.xml")]));
+        Cell cell = book.Worksheets[0]["A1"];
+
+        cell.UpdateStyle(s => s with { Font = s.Font with { Bold = true } });
+        XElement root = XlsxSeed.Xml(XlsxSeed.Parts(XlsxSeed.RoundTrip(book).Package), "xl/styles.xml").Root!;
+
+        XElement used = root.Element(Ns + "cellXfs")!.Elements().ElementAt(2);
+        XElement Entry(string table, string attribute) => root.Element(Ns + table)!.Elements().ElementAt((int)used.Attribute(attribute)!);
+        Assert.Equal("1", (string?)used.Attribute("xfId"));
+        Assert.Equal("1", (string?)used.Attribute("quotePrefix"));
+        Assert.NotNull(Entry("fills", "fillId").Element(Ns + "gradientFill"));
+        Assert.Equal(["b", "name", "outline", "shadow", "sz"], Entry("fonts", "fontId").Elements().Select(e => e.Name.LocalName).Where(n => n is "b" or "name" or "outline" or "shadow" or "sz").Order());
+
+        // A fill set by code replaces the gradient.
+        cell.UpdateStyle(s => s with { Fill = CellFill.Solid(CellColor.FromRgb(0, 255, 0)) });
+        root = XlsxSeed.Xml(XlsxSeed.Parts(XlsxSeed.RoundTrip(book).Package), "xl/styles.xml").Root!;
+        used = root.Element(Ns + "cellXfs")!.Elements().Last();
+        Assert.NotNull(Entry("fills", "fillId").Element(Ns + "patternFill"));
+        Assert.Equal("1", (string?)used.Attribute("xfId"));
     }
 }
