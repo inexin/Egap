@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using System.Xml.Linq;
 
 using Egap.Cli.Host;
@@ -302,8 +303,10 @@ internal static class MetadataCommand
                 PdfOutlineItem item = parent.Add(entry.Title, entry.Page is { } p ? PdfDestination.ToPageIndex(p - 1) : null);
                 item.IsBold = entry.Bold;
                 item.IsItalic = entry.Italic;
-                item.IsOpen = entry.Open;
                 Add(item, entry.Children);
+
+                // After the children: an item without any is neither open nor closed.
+                item.IsOpen = entry.Open;
             }
         }
 
@@ -348,6 +351,19 @@ internal sealed class MetadataEdit : Edit
         command.Options.Add(_outline);
     }
 
+    /// <summary>The XMP packet of <c>--xmp</c>.</summary>
+    private static XDocument Packet(EgapSession session, string file)
+    {
+        try
+        {
+            return XDocument.Load(session.ResolvePath(file));
+        }
+        catch (XmlException error)
+        {
+            throw new UsageException($"--xmp: {file} is not well-formed XML: {error.Message}");
+        }
+    }
+
     /// <inheritdoc/>
     public override EditAction Bind(EgapSession session, ParseResult result)
     {
@@ -361,7 +377,7 @@ internal sealed class MetadataEdit : Edit
         }
 
         DateTimeOffset? created = MetadataCommand.Date(result.GetValue(_created), "--created"), modified = MetadataCommand.Date(result.GetValue(_modified), "--modified");
-        XDocument? packet = result.GetValue(_xmp) is { } xmpFile ? XDocument.Load(session.ResolvePath(xmpFile)) : null;
+        XDocument? packet = result.GetValue(_xmp) is { } xmpFile ? Packet(session, xmpFile) : null;
         List<MetadataCommand.OutlineEntry>? entries = result.GetValue(_outline) is { } outlineFile
             ? MetadataCommand.ReadOutline(File.ReadAllBytes(session.ResolvePath(outlineFile)), outlineFile) : null;
         if (values.Count == 0 && created is null && modified is null && packet is null && entries is null)

@@ -21,6 +21,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// <summary>Exactly which glyphs go and what takes their place; null for the glyphs the areas cover.</summary>
     public TextEdit? Edit { get; init; }
 
+    private List<List<PdfRectangle>>? apart;
+
     /// <summary>The forms being redacted, so one that draws itself is not entered again.</summary>
     private readonly HashSet<PdfStream> open = new(ReferenceEqualityComparer.Instance);
 
@@ -206,6 +208,17 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         Untag(content, resources, owner, changed, sequences, result);
         return result;
+    }
+
+    /// <summary>
+    /// For each operation of the content that shows text, the operations that move as far and show none: a <c>TJ</c> of
+    /// displacements, so text after it stays where it was.
+    /// </summary>
+    public static Dictionary<int, List<PdfOperation>> WithoutText(PdfDocument document, PdfContent content, PdfDictionary? resources)
+    {
+        Recorder recorder = new([], PdfRedactionOptions.Default, null);
+        recorder.Walk(content, resources, new PdfGraphicsState(PdfMatrix.Identity), document.Options);
+        return recorder.Glyphs.GroupBy(g => g.Operation).ToDictionary(g => g.Key, g => RewriteText(content[g.Key], [.. g.Select(h => h with { Covered = true })]));
     }
 
     /// <summary>The box the state's clips leave, or null when none bounds it.</summary>
@@ -448,7 +461,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
     /// <summary>
     /// A clip that leaves the areas out, in the user space of <paramref name="ctm"/>: a rectangle far beyond the page with each
-    /// area cut out by the even-odd rule.
+    /// area cut out by the even-odd rule. Areas that overlap go in clips of their own, which intersect, as the rule would
+    /// put back what two of them share.
     /// </summary>
     private List<PdfOperation> ExclusionClip(PdfMatrix ctm)
     {
@@ -459,27 +473,54 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         }
 
         PdfRectangle far = inverse.Transform(new PdfRectangle(-100_000, -100_000, 100_000, 100_000));
-        clip.Add(new PdfOperation("re", Number(far.Left), Number(far.Bottom), Number(far.Width), Number(far.Height)));
-        foreach (PdfRectangle area in areas)
+        foreach (List<PdfRectangle> group in ApartGroups())
         {
-            // Each corner mapped on its own, as the current space may be turned or skewed against the page.
-            PdfPoint[] corners =
-            [
-                inverse.Transform(new PdfPoint(area.Left, area.Bottom)), inverse.Transform(new PdfPoint(area.Right, area.Bottom)),
-                inverse.Transform(new PdfPoint(area.Right, area.Top)), inverse.Transform(new PdfPoint(area.Left, area.Top)),
-            ];
-            clip.Add(new PdfOperation("m", Number(corners[0].X), Number(corners[0].Y)));
-            for (int i = 1; i < 4; i++)
+            clip.Add(new PdfOperation("re", Number(far.Left), Number(far.Bottom), Number(far.Width), Number(far.Height)));
+            foreach (PdfRectangle area in group)
             {
-                clip.Add(new PdfOperation("l", Number(corners[i].X), Number(corners[i].Y)));
+                // Each corner mapped on its own, as the current space may be turned or skewed against the page.
+                PdfPoint[] corners =
+                [
+                    inverse.Transform(new PdfPoint(area.Left, area.Bottom)), inverse.Transform(new PdfPoint(area.Right, area.Bottom)),
+                    inverse.Transform(new PdfPoint(area.Right, area.Top)), inverse.Transform(new PdfPoint(area.Left, area.Top)),
+                ];
+                clip.Add(new PdfOperation("m", Number(corners[0].X), Number(corners[0].Y)));
+                for (int i = 1; i < 4; i++)
+                {
+                    clip.Add(new PdfOperation("l", Number(corners[i].X), Number(corners[i].Y)));
+                }
+
+                clip.Add(new PdfOperation("h"));
             }
 
-            clip.Add(new PdfOperation("h"));
+            clip.Add(new PdfOperation("W*"));
+            clip.Add(new PdfOperation("n"));
         }
 
-        clip.Add(new PdfOperation("W*"));
-        clip.Add(new PdfOperation("n"));
         return clip;
+    }
+
+    /// <summary>The areas in as few groups as a first fit finds with no two of a group overlapping, found once.</summary>
+    private List<List<PdfRectangle>> ApartGroups()
+    {
+        if (apart is not null)
+        {
+            return apart;
+        }
+
+        apart = [];
+        foreach (PdfRectangle area in areas)
+        {
+            List<PdfRectangle>? group = apart.Find(g => !g.Exists(other => Overlaps(area, other)));
+            if (group is null)
+            {
+                apart.Add(group = []);
+            }
+
+            group.Add(area);
+        }
+
+        return apart;
     }
 
     /// <summary>
@@ -942,6 +983,9 @@ internal sealed class RedactionCounters
     public int Forms { get; set; }
 
     public int Annotations { get; set; }
+
+    /// <summary>The fields of the widgets removed, looked up through one walk of the form.</summary>
+    public Forms.WidgetFields? Fields { get; set; }
 
     /// <summary>The forms walked and the operations in them, against the run's budget.</summary>
     public int FormWalks { get; set; }

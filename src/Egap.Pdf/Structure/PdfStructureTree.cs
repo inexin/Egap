@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 using Egap.Pdf.Trees;
 using Egap.Pdf.Writing;
@@ -25,6 +27,7 @@ public sealed class PdfStructureTree
     private readonly PdfDocument document;
     private readonly ConditionalWeakTable<PdfDictionary, PdfStructureElement> wrappers = [];
     private readonly ConditionalWeakTable<PdfDictionary, StrongBox<int>> nextMcid = [];
+    private Dictionary<PdfDictionary, int>? listedMcid;
 
     internal PdfStructureTree(PdfDocument document)
     {
@@ -138,8 +141,33 @@ public sealed class PdfStructureTree
     /// </summary>
     internal int NextMcid(PdfPage page)
     {
-        StrongBox<int> next = nextMcid.GetValue(page.Dictionary, _ => new StrongBox<int>(HighestMcid(page) + 1));
+        StrongBox<int> next = nextMcid.GetValue(page.Dictionary, _ => new StrongBox<int>(Math.Max(HighestMcid(page), HighestListedMcid(page)) + 1));
         return next.Value++;
+    }
+
+    /// <summary>
+    /// The highest marked-content id the elements list for a page: an id can be listed without the content showing it. Read
+    /// for every page at once, when the first one asks.
+    /// </summary>
+    private int HighestListedMcid(PdfPage page)
+    {
+        if (listedMcid is null)
+        {
+            listedMcid = new(ReferenceEqualityComparer.Instance);
+            foreach (PdfStructureElement element in Descendants())
+            {
+                foreach (PdfMarkedContentReference marked in Kids(element.Dictionary).OfType<PdfMarkedContentReference>())
+                {
+                    if (marked is { Stream: null, PageDictionary: PdfDictionary on, Mcid: < MaxParentTreePadding }
+                        && (!listedMcid.TryGetValue(on, out int highest) || marked.Mcid > highest))
+                    {
+                        listedMcid[on] = marked.Mcid;
+                    }
+                }
+            }
+        }
+
+        return listedMcid.GetValueOrDefault(page.Dictionary, -1);
     }
 
     private static int HighestMcid(PdfPage page)
@@ -147,9 +175,11 @@ public sealed class PdfStructureTree
         int highest = -1;
         try
         {
+            PdfDictionary? named = page.Resources?.Get<PdfDictionary>("Properties");
             foreach (PdfOperation operation in page.GetContent())
             {
-                if (operation.Operator is "BDC" or "DP" && operation.Operands.Count > 1 && operation.Operands[1].Resolve() is PdfDictionary properties
+                if (operation.Operator is "BDC" or "DP" && operation.Operands.Count > 1
+                    && (operation.Operands[1] is PdfName name ? named?.Get<PdfDictionary>(name) : operation.Operands[1].Resolve()) is PdfDictionary properties
                     && properties.GetInt("MCID") is long mcid && mcid is >= 0 and < MaxParentTreePadding)
                 {
                     highest = Math.Max(highest, (int)mcid);
@@ -249,10 +279,31 @@ public sealed class PdfStructureTree
             return (root, existing);
         }
 
-        PdfDictionary created = new() { ["Type"] = PdfName.Get("StructTreeRoot") };
+        // A tree written directly in the catalog becomes an object of its own, which elements can name as their /P.
+        PdfDictionary? direct = document.Catalog["StructTreeRoot"]?.Resolve() as PdfDictionary;
+        if (direct is not null)
+        {
+            document.Catalog.Remove("StructTreeRoot");
+        }
+
+        PdfDictionary created = direct ?? new() { ["Type"] = PdfName.Get("StructTreeRoot") };
         PdfReference reference = document.Objects.Add(created);
         document.Catalog["StructTreeRoot"] = reference;
-        IsMarked = true;
+        if (direct is null)
+        {
+            IsMarked = true;
+        }
+        else
+        {
+            foreach (PdfStructureElement top in Children)
+            {
+                if (top.Dictionary["P"] is null)
+                {
+                    top.Dictionary["P"] = reference;
+                }
+            }
+        }
+
         MarkChanged();
         return ((PdfDictionary)document.Objects[reference], reference);
     }
@@ -300,6 +351,11 @@ public sealed class PdfStructureTree
         }
 
         Insert(owner, raw, null);
+        if (listedMcid is not null && mcid is >= 0 and < MaxParentTreePadding && (!listedMcid.TryGetValue(page.Dictionary, out int highest) || mcid > highest))
+        {
+            listedMcid[page.Dictionary] = mcid;
+        }
+
         return new PdfMarkedContentReference(page.Dictionary, mcid, null) { Raw = raw };
     }
 
@@ -597,21 +653,34 @@ public sealed class PdfStructureTree
         HashSet<PdfDictionary> pages = new(from.Select(p => p.Dictionary), ReferenceEqualityComparer.Instance);
         List<PdfReference> copies = [];
 
-        // Two documents with one top element of the same kind (a Document each) merge below one: the source's top
-        // element's children come, not the element itself.
+        // Two documents with one top element of the same grouping kind (a Document or Part each) merge below one: the
+        // source's top element's children come, not the element itself, unless it holds content of its own.
         IEnumerable<PdfStructureElement> tops = source.Children;
-        if (source.Root is PdfStructureElement sourceTop && Root is PdfStructureElement ownTop && sourceTop.StandardType == ownTop.StandardType)
+        string? language = null;
+        if (source.Root is PdfStructureElement sourceTop && Root is PdfStructureElement ownTop && sourceTop.StandardType == ownTop.StandardType
+            && sourceTop.StandardType.Name is "Document" or "Part"
+            && KidEntries(sourceTop.Dictionary).All(raw => source.Node(raw, null) is PdfStructureElement))
         {
             tops = sourceTop.Elements;
+            if (sourceTop.Language is string theirLanguage && theirLanguage != (ownTop.Language ?? document.Catalog.GetText("Lang")))
+            {
+                language = theirLanguage;
+            }
         }
 
         // Each source element is copied once: one listed twice, or among its own kids, would else be copied without end.
-        HashSet<PdfDictionary> copied = new(ReferenceEqualityComparer.Instance);
+        Dictionary<PdfDictionary, PdfReference?> copied = new(ReferenceEqualityComparer.Instance);
+        List<(PdfDictionary Source, PdfReference Copy)> made = [];
         foreach (PdfStructureElement top in tops)
         {
             if (Copy(top, 0) is PdfReference copy)
             {
                 copies.Add(copy);
+                PdfDictionary dictionary = (PdfDictionary)document.Objects[copy];
+                if (language is not null && dictionary["Lang"] is null)
+                {
+                    dictionary["Lang"] = PdfString.FromText(language);
+                }
             }
         }
 
@@ -621,7 +690,9 @@ public sealed class PdfStructureTree
         }
 
         (PdfDictionary root, PdfReference rootReference) = EnsureRoot();
-        (PdfDictionary parent, PdfReference parentReference) = Root is PdfStructureElement single && single.Reference is PdfReference r ? (single.Dictionary, r) : (root, rootReference);
+        // Below the single top element only when it groups others: a paragraph does not hold the imported ones.
+        (PdfDictionary parent, PdfReference parentReference) = Root is { StandardType.Name: "Document" or "Part" or "Art" or "Sect" or "Div", Reference: PdfReference r } single
+            ? (single.Dictionary, r) : (root, rootReference);
         foreach (PdfReference copy in copies)
         {
             ((PdfDictionary)document.Objects[copy])["P"] = parentReference;
@@ -647,12 +718,15 @@ public sealed class PdfStructureTree
             }
         }
 
+        listedMcid = null;
+        ImportIds(root, made);
+        ImportReferences(made, copied);
         IsMarked = true;
         MarkChanged();
 
         PdfReference? Copy(PdfStructureElement element, int depth)
         {
-            if (depth > MaxDepth || !copied.Add(element.Dictionary))
+            if (depth > MaxDepth || !copied.TryAdd(element.Dictionary, null))
             {
                 return null;
             }
@@ -689,7 +763,8 @@ public sealed class PdfStructureTree
             PdfDictionary copy = new() { ["Type"] = PdfName.Get("StructElem") };
             foreach ((PdfName key, PdfObject value) in element.Dictionary.Entries)
             {
-                if (key.Value is not ("P" or "K" or "Pg" or "Type" or "ID"))
+                // Ids and references to other elements are set once every element is copied.
+                if (key.Value is not ("P" or "K" or "Pg" or "Type" or "ID" or "Ref"))
                 {
                     copy[key] = copier.Copy(value);
                 }
@@ -701,13 +776,133 @@ public sealed class PdfStructureTree
             }
 
             copy["K"] = kids;
-            PdfReference made = document.Objects.Add(copy);
+            PdfReference added = document.Objects.Add(copy);
             foreach (PdfReference childCopy in childCopies)
             {
-                ((PdfDictionary)document.Objects[childCopy])["P"] = made;
+                ((PdfDictionary)document.Objects[childCopy])["P"] = added;
             }
 
-            return made;
+            copied[element.Dictionary] = added;
+            made.Add((element.Dictionary, added));
+            return added;
+        }
+    }
+
+    /// <summary>
+    /// Gives the imported elements their <c>/ID</c>, renamed where this document has it already, lists them in the
+    /// <c>/IDTree</c> (14.7.2), and leads table cells' <c>/Headers</c> to the new ids.
+    /// </summary>
+    private void ImportIds(PdfDictionary root, List<(PdfDictionary Source, PdfReference Copy)> made)
+    {
+        NameTree? ids = root.Get<PdfDictionary>("IDTree") is PdfDictionary existing ? new(existing, document.Objects, document.Log) : null;
+        Dictionary<PdfString, PdfString> names = [];
+        HashSet<PdfString> added = [];
+        foreach ((PdfDictionary source, PdfReference copy) in made)
+        {
+            if (source["ID"]?.Resolve() is not PdfString id)
+            {
+                continue;
+            }
+
+            if (ids is null)
+            {
+                PdfReference tree = document.Objects.Add(new PdfDictionary { ["Names"] = new PdfArray() });
+                root["IDTree"] = tree;
+                ids = new((PdfDictionary)document.Objects[tree], document.Objects, document.Log);
+            }
+
+            PdfString name = id;
+            for (int n = 2; ids.TryGet(name, out _); n++)
+            {
+                name = PdfString.FromBytes([.. id.Bytes, .. Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"-{n}"))]);
+            }
+
+            ((PdfDictionary)document.Objects[copy])["ID"] = name;
+            ids.Set(name, copy);
+            names.TryAdd(id, name);
+            added.Add(name);
+        }
+
+        foreach ((_, PdfReference copy) in made)
+        {
+            PdfDictionary element = (PdfDictionary)document.Objects[copy];
+            if (element["A"]?.Resolve() is PdfArray attributes)
+            {
+                // What changes goes in a new array, as elements may share the one copied.
+                PdfDictionary?[] changed = [.. attributes.Select(a => a.Resolve() is PdfDictionary dictionary ? Led(dictionary) : null)];
+                if (changed.Any(c => c is not null))
+                {
+                    element["A"] = new PdfArray(attributes.Select((a, i) => changed[i] ?? (a is PdfDictionary direct ? direct.Clone() : a)));
+                }
+            }
+            else if (element["A"]?.Resolve() is PdfDictionary attribute && Led(attribute) is PdfDictionary led)
+            {
+                element["A"] = led;
+            }
+        }
+
+        // The attributes with their /Headers led to the ids the cells have here; null when nothing changes. A header that
+        // was not imported is dropped where its id names another element here.
+        PdfDictionary? Led(PdfDictionary attribute)
+        {
+            if (attribute["Headers"]?.Resolve() is not PdfArray headers)
+            {
+                return null;
+            }
+
+            bool changed = false;
+            PdfArray led = [];
+            foreach (PdfObject header in headers)
+            {
+                if (header.Resolve() is PdfString id && names.TryGetValue(id, out PdfString? name))
+                {
+                    changed |= !name.Equals(id);
+                    led.Add(name);
+                }
+                else if (header.Resolve() is PdfString other && ids is not null && !added.Contains(other) && ids.TryGet(other, out _))
+                {
+                    changed = true;
+                }
+                else
+                {
+                    led.Add(header);
+                }
+            }
+
+            if (!changed)
+            {
+                return null;
+            }
+
+            PdfDictionary copy = attribute.Clone();
+            copy["Headers"] = led;
+            return copy;
+        }
+    }
+
+    /// <summary>Leads the copies' <c>/Ref</c> to the copies of the elements it names; those not imported are left out.</summary>
+    private void ImportReferences(List<(PdfDictionary Source, PdfReference Copy)> made, Dictionary<PdfDictionary, PdfReference?> copied)
+    {
+        foreach ((PdfDictionary source, PdfReference copy) in made)
+        {
+            if (source.Get<PdfArray>("Ref") is not PdfArray references)
+            {
+                continue;
+            }
+
+            PdfArray led = [];
+            foreach (PdfObject reference in references)
+            {
+                if (reference.Resolve() is PdfDictionary target && copied.GetValueOrDefault(target) is PdfReference imported)
+                {
+                    led.Add(imported);
+                }
+            }
+
+            if (led.Count > 0)
+            {
+                ((PdfDictionary)document.Objects[copy])["Ref"] = led;
+            }
         }
     }
 }

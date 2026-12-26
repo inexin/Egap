@@ -39,6 +39,8 @@ internal static class MergeDataCommand
             Cli.RegisterFormats();
             string templatePath = session.ResolvePath(result.GetValue(template)!);
             string dataPath = session.ResolvePath(result.GetValue(data)!);
+            session.Claim(templatePath, result.GetValue(template)!);
+            session.Claim(dataPath, result.GetValue(data)!);
             List<Dictionary<string, object?>> records = Path.GetExtension(dataPath).Equals(".csv", StringComparison.OrdinalIgnoreCase)
                 ? ReadCsv(File.ReadAllText(dataPath), result.GetValue(data)!)
                 : ReadJson(File.ReadAllBytes(dataPath), result.GetValue(data)!);
@@ -65,7 +67,9 @@ internal static class MergeDataCommand
             if (!result.GetValue(each))
             {
                 Document all = templateDocument.MailMergeAll(merged, options);
-                Write(session, all, session.ResolvePath(target.Text), extension, saveOptions);
+                string single = session.ResolvePath(target.Text);
+                OutputOptions.RefuseInput(session, single, target.Text);
+                Write(session, all, single, extension, saveOptions);
                 return ExitCodes.Success;
             }
 
@@ -108,6 +112,7 @@ internal static class MergeDataCommand
                 ? Safe(Convert.ToString(value, CultureInfo.InvariantCulture)!) : Path.GetFileNameWithoutExtension(templatePath);
             InputFile record = new(Path.Combine(Path.GetDirectoryName(templatePath)!, name + ".docx"), name, string.Empty, index);
             paths[index] = session.ResolvePath(target.Resolve(record, extension));
+            OutputOptions.RefuseInput(session, paths[index], paths[index]);
             if (!claimed.TryAdd(paths[index], index))
             {
                 throw new InvalidOperationException($"Records {claimed[paths[index]] + 1} and {index + 1} would both be written to '{paths[index]}'; put {{index}} in -o, or give a --name-field whose values differ. Nothing was written.");

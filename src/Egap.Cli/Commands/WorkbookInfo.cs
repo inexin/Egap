@@ -15,9 +15,9 @@ internal static class WorkbookInfo
     /// <summary>One sheet; the used range is null for an empty one.</summary>
     public sealed record SheetReport(string Name, string Visibility, string? UsedRange, int Rows, int Columns, long Formulas, IReadOnlyDictionary<string, long> FormulaErrors, int Tables);
 
-    public static Report Read(InputFile file)
+    public static Report Read(InputFile file, string? password = null)
     {
-        Workbook book = WorkbookFiles.Load(file);
+        Workbook book = WorkbookFiles.Load(file, password);
         List<SheetReport> sheets = [];
         foreach (Worksheet sheet in book.Worksheets)
         {
