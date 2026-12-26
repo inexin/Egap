@@ -163,12 +163,13 @@ PdfConvert.FromFile("report.docx", "report.pdf");</code></pre>
 
   <h3 id="Egap_Documents_Pdf_PdfConvert_FromDocument_Egap_Documents_Document_Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromDocument(Egap.Documents.Document,Egap.Documents.Pdf.PdfConvertOptions)">
   FromDocument(Document, PdfConvertOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L288"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L290"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Makes a PDF of a document already read, as <a class="xref" href="Egap.Documents.Pdf.PdfConvert.html#Egap_Documents_Pdf_PdfConvert_FromFile_System_String_Egap_Documents_Pdf_PdfConvertOptions_">FromFile(string, PdfConvertOptions?)</a> does a file's: the page size,
 margins, table of contents, text header and footer, PDF/A and the rest of <code class="paramref">options</code> apply. For a document
-read with options of its own format, such as an e-mail message with its attachments drawn.</p>
+read with options of its own format, such as an e-mail message with its attachments drawn. The document is not
+changed: the options are set on a copy of it.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -316,11 +317,12 @@ Egap.Documents.Html package and <code>HtmlFormat.Register()</code>, Markdown the
 
   <h3 id="Egap_Documents_Pdf_PdfConvert_FromImages_System_Collections_Generic_IEnumerable_System_String__Egap_Documents_Pdf_PdfConvertOptions_" data-uid="Egap.Documents.Pdf.PdfConvert.FromImages(System.Collections.Generic.IEnumerable{System.String},Egap.Documents.Pdf.PdfConvertOptions)">
   FromImages(IEnumerable&lt;string&gt;, PdfConvertOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L276"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/PdfConvert.cs/#L277"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A page for each image file, as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FromImages_System_Collections_Generic_IEnumerable_System_String__Egap_Pdf_PdfImagePageOptions_">FromImages(IEnumerable&lt;string&gt;, PdfImagePageOptions?)</a>
-makes them, fitted onto <a class="xref" href="Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_PageSize">PageSize</a> within the margins when one is given.</p>
+makes them, fitted onto <a class="xref" href="Egap.Documents.Pdf.PdfConvertOptions.html#Egap_Documents_Pdf_PdfConvertOptions_PageSize">PageSize</a> within the margins when one is given. The export's
+page range, stamps, optimizing and PDF/A then apply.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

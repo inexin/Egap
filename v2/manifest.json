@@ -3921,7 +3921,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Documents.Pdf.PdfAutoTagger",
-      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfAutoTagger.yml\" sourcestartlinenumber=\"1\">Tags an untagged PDF from its layout (design Q11, Build Plan task 14): a structure tree through Phase 5's model, with\nheadings, paragraphs, lists, tables, figures, captions, quotes, code and notes in reading order, page headers and footers\nand decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Figures\nget no alternate text: the report lists them, and writing it stays with the caller.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Documents.Pdf.PdfAutoTagger.yml\" sourcestartlinenumber=\"1\">Tags an untagged PDF from its layout (design Q11, Build Plan task 14): a structure tree through Phase 5's model, with\nheadings, paragraphs, lists, tables, figures, captions, quotes, code and notes in reading order, page headers and footers\nand decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Marked\ncontent left from earlier tags is taken out, so that no two parts of a page share an id. Figures\nget no alternate text: the report lists them, and writing it stays with the caller.</p>\n"
     },
     {
       "type": "ManagedReference",

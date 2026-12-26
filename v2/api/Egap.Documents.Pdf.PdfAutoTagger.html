@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfAutoTagger | Egap ">
       
-      <meta name="description" content="Tags an untagged PDF from its layout (design Q11, Build Plan task 14): a structure tree through Phase 5&#39;s model, with headings, paragraphs, lists, tables, figures, captions, quotes, code and notes in reading order, page headers and footers and decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Figures get no alternate text: the report lists them, and writing it stays with the caller.">
+      <meta name="description" content="Tags an untagged PDF from its layout (design Q11, Build Plan task 14): a structure tree through Phase 5&#39;s model, with headings, paragraphs, lists, tables, figures, captions, quotes, code and notes in reading order, page headers and footers and decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Marked content left from earlier tags is taken out, so that no two parts of a page share an id. Figures get no alternate text: the report lists them, and writing it stays with the caller.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Documents_Pdf_PdfAutoTagger" data-uid="Egap.Documents.Pdf.PdfAutoTagger" class="text-break">
-Class PdfAutoTagger  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/Tagging/PdfAutoTagger.cs/#L25"><i class="bi bi-code-slash"></i></a>
+Class PdfAutoTagger  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/Tagging/PdfAutoTagger.cs/#L26"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -99,7 +99,8 @@ Class PdfAutoTagger  <a class="header-action link-secondary" title="View source"
 
   <div class="markdown summary"><p>Tags an untagged PDF from its layout (design Q11, Build Plan task 14): a structure tree through Phase 5's model, with
 headings, paragraphs, lists, tables, figures, captions, quotes, code and notes in reading order, page headers and footers
-and decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Figures
+and decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Marked
+content left from earlier tags is taken out, so that no two parts of a page share an id. Figures
 get no alternate text: the report lists them, and writing it stays with the caller.</p>
 </div>
   <div class="markdown conceptual"></div>
@@ -170,7 +171,7 @@ pdf.Save("report.pdf"); // an incremental update by default</code></pre>
 
   <h3 id="Egap_Documents_Pdf_PdfAutoTagger_Tag_Egap_Pdf_PdfDocument_Egap_Documents_Pdf_PdfLayoutOptions_System_Threading_CancellationToken_" data-uid="Egap.Documents.Pdf.PdfAutoTagger.Tag(Egap.Pdf.PdfDocument,Egap.Documents.Pdf.PdfLayoutOptions,System.Threading.CancellationToken)">
   Tag(PdfDocument, PdfLayoutOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/Tagging/PdfAutoTagger.cs/#L43"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/Tagging/PdfAutoTagger.cs/#L44"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Tags <code class="paramref">document</code> when it has no structure tree; a document that has one is left as it is. Save the
@@ -215,7 +216,7 @@ document afterwards; by default that writes only the changes, as an incremental 
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/Tagging/PdfAutoTagger.cs/#L25" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Pdf/Tagging/PdfAutoTagger.cs/#L26" class="edit-link">Edit this page</a>
         </div>
 
 

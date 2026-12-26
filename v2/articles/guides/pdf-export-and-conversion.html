@@ -93,7 +93,8 @@ Markdown come from their add-on packages, Egap.Documents.Html and Egap.Documents
 <h2 id="documents-to-pdf">Documents to PDF</h2>
 <p>A document saves as PDF with its links, outline and, when asked, tags for accessibility. PDF/A works the same way.
 Tagged output marks each equation as a <code>Formula</code> whose alternate text is its linear form, such as <code>(a+b)/2</code>, and which
-carries its MathML as an associated file, as PDF/UA-2 asks.</p>
+carries its MathML as an associated file, as PDF/UA-2 asks. A numbered heading is tagged as a heading, and merged and
+header cells of a table say which rows and columns they cover.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Pdf;
 using Egap.Documents.Pdf;
@@ -121,7 +122,8 @@ certificate.SaveAsPdf(&quot;certificate.pdf&quot;, new PdfExportOptions
 });
 </code></pre>
 <p>With <code>FormFields</code>, HTML form controls and Word content controls become PDF form fields where they were laid out, each
-named by its HTML name or Word tag and starting with its value.</p>
+named by its HTML name or Word tag and starting with its value. A value keeps its line breaks, and text deleted as a
+tracked change is not part of it.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;
 
@@ -241,7 +243,8 @@ again, and it can cut cropped parts away, which the optimizer on a finished PDF 
 <p><code>PdfConvert</code> turns HTML, Markdown, DOCX, images, DjVu books, PostScript (<code>.ps</code> and <code>.eps</code>) and XPS (<code>.xps</code> and <code>.oxps</code>) into
 PDF in one call. A page size and margins in the options replace the input's own, except for DjVu, PostScript and XPS, whose
 pages keep their size. Converting a file reads its images from the file's own folder; HTML or Markdown given as text reads them only
-from <code>BaseDirectory</code>, and never from the network. <code>FromFile</code> handles HTML and Markdown files once their add-on is
+from <code>BaseDirectory</code>, and never from the network. Pages made from images and DjVu books also get the options' PDF/A level,
+page range, stamps and optimizing. <code>FromDocument</code> leaves your document as it was. <code>FromFile</code> handles HTML and Markdown files once their add-on is
 registered with <code>HtmlFormat.Register()</code> or <code>MarkdownFormat.Register()</code>.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
 using Egap.Documents.Pdf;
@@ -290,7 +293,10 @@ invoice.Save(&quot;invoice-paid.pdf&quot;);
 <p><code>PdfToDocument</code> analyses the pages into blocks, reading order, headings, lists, tables and figures, and builds a document you
 can save as DOCX, HTML or Markdown. Tagged PDFs, such as Word's, keep their tables' merged and nested cells.
 Lines of Chinese or Japanese text join without a space between them. A picture shows what the page shows: an image cut by
-a clipping path comes out cropped, and a scan with its writing painted over it keeps the writing.</p>
+a clipping path comes out cropped, and a scan with its writing painted over it keeps the writing. Text written down the
+page reads column by column from the right, and text in spot, Lab and other special colours keeps its colour. Where page
+numbering starts again, or a running header or footer changes for good, a new section starts. In <code>Exact</code> mode each side of
+a wide gap keeps its place, and turned text stays turned.</p>
 <p>Comments, filled form fields and text typed on the page (free text annotations) come along, also on pages that are only a
 table or a form. Numbered clauses such as 3.1 and 3.2 keep their numbers. To keep conversion time and memory in bounds, a
 page whose tagged table cells span very many rows and columns is analysed from its layout instead of its tags, a code
@@ -313,7 +319,8 @@ imported into another PDF; otherwise the pages are analysed and a <code>PdfToDoc
 <code>PdfToDocumentOptions.EmbeddedSource</code> chooses <code>Prefer</code> (the default), <code>Ignore</code> or <code>Require</code>. PDF/A-1 and PDF/A-2 do not
 allow embedded files, so the export throws with them; PDF/A-3, PDF/A-4f and plain PDF carry the copy.
 <a href="redaction-and-pdfa.html#redaction">Redacting</a> a hybrid PDF takes the copy out of the file, so loading it afterwards analyses
-the pages.</p>
+the pages. The copy holds the whole document, so the
+export throws an <code>ArgumentException</code> when <code>Pages</code> leaves any page out.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
@@ -332,7 +339,7 @@ page stays a picture unless you load with <code>Document.LoadPdfAsync</code> and
 <h3 id="stop-an-export-that-takes-too-long">Stop an export that takes too long</h3>
 <p><code>SaveAsPdf</code>, <code>ToPdf</code> and <code>SaveAsPdfAsync</code> take a <code>CancellationToken</code>. A token from a <code>CancellationTokenSource</code> with a
 delay gives the export a time limit. A cancelled export throws <code>OperationCanceledException</code> and writes nothing;
-<code>SaveAsPdfAsync</code> to a file deletes the file it started.</p>
+<code>SaveAsPdfAsync</code> to a file leaves the file that was there as it was.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 using Egap.Documents.Pdf;
 
