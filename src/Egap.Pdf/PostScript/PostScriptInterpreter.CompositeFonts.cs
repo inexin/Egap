@@ -264,7 +264,11 @@ internal sealed partial class PostScriptInterpreter
             return error;
         }
 
-        PsObject copy = NewDictionary(cmap.AsDictionary.Count);
+        // The copy takes what its entries take, however many there are.
+        int entries = cmap.AsDictionary.Count;
+        Allocate(64L * entries);
+        Charge(entries / 4);
+        PsObject copy = NewDictionary(entries);
         foreach (KeyValuePair<PsObject, PsObject> entry in cmap.AsDictionary.Entries)
         {
             copy.AsDictionary.Entries[entry.Key] = entry.Value;

@@ -13,9 +13,24 @@ internal sealed partial class PageRenderer
     /// <summary>How many open sequences hide their content; nothing is drawn while above 0.</summary>
     private int hidden;
 
+    /// <summary>Whether this renderer or one it made has met optional content, so what it drew depends on the render's layers.</summary>
+    private bool layered;
+
+    /// <summary>Whether content of this group or membership dictionary shows.</summary>
+    private bool Visible(PdfDictionary? optionalContent)
+    {
+        if (optionalContent is null)
+        {
+            return true;
+        }
+
+        layered = true;
+        return settings.Layers?.IsVisible(optionalContent) != false;
+    }
+
     protected override void OnBeginMarkedContent(PdfMarkedContent markedContent)
     {
-        bool hides = settings.Layers is OptionalContent layers && markedContent.OptionalContent is PdfDictionary oc && !layers.IsVisible(oc);
+        bool hides = !Visible(markedContent.OptionalContent);
         hiddenMarks.Push(hides);
         if (hides)
         {

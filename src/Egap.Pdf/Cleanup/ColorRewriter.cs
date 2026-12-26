@@ -316,7 +316,8 @@ internal sealed class ColorRewriter
         Stream(form, resources);
         if (form.Dictionary.ContainsKey("PatternType"))
         {
-            Rendering.PageRenderer.ForgetPattern(form);
+            // The pattern's recorded cells show the old content.
+            document.ResetRenderCache();
         }
 
         Group(form.Dictionary, resources);

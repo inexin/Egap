@@ -21,7 +21,7 @@ namespace Egap.Pdf.Rendering;
 internal sealed partial class PageRenderer
 {
     /// <summary>The most tiles a pattern fill replays on plates, against tiny steps over large areas.</summary>
-    private const int MaxInkTiles = 16384;
+    private const int MaxInkTiles = 1 << 18;
 
     /// <summary>The plates drawn on, for an ink canvas or a pattern cell recorded for one; null when drawing RGB.</summary>
     private InkMap? plates;
@@ -29,19 +29,59 @@ internal sealed partial class PageRenderer
     /// <summary>How colours print on <see cref="plates"/> under the current transfer function.</summary>
     private InkMap? Inks => plates is not null && Transfer is TransferTable transfer ? cache.Inks(plates.Inks, transfer) : plates;
 
-    /// <summary>The plates of the image XObjects drawn so far in this render, by image, reduction and ink map; disposed when it ends.</summary>
-    private Dictionary<(PdfStream, int, InkMap), InkRaster>? inkImages;
+    /// <summary>
+    /// The plates of image XObjects drawn in this render, by image, reduction, ink map and colour use, under the image cache's
+    /// byte budget with the least recently used dropped first; disposed when the render ends.
+    /// </summary>
+    private Dictionary<(PdfStream, int, InkMap, ColorUse), LinkedListNode<InkImage>>? inkImages;
+
+    private readonly LinkedList<InkImage> inkOrder = [];
+
+    private long inkBytes;
+
+    /// <summary>The most bytes of image plates this render has held.</summary>
+    internal long PeakInkImageBytes { get; private set; }
 
     /// <summary>Frees the plates of the images this render made.</summary>
     private void ForgetInkImages()
     {
-        foreach (InkRaster raster in inkImages?.Values ?? Enumerable.Empty<InkRaster>())
+        foreach (InkImage image in inkOrder)
         {
-            raster.Dispose();
+            image.Raster.Dispose();
         }
 
+        inkOrder.Clear();
         inkImages = null;
+        inkBytes = 0;
     }
+
+    /// <summary>
+    /// Keeps an image's plates while they fit in the budget; false when they do not, and the caller disposes them. A dropped
+    /// raster is disposed at once, as an ink canvas has drawn it by then.
+    /// </summary>
+    private bool KeepInkImage((PdfStream, int, InkMap, ColorUse) key, InkRaster raster)
+    {
+        long size = (long)raster.Width * raster.Height * (raster.Plates.Count + 1);
+        if (size > settings.ImageCacheLimit)
+        {
+            return false;
+        }
+
+        while (inkBytes + size > settings.ImageCacheLimit && inkOrder.Last is LinkedListNode<InkImage> oldest)
+        {
+            inkOrder.RemoveLast();
+            inkImages!.Remove(oldest.Value.Key);
+            inkBytes -= oldest.Value.Bytes;
+            oldest.Value.Raster.Dispose();
+        }
+
+        (inkImages ??= [])[key] = inkOrder.AddFirst(new InkImage(key, raster, size));
+        inkBytes += size;
+        PeakInkImageBytes = Math.Max(PeakInkImageBytes, inkBytes);
+        return true;
+    }
+
+    private sealed record InkImage((PdfStream, int, InkMap, ColorUse) Key, InkRaster Raster, long Bytes);
 
     /// <summary>For the cell of an uncoloured pattern on plates: the ink colour every fill and stroke takes.</summary>
     private InkColor? uncoloredInk;
@@ -74,6 +114,12 @@ internal sealed partial class PageRenderer
         {
             paint = new SolidPaint(tint) { Opacity = (float)alpha, Antialias = settings.AntialiasPaths, BlendMode = BlendModeOf(State.BlendMode), Overprint = OverprintOf(fill, null, null) };
             return true;
+        }
+
+        // An uncoloured pattern's colour without inks (RGB, Lab) is painted as sRGB, whatever the cell sets.
+        if (uncolored is not null)
+        {
+            return false;
         }
 
         if (color.Family == "Pattern" || colors.Space(color.Space, Resources, ColorContext.IntentOf(State.RenderingIntent)) is not ImageColorSpace space
@@ -141,10 +187,10 @@ internal sealed partial class PageRenderer
 
     /// <summary>
     /// Draws an image onto plates; false when it does not print as inks or the canvas is not an ink canvas, and it is drawn
-    /// as sRGB instead. An overprinting image in spot colourants paints each of its plates through itself as a mask, so the
-    /// plates it does not name keep what is below (8.6.7).
+    /// as sRGB instead. An overprinting image in spot colourants replaces what its plates hold, and the plates it does not
+    /// name keep what is below (8.6.7).
     /// </summary>
-    private bool DrawInkImage(PdfImage source, PdfImageOptions options, PdfGraphicsState state, PdfName? name, PdfStream? stream, int reduction)
+    private bool DrawInkImage(PdfImage source, PdfImageOptions options, ColorUse use, PdfGraphicsState state, PdfName? name, PdfStream? stream, int reduction)
     {
         if (Inks is null || canvas is not InkCanvas ink)
         {
@@ -154,24 +200,25 @@ internal sealed partial class PageRenderer
         ImageColorSpace? space = source.ColorSpace is PdfObject spaceObject ? colors.Space(spaceObject, Resources, ColorContext.IntentOf(state.RenderingIntent)) : null;
         InkPlan? plan = space is null ? null : Inks.Plan(space);
         InkRaster raster;
+        bool kept = false;
         try
         {
             // Every other image converts from sRGB into the process inks here, onto plates of the whole ink set, so it
             // knocks out the spot plates below it as well. An XObject's plates are made once per render, however often it is drawn.
-            (PdfStream, int, InkMap) key = (stream!, reduction, Inks);
-            if (stream is not null && inkImages?.TryGetValue(key, out InkRaster? known) == true)
+            (PdfStream, int, InkMap, ColorUse) key = (stream!, reduction, Inks, use);
+            if (stream is not null && inkImages?.TryGetValue(key, out LinkedListNode<InkImage>? known) == true)
             {
-                raster = known;
+                inkOrder.Remove(known);
+                inkOrder.AddFirst(known);
+                raster = known.Value.Raster;
+                kept = true;
             }
             else
             {
                 raster = plan is not null ? ImageDecoder.DecodeInks(source, options, plan, Inks.Inks)
-                    : stream is not null && cache.Images.GetOrDecode(stream, reduction, settings.ImageCacheLimit, () => source.ToRaster(options)) is Raster<Rgba8> decoded
+                    : stream is not null && cache.Images.GetOrDecode(stream, reduction, use, settings.ImageCacheLimit, () => source.ToRaster(options)) is Raster<Rgba8> decoded
                         ? SrgbToPlates(decoded, owned: false) : SrgbToPlates(source.ToRaster<Rgba8>(options), owned: true);
-                if (stream is not null)
-                {
-                    (inkImages ??= new()).Add(key, raster);
-                }
+                kept = stream is not null && KeepInkImage(key, raster);
             }
         }
         catch (Egami.EgamiException e)
@@ -185,8 +232,15 @@ internal sealed partial class PageRenderer
             return true;
         }
 
-        using (stream is null ? raster : null)
+        // A cached raster from a render with a larger limit is left out as a new one would be.
+        using (kept ? null : raster)
         {
+            if ((long)raster.Width * raster.Height > settings.MaxImagePixels)
+            {
+                Warn(PdfWarningCode.MalformedContent, $"The image {(name is null ? "inline" : "/" + name.Value)} has more pixels than the limit of {settings.MaxImagePixels:N0}; it was left out.");
+                return true;
+            }
+
             if (Begin(state, 0, ImageSpace * state.Matrix) is not int restore)
             {
                 return true;
@@ -197,29 +251,9 @@ internal sealed partial class PageRenderer
             SamplingOptions sampling = new() { Filter = !settings.AntialiasImages ? ResampleFilter.Nearest : interpolate ? ResampleFilter.Bilinear : ResampleFilter.Nearest };
             Overprint overprint = OverprintOf(fill: true, plan, space);
             RectF unit = new(0, 0, 1, 1);
-            if (overprint != Overprint.Off && plan is { IsCmyk: false })
+            if (overprint != Overprint.Off && plan is { IsCmyk: false, PaintsNothing: false })
             {
-                foreach (Colorant colorant in plan.Colorants)
-                {
-                    if (raster.Plate(colorant.Name) is not InkPlate plate)
-                    {
-                        continue;
-                    }
-
-                    using Raster<Rgba8> mask = Raster.Create<Rgba8>(raster.Width, raster.Height);
-                    for (int y = 0; y < raster.Height; y++)
-                    {
-                        Span<Rgba8> row = mask.Row(y);
-                        Span<byte> tints = plate.Row8(y);
-                        for (int x = 0; x < raster.Width; x++)
-                        {
-                            row[x] = new Rgba8(0, 0, 0, tints[x]);
-                        }
-                    }
-
-                    SolidPaint full = new(InkColor.Mix(new InkTint(colorant, 1))) { Opacity = (float)state.FillAlpha, BlendMode = BlendModeOf(state.BlendMode), Overprint = Overprint.On, Antialias = settings.AntialiasImages };
-                    canvas.DrawImageMask(mask, unit, full, sampling);
-                }
+                OverprintImage(raster, plan, unit, sampling, state);
             }
             else
             {
@@ -236,6 +270,77 @@ internal sealed partial class PageRenderer
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// An overprinting image in spot colourants: each plate it names is emptied where the image is, then filled to the image's
+    /// tint, so that tint 0 clears it; the other plates keep what is below. The two paints are one object, a layer with the
+    /// image's alpha as its mask where the image is not opaque everywhere.
+    /// </summary>
+    private void OverprintImage(InkRaster raster, InkPlan plan, RectF unit, SamplingOptions sampling, PdfGraphicsState state)
+    {
+        bool opaque = true;
+        for (int y = 0; y < raster.Height && opaque; y++)
+        {
+            opaque = raster.Alpha.Row8(y)[..raster.Width].IndexOfAnyExcept((byte)255) < 0;
+        }
+
+        BlendMode blend = BlendModeOf(state.BlendMode);
+        using Raster<Rgba8>? shape = opaque ? null : AlphaMask(raster.Width, raster.Height, raster.Alpha, null);
+        bool layer = !opaque || state.FillAlpha < 1 || blend != BlendMode.SourceOver;
+        int saved = canvas.SaveCount;
+        if (layer)
+        {
+            SoftMask? soft = null;
+            if (shape is not null)
+            {
+                SolidPaint white = new(new RgbaF32(1, 1, 1, 1)) { Antialias = settings.AntialiasImages };
+                soft = new SoftMask(c => c.DrawImageMask(shape, unit, white, sampling), SoftMaskKind.Alpha);
+            }
+
+            saved = canvas.SaveLayer(new LayerOptions { Opacity = (float)state.FillAlpha, BlendMode = blend, Mask = soft });
+        }
+
+        canvas.FillRect(unit, new SolidPaint(InkColor.Mix([.. plan.Colorants.Select(c => new InkTint(c, 0))])) { Overprint = Overprint.On, Antialias = settings.AntialiasImages });
+        foreach (Colorant colorant in plan.Colorants)
+        {
+            if (raster.Plate(colorant.Name) is not InkPlate plate)
+            {
+                continue;
+            }
+
+            using Raster<Rgba8> mask = AlphaMask(raster.Width, raster.Height, plate, opaque ? null : raster.Alpha);
+            canvas.DrawImageMask(mask, unit, new SolidPaint(InkColor.Mix(new InkTint(colorant, 1))) { Overprint = Overprint.On, Antialias = settings.AntialiasImages }, sampling);
+        }
+
+        if (layer)
+        {
+            canvas.RestoreToCount(saved);
+        }
+    }
+
+    /// <summary>A plate as an image's alpha; premultiplied by <paramref name="alpha"/>, when it is given, that is undone.</summary>
+    private static Raster<Rgba8> AlphaMask(int width, int height, InkPlate plate, InkPlate? alpha)
+    {
+        Raster<Rgba8> mask = Raster.Create<Rgba8>(width, height);
+        for (int y = 0; y < height; y++)
+        {
+            Span<Rgba8> row = mask.Row(y);
+            Span<byte> values = plate.Row8(y);
+            Span<byte> premultiplied = alpha is null ? default : alpha.Row8(y);
+            for (int x = 0; x < width; x++)
+            {
+                int value = values[x];
+                if (alpha is not null && premultiplied[x] is > 0 and < 255)
+                {
+                    value = Math.Min(255, ((value * 255) + (premultiplied[x] / 2)) / premultiplied[x]);
+                }
+
+                row[x] = new Rgba8(0, 0, 0, (byte)value);
+            }
+        }
+
+        return mask;
     }
 
     /// <summary>An sRGB image as plates of the ink set: its colours in the process inks, premultiplied by its alpha.</summary>
@@ -329,7 +434,7 @@ internal sealed partial class PageRenderer
     /// <summary>Whether a colour is a pattern drawn on plates by clipping to the shape and replaying the pattern there.</summary>
     private bool PatternOnPlates(PdfColor color)
     {
-        return Inks is not null && uncoloredInk is null && color.Family == "Pattern";
+        return Inks is not null && uncoloredInk is null && uncolored is null && color.Family == "Pattern";
     }
 
     /// <summary>
@@ -351,6 +456,49 @@ internal sealed partial class PageRenderer
         catch (ArgumentException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// A box in the canvas's current user space cut to the clips in force and the canvas, so tiles that cannot show are not
+    /// counted or drawn.
+    /// </summary>
+    private RectF Visible(RectF bounds)
+    {
+        if (!Matrix3x2.Invert(canvas.Matrix, out Matrix3x2 fromDevice))
+        {
+            return bounds;
+        }
+
+        RectF device = BoundsUnder(bounds, canvas.Matrix);
+        if (canvas is InkCanvas ink)
+        {
+            device = Cut(device, new RectF(0, 0, ink.Raster.Width, ink.Raster.Height));
+        }
+
+        foreach (PdfClipPath clip in State.Clips)
+        {
+            if (Device(clip.Matrix) is Matrix3x2 matrix && Finite(clip.Path))
+            {
+                device = Cut(device, BoundsUnder(ToPath(clip.Path, FillRule.NonZero).Bounds, matrix));
+            }
+        }
+
+        return device.IsEmpty ? default : BoundsUnder(device, fromDevice);
+
+        static RectF Cut(RectF a, RectF b)
+        {
+            float left = Math.Max(a.Left, b.Left), top = Math.Max(a.Top, b.Top);
+            float right = Math.Min(a.Right, b.Right), bottom = Math.Min(a.Bottom, b.Bottom);
+            return right > left && bottom > top ? new RectF(left, top, right - left, bottom - top) : default;
+        }
+
+        static RectF BoundsUnder(RectF box, Matrix3x2 m)
+        {
+            Vector2 a = Vector2.Transform(new Vector2(box.Left, box.Top), m), b = Vector2.Transform(new Vector2(box.Right, box.Top), m);
+            Vector2 c = Vector2.Transform(new Vector2(box.Left, box.Bottom), m), d = Vector2.Transform(new Vector2(box.Right, box.Bottom), m);
+            Vector2 least = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d)), most = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
+            return new RectF(least.X, least.Y, most.X - least.X, most.Y - least.Y);
         }
     }
 
@@ -392,9 +540,19 @@ internal sealed partial class PageRenderer
             int saved = canvas.Save();
             canvas.ClipPath(path, ClipOp.Intersect, smooth);
             canvas.SetMatrix(toUser * canvas.Matrix);
+            bool grouped = false;
             if (ready.Background is RgbaF32 background && background.A > 0)
             {
-                canvas.DrawPaint(new SolidPaint(background) { Opacity = (float)alpha, BlendMode = BlendModeOf(State.BlendMode), Overprint = OverprintOf(fill, null, null) });
+                // The background and the shading are one object: under an alpha or blend mode they are drawn in one layer.
+                BlendMode mode = BlendModeOf(State.BlendMode);
+                if (alpha < 1 || mode != BlendMode.SourceOver)
+                {
+                    canvas.SaveLayer(new LayerOptions { Opacity = (float)alpha, BlendMode = mode });
+                    grouped = true;
+                }
+
+                SolidPaint under = ready.InkBackground is InkColor inked ? new SolidPaint(inked) : new SolidPaint(background);
+                canvas.DrawPaint(under with { Overprint = OverprintOf(fill, null, null) });
             }
 
             if (ready.BBox is PdfRectangle box)
@@ -404,11 +562,13 @@ internal sealed partial class PageRenderer
 
             if (ready.Paint is Paint gradient)
             {
-                canvas.DrawPaint(Shaded(gradient, alpha, Matrix3x2.Identity) with { Overprint = OverprintOf(fill, null, null) });
+                // In the layer the shading covers its background; the layer takes the alpha and the blend mode.
+                Paint shaded = Shaded(gradient, grouped ? 1 : alpha, Matrix3x2.Identity) with { Overprint = OverprintOf(fill, null, null) };
+                canvas.DrawPaint(grouped ? shaded with { BlendMode = BlendMode.SourceOver } : shaded);
             }
             else
             {
-                DrawMesh(ready, alpha);
+                DrawMesh(ready, grouped ? 1 : alpha, layered: grouped);
             }
 
             canvas.RestoreToCount(saved);
@@ -447,13 +607,18 @@ internal sealed partial class PageRenderer
             return false;
         }
 
-        // The tiles that reach the path: its bounds taken into pattern space.
+        // The tiles that reach what shows of the path: its bounds within the clips and the canvas, taken into pattern space.
         if (!Matrix3x2.Invert(toUser, out Matrix3x2 toPattern))
         {
             return false;
         }
 
-        RectF bounds = path.Bounds;
+        RectF bounds = Visible(path.Bounds);
+        if (bounds.IsEmpty)
+        {
+            return true;
+        }
+
         Vector2[] corners = [new(bounds.Left, bounds.Top), new(bounds.Right, bounds.Top), new(bounds.Left, bounds.Bottom), new(bounds.Right, bounds.Bottom)];
         Vector2[] inPattern = [.. corners.Select(c => Vector2.Transform(c, toPattern))];
         double minX = inPattern.Min(p => p.X), maxX = inPattern.Max(p => p.X), minY = inPattern.Min(p => p.Y), maxY = inPattern.Max(p => p.Y);
@@ -463,6 +628,7 @@ internal sealed partial class PageRenderer
         // Counted before the numbers become integers, which those of a step near zero do not fit; not a number is too many too.
         if (!((east - west + 1) * (north - south + 1) <= MaxInkTiles) || !double.IsFinite(minX + maxX + minY + maxY))
         {
+            Warn(PdfWarningCode.MalformedContent, $"The tiling pattern /{color.Pattern.Value} has too many tiles to draw on plates; its colours were converted from sRGB into the process inks.");
             return false;
         }
 

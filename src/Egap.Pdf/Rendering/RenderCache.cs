@@ -37,22 +37,38 @@ internal sealed class RenderCache(PdfDocument document)
 
     public ImageCache Images { get; } = new();
 
-    private readonly ConditionalWeakTable<PdfObject, ShadingPaint> shadings = [];
-    private readonly ConditionalWeakTable<InkMap, ConditionalWeakTable<PdfObject, ShadingPaint>> inkShadings = [];
+    private readonly ConditionalWeakTable<PdfObject, Dictionary<ColorUse, ShadingPaint>> shadings = [];
+    private readonly ConditionalWeakTable<InkMap, ConditionalWeakTable<PdfObject, Dictionary<ColorUse, ShadingPaint>>> inkShadings = [];
     private readonly ConditionalWeakTable<Egami.Colors.InkSet, InkMap> inkMaps = [];
 
     /// <summary>
-    /// A shading made ready once per document: its function sampled into stops (design Q10), for plates once per ink set,
-    /// with ink stops and vertex inks.
+    /// A shading made ready once per document and colour use (<see cref="ColorUse"/>): its function sampled into stops
+    /// (design Q10), for plates once per ink set, with ink stops and vertex inks.
     /// </summary>
-    public ShadingPaint Shading(PdfObject shading, InkMap? inks, TransferTable? transfer, Func<ShadingPaint> read)
+    public ShadingPaint Shading(PdfObject shading, ColorUse use, InkMap? inks, TransferTable? transfer, Func<ShadingPaint> read)
     {
-        ConditionalWeakTable<PdfObject, ShadingPaint> table = inks is not null ? inkShadings.GetValue(inks, _ => [])
+        ConditionalWeakTable<PdfObject, Dictionary<ColorUse, ShadingPaint>> table = inks is not null ? inkShadings.GetValue(inks, _ => [])
             : transfer is not null ? transferShadings.GetValue(transfer, _ => []) : shadings;
-        return table.GetValue(shading, _ => read());
+        Dictionary<ColorUse, ShadingPaint> byUse = table.GetValue(shading, _ => []);
+        lock (byUse)
+        {
+            if (!byUse.TryGetValue(use, out ShadingPaint? ready))
+            {
+                ready = read();
+                byUse[use] = ready;
+            }
+
+            return ready;
+        }
     }
 
-    private readonly ConditionalWeakTable<TransferTable, ConditionalWeakTable<PdfObject, ShadingPaint>> transferShadings = [];
+    private readonly ConditionalWeakTable<TransferTable, ConditionalWeakTable<PdfObject, Dictionary<ColorUse, ShadingPaint>>> transferShadings = [];
+
+    /// <summary>
+    /// The tiling pattern cells recorded for renders whose cells look alike, by pattern. Cells with optional content are kept
+    /// by their render only.
+    /// </summary>
+    public ConditionalWeakTable<PdfStream, Dictionary<CellKey, (Egami.Drawing.Picture? Picture, long Cost)>> Cells { get; } = [];
 
     /// <summary>How colour spaces print on plates of these inks, made once per ink set and transfer function.</summary>
     public InkMap Inks(Egami.Colors.InkSet set, TransferTable? transfer = null)
@@ -86,9 +102,15 @@ internal sealed class RenderCache(PdfDocument document)
 
     private sealed record Holder(TransferTable? Table, string? Problem);
 
+
+
     /// <summary>The substitute for a font with no usable program, chosen once per font and setting (design Q5).</summary>
     public SubstituteFont? Substitute(PdfFont font, bool systemFonts)
     {
         return (systemFonts ? withSystem : bundledOnly).GetValue(font, f => SubstituteFonts.For(f, systemFonts));
     }
 }
+
+/// <summary>Everything a recorded tiling pattern cell depends on besides the pattern itself.</summary>
+internal readonly record struct CellKey(
+    Egami.Pixels.RgbaF32 Tint, string? Ink, InkMap? Inks, ColorCache Colors, int Settings, long MaxOperations, long MaxImagePixels, PdfDictionary? Fallback);

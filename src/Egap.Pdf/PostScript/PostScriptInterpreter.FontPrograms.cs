@@ -74,7 +74,8 @@ internal sealed partial class PostScriptInterpreter
         }
 
         ReadOnlySpan<byte> span = data.Span;
-        while (start < span.Length && span[start] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or (byte)'\f' or 0)
+        // Only these cannot be the first byte of ciphertext (Type 1 Font Format 7.2); NUL and form feed can.
+        while (start < span.Length && span[start] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
         {
             start++;
         }
