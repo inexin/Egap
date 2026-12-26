@@ -637,7 +637,7 @@ internal sealed partial class SheetPageRenderer
         return run.Field switch
         {
             HeaderFooterField.Page => (page.Number + run.Offset).ToString(culture),
-            HeaderFooterField.Pages => (page.PageCount + (page.Number - page.Index - 1)).ToString(culture),
+            HeaderFooterField.Pages => page.Context.TotalPages.ToString(culture),
             HeaderFooterField.Date => page.Context.Time.ToString(culture.DateTimeFormat.ShortDatePattern, culture),
             HeaderFooterField.Time => page.Context.Time.ToString(culture.DateTimeFormat.ShortTimePattern, culture),
             HeaderFooterField.File => path is null ? "" : System.IO.Path.GetFileName(path),

@@ -225,4 +225,28 @@ public sealed class PrintLayoutTests
         Assert.Contains("row 399", Text(sheet, layout.Pages.Count - 1), StringComparison.Ordinal);
         Assert.Contains("row 0", Text(sheet), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void PageNumbersCarryOnOverTheSheetsOfAWorkbook()
+    {
+        Workbook book = Workbook.Create();
+        List<Worksheet> sheets = [book.Worksheets[0], book.Worksheets.Add(), book.Worksheets.Add()];
+        foreach (Worksheet sheet in sheets)
+        {
+            sheet.PageSetup.Footer = "&CPage &P of &N";
+            sheet["A1"].Value = "a";
+            sheet["A2"].Value = "b";
+            sheet.PageSetup.RowBreaks.Add(1);
+        }
+
+        sheets[1].PageSetup.FirstPageNumber = 10;
+
+        using MemoryStream stream = new();
+        book.SaveAsPdf(stream, new SheetPdfOptions { Print = Portable });
+        using PdfDocument pdf = PdfDocument.Open(stream.ToArray());
+
+        Assert.Equal([1, 2, 10, 11, 12, 13], book.Paginate(Portable).Pages.Select(p => p.Number));
+        Assert.Contains("Page 12 of 6", pdf.Pages[4].ExtractText(), StringComparison.Ordinal);
+        Assert.Contains("Page 2 of 6", pdf.Pages[1].ExtractText(), StringComparison.Ordinal);
+    }
 }

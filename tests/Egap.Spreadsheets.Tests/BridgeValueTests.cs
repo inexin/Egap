@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Egap.Documents;
+using Egap.Documents.Pdf;
 
 using DocumentHyperlink = Egap.Documents.Hyperlink;
 
@@ -40,12 +41,11 @@ public sealed class BridgeValueTests : IDisposable
     [InlineData("12.50%")]
     [InlineData("1,234.5%")]
     [InlineData("-12.5%")]
-    [InlineData("+4722123456")]
+    [InlineData("+472212")]
     [InlineData("+12.5")]
     [InlineData("+1,234.50")]
     [InlineData("+5%")]
     [InlineData("+0")]
-    [InlineData("+123456789012")]
     [InlineData("+5 kr")]
     [InlineData("$+5.00")]
     [InlineData("-$1,234.50")]
@@ -53,6 +53,40 @@ public sealed class BridgeValueTests : IDisposable
     public void ANumberFromAPdfShowsAsItWasWritten(string written)
     {
         Assert.Equal(written, Shown(written));
+    }
+
+    [Theory]
+    [InlineData("+4722123456")]
+    [InlineData("+4722123")]
+    [InlineData(" +123456789012 ")]
+    public void APlusAndSevenOrMoreDigitsStaysText(string written)
+    {
+        PdfValues values = PdfValues.For([], CultureInfo.InvariantCulture, null, null, Workbook.CreateEmpty());
+
+        Assert.Null(values.Read(written));
+    }
+
+    [Fact]
+    public void APhoneNumberInATableOfAPdfStaysText()
+    {
+        Document document = new();
+        Table table = document.AddSection().Body.AddTable(0, 0);
+        foreach ((string name, string phone) in new[] { ("Name", "Phone"), ("Ann", "+4722123456"), ("Ola", "+4798765432") })
+        {
+            Row row = table.AddRow();
+            row.AddCell().AddParagraph(name);
+            row.AddCell().AddParagraph(phone);
+        }
+
+        using MemoryStream stream = new();
+        document.SaveAsPdf(stream);
+        using Egap.Pdf.PdfDocument pdf = Egap.Pdf.PdfDocument.Open(stream.ToArray());
+
+        Workbook imported = Workbook.FromTables(pdf);
+        Workbook pages = Workbook.FromPdf(pdf);
+
+        Assert.Equal("+4722123456", imported.Worksheets[0]["B4"].Value.Text);
+        Assert.Equal("+4722123456", pages.Worksheets[0]["B4"].Value.Text);
     }
 
     [Fact]

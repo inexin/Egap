@@ -14,6 +14,9 @@ namespace Egap.Spreadsheets.Printing;
 internal sealed record PrintContext(Workbook Book, SheetFonts Fonts, SheetColors Colors, DateTime Time, string? FilePath)
 {
     public PrintCache Cache { get; } = new();
+
+    /// <summary>The pages of the whole print, chart sheets' included; set once all are laid out.</summary>
+    public int TotalPages { get; set; }
 }
 
 /// <summary>Groups what a page draws into tags, for a tagged PDF; the renderer calls it around each piece.</summary>

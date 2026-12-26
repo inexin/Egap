@@ -533,7 +533,8 @@ Raster<Rgba8> firstPage = layout.Pages[0].Render(150);
 
 `Paginate` lays the pages out without drawing them: each `SheetPage` tells the cells it prints, its size in points and
 its scale, and draws itself on any Egami canvas (`Draw`) or renders to a raster (`Render`). `book.SaveAsPdf` prints every
-visible sheet in tab order, with page numbers counted per sheet.
+visible sheet in tab order, numbered as Excel numbers a whole workbook: `&P` carries on from sheet to sheet, a sheet with
+its own `FirstPageNumber` starts there, and `&N` counts all the pages.
 
 Excel lays a print out for its printer, and Egap follows its PDF export at 600 dpi: a column prints in whole dots of the
 normal font's digit width (Calibri 11: 47 dots, so a default column is 51.6 points on paper against 48 on screen), and a

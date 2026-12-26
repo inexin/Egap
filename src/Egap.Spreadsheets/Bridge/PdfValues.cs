@@ -97,7 +97,7 @@ internal sealed partial class PdfValues
     public (CellValue Value, string? Format)? Read(string text)
     {
         text = Spaces(text.Trim());
-        if (text.Length == 0 || text.Length > 64)
+        if (text.Length == 0 || text.Length > 64 || IsPhoneNumber(text))
         {
             return null;
         }
@@ -131,6 +131,13 @@ internal sealed partial class PdfValues
         }
 
         return Amount(text) ?? Padded(text) ?? Named(text) ?? Stamped(text);
+    }
+
+    /// <summary>Whether the text is a plus and seven or more digits and nothing else, as a phone number is written.</summary>
+    public static bool IsPhoneNumber(ReadOnlySpan<char> text)
+    {
+        text = text.Trim();
+        return text.Length >= 8 && text[0] == '+' && !text[1..].ContainsAnyExceptInRange('0', '9');
     }
 
     /// <summary>

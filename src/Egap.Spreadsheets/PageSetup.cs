@@ -154,7 +154,9 @@ public sealed class PageSetup
         set => field = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
     } = 1;
 
-    /// <summary>The number of the first page, or null to start at 1.</summary>
+    /// <summary>
+    /// The number of the first page, or null to carry on from the sheet before it in the same print, or to start at 1.
+    /// </summary>
     public int? FirstPageNumber { get; set; }
 
     /// <summary>The order pages print in.</summary>
