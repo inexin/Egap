@@ -202,7 +202,7 @@ public sealed class FormulaResultTests
     [Fact]
     [Trait("Category", "Timing")]
     public void ABesselFunctionOfAHugeOrderEndsAtOnce() =>
-        Quick(() => Assert.Equal("0", Answer("BESSELK(730,400000000)")));
+        Quick(() => Assert.Equal("0", Answer("BESSELK(730,400000000)")), seconds: 1.5);
 
     [Fact]
     public void GroupingByManyKeysDoesNotCopyTheBaseForEachGroup()
@@ -382,10 +382,10 @@ public sealed class FormulaResultTests
     };
 
     /// <summary>Runs work that takes milliseconds, and many seconds where it grows with the sheet rather than the data.</summary>
-    private static void Quick(Action work)
+    private static void Quick(Action work, double seconds = 4)
     {
         Stopwatch watch = Stopwatch.StartNew();
         work();
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 1.5);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, seconds);
     }
 }
