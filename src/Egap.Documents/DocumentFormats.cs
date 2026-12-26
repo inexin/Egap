@@ -440,7 +440,7 @@ public sealed partial class Document
         return currentUser.Length >= 16 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(currentUser.AsSpan(12)) == 0xF3D1C4DF;
     }
 
-    private static Document Load(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, string? folder = null)
+    internal static Document Load(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings, DocumentLoadOptions? options, string? folder = null)
     {
         Document document = Read(bytes, extension, out warnings, options, out DocumentFormatKind kind, folder);
         document.SourceFormat = kind;

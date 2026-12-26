@@ -124,13 +124,18 @@ internal sealed class PreviewServer : IDisposable
 
     private readonly TcpListener listener;
     private readonly CancellationTokenSource stop = new();
+    private readonly Func<CancellationToken, ValueTask<TcpClient>> accept;
 
-    public PreviewServer(PreviewState state, int port)
+    // Tells this run's generations from those of an earlier server on the same port.
+    private readonly string run = Guid.NewGuid().ToString("N")[..8];
+
+    public PreviewServer(PreviewState state, int port, Func<TcpListener, CancellationToken, ValueTask<TcpClient>>? accept = null)
     {
         State = state;
         listener = new TcpListener(IPAddress.Loopback, port);
         listener.Start();
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        this.accept = accept is null ? listener.AcceptTcpClientAsync : token => accept(listener, token);
         _ = Task.Run(AcceptLoop);
     }
 
@@ -154,11 +159,23 @@ internal sealed class PreviewServer : IDisposable
             TcpClient client;
             try
             {
-                client = await listener.AcceptTcpClientAsync(stop.Token);
+                client = await accept(stop.Token);
             }
-            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or SocketException)
+            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
             {
                 return;
+            }
+            catch (SocketException)
+            {
+                // One connection failed (reset while it waited, or no file handle free just now), not the server. The
+                // pause keeps a failure that lasts from spinning.
+                if (stop.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                await Task.Delay(100);
+                continue;
             }
 
             _ = Task.Run(() => Serve(client));
@@ -310,7 +327,7 @@ internal sealed class PreviewServer : IDisposable
         (IReadOnlyList<byte[]> pages, string name, string? error, int generation) = State.Snapshot();
         if (route == "/")
         {
-            await Send(stream, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(PreviewPage.Html(name, pages.Count, error, generation)));
+            await Send(stream, 200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(PreviewPage.Html(name, pages.Count, error, generation, run)));
         }
         else if (route.StartsWith("/page/", StringComparison.Ordinal) && route.EndsWith(".png", StringComparison.Ordinal)
             && int.TryParse(route[6..^4], out int number) && number >= 1 && number <= pages.Count)
@@ -319,12 +336,28 @@ internal sealed class PreviewServer : IDisposable
         }
         else if (route == "/events")
         {
-            await Events(stream, generation);
+            await Events(stream, Seen(request.Path, generation));
         }
         else
         {
             await Send(stream, 404, "text/plain", "Not found."u8.ToArray());
         }
+    }
+
+    /// <summary>
+    /// The generation the page asking for events shows, from its <c>since</c>: -1 when it was drawn by another run of the
+    /// server, and <paramref name="current"/> when it does not say.
+    /// </summary>
+    private int Seen(string path, int current)
+    {
+        int at = path.IndexOf("?since=", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return current;
+        }
+
+        string since = path[(at + 7)..];
+        return since.StartsWith(run + "-", StringComparison.Ordinal) && int.TryParse(since[(run.Length + 1)..], out int shown) ? shown : -1;
     }
 
     /// <summary>Server-sent events: one "reload" each time new pages arrive, until the page goes away.</summary>
@@ -362,7 +395,7 @@ internal sealed class PreviewServer : IDisposable
 /// <summary>The preview page: the pages one under another, reloaded when the server says new ones arrived.</summary>
 internal static class PreviewPage
 {
-    public static string Html(string name, int pages, string? error, int generation)
+    public static string Html(string name, int pages, string? error, int generation, string run = "")
     {
         StringBuilder html = new();
         html.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>")
@@ -387,7 +420,9 @@ internal static class PreviewPage
             html.Append("<img alt=\"Page ").Append(i).Append("\" src=\"/page/").Append(i).Append(".png?v=").Append(generation).Append("\">");
         }
 
-        html.Append("</main><script>new EventSource('/events').onmessage=()=>location.reload();</script></body></html>");
+        // The page says what it shows, so an update that came before this request, or while the stream was down, reloads it.
+        html.Append("</main><script>new EventSource('/events?since=").Append(run).Append('-').Append(generation)
+            .Append("').onmessage=()=>location.reload();</script></body></html>");
         return html.ToString();
     }
 }
