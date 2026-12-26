@@ -93,6 +93,18 @@ public sealed class OutputTests
     }
 
     [Fact]
+    public void ALinkInATableCellBecomesALinkAnnotation()
+    {
+        PptxBuilder builder = new();
+        builder.Slides.Add(FrameDrawingTests.OneCell("<a:r><a:rPr lang=\"en-US\"><a:hlinkClick r:id=\"\" action=\"ppaction://hlinkshowjump?jump=lastslide\"/></a:rPr><a:t>the end</a:t></a:r>", "", 2 * 914400));
+        builder.Slides.Add(PptxBuilder.Placeholder(2, "Title 1", "title", null, null, null, null, null, "Two"));
+        Presentation deck = Presentation.Load(new MemoryStream(builder.Build()));
+
+        using PdfDocument pdf = Pdf(deck, new PresentationPdfOptions { Render = Options });
+        Assert.IsType<PdfGoToAction>(Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Action);
+    }
+
+    [Fact]
     public void NotesPagesShowTheSlideAndItsNotes()
     {
         Presentation deck = Deck(2);

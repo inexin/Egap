@@ -343,7 +343,8 @@ public sealed partial class SlideCollection : IReadOnlyList<Slide>
 
     /// <summary>
     /// Removes <paramref name="slide"/> and its part, with its notes page, its comments and the pictures and other parts
-    /// only it used; it leaves its section and the custom shows that list it. Links to it from other slides are left as they are.
+    /// only it used; it leaves its section and the custom shows that list it. Click and hover links to it on other slides, layouts,
+    /// masters and notes pages are removed; the shapes and text that had them stay.
     /// </summary>
     /// <returns>Whether the slide was in the presentation.</returns>
     /// <exception cref="ArgumentNullException">The slide is null.</exception>

@@ -68,10 +68,39 @@ internal sealed class PartCopier
     /// <summary>Copies the part <paramref name="sourceName"/> as <paramref name="name"/> (or a free name like it) and what it relates to.</summary>
     public string Copy(string sourceName, string? name)
     {
+        // The parts still to be finished are kept on a stack of their own, so that a chain of parts of any length is copied.
+        Stack<Pending> pending = new();
+        string result = Start(sourceName, name, pending);
+        while (pending.TryPeek(out Pending? current))
+        {
+            Continue(current, pending);
+        }
+
+        return result;
+    }
+
+    /// <summary>A part copied whose relationships are being copied: the next one, and one waiting for its target's copy.</summary>
+    private sealed class Pending(PackagePart part, string copyName, IReadOnlyList<OpcRelationship> relationships)
+    {
+        public PackagePart Part { get; } = part;
+
+        public string CopyName { get; } = copyName;
+
+        public IReadOnlyList<OpcRelationship> Relationships { get; } = relationships;
+
+        public int Next { get; set; }
+
+        public (string Type, string Id, string To)? Waiting { get; set; }
+    }
+
+    /// <summary>Copies a part itself, leaving its relationships on <paramref name="pending"/>; returns the copy's name.</summary>
+    private string Start(string sourceName, string? name, Stack<Pending> pending)
+    {
         if (name is null && copies.TryGetValue(sourceName, out string? done))
         {
             return done;
         }
+
 
         PackagePart part = source.GetPart(sourceName) ?? throw new InvalidOperationException("No part " + sourceName);
         if (name is null && !SamePackage && Reuse(part) is { } existing)
@@ -93,8 +122,27 @@ internal sealed class PartCopier
             targetMedia?.TryAdd(Fingerprint(part.Data, part.ContentType), copyName);
         }
 
-        foreach (OpcRelationship relationship in source.Relationships(part.Name))
+        pending.Push(new Pending(part, copyName, source.Relationships(part.Name)));
+        return copyName;
+    }
+
+    /// <summary>
+    /// Copies the relationships of the part on top of <paramref name="pending"/> until one needs a part copied first, or takes
+    /// it off when it has no more.
+    /// </summary>
+    private void Continue(Pending current, Stack<Pending> pending)
+    {
+        PackagePart part = current.Part;
+        string copyName = current.CopyName;
+        if (current.Waiting is var (waitingType, waitingId, waitingTo))
         {
+            target.AddRelationship(copyName, waitingType, waitingTo, waitingId, external: false);
+            current.Waiting = null;
+        }
+
+        while (current.Next < current.Relationships.Count)
+        {
+            OpcRelationship relationship = current.Relationships[current.Next++];
             string type = Transitional(relationship.Type);
             if (relationship.External)
             {
@@ -115,7 +163,14 @@ internal sealed class PartCopier
                 }
                 else
                 {
-                    to = Copy(relationship.TargetName);
+                    // Its target first, then this relationship.
+                    int before = pending.Count;
+                    to = Start(relationship.TargetName, null, pending);
+                    if (pending.Count > before)
+                    {
+                        current.Waiting = (type, relationship.Id, to);
+                        return;
+                    }
                 }
             }
 
@@ -133,7 +188,7 @@ internal sealed class PartCopier
             target.AddRelationship(copyName, type, to, relationship.Id, external: false);
         }
 
-        return copyName;
+        pending.Pop();
     }
 
     /// <summary>
