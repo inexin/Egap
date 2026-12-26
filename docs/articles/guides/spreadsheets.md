@@ -765,6 +765,10 @@ Some calls give `#VALUE!` instead of running on:
   as many.
 - A FILTERXML expression may take 50,000,000 steps through its document, which only predicates nested over thousands of
   elements come near.
+- MMULT and MINVERSE do at most 4,294,967,296 multiplications in one formula (two 1,625 by 1,625 matrices); past that
+  MMULT gives `#VALUE!` and MINVERSE `#NUM!`.
+
+LINEST, LOGEST, TREND and GROWTH take at most 64 columns (or rows) of x values, as in Excel; more give `#REF!`.
 
 #### Regular expressions
 
@@ -779,8 +783,8 @@ expression and runs it without backtracking where it can. Where it differs from 
 - A script in `\p{...}`, such as `\p{Greek}`, is the letters and marks of its Unicode blocks below U+10000, and `\P{...}`
   is every other character, digits, spaces and punctuation included. PCRE2 also counts the characters a script shares
   with others (its Script_Extensions), so `\p{Han}` matches the CJK comma `、` in Excel and not in Egap. Classes test
-  characters of the Basic Multilingual Plane; a character beyond U+FFFF counts as one only for `.`, `\X`, `\P{...}` of a
-  script and negated classes.
+  characters of the Basic Multilingual Plane; a character beyond U+FFFF counts as one only for `.`, `\X`, a character it
+  lists, and sets of every character but some (negated classes, `\D`, `\S`, `\W` and `\P{...}`).
 - Excel stops a pattern that backtracks past PCRE2's match limit with `#VALUE!`, so `REGEXTEST(REPT("a",25)&"b","^(a+)+$")`
   is `#VALUE!` there. Egap runs every pattern it can without backtracking, in time linear in the text, so the answer does
   not depend on the machine: that one is `FALSE`. A pattern that needs backtracking (lookarounds, back references,
