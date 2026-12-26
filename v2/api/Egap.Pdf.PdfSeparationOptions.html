@@ -193,7 +193,7 @@ press profile behind the process inks, and which spot inks get plates of their o
 
   <h3 id="Egap_Pdf_PdfSeparationOptions_DisabledSpots" data-uid="Egap.Pdf.PdfSeparationOptions.DisabledSpots">
   DisabledSpots
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfSeparations.cs/#L31"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfSeparations.cs/#L32"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the spot inks left without a plate: content in them prints through their alternate colour into the process inks,
@@ -226,11 +226,12 @@ as when a job converts those spots to process. Defaults to none.</p>
 
   <h3 id="Egap_Pdf_PdfSeparationOptions_Profile" data-uid="Egap.Pdf.PdfSeparationOptions.Profile">
   Profile
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfSeparations.cs/#L21"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfSeparations.cs/#L22"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the CMYK profile of the press: it names the process inks, and RGB, Lab and calibrated colours convert into them
-through it. Null takes the document's CMYK output intent, or Egami's bundled FOGRA39 when there is none. Defaults to null.</p>
+through it. Null takes the document's CMYK output intent, or Egami's bundled FOGRA39 when there is none or colours cannot be
+converted both ways through it. Defaults to null.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -265,7 +266,7 @@ through it. Null takes the document's CMYK output intent, or Egami's bundled FOG
 
   <h3 id="Egap_Pdf_PdfSeparationOptions_SpotsToProcess" data-uid="Egap.Pdf.PdfSeparationOptions.SpotsToProcess">
   SpotsToProcess
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfSeparations.cs/#L34"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfSeparations.cs/#L35"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets whether every spot ink is converted to process, so only the process plates are made. Defaults to false.</p>

@@ -143,6 +143,9 @@ if (conversion.Succeeded)
 </code></pre>
 <p>PDF/A-1b, 2a, 2b, 2u, 3a, 3b, 3u, 4 and 4f are written; levels 2a and 3a need a tagged file. Egap checks only the rules its writer and
 converter enforce, so use a validator such as veraPDF when conformance must be proven.</p>
+<p>A PDF/A output intent the file has stays. Without one, the intent gets <code>OutputIntentProfile</code>, else a profile from the
+file's other intents that suits its colours, else sRGB. PDF/A allows one profile, so intents naming another lose it. The
+files of file attachment annotations follow the same rules as the document's attachments.</p>
 <h2 id="e-invoices">E-invoices</h2>
 <p><code>PdfInvoice.Embed</code> turns a PDF into a Factur-X or ZUGFeRD e-invoice: it attaches the invoice's XML under its standard name
 with the relationship the standard asks for, converts the document to PDF/A-3 and writes the Factur-X schema into the XMP.
