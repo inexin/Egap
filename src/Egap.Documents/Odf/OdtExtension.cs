@@ -23,6 +23,9 @@ internal sealed class OdtExtension
     /// <summary>On a paragraph: inline elements the reader does not know, each with the number of inlines before it.</summary>
     public List<(int Index, XElement Element)>? Inline { get; set; }
 
+    /// <summary>On the start of a formula field read from a page number: the page it selects, -1, 0 or 1.</summary>
+    public int? SelectedPage { get; set; }
+
     /// <summary>The data kept on <paramref name="node"/>, made when there is none.</summary>
     public static OdtExtension Of(Node node)
     {
