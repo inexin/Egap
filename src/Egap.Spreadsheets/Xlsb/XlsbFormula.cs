@@ -310,12 +310,12 @@ internal static class XlsbFormula
     /// <summary>Longer text as the pieces it is made of, so that each operator does not copy all the text under it.</summary>
     private sealed record Pieces(object[] Items, int Length);
 
-    private static int Length(object text) => text is string s ? s.Length : ((Pieces)text).Length;
+    internal static int Length(object text) => text is string s ? s.Length : ((Pieces)text).Length;
 
-    private static object Join(object first, object second) =>
+    internal static object Join(object first, object second) =>
         first is string a && second is string b && a.Length + b.Length <= Short ? (object)string.Concat(a, b) : Keep([first, second]);
 
-    private static object Join(object first, object second, object third) =>
+    internal static object Join(object first, object second, object third) =>
         first is string a && second is string b && third is string c && a.Length + b.Length + c.Length <= Short
             ? (object)string.Concat(a, b, c)
             : Keep([first, second, third]);
@@ -332,7 +332,7 @@ internal static class XlsbFormula
     }
 
     /// <summary>The whole text of an operand, put together without recursion.</summary>
-    private static string Text(object text) => text is string s
+    internal static string Text(object text) => text is string s
         ? s
         : string.Create(Length(text), text, static (into, root) =>
         {
