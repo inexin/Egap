@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.IO.Compression;
 using System.Runtime.CompilerServices;
 
 using Egap.Pdf.Content;
@@ -28,17 +30,7 @@ internal static class GraphicsStateBalance
 
             if (!Cache.TryGetValue(stream, out Counted? counted) || !ReferenceEquals(counted.Data, stream.Data))
             {
-                byte[] bytes = [];
-                try
-                {
-                    bytes = stream.GetDecodedBytes();
-                }
-                catch (PdfException)
-                {
-                    // A stream that cannot be decoded draws nothing.
-                }
-
-                (int closes, int opens) = Of(bytes, document);
+                (int closes, int opens) = Read(stream, document);
                 counted = new Counted(stream.Data, closes, opens);
                 Cache.AddOrUpdate(stream, counted);
             }
@@ -50,25 +42,104 @@ internal static class GraphicsStateBalance
         return (stray, open);
     }
 
+    private static (int Stray, int Open) Read(PdfStream stream, PdfDocument document)
+    {
+        byte[]? pooled = Inflated(stream, document, out int length);
+        if (pooled is not null)
+        {
+            try
+            {
+                return Of(pooled, length, document);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(pooled);
+            }
+        }
+
+        byte[] bytes = [];
+        try
+        {
+            bytes = stream.GetDecodedBytes();
+        }
+        catch (PdfException)
+        {
+            // A stream that cannot be decoded draws nothing.
+        }
+
+        return Of(bytes, bytes.Length, document);
+    }
+
+    /// <summary>
+    /// A plain Flate stream's data in a rented buffer, so that looking at a page's content costs next to nothing; null for
+    /// any other stream, and for data that is damaged or large, which the filters decode with their repairs and limits.
+    /// </summary>
+    private static byte[]? Inflated(PdfStream stream, PdfDocument document, out int length)
+    {
+        const int Largest = 16 * 1024 * 1024;
+        length = 0;
+        if (stream.Dictionary.Get("Filter") is not PdfName { Value: "FlateDecode" } || stream.Dictionary.Get("DecodeParms") is not null)
+        {
+            return null;
+        }
+
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try
+        {
+            using MemoryStream encoded = new(stream.Data is BytesData held ? held.Array : stream.Data.Read(), writable: false);
+            using ZLibStream inflater = new(encoded, CompressionMode.Decompress);
+            for (int read; (read = inflater.Read(buffer.AsSpan(length))) > 0;)
+            {
+                length += read;
+                if (length == buffer.Length)
+                {
+                    if (length >= Largest || length >= document.Options.MaxDecodedStreamBytes)
+                    {
+                        break;
+                    }
+
+                    byte[] larger = ArrayPool<byte>.Shared.Rent(length * 2);
+                    buffer.AsSpan(0, length).CopyTo(larger);
+                    ArrayPool<byte>.Shared.Return(buffer);
+                    buffer = larger;
+                }
+            }
+
+            if (length > 0 && length < buffer.Length)
+            {
+                return buffer;
+            }
+        }
+        catch (InvalidDataException)
+        {
+            // Damaged: the filters keep what they can.
+        }
+
+        ArrayPool<byte>.Shared.Return(buffer);
+        return null;
+    }
+
     /// <summary>The balance of one run of content.</summary>
-    public static (int Stray, int Open) Of(byte[] content, PdfDocument document)
+    public static (int Stray, int Open) Of(byte[] content, PdfDocument document) => Of(content, content.Length, document);
+
+    private static (int Stray, int Open) Of(byte[] content, int length, PdfDocument document)
     {
         int stray = 0, open = 0;
         int at = 0;
-        while (at < content.Length)
+        while (at < length)
         {
             byte b = content[at++];
             switch (b)
             {
                 case (byte)'%':
-                    while (at < content.Length && content[at] is not ((byte)'\n' or (byte)'\r'))
+                    while (at < length && content[at] is not ((byte)'\n' or (byte)'\r'))
                     {
                         at++;
                     }
 
                     break;
                 case (byte)'(':
-                    for (int depth = 1; at < content.Length && depth > 0; at++)
+                    for (int depth = 1; at < length && depth > 0; at++)
                     {
                         if (content[at] == '\\')
                         {
@@ -81,17 +152,17 @@ internal static class GraphicsStateBalance
                     }
 
                     break;
-                case (byte)'<' when at < content.Length && content[at] == '<':
+                case (byte)'<' when at < length && content[at] == '<':
                     at++;
                     break;
                 case (byte)'<':
-                    while (at < content.Length && content[at++] != '>')
+                    while (at < length && content[at++] != '>')
                     {
                     }
 
                     break;
                 case (byte)'/':
-                    at = EndOfToken(content, at);
+                    at = EndOfToken(content, length, at);
                     break;
                 default:
                     if (!IsRegular(b))
@@ -100,7 +171,7 @@ internal static class GraphicsStateBalance
                     }
 
                     int start = at - 1;
-                    at = EndOfToken(content, at);
+                    at = EndOfToken(content, length, at);
                     ReadOnlySpan<byte> token = content.AsSpan(start, at - start);
                     if (token.SequenceEqual("q"u8))
                     {
@@ -120,7 +191,7 @@ internal static class GraphicsStateBalance
                     else if (token.SequenceEqual("BI"u8))
                     {
                         // Where an inline image's data ends takes the content parser to tell.
-                        return Parsed(content, document);
+                        return Parsed(content, length, document);
                     }
 
                     break;
@@ -130,9 +201,9 @@ internal static class GraphicsStateBalance
         return (stray, open);
     }
 
-    private static (int Stray, int Open) Parsed(byte[] content, PdfDocument document)
+    private static (int Stray, int Open) Parsed(byte[] content, int length, PdfDocument document)
     {
-        ContentParser parser = new(content, content.Length, document.Options, new WarningLog(strict: false));
+        ContentParser parser = new(content, length, document.Options, new WarningLog(strict: false));
         int stray = 0, open = 0;
         while (parser.Next() is PdfOperation operation)
         {
@@ -156,9 +227,9 @@ internal static class GraphicsStateBalance
         return (stray, open);
     }
 
-    private static int EndOfToken(byte[] content, int at)
+    private static int EndOfToken(byte[] content, int length, int at)
     {
-        while (at < content.Length && IsRegular(content[at]))
+        while (at < length && IsRegular(content[at]))
         {
             at++;
         }

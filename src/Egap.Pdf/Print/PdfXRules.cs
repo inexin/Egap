@@ -144,7 +144,8 @@ internal sealed class PdfXRules
         PdfOutputCondition? wanted = options.OutputCondition;
 
         // Without a condition asked for, an intent that already serves is kept as it is, whatever it names.
-        PdfDictionary? serves = wanted is null ? intents.FirstOrDefault(Serves) : null;
+        PdfDictionary? serves = wanted is null && (intents.Length > 1 || (intents.Length == 1 && !intents[0].ContainsKey("OutputConditionIdentifier")))
+            ? intents.FirstOrDefault(Serves) : null;
         Action? replace = WriteIntent(wanted ?? Existing(intents.FirstOrDefault()) ?? PdfOutputCondition.Fogra39);
         if (intents.Length == 0)
         {
@@ -597,7 +598,7 @@ internal sealed class PdfXRules
     {
         PdfDictionary[] intents = [.. (document.Catalog.Get<PdfArray>("OutputIntents") ?? []).Select(i => i.Resolve()).OfType<PdfDictionary>()
             .Where(i => i.GetName("S")?.Value == "GTS_PDFX" && i.Get<PdfStream>("DestOutputProfile") is not null)];
-        return intents.FirstOrDefault(Serves) ?? intents.FirstOrDefault();
+        return intents.Length > 1 ? intents.FirstOrDefault(Serves) ?? intents[0] : intents.FirstOrDefault();
     }
 
     private void RemoveGroups(int? page)
