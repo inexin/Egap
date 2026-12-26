@@ -34,8 +34,8 @@ internal sealed class XlsSheetSettings(Worksheet sheet)
     private int extraFlags;
     private string[]? extraTexts;
 
-    /// <summary>Reads a record of a sheet's settings; false for any other record.</summary>
-    public bool Read(BiffStream biff)
+    /// <summary>Reads a record of a sheet's settings; any other record is left alone.</summary>
+    public void Read(BiffStream biff)
     {
         ReadOnlySpan<byte> body = biff.Body;
         switch (biff.Type)
@@ -43,10 +43,10 @@ internal sealed class XlsSheetSettings(Worksheet sheet)
             case UserViewBegin:
                 // A custom view has print settings and filters of its own, which are not the sheet's.
                 customView = true;
-                return true;
+                break;
             case UserViewEnd:
                 customView = false;
-                return true;
+                break;
             case Header or Footer or VerticalPageBreaks or HorizontalPageBreaks or LeftMargin or RightMargin or TopMargin or BottomMargin
                 or PrintRowCol or PrintGrid or Pane or WsBool or HCenter or VCenter or AutoFilterInfo or AutoFilter or Scl or Setup
                 or Window2 or AutoFilter12 or HeaderFooter:
@@ -55,9 +55,7 @@ internal sealed class XlsSheetSettings(Worksheet sheet)
                     Setting(biff, body);
                 }
 
-                return true;
-            default:
-                return false;
+                break;
         }
     }
 

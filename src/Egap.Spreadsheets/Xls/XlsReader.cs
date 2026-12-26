@@ -748,11 +748,6 @@ internal static class XlsReader
             bool drawing = drawingGoesOn;
             drawingGoesOn = biff.Type is BiffType.MsoDrawing or BiffType.Obj or BiffType.Txo || (biff.Type == BiffType.Continue && drawing);
             ReadOnlySpan<byte> body = biff.Body;
-            if (settings.Read(biff))
-            {
-                return;
-            }
-
             if (XlsPivots.IsViewRecord(biff.Type))
             {
                 // SxIvd, SXLI and SXPI go on in CONTINUE records, whose data simply follows.
@@ -943,6 +938,9 @@ internal static class XlsReader
                     standardWidth = state.ColumnWidth(BinaryPrimitives.ReadUInt16LittleEndian(body));
                     sheet.DefaultColumnWidth = standardWidth;
                     break;
+                default:
+                    settings.Read(biff);
+                    break;
             }
         }
 
@@ -963,7 +961,11 @@ internal static class XlsReader
             CellRecord record = state.Record(value, state.Styles.Index(state.Book, xf));
 
             // A blank in the default style inside a formatted row or column is a cell of its own.
-            record.Stated = record.Kind == CellKind.Empty && record.Style == 0 && sheet.FormattedUnder(row, column);
+            if (record.Kind == CellKind.Empty && record.Style == 0)
+            {
+                record.Stated = sheet.FormattedUnder(row, column);
+            }
+
             if (!record.IsVacant)
             {
                 sheet.SetRead(row, column, record, null);
