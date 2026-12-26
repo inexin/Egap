@@ -1,0 +1,171 @@
+using System.Runtime.CompilerServices;
+
+using Egap.Pdf.Content;
+using Egap.Pdf.IO;
+
+namespace Egap.Pdf.Pages;
+
+/// <summary>
+/// How a page's content streams leave the graphics state stack: the <c>Q</c> that have no <c>q</c> of their own, and the
+/// <c>q</c> left open. Each stream is read once, and again only when its data is replaced.
+/// </summary>
+internal static class GraphicsStateBalance
+{
+    private static readonly ConditionalWeakTable<PdfStream, Counted> Cache = [];
+
+    private sealed record Counted(StreamData Data, int Stray, int Open);
+
+    /// <summary>The balance of content streams read one after another.</summary>
+    public static (int Stray, int Open) Of(List<PdfObject> contents, PdfDocument document)
+    {
+        int stray = 0, open = 0;
+        foreach (PdfObject entry in contents)
+        {
+            if (entry.Resolve() is not PdfStream stream)
+            {
+                continue;
+            }
+
+            if (!Cache.TryGetValue(stream, out Counted? counted) || !ReferenceEquals(counted.Data, stream.Data))
+            {
+                byte[] bytes = [];
+                try
+                {
+                    bytes = stream.GetDecodedBytes();
+                }
+                catch (PdfException)
+                {
+                    // A stream that cannot be decoded draws nothing.
+                }
+
+                (int closes, int opens) = Of(bytes, document);
+                counted = new Counted(stream.Data, closes, opens);
+                Cache.AddOrUpdate(stream, counted);
+            }
+
+            stray += Math.Max(0, counted.Stray - open);
+            open = Math.Max(0, open - counted.Stray) + counted.Open;
+        }
+
+        return (stray, open);
+    }
+
+    /// <summary>The balance of one run of content.</summary>
+    public static (int Stray, int Open) Of(byte[] content, PdfDocument document)
+    {
+        int stray = 0, open = 0;
+        int at = 0;
+        while (at < content.Length)
+        {
+            byte b = content[at++];
+            switch (b)
+            {
+                case (byte)'%':
+                    while (at < content.Length && content[at] is not ((byte)'\n' or (byte)'\r'))
+                    {
+                        at++;
+                    }
+
+                    break;
+                case (byte)'(':
+                    for (int depth = 1; at < content.Length && depth > 0; at++)
+                    {
+                        if (content[at] == '\\')
+                        {
+                            at++;
+                        }
+                        else
+                        {
+                            depth += content[at] == '(' ? 1 : content[at] == ')' ? -1 : 0;
+                        }
+                    }
+
+                    break;
+                case (byte)'<' when at < content.Length && content[at] == '<':
+                    at++;
+                    break;
+                case (byte)'<':
+                    while (at < content.Length && content[at++] != '>')
+                    {
+                    }
+
+                    break;
+                case (byte)'/':
+                    at = EndOfToken(content, at);
+                    break;
+                default:
+                    if (!IsRegular(b))
+                    {
+                        break;
+                    }
+
+                    int start = at - 1;
+                    at = EndOfToken(content, at);
+                    ReadOnlySpan<byte> token = content.AsSpan(start, at - start);
+                    if (token.SequenceEqual("q"u8))
+                    {
+                        open++;
+                    }
+                    else if (token.SequenceEqual("Q"u8))
+                    {
+                        if (open > 0)
+                        {
+                            open--;
+                        }
+                        else
+                        {
+                            stray++;
+                        }
+                    }
+                    else if (token.SequenceEqual("BI"u8))
+                    {
+                        // Where an inline image's data ends takes the content parser to tell.
+                        return Parsed(content, document);
+                    }
+
+                    break;
+            }
+        }
+
+        return (stray, open);
+    }
+
+    private static (int Stray, int Open) Parsed(byte[] content, PdfDocument document)
+    {
+        ContentParser parser = new(content, content.Length, document.Options, new WarningLog(strict: false));
+        int stray = 0, open = 0;
+        while (parser.Next() is PdfOperation operation)
+        {
+            if (operation.Operator == "q")
+            {
+                open++;
+            }
+            else if (operation.Operator == "Q")
+            {
+                if (open > 0)
+                {
+                    open--;
+                }
+                else
+                {
+                    stray++;
+                }
+            }
+        }
+
+        return (stray, open);
+    }
+
+    private static int EndOfToken(byte[] content, int at)
+    {
+        while (at < content.Length && IsRegular(content[at]))
+        {
+            at++;
+        }
+
+        return at;
+    }
+
+    private static bool IsRegular(byte b) => b is not (0 or 9 or 10 or 12 or 13 or 32
+        or (byte)'(' or (byte)')' or (byte)'<' or (byte)'>' or (byte)'[' or (byte)']' or (byte)'{' or (byte)'}' or (byte)'/' or (byte)'%');
+}
