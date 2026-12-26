@@ -29,13 +29,23 @@ internal static class BlipAdjustments
     /// <summary>Whether the blip holds a change this applies to pixels.</summary>
     public static bool Has(XElement blip) => blip.Elements().Any(e => e.Name.Namespace == A && Names.Contains(e.Name.LocalName));
 
-    /// <summary>A key for the blip's changes, to keep the changed picture by.</summary>
-    public static string Key(XElement blip)
+    /// <summary>
+    /// A key for the blip's changes under <paramref name="theme"/>, to keep the changed picture by: the changes, and the colours
+    /// the theme gives those that name its own.
+    /// </summary>
+    public static string Key(XElement blip, Theme theme)
     {
         StringBuilder key = new();
         foreach (XElement change in Changes(blip))
         {
             key.Append(change.ToString(SaveOptions.DisableFormatting));
+            foreach (XElement scheme in change.Descendants(A + "schemeClr"))
+            {
+                if (DrawingColors.Resolve(new XElement(A + "x", new XElement(scheme)), theme, null) is { } color)
+                {
+                    key.Append('#').Append(color.R).Append(',').Append(color.G).Append(',').Append(color.B).Append(',').Append(color.A);
+                }
+            }
         }
 
         return key.ToString();

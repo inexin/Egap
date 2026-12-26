@@ -143,7 +143,7 @@ internal static class FormatChangeDescriber
     /// <summary>The text for a formatting change to <paramref name="run"/>.</summary>
     public static string Describe(Run run, FormatRevision revision, FormatDescriptionOptions? options = null)
     {
-        Writer w = new(options ?? new FormatDescriptionOptions());
+        Writer w = new(options ?? new FormatDescriptionOptions(), run.Document.Theme);
         RunFormat old = revision.OldFormat as RunFormat ?? new RunFormat();
         RunFormat now = run.Format;
         ResolvedRunFormat shown = run.GetEffectiveFormat();
@@ -160,7 +160,7 @@ internal static class FormatChangeDescriber
     /// <summary>The text for a formatting change to <paramref name="paragraph"/> (its paragraph properties, not its mark's).</summary>
     public static string Describe(Paragraph paragraph, FormatRevision revision, FormatDescriptionOptions? options = null)
     {
-        Writer w = new(options ?? new FormatDescriptionOptions());
+        Writer w = new(options ?? new FormatDescriptionOptions(), paragraph.Document.Theme);
         ParagraphFormat old = revision.OldFormat as ParagraphFormat ?? new ParagraphFormat();
         ParagraphFormat now = paragraph.Format;
         ResolvedParagraphFormat shown = paragraph.GetEffectiveFormat();
@@ -603,7 +603,7 @@ internal static class FormatChangeDescriber
     }
 
     /// <summary>Numbers, lengths and colours in the options' culture and unit.</summary>
-    private readonly struct Writer(FormatDescriptionOptions options)
+    private readonly struct Writer(FormatDescriptionOptions options, Theme theme)
     {
         private readonly CultureInfo culture = options.Culture;
         private readonly DescriptionUnit unit = options.EffectiveUnit;
@@ -653,7 +653,7 @@ internal static class FormatChangeDescriber
                 return "Auto";
             }
 
-            Rgba8 rgb = color.Resolve(null, new Rgba8(0, 0, 0, 255));
+            Rgba8 rgb = color.Resolve(theme, new Rgba8(0, 0, 0, 255));
             uint key = ((uint)rgb.R << 16) | ((uint)rgb.G << 8) | rgb.B;
             if (ColorNames.TryGetValue(key, out string? name))
             {

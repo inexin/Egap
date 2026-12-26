@@ -359,6 +359,8 @@ public sealed class ChartFormat
         get => Dashes.Parse((string?)Line.Find()?.Element(ChartNs.A + "prstDash")?.Attribute("val"));
         set
         {
+            // A line has preset or custom dashes, not both.
+            Line.Find()?.Element(ChartNs.A + "custDash")?.Remove();
             if (value is null)
             {
                 Line.Find()?.Element(ChartNs.A + "prstDash")?.Remove();
@@ -415,7 +417,7 @@ public sealed class ChartTextFormat
     /// <exception cref="ArgumentOutOfRangeException">The size is outside 1 to 4000 points.</exception>
     public double? Size
     {
-        get => ChartText.Double(Properties(false)?.Attribute("sz")?.Value) / 100;
+        get => ChartText.Double(Shown("sz")) / 100;
         set
         {
             if (value is < 1 or > 4000)
@@ -430,52 +432,63 @@ public sealed class ChartTextFormat
     /// <summary>Whether the text is bold, or null when it comes from further out.</summary>
     public bool? Bold
     {
-        get => ChartText.Bool(Properties(false)?.Attribute("b")?.Value);
+        get => ChartText.Bool(Shown("b"));
         set => Set("b", value is { } b ? (b ? "1" : "0") : null);
     }
 
     /// <summary>Whether the text is italic, or null when it comes from further out.</summary>
     public bool? Italic
     {
-        get => ChartText.Bool(Properties(false)?.Attribute("i")?.Value);
+        get => ChartText.Bool(Shown("i"));
         set => Set("i", value is { } i ? (i ? "1" : "0") : null);
     }
 
     /// <summary>The font's name, such as <c>Arial</c> or the theme's <c>+mn-lt</c>, or null when it comes from further out.</summary>
     public string? FontName
     {
-        get => (string?)Properties(false)?.Element(ChartNs.A + "latin")?.Attribute("typeface");
+        get => (string?)(FirstRun?.Element(ChartNs.A + "latin") ?? Properties?.Element(ChartNs.A + "latin"))?.Attribute("typeface");
         set
         {
             RunProperties().Elements(ChartNs.A + "latin").Remove();
             if (value is null)
             {
-                Properties(false)?.Element(ChartNs.A + "latin")?.Remove();
+                Defaults(false).Elements(ChartNs.A + "latin").Remove();
                 return;
             }
 
-            XElement properties = Properties(true)!;
-            if (properties.Element(ChartNs.A + "latin") is not { } latin)
+            foreach (XElement properties in Defaults(true))
             {
-                latin = new XElement(ChartNs.A + "latin");
-                ChartOrder.Insert(properties, latin);
-            }
+                if (properties.Element(ChartNs.A + "latin") is not { } latin)
+                {
+                    latin = new XElement(ChartNs.A + "latin");
+                    ChartOrder.Insert(properties, latin);
+                }
 
-            latin.SetAttributeValue("typeface", value);
+                latin.SetAttributeValue("typeface", value);
+            }
         }
     }
 
     /// <summary>The colour, or null when it comes from further out.</summary>
     public ChartColor? Color
     {
-        get => ChartColor.Read(Properties(false)?.Element(ChartNs.A + "solidFill") ?? RunProperties().Elements(ChartNs.A + "solidFill").FirstOrDefault());
+        get
+        {
+            // A run that fills itself hides the paragraph's default, solid or not.
+            XElement? run = FirstRun;
+            XElement? holder = run?.Elements().Any(DrawingFills.IsFill) == true ? run : Properties;
+            return ChartColor.Read(holder?.Element(ChartNs.A + "solidFill"));
+        }
         set
         {
             RunProperties().Elements(ChartNs.A + "solidFill").Remove();
-            Properties(false)?.Element(ChartNs.A + "solidFill")?.Remove();
+            Defaults(false).Elements(ChartNs.A + "solidFill").Remove();
             if (value is not null)
             {
-                ChartOrder.Insert(Properties(true)!, new XElement(ChartNs.A + "solidFill", value.Write()));
+                foreach (XElement properties in Defaults(true))
+                {
+                    ChartOrder.Insert(properties, new XElement(ChartNs.A + "solidFill", value.Write()));
+                }
             }
         }
     }
@@ -520,36 +533,51 @@ public sealed class ChartTextFormat
         return holder;
     }
 
-    /// <summary>The first paragraph's default run properties; with a run in the paragraph, the run's where it says more.</summary>
-    private XElement? Properties(bool make)
-    {
-        XElement? paragraph = (make ? EnsureBody() : body.Find())?.Element(ChartNs.A + "p");
-        if (paragraph is null)
-        {
-            return null;
-        }
+    /// <summary>The first paragraph's default run properties.</summary>
+    private XElement? Properties => body.Find()?.Element(ChartNs.A + "p")?.Element(ChartNs.A + "pPr")?.Element(ChartNs.A + "defRPr");
 
-        XElement? properties = paragraph.Element(ChartNs.A + "pPr")?.Element(ChartNs.A + "defRPr");
-        if (properties is null && make)
+    /// <summary>The properties of the first paragraph's first run, which win over the paragraph's defaults.</summary>
+    private XElement? FirstRun => body.Find()?.Element(ChartNs.A + "p")?.Elements()
+        .FirstOrDefault(e => e.Name == ChartNs.A + "r" || e.Name == ChartNs.A + "fld")?.Element(ChartNs.A + "rPr");
+
+    private string? Shown(string attribute) => FirstRun?.Attribute(attribute)?.Value ?? Properties?.Attribute(attribute)?.Value;
+
+    /// <summary>Every paragraph's default run properties, made where missing when <paramref name="make"/> asks.</summary>
+    private List<XElement> Defaults(bool make)
+    {
+        List<XElement> all = [];
+        foreach (XElement paragraph in (make ? EnsureBody() : body.Find())?.Elements(ChartNs.A + "p") ?? [])
         {
-            if (paragraph.Element(ChartNs.A + "pPr") is not { } pPr)
+            XElement? properties = paragraph.Element(ChartNs.A + "pPr")?.Element(ChartNs.A + "defRPr");
+            if (properties is null && make)
             {
-                pPr = new XElement(ChartNs.A + "pPr");
-                paragraph.AddFirst(pPr);
+                if (paragraph.Element(ChartNs.A + "pPr") is not { } pPr)
+                {
+                    pPr = new XElement(ChartNs.A + "pPr");
+                    paragraph.AddFirst(pPr);
+                }
+
+                properties = new XElement(ChartNs.A + "defRPr");
+                pPr.AddFirst(properties);
             }
 
-            properties = new XElement(ChartNs.A + "defRPr");
-            pPr.AddFirst(properties);
+            if (properties is not null)
+            {
+                all.Add(properties);
+            }
         }
 
-        return properties;
+        return all;
     }
 
     private void Set(string attribute, string? value)
     {
         if (value is not null || body.Exists)
         {
-            Properties(value is not null)?.SetAttributeValue(attribute, value);
+            foreach (XElement properties in Defaults(value is not null))
+            {
+                properties.SetAttributeValue(attribute, value);
+            }
         }
 
         // A run that says otherwise would hide the change.

@@ -116,6 +116,7 @@ internal sealed partial class ChartRenderer
         DrawChartArea();
         if (plots.Any(IsThreeD) || plots.Any(p => p.Type is ChartType.PieOfPie or ChartType.BarOfPie))
         {
+            DrawPlotBackground(boxes);
             DrawThreeDOrPair(boxes);
             DrawDataLabels(boxes, new RectF(0, 0, bounds.Width, bounds.Height));
             DrawTitle(boxes);
@@ -272,17 +273,15 @@ internal sealed partial class ChartRenderer
     private void DrawPlotBackground(ChartBoxes boxes)
     {
         ChartFormat format = chart.PlotAreaFormat;
-        if (Fill(format, boxes.Plot, NoColor) is { } fill && !IsRound())
+        if (Fill(format, boxes.Plot, NoColor) is { } fill)
         {
             canvas.FillRect(boxes.Plot, fill);
         }
 
-        if (LineOf(format, NoColor, 0.75f) is { } line && !IsRound())
+        if (LineOf(format, NoColor, 0.75f) is { } line)
         {
             canvas.StrokeRect(boxes.Plot, line.Stroke, line.Color);
         }
-
-        bool IsRound() => plots.All(p => p.Type is ChartType.Pie or ChartType.Doughnut or ChartType.PieOfPie or ChartType.BarOfPie);
     }
 
     /// <summary>A title's lines: four fifths of the chart wide and about a third of it high, with an ellipsis for what is left out.</summary>

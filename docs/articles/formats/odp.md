@@ -49,7 +49,7 @@ when it opens one:
 - Charts: an embedded chart object becomes a chart with its type (bar, column, line, area, pie, ring, scatter, bubble,
   radar, stock and their stacked and 3D kinds), series and categories from its own table, titles, legend, axes, data
   labels, markers and number formats. Series of different types (bar, line and area) combine in one chart, and series on
-  a second value axis keep it. Any other embedded object shows the picture the file holds for it.
+  a second value axis keep it; a stock chart's own three or four series share one. Any other embedded object shows the picture the file holds for it.
 - Formulas: a MathML object becomes an equation.
 - Notes pages: the notes text of each page.
 - The meta part's title, author, subject, keywords, dates and custom properties, and the show settings.
@@ -107,8 +107,9 @@ that PowerPoint, LibreOffice and Egap read it back alike:
 - Charts become ODF chart objects that PowerPoint and LibreOffice can edit, written as PowerPoint writes them, each with
   a picture of itself. ODF has no form for some of a chart's settings, so they take the closest one: a gradient fill
   keeps its first and last stops, a pattern fill its foreground colour, a title over the plot area becomes a title and
-  plot area placed where PowerPoint places them, and a 3-D chart's camera is PowerPoint's for its rotation. PowerPoint
-  draws a 3-D area chart's depth differently from the source.
+  plot area placed where PowerPoint places them, a 3-D chart's camera is PowerPoint's for its rotation, and category
+  labels in levels are joined into one label a point ("2023 Q1"). PowerPoint draws a 3-D area chart's depth differently
+  from the source.
 - A picture cut to a shape other than a rectangle that is also cropped, transparent, grey or brightened is written as a
   picture of itself, so that it looks the same.
 - A file with more master pages than `DocumentLimits.MaxEntries` (10,000), or whose charts hold more points and cells

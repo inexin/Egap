@@ -158,8 +158,37 @@ internal static class ChartText
     public static double? Double(string? text) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
 
+    /// <summary>A whole number; a percentage may carry its sign (<c>150%</c>), as Strict documents write it.</summary>
     public static int? Int(string? text) =>
-        int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : null;
+        int.TryParse(text is [.. var number, '%'] ? number : text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : null;
+
+    /// <summary>The most cells of a name read over several; a name is rarely from more than a few.</summary>
+    private const int CachedCells = 256;
+
+    /// <summary>The text a string cache holds: a name from several cells is their texts with a space between, as Excel shows it.</summary>
+    public static string? Cached(XElement? cache)
+    {
+        string? first = null;
+        System.Text.StringBuilder? joined = null;
+        foreach (XElement point in cache?.Elements(ChartNs.C + "pt").Take(CachedCells) ?? [])
+        {
+            string? text = (string?)point.Element(ChartNs.C + "v");
+            if (string.IsNullOrEmpty(text))
+            {
+                first ??= text;
+            }
+            else if (string.IsNullOrEmpty(first))
+            {
+                first = text;
+            }
+            else
+            {
+                (joined ??= new System.Text.StringBuilder(first)).Append(' ').Append(text);
+            }
+        }
+
+        return joined?.ToString() ?? first;
+    }
 
     public static bool? Bool(string? text) => text switch
     {
@@ -181,6 +210,9 @@ internal static class ChartOrder
         + "auto lblAlgn lblOffset baseTimeUnit tickLblSkip tickMarkSkip noMultiLvlLbl majorUnit majorTimeUnit minorUnit minorTimeUnit dispUnits extLst";
 
     private static readonly Dictionary<string, string[]> Orders = Build();
+
+    // The newer charts' chart space has the colour map override after the chart and its formatting, not before the chart.
+    private static readonly string[] ExtendedSpace = Split("chartData chart spPr txPr clrMapOvr fmtOvrs printSettings extLst");
 
     private static Dictionary<string, string[]> Build()
     {
@@ -238,7 +270,8 @@ internal static class ChartOrder
     /// <summary>Puts a new child where its parent's schema wants it: before the first child that comes later in the sequence.</summary>
     public static void Insert(XElement parent, XElement child)
     {
-        if (!Orders.TryGetValue(parent.Name.LocalName, out string[]? order))
+        string[]? order = ExtendedSpace;
+        if (parent.Name != ChartNs.Cx + "chartSpace" && !Orders.TryGetValue(parent.Name.LocalName, out order))
         {
             parent.Add(child);
             return;

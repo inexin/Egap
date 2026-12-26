@@ -17,6 +17,27 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
 {
     private static readonly XNamespace A = PptxNames.A;
     private static readonly XNamespace Presentation = "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0";
+    private static readonly XNamespace Dr3dNs = "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0";
+
+    // Names looked up for every run are kept: making one is a lookup of its own.
+    private static readonly XName Opacity = LoExtNs + "opacity";
+    private static readonly XName TextShadowName = FoNs + "text-shadow";
+    private static readonly XName UnderlineColor = StyleNs + "text-underline-color";
+    private static readonly XName UnderlineName = "u";
+
+    private static readonly XName FoLanguageName = FoNs + "language";
+    private static readonly XName FoCountryName = FoNs + "country";
+    private static readonly XName FoFontWeightName = FoNs + "font-weight";
+    private static readonly XName FoFontStyleName = FoNs + "font-style";
+    private static readonly XName StyleTextLineThroughStyleName = StyleNs + "text-line-through-style";
+    private static readonly XName StyleTextLineThroughTypeName = StyleNs + "text-line-through-type";
+    private static readonly XName FoFontVariantName = FoNs + "font-variant";
+    private static readonly XName FoTextTransformName = FoNs + "text-transform";
+    private static readonly XName FoLetterSpacingName = FoNs + "letter-spacing";
+    private static readonly XName StyleTextPositionName = StyleNs + "text-position";
+    private static readonly XName StyleUseWindowFontColorName = StyleNs + "use-window-font-color";
+    private static readonly XName FoColorName = FoNs + "color";
+    private static readonly XName FoBackgroundColorName = FoNs + "background-color";
 
     private const double DefaultSize = 18;
 
@@ -95,6 +116,7 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
         XElement? style = styles.ListStyle(part.Scope, list.Attr(TextNs, "style-name")) ?? listStyle
             ?? styles.StyleElement(part.Scope, shape.Family, shape.StyleName, TextNs + "list-style");
         int itemLevel = level + 1;
+        int? start = null;
         foreach (XElement item in list.Elements())
         {
             bool header = item.Name == TextNs + "list-header";
@@ -103,13 +125,19 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
                 continue;
             }
 
+            // An item's own start value numbers it and the items after it (ODF 1.3 Part 3, 19.869.3).
+            if (int.TryParse(item.Attr(TextNs, "start-value"), out int value) && value >= 0)
+            {
+                start = Math.Clamp(value, 1, 32767);
+            }
+
             bool first = true;
             foreach (XElement inner in item.Elements())
             {
                 part.Context.Count();
                 if (inner.Name == TextNs + "p" || inner.Name == TextNs + "h")
                 {
-                    paragraphs.Add(Paragraph(inner, shape, itemLevel, style, bullet: first && !header));
+                    paragraphs.Add(Paragraph(inner, shape, itemLevel, style, bullet: first && !header, start));
                     first = false;
                 }
                 else if (inner.Name == TextNs + "list")
@@ -121,7 +149,7 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
         }
     }
 
-    private XElement Paragraph(XElement p, Shape shape, int level, XElement? listStyle, bool bullet)
+    private XElement Paragraph(XElement p, Shape shape, int level, XElement? listStyle, bool bullet, int? start = null)
     {
         string? styleName = p.Attr(TextNs, "style-name");
         int lvl = Math.Clamp(level, 0, 8);
@@ -181,10 +209,6 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
         {
             pPr.Add(new XElement(A + "lnSpc", new XElement(A + "spcPts", new XAttribute("val", Hundredths(exact)))));
         }
-        else if (OdpValues.Points(props.Get(StyleNs, "line-height-at-least")) is { } least)
-        {
-            pPr.Add(new XElement(A + "lnSpc", new XElement(A + "spcPts", new XAttribute("val", Hundredths(least)))));
-        }
 
         if (OdpValues.Points(props.Get(FoNs, "margin-top")) is { } above)
         {
@@ -199,27 +223,63 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
         if (bullet && levelStyle is not null)
         {
             Bullet(pPr, levelStyle, text);
+            if (start is { } number && pPr.Element(A + "buAutoNum") is { } auto)
+            {
+                auto.SetAttributeValue("startAt", number > 1 ? number : null);
+            }
         }
         else
         {
             pPr.Add(new XElement(A + "buNone"));
         }
 
-        if (TabStops(styleName) is { } tabs)
+        if (TabStops(styleName, marginLeft ?? 0) is { } tabs)
         {
             pPr.Add(tabs);
         }
 
         XElement paragraph = new(A + "p", pPr);
         List<XElement> runs = [];
-        Inline(p, text, runs, link: null, depth: 0, atStart: true);
+        if (Inline(p, text, runs, link: null, depth: 0, atStart: true))
+        {
+            TrimEnd(runs);
+        }
+
         paragraph.Add(runs);
         paragraph.Add(RunProperties("endParaRPr", text, link: null));
+
+        // ODF's least line height only takes effect above the text's own, about 1.2 times its largest size; DrawingML's
+        // line spacing in points is exact, so a smaller one is left out.
+        if (OdpValues.Points(props.Get(StyleNs, "line-height-at-least")) is { } least && pPr.Element(A + "lnSpc") is null)
+        {
+            long largest = paragraph.Elements().Select(e => e.Name == A + "endParaRPr" ? e : e.Element(A + "rPr"))
+                .Max(r => r is null ? 0 : (long?)r.Attribute("sz") ?? 0);
+            if (least * 100 > largest * 1.2)
+            {
+                pPr.AddFirst(new XElement(A + "lnSpc", new XElement(A + "spcPts", new XAttribute("val", Hundredths(least)))));
+            }
+        }
+
         return paragraph;
     }
 
+    /// <summary>Removes the collapsed space that ends a paragraph (ODF 1.3 Part 3, 6.1.2).</summary>
+    private static void TrimEnd(List<XElement> runs)
+    {
+        if (runs.Count == 0 || runs[^1].Name != A + "r" || runs[^1].Element(A + "t") is not { } text || !text.Value.EndsWith(' '))
+        {
+            return;
+        }
+
+        text.Value = text.Value[..^1];
+        if (text.Value.Length == 0)
+        {
+            runs.RemoveAt(runs.Count - 1);
+        }
+    }
+
     /// <summary>The runs of a paragraph's content, in order: text, spans, links, spaces, tabs, breaks and fields.</summary>
-    private bool Inline(XElement element, Dictionary<XName, string> text, List<XElement> runs, string? link, int depth, bool atStart)
+    private bool Inline(XElement element, Dictionary<XName, string> text, List<XElement> runs, XElement? link, int depth, bool atStart)
     {
         if (depth > 32)
         {
@@ -321,9 +381,13 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
             }
             else if (name.Namespace == TextNs && name.LocalName is "bookmark" or "bookmark-start" or "bookmark-end" or "reference-mark" or "reference-mark-start"
                 or "reference-mark-end" or "soft-page-break" or "note" or "annotation" or "annotation-end" or "change" or "change-start" or "change-end" or "toc-mark"
-                or "alphabetical-index-mark" or "user-index-mark")
+                or "alphabetical-index-mark" or "user-index-mark" || name.Namespace == OfficeNs)
             {
                 continue;
+            }
+            else if (name.Namespace == DrawNs || name.Namespace == SvgNs || name.Namespace == Dr3dNs)
+            {
+                part.Context.Warn("Pictures and shapes set in a line of text are left out.");
             }
             else
             {
@@ -335,7 +399,11 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
         return atStart;
     }
 
-    /// <summary>White space collapsed to single spaces, as ODF's text does (ODF 1.3 Part 3, 6.1.2); none at a paragraph's start.</summary>
+    /// <summary>
+    /// White space collapsed to single spaces, as ODF's text does (ODF 1.3 Part 3, 6.1.2); none at a paragraph's start.
+    /// <paramref name="atStart"/> says whether a space here would add to one already there, and then whether the text
+    /// ends in one.
+    /// </summary>
     private static string Collapse(string value, ref bool atStart)
     {
         StringBuilder text = new(value.Length);
@@ -357,40 +425,36 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
             space = false;
         }
 
-        if (text.Length > 0)
-        {
-            atStart = false;
-        }
-
+        atStart = space;
         return text.ToString();
     }
 
-    private XElement Run(string value, Dictionary<XName, string> text, string? link) =>
+    private XElement Run(string value, Dictionary<XName, string> text, XElement? link) =>
         new(A + "r", RunProperties("rPr", text, link), new XElement(A + "t", value));
 
-    private XElement Field(string type, string value, Dictionary<XName, string> text, string? link) =>
+    private XElement Field(string type, string value, Dictionary<XName, string> text, XElement? link) =>
         new(A + "fld", new XAttribute("id", "{" + FieldId(type) + "}"), new XAttribute("type", type), RunProperties("rPr", text, link), new XElement(A + "t", value));
 
     private static string FieldId(string type) => type == "slidenum" ? "6A3B9E21-4C0D-4F7A-9B8E-2D5C1F0A7E31" : "B2E5C8D4-7A1F-4E39-8C6B-0F3D9A2E5B17";
 
     /// <summary>A run's properties (a:rPr, a:endParaRPr) from resolved text properties.</summary>
-    private XElement RunProperties(string elementName, Dictionary<XName, string> text, string? link)
+    private XElement RunProperties(string elementName, Dictionary<XName, string> text, XElement? link)
     {
         XElement rPr = new(A + elementName);
-        if (text.Get(FoNs, "language") is { Length: > 0 } language && language != "zxx" && language != "none")
+        if (text.GetValueOrDefault(FoLanguageName) is { Length: > 0 } language && language != "zxx" && language != "none")
         {
-            string country = text.Get(FoNs, "country") is { Length: > 0 } c && c != "none" ? "-" + c : "";
+            string country = text.GetValueOrDefault(FoCountryName) is { Length: > 0 } c && c != "none" ? "-" + c : "";
             rPr.Add(new XAttribute("lang", language + country));
         }
 
         double size = Size(text);
         rPr.Add(new XAttribute("sz", Math.Clamp((long)Math.Round(size * 100), 100, 400000)));
-        if (text.Get(FoNs, "font-weight") is { } weight)
+        if (text.GetValueOrDefault(FoFontWeightName) is { } weight)
         {
             rPr.Add(new XAttribute("b", weight is "bold" || (int.TryParse(weight, out int w) && w >= 600) ? "1" : "0"));
         }
 
-        if (text.Get(FoNs, "font-style") is { } style)
+        if (text.GetValueOrDefault(FoFontStyleName) is { } style)
         {
             rPr.Add(new XAttribute("i", style is "italic" or "oblique" ? "1" : "0"));
         }
@@ -400,42 +464,45 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
             rPr.Add(new XAttribute("u", underline));
         }
 
-        if (text.Get(StyleNs, "text-line-through-style") is { } strike)
+        if (text.GetValueOrDefault(StyleTextLineThroughStyleName) is { } strike)
         {
-            rPr.Add(new XAttribute("strike", strike == "none" ? "noStrike" : text.Get(StyleNs, "text-line-through-type") == "double" ? "dblStrike" : "sngStrike"));
+            rPr.Add(new XAttribute("strike", strike == "none" ? "noStrike" : text.GetValueOrDefault(StyleTextLineThroughTypeName) == "double" ? "dblStrike" : "sngStrike"));
         }
 
-        if (text.Get(FoNs, "font-variant") == "small-caps")
+        if (text.GetValueOrDefault(FoFontVariantName) == "small-caps")
         {
             rPr.Add(new XAttribute("cap", "small"));
         }
-        else if (text.Get(FoNs, "text-transform") == "uppercase")
+        else if (text.GetValueOrDefault(FoTextTransformName) == "uppercase")
         {
             rPr.Add(new XAttribute("cap", "all"));
         }
 
-        if (OdpValues.Points(text.Get(FoNs, "letter-spacing")) is { } spacing && spacing != 0)
+        if (OdpValues.Points(text.GetValueOrDefault(FoLetterSpacingName)) is { } spacing && spacing != 0)
         {
             rPr.Add(new XAttribute("spc", Math.Clamp((long)Math.Round(spacing * 100), -400000, 400000)));
         }
 
-        if (Baseline(text.Get(StyleNs, "text-position")) is { } baseline && baseline != 0)
+        if (Baseline(text.GetValueOrDefault(StyleTextPositionName)) is { } baseline && baseline != 0)
         {
             rPr.Add(new XAttribute("baseline", baseline));
         }
 
-        if (OdpValues.Hex(text.Get(FoNs, "color")) is { } color && text.Get(StyleNs, "use-window-font-color") != "true")
+        string color = text.GetValueOrDefault(StyleUseWindowFontColorName) != "true" ? OdpValues.Hex(text.GetValueOrDefault(FoColorName)) ?? "000000" : "000000";
+        rPr.Add(OdpGraphics.Solid(color, OdpValues.Percent(text.GetValueOrDefault(Opacity))));
+        if (TextShadow(text.GetValueOrDefault(TextShadowName)) is { } shadow)
         {
-            rPr.Add(OdpGraphics.Solid(color));
-        }
-        else
-        {
-            rPr.Add(OdpGraphics.Solid("000000"));
+            rPr.Add(shadow);
         }
 
-        if (OdpValues.Hex(text.Get(FoNs, "background-color")) is { } highlight)
+        if (OdpValues.Hex(text.GetValueOrDefault(FoBackgroundColorName)) is { } highlight)
         {
             rPr.Add(new XElement(A + "highlight", OdpGraphics.Color(highlight)));
+        }
+
+        if (rPr.Attribute(UnderlineName) is { Value: not "none" } && OdpValues.Hex(text.GetValueOrDefault(UnderlineColor)) is { } underlineColor)
+        {
+            rPr.Add(new XElement(A + "uFill", OdpGraphics.Solid(underlineColor)));
         }
 
         if (Font(text, "") is { } latin)
@@ -455,10 +522,49 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
 
         if (link is not null && elementName == "rPr")
         {
-            rPr.Add(new XElement(A + "hlinkClick", new XAttribute(PptxNames.R + "id", link)));
+            rPr.Add(new XElement(link));
         }
 
         return rPr;
+    }
+
+    /// <summary>
+    /// A text shadow (fo:text-shadow: "x y", with a colour or a blur, XSL 7.17.5) as an outer shadow; the first of several.
+    /// </summary>
+    private static XElement? TextShadow(string? value)
+    {
+        if (value is null or "none")
+        {
+            return null;
+        }
+
+        string? color = null;
+        List<double> lengths = [];
+        foreach (string token in value.Split(',')[0].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (OdpValues.Hex(token) is { } hex)
+            {
+                color = hex;
+            }
+            else if (OdpValues.Points(token) is { } length && lengths.Count < 3)
+            {
+                lengths.Add(Math.Clamp(length, -4000, 4000));
+            }
+        }
+
+        if (lengths.Count < 2)
+        {
+            return null;
+        }
+
+        double distance = Math.Sqrt((lengths[0] * lengths[0]) + (lengths[1] * lengths[1]));
+        double direction = distance == 0 ? 0 : (Math.Atan2(lengths[1], lengths[0]) * 180 / Math.PI + 360) % 360;
+        return new XElement(A + "effectLst", new XElement(A + "outerShdw",
+            new XAttribute("blurRad", (long)Math.Round(Math.Max(0, lengths.Count > 2 ? lengths[2] : 0) * OdpValues.Emu)),
+            new XAttribute("dist", (long)Math.Round(distance * OdpValues.Emu)),
+            new XAttribute("dir", (long)Math.Round(direction * 60000) % 21600000),
+            new XAttribute("algn", "tl"), new XAttribute("rotWithShape", "0"),
+            OdpGraphics.Color(color ?? "000000", color is null ? 40 : null)));
     }
 
     /// <summary>A bullet or number for a list level style (text:list-level-style-bullet, -number or -image).</summary>
@@ -554,8 +660,11 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
         }
     }
 
-    /// <summary>The paragraph's tab stops (style:tab-stops), or null when it sets none.</summary>
-    private XElement? TabStops(string? styleName)
+    /// <summary>
+    /// The paragraph's tab stops (style:tab-stops), or null when it sets none. ODF counts them from the paragraph's margin,
+    /// DrawingML from the text box's edge.
+    /// </summary>
+    private XElement? TabStops(string? styleName, long marginLeft)
     {
         XElement? stops = styles.StyleElement(part.Scope, "paragraph", styleName, StyleNs + "tab-stops");
         if (stops is null || !stops.HasElements)
@@ -578,7 +687,7 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
                 "char" => "dec",
                 _ => "l",
             };
-            list.Add(new XElement(A + "tab", new XAttribute("pos", Math.Clamp(position, 0, 51206400)), new XAttribute("algn", align)));
+            list.Add(new XElement(A + "tab", new XAttribute("pos", Math.Clamp(position + Math.Clamp(marginLeft, 0, 51206400), 0, 51206400)), new XAttribute("algn", align)));
         }
 
         return list.HasElements ? list : null;

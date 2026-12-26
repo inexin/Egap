@@ -267,7 +267,7 @@ public sealed class OdsLimitTests
     public async Task ReadsADataStyleThatMapsToItselfOnce()
     {
         string maps = string.Concat(Enumerable.Repeat("<style:map style:condition=\"value()&gt;=0\" style:apply-style-name=\"N0\"/>", 100));
-        string style = $"<number:number-style style:name=\"N0\"><number:number number:min-integer-digits=\"1\"/>{maps}</number:number-style>";
+        string style = $"<number:number-style style:name=\"N0\"><number:number number:decimal-places=\"0\" number:min-integer-digits=\"1\"/>{maps}</number:number-style>";
 
         string code = await Within(10, () => Format(style));
 

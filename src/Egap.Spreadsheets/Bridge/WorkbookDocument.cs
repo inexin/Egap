@@ -56,6 +56,7 @@ internal static class WorkbookDocument
         private readonly Dictionary<int, bool> hiddenColumns = [];
         private readonly List<Entry> entries = [];
         private readonly Dictionary<int, (int Start, int End)> rowEntries = [];
+        private readonly Dictionary<RangeAddress, Entry> mergeOrigins = [];
 
         // How many entries and grid rows the merges and links may visit; only a file made to be slow comes near it.
         private long budget = MaxCells * 16;
@@ -182,23 +183,41 @@ internal static class WorkbookDocument
         private void Fill(DocumentCell target, Entry entry)
         {
             Paragraph paragraph = target.Paragraphs.FirstOrDefault() ?? target.AddParagraph();
-            CellStyle style = sheet[entry.Row, entry.Column].Style;
-            if (AlignmentOf(style.Alignment.Horizontal, sheet.GetKind(entry.Row, entry.Column)) is { } alignment)
+            (int row, int column) = (entry.Source.Row, entry.Source.Column);
+            CellStyle style = sheet[row, column].Style;
+            if (AlignmentOf(style.Alignment.Horizontal, sheet.GetKind(row, column)) is { } alignment)
             {
                 paragraph.Format.Alignment = alignment;
             }
 
-            if (entry.Link is { } link)
+            // A line break in the cell (Alt+Enter) is a break of the paragraph, not a character of its text.
+            bool first = true;
+            foreach (ReadOnlySpan<char> line in entry.Text.AsSpan().EnumerateLines())
             {
-                paragraph.AddHyperlink(entry.Text, link);
-            }
-            else if (style.Font.Bold || style.Font.Italic)
-            {
-                paragraph.AddRun(entry.Text, new RunFormat { Bold = style.Font.Bold ? true : null, Italic = style.Font.Italic ? true : null });
-            }
-            else
-            {
-                paragraph.AddRun(entry.Text);
+                if (!first)
+                {
+                    paragraph.AddBreak();
+                }
+
+                first = false;
+                if (line.IsEmpty)
+                {
+                    continue;
+                }
+
+                string text = line.Length == entry.Text.Length ? entry.Text : line.ToString();
+                if (entry.Link is { } link)
+                {
+                    paragraph.AddHyperlink(text, link);
+                }
+                else if (style.Font.Bold || style.Font.Italic)
+                {
+                    paragraph.AddRun(text, new RunFormat { Bold = style.Font.Bold ? true : null, Italic = style.Font.Italic ? true : null });
+                }
+                else
+                {
+                    paragraph.AddRun(text);
+                }
             }
         }
 
@@ -220,17 +239,41 @@ internal static class WorkbookDocument
                     continue;
                 }
 
-                int start = rowEntries.TryGetValue(cell.Row, out (int Start, int End) span) ? span.Start : entries.Count;
-                entries.Add(new Entry(cell.Row, cell.Column, text));
-                rowEntries[cell.Row] = (start, entries.Count);
+                entries.Add(new Entry(cell.Row, cell.Column, text, new CellAddress(cell.Row, cell.Column)));
+            }
+
+            // Excel shows a merged cell's value while any of its rows and columns shows, though the cell holding it is hidden:
+            // its entry moves to the first cell of the range that shows.
+            Dictionary<CellAddress, CellAddress> moved = [];
+            foreach (RangeAddress merged in sheet.MergedCells)
+            {
+                if ((sheet.Rows[merged.First.Row].Hidden || ColumnHidden(merged.First.Column))
+                    && sheet[merged.First.Row, merged.First.Column].Text is { Length: > 0 } text && FirstShown(merged) is { } shown)
+                {
+                    moved[shown] = merged.First;
+                    entries.Add(new Entry(shown.Row, shown.Column, text, merged.First));
+                }
+            }
+
+            if (moved.Count > 0)
+            {
+                entries.Sort((a, b) => a.Row != b.Row ? a.Row.CompareTo(b.Row) : a.Column.CompareTo(b.Column));
+            }
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                int row = entries[i].Row;
+                int start = rowEntries.TryGetValue(row, out (int Start, int End) span) ? span.Start : i;
+                rowEntries[row] = (start, i + 1);
             }
 
             foreach (RangeAddress merged in sheet.MergedCells)
             {
                 Each(merged, entry =>
                 {
-                    if (entry.Row == merged.First.Row && entry.Column == merged.First.Column)
+                    if (entry.Source == merged.First)
                     {
+                        mergeOrigins[merged] = entry;
                         entry.IsMergeOrigin = true;
                     }
                     else
@@ -240,13 +283,55 @@ internal static class WorkbookDocument
                 });
             }
 
+            int inside = 0;
             foreach (Hyperlink link in sheet.Hyperlinks)
             {
-                if (link.Address is { Length: > 0 } address)
+                if (WebAddress(link) is { } address)
                 {
                     Each(link.Range, entry => entry.Link ??= address);
                 }
+                else if (link.Location is { Length: > 0 })
+                {
+                    inside++;
+                }
             }
+
+            if (inside > 0)
+            {
+                warnings.Add(new ConversionWarning(ConversionWarningKind.FormattingDropped, $"Sheet \"{sheet.Name}\": links to places in the workbook are left out.", inside));
+            }
+        }
+
+        /// <summary>A link's address with the place inside it, such as a web page's anchor; null for a link without an address.</summary>
+        private static string? WebAddress(Hyperlink link)
+        {
+            if (link.Address is not { Length: > 0 } address)
+            {
+                return null;
+            }
+
+            return link.Location is { Length: > 0 } location && !address.Contains('#', StringComparison.Ordinal)
+                && !address.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
+                ? address + "#" + location
+                : address;
+        }
+
+        /// <summary>The first cell of a merged range in a row and a column that show, or null when the range is hidden.</summary>
+        private CellAddress? FirstShown(RangeAddress merged)
+        {
+            int row = merged.First.Row;
+            while (row <= merged.Last.Row && budget-- > 0 && sheet.Rows[row].Hidden)
+            {
+                row++;
+            }
+
+            int column = merged.First.Column;
+            while (column <= merged.Last.Column && ColumnHidden(column))
+            {
+                column++;
+            }
+
+            return row <= merged.Last.Row && column <= merged.Last.Column ? new CellAddress(row, column) : null;
         }
 
         private bool ColumnHidden(int column)
@@ -307,21 +392,7 @@ internal static class WorkbookDocument
         {
             foreach (RangeAddress merged in sheet.MergedCells)
             {
-                if (!rowEntries.TryGetValue(merged.First.Row, out (int Start, int End) span))
-                {
-                    continue;
-                }
-
-                Entry? origin = null;
-                for (int i = span.Start; i < span.End && origin is null; i++)
-                {
-                    if (entries[i] is { IsMergeOrigin: true, Dropped: false } entry && entry.Column == merged.First.Column)
-                    {
-                        origin = entry;
-                    }
-                }
-
-                if (origin is null || Within(columns, merged.First.Column, merged.Last.Column) is not { } across || Within(rows, merged.First.Row, merged.Last.Row) is not { } down)
+                if (!mergeOrigins.TryGetValue(merged, out Entry? origin) || origin.Dropped || Within(columns, merged.First.Column, merged.Last.Column) is not { } across || Within(rows, merged.First.Row, merged.Last.Row) is not { } down)
                 {
                     continue;
                 }
@@ -336,8 +407,11 @@ internal static class WorkbookDocument
         }
 
         /// <summary>A cell that shows something.</summary>
-        private sealed class Entry(int row, int column, string text)
+        private sealed class Entry(int row, int column, string text, CellAddress source)
         {
+            /// <summary>The cell whose value and style the entry shows: a merged range's first cell, which may be hidden.</summary>
+            public CellAddress Source { get; } = source;
+
             public int Row { get; } = row;
 
             public int Column { get; } = column;

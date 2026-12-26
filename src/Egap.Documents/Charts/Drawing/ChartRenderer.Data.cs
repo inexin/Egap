@@ -55,6 +55,9 @@ internal sealed partial class ChartRenderer
 
     private ChartPoint? PointOf(ChartSeries series, int index) => Data(series).PointsAt(index).FirstOrDefault();
 
+    /// <summary>What a value takes of a pie: its size, whatever its sign, as Excel draws it.</summary>
+    private static double SliceSize(double? value) => value is { } v && double.IsFinite(v) ? Math.Abs(v) : 0;
+
     private Spread SpreadOf(IReadOnlyList<double?> values)
     {
         if (spreads.TryGetValue(values, out Spread known))
@@ -63,14 +66,10 @@ internal sealed partial class ChartRenderer
         }
 
         List<double> finite = [];
-        double positive = 0;
+        double whole = 0;
         foreach (double? value in values)
         {
-            if (value is > 0)
-            {
-                positive += value.Value;
-            }
-
+            whole += SliceSize(value);
             if (value is { } number && double.IsFinite(number))
             {
                 finite.Add(number);
@@ -79,7 +78,7 @@ internal sealed partial class ChartRenderer
 
         double mean = finite.Count > 0 ? finite.Average() : 0;
         double deviation = finite.Count < 2 ? 0 : Math.Sqrt(finite.Sum(n => (n - mean) * (n - mean)) / (finite.Count - 1));
-        return spreads[values] = new Spread(finite.Count, mean, deviation, positive);
+        return spreads[values] = new Spread(finite.Count, mean, deviation, whole);
     }
 
     private (IReadOnlyList<double?> Minus, IReadOnlyList<double?> Plus) CustomAmounts(ChartErrorBars bars)
@@ -105,7 +104,7 @@ internal sealed partial class ChartRenderer
     }
 
     /// <summary>What a list of values comes to: the count, mean and standard deviation of its numbers, and the sum of the positive ones.</summary>
-    private readonly record struct Spread(int Count, double Mean, double Deviation, double Positive);
+    private readonly record struct Spread(int Count, double Mean, double Deviation, double Whole);
 
     /// <summary>One series's data, each part read when first asked for.</summary>
     private sealed class SeriesData(ChartSeries series)

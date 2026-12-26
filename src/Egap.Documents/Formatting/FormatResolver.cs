@@ -258,7 +258,7 @@ internal static class FormatResolver
 
     private static ParagraphCache CacheFor(Paragraph paragraph)
     {
-        Cell? cell = paragraph.Parent as Cell;
+        Cell? cell = CellOf(paragraph);
         Row? row = cell?.Row;
         Table? table = row?.Table;
         CacheKey key = new(
@@ -278,6 +278,18 @@ internal static class FormatResolver
         return cache;
     }
 
+    /// <summary>The cell a paragraph is in, directly or inside content controls, or null.</summary>
+    private static Cell? CellOf(Paragraph paragraph)
+    {
+        Node? parent = paragraph.Parent;
+        while (parent is ContentControl)
+        {
+            parent = parent.Parent;
+        }
+
+        return parent as Cell;
+    }
+
     private static ResolvedParagraphFormat ResolveParagraph(Paragraph paragraph)
     {
         Document document = paragraph.Document;
@@ -285,7 +297,7 @@ internal static class FormatResolver
         levels.Clear();
         levels.Add(document.Styles.DefaultParagraphFormat);
         ParagraphFormat? keepTableAlignment = null;
-        if (paragraph.Parent is Cell cell)
+        if (CellOf(paragraph) is { } cell)
         {
             List<TableLayer> layers = Layers(cell, rowOnly: false);
             bool setsAlignment = false;
@@ -386,7 +398,7 @@ internal static class FormatResolver
     {
         Document document = run.Document;
         RunFormat defaults = document.Styles.DefaultRunFormat;
-        List<TableLayer> table = paragraph?.Parent is Cell cell ? Layers(cell, rowOnly: false) : NoLayers;
+        List<TableLayer> table = paragraph is not null && CellOf(paragraph) is { } cell ? Layers(cell, rowOnly: false) : NoLayers;
         List<ParagraphStyle> paragraphStyle = paragraph is null ? Chain<ParagraphStyle>(null) : Chain(StyleOf(paragraph));
         List<CharacterStyle> characterStyle = Chain(StyleOf(run));
 

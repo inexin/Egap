@@ -209,7 +209,7 @@ internal static class MathMLReader
                 }
 
             case "menclose":
-                return Object(MathKind.BorderBox, ("e", Row(children, depth)));
+                return Enclose(element, children, depth);
             case "mfenced":
                 return MFenced(element, children, depth);
             case "mtable":
@@ -510,11 +510,16 @@ internal static class MathMLReader
             }
         }
 
+        static string? Separator(XElement child) => (string?)child.Attribute("separator") == "true" ? OperatorText(child) : null;
+
+        // A delimiter has one separator character; a row with different ones keeps them as operators in one argument.
+        List<XElement> content = children[1..^1];
+        bool mixed = content.Select(Separator).OfType<string>().Distinct().Skip(1).Any();
         List<List<XElement>> parts = [[]];
         string? separator = null;
-        foreach (XElement child in children.Skip(1).Take(children.Count - 2))
+        foreach (XElement child in content)
         {
-            if ((string?)child.Attribute("separator") == "true" && OperatorText(child) is { } sep)
+            if (!mixed && Separator(child) is { } sep)
             {
                 separator ??= sep;
                 parts.Add([]);
@@ -584,8 +589,32 @@ internal static class MathMLReader
         string close = (string?)element.Attribute("close") ?? ")";
         string separators = ((string?)element.Attribute("separators") ?? ",").Replace(" ", "", StringComparison.Ordinal);
         MathObject delimiter = new(MathKind.Delimiter);
-        delimiter.Arguments.AddRange(children.Select(c => ("e", Arg(c, depth))));
-        delimiter.Properties = Properties(("begChr", open), ("endChr", close), ("sepChr", separators.Length > 0 ? separators[..1] : ""));
+
+        // The separators go between the arguments in order, the last one repeating.
+        char Between(int i) => separators[Math.Min(i, separators.Length - 1)];
+        string separator = separators.Length > 0 ? separators[..1] : "";
+        if (separators.Length > 1 && Enumerable.Range(0, Math.Max(0, children.Count - 1)).Select(Between).Distinct().Skip(1).Any())
+        {
+            MathRow all = new();
+            for (int i = 0; i < children.Count; i++)
+            {
+                if (i > 0)
+                {
+                    Add(all, Token(Between(i - 1).ToString(), null));
+                }
+
+                Add(all, Arg(children[i], depth));
+            }
+
+            delimiter.Arguments.Add(("e", all));
+            separator = "";
+        }
+        else
+        {
+            delimiter.Arguments.AddRange(children.Select(c => ("e", Arg(c, depth))));
+        }
+
+        delimiter.Properties = Properties(("begChr", open), ("endChr", close), ("sepChr", separator));
         return delimiter;
     }
 
@@ -606,17 +635,85 @@ internal static class MathMLReader
         // An mprescripts first leaves no base.
         MathRow e = pre == 0 ? new MathRow() : Arg(children[0], depth);
         MathNode node = new MathRow(e.Items);
-        if (post.Count > 0)
+
+        // Each pair of scripts wraps what the pairs nearer the base made, within the nesting limit.
+        int levels = MaxDepth - depth;
+        for (int i = 0; i < post.Count && levels > 0; i += 2, levels--)
         {
-            node = Object(MathKind.SubSuperscript, ("e", e), ("sub", Script(post, 0)), ("sup", Script(post, 1)));
+            node = Object(MathKind.SubSuperscript, ("e", Wrap(node)), ("sub", Script(post, i)), ("sup", Script(post, i + 1)));
         }
 
-        if (prescripts.Count > 0)
+        for (int i = (prescripts.Count - 1) & ~1; i >= 0 && levels > 0; i -= 2, levels--)
         {
-            node = Object(MathKind.PreSubSuperscript, ("sub", Script(prescripts, 0)), ("sup", Script(prescripts, 1)), ("e", node is MathRow row ? row : new MathRow([node])));
+            node = Object(MathKind.PreSubSuperscript, ("sub", Script(prescripts, i)), ("sup", Script(prescripts, i + 1)), ("e", Wrap(node)));
         }
 
         return node;
+
+        static MathRow Wrap(MathNode inner) => inner as MathRow ?? new MathRow([inner]);
+    }
+
+    /// <summary><c>menclose</c>: a border box with the sides and strikes its <c>notation</c> names (<c>longdiv</c> when it has none).</summary>
+    private static MathObject Enclose(XElement element, List<XElement> children, int depth)
+    {
+        bool top = false, bottom = false, left = false, right = false;
+        bool across = false, down = false, rising = false, falling = false;
+        foreach (string notation in ((string?)element.Attribute("notation") ?? "longdiv").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            switch (notation)
+            {
+                case "box" or "roundedbox" or "circle":
+                    top = bottom = left = right = true;
+                    break;
+                case "top":
+                    top = true;
+                    break;
+                case "bottom" or "phasorangle":
+                    bottom = true;
+                    break;
+                case "left":
+                    left = true;
+                    break;
+                case "right":
+                    right = true;
+                    break;
+                case "actuarial":
+                    top = right = true;
+                    break;
+                case "madruwb":
+                    bottom = right = true;
+                    break;
+                case "longdiv":
+                    top = left = true;
+                    break;
+                case "horizontalstrike":
+                    across = true;
+                    break;
+                case "verticalstrike":
+                    down = true;
+                    break;
+                case "updiagonalstrike" or "northeastarrow":
+                    rising = true;
+                    break;
+                case "downdiagonalstrike":
+                    falling = true;
+                    break;
+            }
+        }
+
+        MathObject box = Object(MathKind.BorderBox, ("e", Row(children, depth)));
+        (string Name, bool Set)[] flags =
+        [
+            ("hideTop", !top), ("hideBot", !bottom), ("hideLeft", !left), ("hideRight", !right),
+            ("strikeH", across), ("strikeV", down), ("strikeBLTR", rising), ("strikeTLBR", falling),
+        ];
+        (string Name, string? Value)[] set = [.. flags.Where(f => f.Set).Select(f => (f.Name, (string?)"1"))];
+        if (set.Length > 0)
+        {
+            box.Properties = Properties(set);
+        }
+
+        return box;
     }
 
     /// <summary>An <c>mtable</c>: one column is an equation array, more a matrix.</summary>

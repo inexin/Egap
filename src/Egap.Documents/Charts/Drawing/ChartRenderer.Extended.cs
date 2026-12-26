@@ -469,7 +469,9 @@ internal sealed partial class ChartRenderer
         return Math.Round(width / power) * power;
     }
 
-    private (string[] Names, double[] Heights) BinsOf(ChartSeries series)
+    private const int MaxBins = 1000;
+
+    internal (string[] Names, double[] Heights) BinsOf(ChartSeries series)
     {
         ChartBinning binning = series.Binning;
         double[] values = Finite(series);
@@ -510,7 +512,14 @@ internal sealed partial class ChartRenderer
             width = 1;
         }
 
-        int count = Math.Clamp((int)Math.Ceiling(((end - start) / width) - 1e-9), 1, 1000);
+        double asked = Math.Ceiling(((end - start) / width) - 1e-9);
+        if (asked > MaxBins)
+        {
+            // Wider bins that still reach the end, not a last one holding everything past the first thousand.
+            width = (end - start) / MaxBins;
+        }
+
+        int count = (int)Math.Clamp(asked, 1, MaxBins);
         bool closedRight = binning.ClosedOnRight ?? true;
         double[] heights = new double[count + (binning.Underflow is null ? 0 : 1) + (binning.Overflow is null ? 0 : 1)];
         List<string> labels = [];
@@ -814,7 +823,7 @@ internal sealed partial class ChartRenderer
     private static Rgba8 Darker(Rgba8 color) => new((byte)(color.R * 0.8), (byte)(color.G * 0.8), (byte)(color.B * 0.8), color.A);
 
     /// <summary>One node of a treemap's or sunburst's tree of categories.</summary>
-    private sealed class TreeNode(string name)
+    internal sealed class TreeNode(string name)
     {
         public string Name { get; } = name;
 
@@ -841,7 +850,7 @@ internal sealed partial class ChartRenderer
     /// The tree of categories: the outermost level at the top; the values add up towards it. Groups keep the order the file
     /// gives them. Past <see cref="MaxTreeLevels"/> levels, the innermost ones are kept.
     /// </summary>
-    private List<TreeNode> TreeOf(ChartSeries series)
+    internal List<TreeNode> TreeOf(ChartSeries series)
     {
         IReadOnlyList<IReadOnlyList<string?>> levels = Data(series).CategoryLevels;
         if (levels.Count > MaxTreeLevels)
@@ -856,17 +865,19 @@ internal sealed partial class ChartRenderer
         string?[] above = new string?[levels.Count];
         for (int i = 0; i < numbers.Count; i++)
         {
+            // Outermost first: where a name changes, the names given under the one before it go.
+            for (int level = levels.Count - 1; level >= 0; level--)
+            {
+                if (i < levels[level].Count && levels[level][i] is { Length: > 0 } given && given != above[level])
+                {
+                    above[level] = given;
+                    Array.Clear(above, 0, level);
+                }
+            }
+
             if (numbers[i] is { } value && double.IsFinite(value) && value > 0)
             {
                 Place(i, value);
-            }
-
-            for (int level = 0; level < levels.Count; level++)
-            {
-                if (i < levels[level].Count && !string.IsNullOrEmpty(levels[level][i]))
-                {
-                    above[level] = levels[level][i];
-                }
             }
         }
 
@@ -881,6 +892,14 @@ internal sealed partial class ChartRenderer
         {
             TreeNode here = top;
             TreeNode? node = null;
+
+            // The innermost level this row names: a blank above it goes on with the name above, one below it ends the path.
+            int deepest = 0;
+            while (deepest < levels.Count && !(i < levels[deepest].Count && !string.IsNullOrEmpty(levels[deepest][i])))
+            {
+                deepest++;
+            }
+
             for (int level = levels.Count - 1; level >= 0; level--)
             {
                 // A cell left empty goes on with the group above it, and an empty inner cell ends the path.
@@ -888,7 +907,7 @@ internal sealed partial class ChartRenderer
                 if (string.IsNullOrEmpty(name))
                 {
                     // Only a blank with something deeper on its row, or one of the outermost level, goes on with the name above it.
-                    if (level == levels.Count - 1 || level > 0)
+                    if (level == levels.Count - 1 || level > deepest)
                     {
                         name = above[level];
                     }

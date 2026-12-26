@@ -39,6 +39,11 @@ internal sealed class OdsStyles
 
     /// <summary>The code of a data style with maps at a depth, made once.</summary>
     private readonly Dictionary<(XElement Style, int Depth), string> codes = [];
+
+    /// <summary>The families of the font faces <c>style:font-name</c> names (ODF 1.3 Part 3, 16.23).</summary>
+    private readonly Dictionary<string, string> fontFaces = new(StringComparer.Ordinal);
+
+    private readonly XElement? defaultCellStyle;
     private readonly Workbook book;
 
     public OdsStyles(Workbook book, params XElement?[] roots)
@@ -53,10 +58,23 @@ internal sealed class OdsStyles
                 continue;
             }
 
+            foreach (XElement face in root.Elements(OfficeNs + "font-face-decls").Elements(StyleNs + "font-face"))
+            {
+                if (face.Attr(StyleNs, "name") is { } faceName && face.Attr(SvgNs, "font-family") is { } family)
+                {
+                    fontFaces[faceName] = FirstFamily(family);
+                }
+            }
+
             foreach (XElement group in root.Elements().Where(e => e.Name.Namespace == OfficeNs && e.Name.LocalName is "styles" or "automatic-styles"))
             {
                 foreach (XElement style in group.Elements())
                 {
+                    if (style.Name == StyleNs + "default-style" && style.Attr(StyleNs, "family") == "table-cell")
+                    {
+                        defaultCellStyle ??= style;
+                    }
+
                     string? name = style.Attr(StyleNs, "name");
                     if (name is null)
                     {
@@ -95,7 +113,7 @@ internal sealed class OdsStyles
                 book.Styles.Fills.Add(new CellFill { Pattern = CellFillPattern.Gray125 });
             }
 
-            book.Styles.Add(cellStyles.ContainsKey(DefaultName) ? Style(DefaultName) : CellStyle.Default);
+            book.Styles.Add(Style(DefaultName));
         }
     }
 
@@ -184,7 +202,12 @@ internal sealed class OdsStyles
             chain.Add(style);
         }
 
-        // A style without a parent takes the default cell style's properties, as the file's default style element gives them.
+        // The file's default cell style element gives what no style of the chain says.
+        if (defaultCellStyle is not null)
+        {
+            chain.Add(defaultCellStyle);
+        }
+
         chain.Reverse();
         Dictionary<XName, string> text = [], cell = [], paragraph = [];
         string? dataStyle = null;
@@ -218,18 +241,54 @@ internal sealed class OdsStyles
         return result;
     }
 
+    /// <summary>
+    /// A style's properties over its parents': one that sets all four borders, the window's font colour or a font family
+    /// takes the place of what a parent set apart for one side, a colour or a font face.
+    /// </summary>
     private static void Merge(Dictionary<XName, string> into, XElement? properties)
     {
+        if (properties?.Attribute(FoNs + "border") is not null)
+        {
+            into.Remove(FoNs + "border-left");
+            into.Remove(FoNs + "border-right");
+            into.Remove(FoNs + "border-top");
+            into.Remove(FoNs + "border-bottom");
+        }
+
+        if (properties?.Attr(StyleNs, "use-window-font-color") == "true")
+        {
+            into.Remove(FoNs + "color");
+        }
+
+        if (properties?.Attribute(FoNs + "font-family") is not null)
+        {
+            into.Remove(StyleNs + "font-name");
+        }
+
         foreach (XAttribute attribute in properties?.Attributes() ?? [])
         {
             into[attribute.Name] = attribute.Value;
         }
     }
 
-    private static CellFont Font(Dictionary<XName, string> text, CellFont font)
+    /// <summary>The first family of an <c>svg:font-family</c> list, out of its quotes.</summary>
+    private static string FirstFamily(string families)
+    {
+        string list = families.Trim();
+        if (list is ['\'' or '"', ..] && list.IndexOf(list[0], 1) is > 0 and int close)
+        {
+            return list[1..close];
+        }
+
+        int comma = list.IndexOf(',', StringComparison.Ordinal);
+        return comma < 0 ? list : list[..comma].TrimEnd();
+    }
+
+    private CellFont Font(Dictionary<XName, string> text, CellFont font)
     {
         // Excel's font names are 1 to 31 characters; a longer one is left for the default.
-        if ((text.GetValueOrDefault(StyleNs + "font-name") ?? text.GetValueOrDefault(FoNs + "font-family"))?.Trim().Trim('\'', '"') is { Length: > 0 and <= 31 } family)
+        string? named = text.GetValueOrDefault(StyleNs + "font-name") is { } face ? fontFaces.GetValueOrDefault(face, face) : text.GetValueOrDefault(FoNs + "font-family");
+        if (named?.Trim().Trim('\'', '"') is { Length: > 0 and <= 31 } family)
         {
             font = font with { Name = family };
         }
@@ -250,10 +309,7 @@ internal sealed class OdsStyles
             Underline = underline is null or "none" ? CellUnderline.None
                 : text.GetValueOrDefault(StyleNs + "text-underline-type") == "double" ? CellUnderline.Double : CellUnderline.Single,
             Strikethrough = through is not (null or "none"),
-            VerticalPosition = position is null ? CellVerticalTextPosition.Baseline
-                : position.StartsWith("super", StringComparison.Ordinal) || (position.Length > 0 && char.IsAsciiDigit(position[0])) ? CellVerticalTextPosition.Superscript
-                : position.StartsWith("sub", StringComparison.Ordinal) || position.StartsWith('-') ? CellVerticalTextPosition.Subscript
-                : CellVerticalTextPosition.Baseline,
+            VerticalPosition = Position(position),
         };
         if (OdfUnits.Color(text.GetValueOrDefault(FoNs + "color")) is { } color)
         {
@@ -261,6 +317,33 @@ internal sealed class OdsStyles
         }
 
         return font;
+    }
+
+    /// <summary>
+    /// Where <c>style:text-position</c> puts the text: <c>super</c>, <c>sub</c>, or a percentage of the line's height, above
+    /// zero raised and below it lowered.
+    /// </summary>
+    private static CellVerticalTextPosition Position(string? value)
+    {
+        ReadOnlySpan<char> first = value.AsSpan().Trim();
+        if (first.IndexOf(' ') is >= 0 and int space)
+        {
+            first = first[..space];
+        }
+
+        if (first.SequenceEqual("super"))
+        {
+            return CellVerticalTextPosition.Superscript;
+        }
+
+        if (first.SequenceEqual("sub"))
+        {
+            return CellVerticalTextPosition.Subscript;
+        }
+
+        return !double.TryParse(first.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out double percent) || percent == 0 || double.IsNaN(percent)
+            ? CellVerticalTextPosition.Baseline
+            : percent > 0 ? CellVerticalTextPosition.Superscript : CellVerticalTextPosition.Subscript;
     }
 
     private static CellFill Fill(Dictionary<XName, string> cell) =>
@@ -355,7 +438,17 @@ internal sealed class OdsStyles
             WrapText = cell.GetValueOrDefault(FoNs + "wrap-option") == "wrap",
             ShrinkToFit = cell.GetValueOrDefault(StyleNs + "shrink-to-fit") == "true",
         };
-        if (double.TryParse(cell.GetValueOrDefault(StyleNs + "rotation-angle")?.TrimEnd('d', 'e', 'g'), NumberStyles.Float, CultureInfo.InvariantCulture, out double angle))
+        // An indent level is three characters of the default font, 15.75 points, as the writer puts it in fo:margin-left.
+        if (OdfUnits.Length(paragraph.GetValueOrDefault(FoNs + "margin-left")) is double margin and > 0)
+        {
+            alignment = alignment with { Indent = (int)Math.Clamp(Math.Round(margin / 15.75), 1, 250) };
+        }
+
+        if (cell.GetValueOrDefault(StyleNs + "direction") == "ttb")
+        {
+            alignment = alignment with { TextRotation = 255 };
+        }
+        else if (double.TryParse(cell.GetValueOrDefault(StyleNs + "rotation-angle")?.TrimEnd('d', 'e', 'g'), NumberStyles.Float, CultureInfo.InvariantCulture, out double angle))
         {
             int degrees = (int)Math.Round(angle) % 360;
             degrees = degrees < 0 ? degrees + 360 : degrees;
@@ -480,8 +573,16 @@ internal sealed class OdsStyles
             code.Append('[').Append(named).Append(']');
         }
 
-        bool truncate = style.Attr(NumberNs, "truncate-on-overflow") != "false";
         bool percent = style.Name.LocalName == "percentage-style";
+
+        // In a number's text a comma scales and a slash makes a fraction, so there they are quoted.
+        bool amount = percent || style.Name.LocalName is "number-style" or "currency-style";
+
+        // A duration counts its largest part past a day, an hour or a minute: that part alone is bracketed.
+        string? elapsed = style.Attr(NumberNs, "truncate-on-overflow") != "false" ? null
+            : style.Element(NumberNs + "hours") is not null ? "hours"
+            : style.Element(NumberNs + "minutes") is not null ? "minutes"
+            : "seconds";
         foreach (XElement part in style.Elements())
         {
             if (code.Length > MaxCode)
@@ -523,7 +624,7 @@ internal sealed class OdsStyles
 
                     break;
                 case "text":
-                    Literal(code, part.Value, percent);
+                    Literal(code, part.Value, percent, amount);
                     break;
                 case "currency-symbol":
                     string symbol = part.Value;
@@ -568,16 +669,19 @@ internal sealed class OdsStyles
                     code.Append(longForm ? "ggg" : "g");
                     break;
                 case "quarter":
-                    Literal(code, longForm ? "Q" : "Q", false);
+                    Literal(code, "Q", false, false);
                     break;
                 case "hours":
-                    code.Append(truncate ? (longForm ? "hh" : "h") : (longForm ? "[hh]" : "[h]"));
+                    Clock(code, longForm ? "hh" : "h", part.Name.LocalName == elapsed);
+                    elapsed = part.Name.LocalName == elapsed ? null : elapsed;
                     break;
                 case "minutes":
-                    code.Append(longForm ? "mm" : "m");
+                    Clock(code, longForm ? "mm" : "m", part.Name.LocalName == elapsed);
+                    elapsed = part.Name.LocalName == elapsed ? null : elapsed;
                     break;
                 case "seconds":
-                    code.Append(longForm ? "ss" : "s");
+                    Clock(code, longForm ? "ss" : "s", part.Name.LocalName == elapsed);
+                    elapsed = part.Name.LocalName == elapsed ? null : elapsed;
                     if (OdfUnits.Int(part.Attr(NumberNs, "decimal-places")) is int places and > 0)
                     {
                         code.Append('.').Append('0', Math.Min(places, 3));
@@ -595,7 +699,20 @@ internal sealed class OdsStyles
             code.Append('%');
         }
 
-        return code.Length == 0 ? "General" : code.ToString();
+        // A style with no parts shows nothing, as an empty section of an Excel code does.
+        return code.ToString();
+    }
+
+    private static void Clock(StringBuilder code, string part, bool elapsed)
+    {
+        if (elapsed)
+        {
+            code.Append('[').Append(part).Append(']');
+        }
+        else
+        {
+            code.Append(part);
+        }
     }
 
     /// <summary>A count of digits, held to one more than a whole format code may be long.</summary>
@@ -608,6 +725,16 @@ internal sealed class OdsStyles
         int decimals = Digits(part, "decimal-places") ?? 0;
         int minDecimals = Digits(part, "min-decimal-places") ?? decimals;
         bool grouping = part.Attr(NumberNs, "grouping") == "true";
+
+        // With no count of decimal places the number shows as many as it needs, as General does.
+        if (integers == 1 && !grouping && part.Attribute(NumberNs + "decimal-places") is null && part.Attribute(NumberNs + "min-decimal-places") is null
+            && part.Attribute(NumberNs + "display-factor") is null && part.Element(NumberNs + "embedded-text") is null
+            && part.Name.LocalName == "number")
+        {
+            code.Append("General");
+            return;
+        }
+
         string whole = integers > 0 ? new string('0', integers) : "#";
         if (grouping)
         {
@@ -618,7 +745,7 @@ internal sealed class OdsStyles
             }
         }
 
-        code.Append(whole);
+        Whole(code, whole, part);
         if (decimals > 0)
         {
             code.Append('.').Append('0', Math.Clamp(minDecimals, 0, decimals)).Append('#', decimals - Math.Clamp(minDecimals, 0, decimals));
@@ -633,21 +760,108 @@ internal sealed class OdsStyles
         }
     }
 
-    /// <summary>Literal text in a section: characters Excel shows as they are stay bare, the rest are quoted.</summary>
-    private static void Literal(StringBuilder code, string text, bool percent)
+    /// <summary>
+    /// The integer digits with the number:embedded-text elements among them, each before as many digits, counted from the
+    /// decimal point, as its number:position says.
+    /// </summary>
+    private static void Whole(StringBuilder code, string whole, XElement part)
+    {
+        // Texts past the longest code there is are not looked at.
+        SortedDictionary<int, StringBuilder>? texts = null;
+        int length = 0;
+        foreach (XElement embedded in part.Elements(NumberNs + "embedded-text"))
+        {
+            if (OdfUnits.Int(embedded.Attr(NumberNs, "position")) is not (int position and >= 0 and <= MaxCode) || embedded.Value.Length == 0)
+            {
+                continue;
+            }
+
+            texts ??= [];
+            if (!texts.TryGetValue(position, out StringBuilder? at))
+            {
+                texts[position] = at = new StringBuilder();
+            }
+
+            string value = Cut(embedded.Value);
+            at.Append(value);
+            length += value.Length;
+            if (length > MaxCode)
+            {
+                break;
+            }
+        }
+
+        if (texts is null)
+        {
+            code.Append(whole);
+            return;
+        }
+
+        // Digits the texts need past those the number has are shown only when the number has them.
+        int digits = whole.Count(c => c is '0' or '#');
+        int most = texts.Keys.Last();
+        if (most >= digits)
+        {
+            whole = new string('#', most + 1 - digits) + whole;
+            digits = most + 1;
+        }
+
+        foreach (char c in whole)
+        {
+            if (c is '0' or '#')
+            {
+                if (texts.TryGetValue(digits, out StringBuilder? before))
+                {
+                    Literal(code, before.ToString(), false, true);
+                }
+
+                digits--;
+            }
+
+            code.Append(c);
+        }
+
+        if (texts.TryGetValue(0, out StringBuilder? last))
+        {
+            Literal(code, last.ToString(), false, true);
+        }
+    }
+
+    /// <summary>
+    /// Literal text in a section: characters Excel shows as they are stay bare, the rest are quoted, a quote itself behind a
+    /// backslash. <paramref name="amount"/> marks a number's text, where a comma and a slash are quoted too.
+    /// </summary>
+    private static void Literal(StringBuilder code, string text, bool percent, bool amount)
     {
         if (text.Length == 0)
         {
             return;
         }
 
-        if (text.All(c => c is ' ' or '-' or '(' or ')' or ':' or '/' or ',' or '$' or '+' || (percent && c == '%')))
+        if (text.All(c => c is ' ' or '-' or '(' or ')' or ':' or '$' or '+' || (!amount && c is '/' or ',') || (percent && c == '%')))
         {
             code.Append(text);
             return;
         }
 
-        code.Append(Quote).Append(text.Replace("\"", "\\\"", StringComparison.Ordinal)).Append(Quote);
+        int start = 0;
+        while (start < text.Length)
+        {
+            int quote = text.IndexOf(Quote, start);
+            int end = quote < 0 ? text.Length : quote;
+            if (end > start)
+            {
+                code.Append(Quote).Append(text, start, end - start).Append(Quote);
+            }
+
+            if (quote < 0)
+            {
+                break;
+            }
+
+            code.Append('\\').Append(Quote);
+            start = quote + 1;
+        }
     }
 
     private static string? ColorName(string colour) => colour.ToUpperInvariant() switch

@@ -106,7 +106,7 @@ internal sealed class PivotLayout
     /// value the source no longer has is marked missing; values new to the field come at the end, hidden when the field
     /// hides items and does not take new ones into its filter; a sorted field sorts again. Subtotal items stay last.
     /// </summary>
-    private static void UpdateItems(PivotDefinition definition, int f, PivotFieldData field, CompareInfo compare)
+    internal static void UpdateItems(PivotDefinition definition, int f, PivotFieldData field, CompareInfo compare)
     {
         PivotFieldDefinition pivotField = definition.Fields[f];
         XNamespace ns = definition.Ns;
@@ -376,6 +376,11 @@ internal sealed class PivotLayout
                 case LineKind.Data:
                     for (int l = line.Repeated; l < line.Path.Length; l++)
                     {
+                        if (line.Path[l] < 0)
+                        {
+                            continue;
+                        }
+
                         PutLabel(firstHeaderRow + l, column, columnFields[l], line.Path[l]);
 
                         // An item of an outer field shows the button that expands and collapses it.
@@ -412,6 +417,11 @@ internal sealed class PivotLayout
                 case LineKind.Data:
                     for (int l = line.Repeated; l < line.Path.Length; l++)
                     {
+                        if (line.Path[l] < 0)
+                        {
+                            continue;
+                        }
+
                         PutLabel(row, labelColumn[l], rowFields[l], line.Path[l]);
                         CompactLabel(row, l);
                         if (rowFields[l] != PivotDefinition.DataField && rowFields.Skip(l + 1).Any(f => f != PivotDefinition.DataField))
@@ -653,6 +663,12 @@ internal sealed class PivotLayout
                 {
                     shared++;
                 }
+
+                // After a collapsed item's heading line, the levels passed over go with what the lines share.
+                while (shared > 0 && shared < line.Path.Length - 1 && line.Path[shared] < 0)
+                {
+                    shared++;
+                }
             }
 
             line.Repeated = shared;
@@ -751,6 +767,17 @@ internal sealed class PivotLayout
                 continue;
             }
 
+            if (fieldBelow && item.Collapsed)
+            {
+                CollapsedLines(fields, rows, level, next, group, data, dataBelow, outline, lines);
+                if (rows && pivotField.InsertBlankRow)
+                {
+                    lines.Add(new Line { Kind = LineKind.Blank, Path = next });
+                }
+
+                continue;
+            }
+
             if (outline)
             {
                 lines.Add(new Line { Path = next, Records = group, Data = data, Header = true, ShowsTotal = top });
@@ -772,6 +799,31 @@ internal sealed class PivotLayout
             {
                 lines.Add(new Line { Kind = LineKind.Blank, Path = next });
             }
+        }
+    }
+
+    /// <summary>
+    /// The lines of a collapsed item, which shows its totals and nothing of the fields under it: one line, or one for each
+    /// data field when the data fields come under it, after a heading line in outline form. A level passed over in between
+    /// is -1 in the line's path.
+    /// </summary>
+    private void CollapsedLines(List<int> fields, bool rows, int level, int[] path, List<int> records, int data, bool dataBelow, bool outline, List<Line> lines)
+    {
+        if (!dataBelow)
+        {
+            lines.Add(new Line { Path = path, Records = records, Data = data });
+            return;
+        }
+
+        if (outline)
+        {
+            lines.Add(new Line { Path = path, Records = records, Data = data, Header = true });
+        }
+
+        int[] passed = [.. path, .. Enumerable.Repeat(-1, fields.IndexOf(PivotDefinition.DataField) - level - 1)];
+        for (int d = 0; d < dataCount; d++)
+        {
+            lines.Add(new Line { Path = [.. passed, d], Records = records, Data = d });
         }
     }
 
@@ -1024,7 +1076,8 @@ internal sealed class PivotLayout
         }
     }
 
-    private static XElement X(XNamespace ns, int value) => value == 0 ? new XElement(ns + "x") : new XElement(ns + "x", new XAttribute("v", XlsxNames.Integer(value)));
+    // A level a line passes over, under a collapsed item, is written as Excel writes it: an item past any there can be.
+    private static XElement X(XNamespace ns, int value) => value == 0 ? new XElement(ns + "x") : new XElement(ns + "x", new XAttribute("v", XlsxNames.Integer(value < 0 ? 1048832 : value)));
 
     private void Put(int row, int column, CellValue value, string? format = null)
     {

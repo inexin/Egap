@@ -49,7 +49,7 @@ public sealed class FontFeatures : IReadOnlyList<(string Tag, int Value)>, IEqua
 
     /// <summary>
     /// A set from tags and values: the four-letter tag, then optionally <c>=</c> and a value (<c>"liga=0, tnum"</c>), or a
-    /// leading <c>+</c> or <c>-</c> for on or off (<c>"-liga, +onum"</c>). Items are separated by commas or spaces; a later
+    /// leading <c>+</c> or <c>-</c> for on or off (<c>"-liga, +onum"</c>). Items are separated by commas, semicolons or white space; a later
     /// item for the same tag wins.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
@@ -58,9 +58,10 @@ public sealed class FontFeatures : IReadOnlyList<(string Tag, int Value)>, IEqua
     {
         ArgumentNullException.ThrowIfNull(text);
         List<(string Tag, int Value)> list = [];
-        foreach (string raw in text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries))
+        // A null separator splits on every white-space character.
+        foreach (string raw in text.Replace(',', ' ').Replace(';', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
-            string item = raw.Trim();
+            string item = raw;
             int value = 1;
             if (item[0] is '+' or '-')
             {

@@ -310,7 +310,7 @@ internal sealed partial class RtfReader
     }
 
     /// <summary>The character a control word such as <c>\emdash</c> stands for, or null.</summary>
-    private static char? SpecialCharacter(string word) => word switch
+    internal static char? SpecialCharacter(string word) => word switch
     {
         "emdash" => '—',
         "endash" => '–',

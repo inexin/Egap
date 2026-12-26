@@ -218,7 +218,7 @@ public sealed class ChartWorkTests
     public void ASeriesPlaceFollowsAChangeToTheChart()
     {
         Chart chart = Chart.Create(ChartType.BoxWhisker);
-        ChartSeries first = chart.Plots[0].Series[0];
+        ChartSeries first = chart.Plots[0].Series.Add([2]);
         ChartSeries second = chart.Plots[0].Series.Add([1]);
         Assert.Equal(1, second.Index);
         chart.Plots[0].Series.Remove(first);

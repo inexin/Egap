@@ -85,7 +85,9 @@ public sealed record SheetPdfOptions
 
     /// <summary>
     /// Called for each thing the export writes differently from what was asked, such as a see-through stamp drawn opaque in
-    /// PDF/A-1 (<see cref="Egap.Documents.ConversionWarningKind.StampDrawnOpaque"/>); null to hear of none.
+    /// PDF/A-1 (<see cref="Egap.Documents.ConversionWarningKind.StampDrawnOpaque"/>), a shape printed as its text only or left out
+    /// (<see cref="Egap.Documents.ConversionWarningKind.DrawingDropped"/>) and a picture that cannot be read
+    /// (<see cref="Egap.Documents.ConversionWarningKind.PictureDropped"/>); null to hear of none.
     /// </summary>
     public Action<Egap.Documents.ConversionWarning>? OnWarning { get; init; }
 
@@ -141,19 +143,23 @@ public sealed class SheetPrintLayout
         SheetColors colors = SheetColors.For(book);
         PrintContext context = new(book, fonts, colors, options.PrintTime ?? DateTime.Now, options.FilePath ?? filePath);
         List<SheetPage> pages = [];
+        // Pages number on from the sheet before, as Excel numbers a whole workbook, until a sheet sets its own first number.
+        int next = 1;
         foreach (Worksheet sheet in sheets)
         {
             SheetPaginator paginator = new(sheet, new SheetGrid(sheet, fonts), options.IgnorePrintAreas, pages.Count);
-            int first = sheet.PageSetup.FirstPageNumber ?? 1;
+            int first = sheet.PageSetup.FirstPageNumber ?? next;
             for (int i = 0; i < paginator.Pages.Count; i++)
             {
                 pages.Add(new SheetPage(context, paginator, paginator.Pages[i], i, first + i));
+                next = first + i + 1;
             }
         }
 
         List<ChartSheetPage> chartPages = chartSheets
             ? [.. book.ChartSheets.Where(s => s.Visibility == SheetVisibility.Visible && s.Chart is not null).Select(s => new ChartSheetPage(s, book, colors, fonts))]
             : [];
+        context.TotalPages = pages.Count + chartPages.Count;
         return new SheetPrintLayout(pages, chartPages, fonts);
     }
 }
@@ -230,7 +236,11 @@ public sealed class SheetPage
     /// <summary>The page's place among the sheet's pages, from 0.</summary>
     public int Index { get; }
 
-    /// <summary>The page number headers and footers show: the sheet's first page number plus <see cref="Index"/>.</summary>
+    /// <summary>
+    /// The page number headers and footers show (<c>&amp;P</c>): the sheet's first page number plus <see cref="Index"/>. A
+    /// sheet that sets no first page number carries on from the sheet before it in the same print, or starts at 1. Their count
+    /// of pages (<c>&amp;N</c>) is that of the whole print.
+    /// </summary>
     public int Number { get; }
 
     /// <summary>The number of pages the sheet prints.</summary>

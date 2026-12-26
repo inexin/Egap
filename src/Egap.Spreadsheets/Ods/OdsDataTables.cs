@@ -37,8 +37,9 @@ internal static partial class OdsDataTables
     }
 
     /// <summary>
-    /// Stores the operations of a sheet: each rectangle of cells with the same input cells as a data table on its first cell,
-    /// the other cells keeping their values. Cells that make no data table keep MULTIPLE.OPERATIONS as their formula.
+    /// Stores the operations of a sheet: each rectangle of cells whose formula and values are where Excel's data table looks
+    /// for them, in the row above and the column left of the rectangle, as a data table on its first cell, the other cells
+    /// keeping their values. Cells that make no data table keep MULTIPLE.OPERATIONS as their formula.
     /// </summary>
     public static void Place(Worksheet sheet, Dictionary<(int Row, int Column), Operation> operations)
     {
@@ -50,82 +51,94 @@ internal static partial class OdsDataTables
                 continue;
             }
 
+            int top = row - 1, left = column - 1;
+            Shape shape = ShapeOf(first, row, column, top, left);
+            if (shape == Shape.None)
+            {
+                done.Add((row, column));
+                sheet.SetRead(row, column, new CellRecord { Style = sheet.GetStyleIndex(row, column) }, new FormulaEntry(MultipleOperations(first), first.Result));
+                continue;
+            }
+
+            bool Fits(int r, int c) => !done.Contains((r, c)) && operations.TryGetValue((r, c), out Operation? operation)
+                && operation.Key == first.Key && ShapeOf(operation, r, c, top, left) == shape;
+
             int lastColumn = column;
-            while (Same(operations, done, row, lastColumn + 1, first.Key))
+            while (Fits(row, lastColumn + 1))
             {
                 lastColumn++;
             }
 
             int lastRow = row;
-            while (Enumerable.Range(column, lastColumn - column + 1).All(c => Same(operations, done, lastRow + 1, c, first.Key)))
+            while (Enumerable.Range(column, lastColumn - column + 1).All(c => Fits(lastRow + 1, c)))
             {
                 lastRow++;
             }
 
-            XAttribute[]? attributes = Attributes(first, new RangeAddress(row, column, lastRow, lastColumn));
             for (int r = row; r <= lastRow; r++)
             {
                 for (int c = column; c <= lastColumn; c++)
                 {
                     done.Add((r, c));
-                    Operation operation = operations[(r, c)];
-                    if (attributes is null)
-                    {
-                        sheet.SetRead(r, c, new CellRecord { Style = sheet.GetStyleIndex(r, c) }, new FormulaEntry(MultipleOperations(operation), operation.Result));
-                    }
-                    else if (r == row && c == column)
-                    {
-                        sheet.SetRead(r, c, new CellRecord { Style = sheet.GetStyleIndex(r, c) }, new FormulaEntry("", operation.Result) { Attributes = attributes });
-                    }
                 }
             }
+
+            sheet.SetRead(row, column, new CellRecord { Style = sheet.GetStyleIndex(row, column) },
+                new FormulaEntry("", first.Result) { Attributes = Attributes(first, shape, new RangeAddress(row, column, lastRow, lastColumn)) });
         }
     }
 
-    private static bool Same(Dictionary<(int Row, int Column), Operation> operations, HashSet<(int, int)> done, int row, int column, string key) =>
-        !done.Contains((row, column)) && operations.TryGetValue((row, column), out Operation? operation) && operation.Key == key;
+    /// <summary>How a data table's cell reads: one input down a column or along a row, or two, whichever is the row's.</summary>
+    private enum Shape
+    {
+        None,
+        Down,
+        Across,
+        RowInputFirst,
+        ColumnInputFirst,
+    }
+
+    /// <summary>
+    /// The table a cell of one with its corner above <paramref name="top"/> and left of <paramref name="left"/> fits: Excel
+    /// takes a table's formulas and input values from that row and column alone.
+    /// </summary>
+    private static Shape ShapeOf(Operation operation, int row, int column, int top, int left)
+    {
+        if (top < 0 || left < 0)
+        {
+            return Shape.None;
+        }
+
+        static bool At(string reference, int r, int c) => CellAddress.TryParse(Strip(reference), out CellAddress cell) && cell.Row == r && cell.Column == c;
+
+        if (operation.Input2 is null)
+        {
+            return At(operation.Formula, top, column) && At(operation.From1, row, left) ? Shape.Down
+                : At(operation.Formula, row, left) && At(operation.From1, top, column) ? Shape.Across
+                : Shape.None;
+        }
+
+        return !At(operation.Formula, top, left) ? Shape.None
+            : At(operation.From1, top, column) && At(operation.From2!, row, left) ? Shape.RowInputFirst
+            : At(operation.From1, row, left) && At(operation.From2!, top, column) ? Shape.ColumnInputFirst
+            : Shape.None;
+    }
 
     /// <summary>
     /// Excel's attributes for the table: a table of one input takes its values down a column or along a row; a table of two
     /// takes the row input's values along its top row and the column input's down its left column.
     /// </summary>
-    private static XAttribute[]? Attributes(Operation first, RangeAddress range)
+    private static XAttribute[] Attributes(Operation first, Shape shape, RangeAddress range)
     {
         XAttribute type = new("t", "dataTable");
         XAttribute reference = new("ref", range.ToString());
         if (first.Input2 is null)
         {
-            return Along(first.From1) switch
-            {
-                Direction.Down => [type, reference, new XAttribute("dt2D", "0"), new XAttribute("dtr", "0"), new XAttribute("r1", Strip(first.Input1))],
-                Direction.Across => [type, reference, new XAttribute("dt2D", "0"), new XAttribute("dtr", "1"), new XAttribute("r1", Strip(first.Input1))],
-                _ => null,
-            };
+            return [type, reference, new XAttribute("dt2D", "0"), new XAttribute("dtr", shape == Shape.Across ? "1" : "0"), new XAttribute("r1", Strip(first.Input1))];
         }
 
-        return (Along(first.From1), Along(first.From2!)) switch
-        {
-            (Direction.Across, Direction.Down) => [type, reference, new XAttribute("dt2D", "1"), new XAttribute("dtr", "0"),
-                new XAttribute("r1", Strip(first.Input1)), new XAttribute("r2", Strip(first.Input2))],
-            (Direction.Down, Direction.Across) => [type, reference, new XAttribute("dt2D", "1"), new XAttribute("dtr", "0"),
-                new XAttribute("r1", Strip(first.Input2)), new XAttribute("r2", Strip(first.Input1))],
-            _ => null,
-        };
-    }
-
-    private enum Direction
-    {
-        None,
-        Down,
-        Across,
-    }
-
-    /// <summary>Where a table's input values lie: down a column when the column is fixed, along a row when the row is.</summary>
-    private static Direction Along(string from)
-    {
-        bool column = from.StartsWith('$');
-        bool row = from.IndexOf('$', 1) > 0;
-        return column == row ? Direction.None : column ? Direction.Down : Direction.Across;
+        (string row, string column) = shape == Shape.RowInputFirst ? (first.Input1, first.Input2) : (first.Input2, first.Input1);
+        return [type, reference, new XAttribute("dt2D", "1"), new XAttribute("dtr", "0"), new XAttribute("r1", Strip(row)), new XAttribute("r2", Strip(column))];
     }
 
     private static string Strip(string reference) => reference.Replace("$", "", StringComparison.Ordinal);

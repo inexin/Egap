@@ -25,7 +25,10 @@ internal sealed class OdpChartWriter
     private static readonly XNamespace ChartNs = OdpWriter.ChartNs;
     private static readonly XNamespace Dr3dNs = OdpWriter.Dr3dNs;
     private const string Table = "local-table";
-    private const int MaxSeries = 255, MaxPoints = 4000;
+    private const int MaxSeries = 255;
+
+    /// <summary>The most levels of category labels joined into one.</summary>
+    private const int MaxLevels = 16;
     private static readonly SearchValues<char> ElapsedUnits = SearchValues.Create("hmsHMS");
 
     private readonly Chart chart;
@@ -127,7 +130,9 @@ internal sealed class OdpChartWriter
             foreach (ChartSeries s in ordered)
             {
                 smooth |= s.Smooth == true || plot.ScatterStyle is ChartScatterStyle.Smooth or ChartScatterStyle.SmoothMarker;
-                written.Add(Series(s, plot, Class(plot)!, onSecondary ? "secondary-y" : "primary-y"));
+                // Without up and down bars, a stock chart's close shows only by its mark.
+                bool close = plot.Type == ChartType.Stock && ordered.Count == 3 && written.Count == 2;
+                written.Add(Series(s, plot, Class(plot)!, onSecondary ? "secondary-y" : "primary-y", close));
             }
 
             if (plot.Type == ChartType.Area && !plot.Is3D && plot.Grouping is not (ChartGrouping.Stacked or ChartGrouping.PercentStacked))
@@ -142,7 +147,9 @@ internal sealed class OdpChartWriter
 
         if (secondary is not null)
         {
-            plotArea.Add(Axis(secondary, "y", "secondary-y", null, chart.Plots.FirstOrDefault(p => AxesOf(p).Y?.Element == secondary.Element)?.Grouping == ChartGrouping.PercentStacked, main));
+            // Its bars' gaps and its format are those of the plot on it.
+            ChartPlot attached = chart.Plots.FirstOrDefault(p => p != main && AxesOf(p).Y?.Element == secondary.Element) ?? main;
+            plotArea.Add(Axis(secondary, "y", "secondary-y", null, attached.Grouping == ChartGrouping.PercentStacked, attached));
         }
 
         if (threeD && !pie)
@@ -180,6 +187,17 @@ internal sealed class OdpChartWriter
         XElement wall = new(StyleNs + "graphic-properties");
         Fill(wall, chart.PlotAreaFormat, null);
         Line(wall, chart.PlotAreaFormat, null, 0.75);
+        if (chart.Plots.FirstOrDefault(p => p.Type == ChartType.Stock) is { } stock)
+        {
+            // ODF 1.3 Part 3, 11.11 to 11.13: PowerPoint draws a stock chart's hi-low lines only when they are written.
+            if (stock.HasUpDownBars)
+            {
+                plotArea.Add(StockPart("stock-gain-marker", Rgba8.White), StockPart("stock-loss-marker", Rgba8.Black));
+            }
+
+            plotArea.Add(StockPart("stock-range-line", null));
+        }
+
         plotArea.Add(new XElement(ChartNs + "wall", new XAttribute(ChartNs + "style-name", styles.Style("chart", wall))));
         if (threeD)
         {
@@ -398,9 +416,22 @@ internal sealed class OdpChartWriter
         _ => series,
     };
 
+    private XElement StockPart(string name, Rgba8? fill)
+    {
+        XElement graphic = new(StyleNs + "graphic-properties");
+        if (fill is { } color)
+        {
+            graphic.SetAttributeValue(DrawNs + "fill", "solid");
+            graphic.SetAttributeValue(DrawNs + "fill-color", OdpWriter.Hex(color));
+        }
+
+        Line(graphic, default, Rgba8.Black, 0.75);
+        return new XElement(ChartNs + name, new XAttribute(ChartNs + "style-name", styles.Style("chart", graphic)));
+    }
+
     // ----- Series -----
 
-    private XElement Series(ChartSeries s, ChartPlot plot, string kind, string axis)
+    private XElement Series(ChartSeries s, ChartPlot plot, string kind, string axis, bool close)
     {
         bool pie = kind is "circle" or "ring";
         bool filled = kind == "radar" && plot.RadarStyle == ChartRadarStyle.Filled;
@@ -417,7 +448,7 @@ internal sealed class OdpChartWriter
             Rgba8 lineColor = LineColor(s.Format) ?? own;
             bool noLine = s.Format.LineKind == ChartLineKind.None || plot.ScatterStyle is ChartScatterStyle.Marker or ChartScatterStyle.None;
             XElement symbol = new(StyleNs + "chart-properties");
-            Symbol(symbol, s, plot, kind);
+            Symbol(symbol, s, plot, kind, close);
             if ((string?)symbol.Attribute(ChartNs + "symbol-type") == "none")
             {
                 // A filled line series is a filled radar to PowerPoint.
@@ -438,7 +469,7 @@ internal sealed class OdpChartWriter
                 Line(graphic, s.Format, lineColor, s.Format.LineWidth is not null ? 0.75 : Legacy ? 1.5 : 2.25);
             }
 
-            Symbol(chartProperties, s, plot, kind);
+            Symbol(chartProperties, s, plot, kind, close);
         }
         else
         {
@@ -508,7 +539,7 @@ internal sealed class OdpChartWriter
         }
 
         int plain = 0;
-        for (int i = 0; i < Math.Min(count, MaxPoints); i++)
+        for (int i = 0; i < count; i++)
         {
             own.TryGetValue(i, out ChartPoint? point);
             if (!vary && point is null)
@@ -577,9 +608,13 @@ internal sealed class OdpChartWriter
     }
 
     /// <summary>A line series' symbol: none, automatic, or a named one of the marker's size.</summary>
-    private static void Symbol(XElement properties, ChartSeries s, ChartPlot plot, string kind)
+    private static void Symbol(XElement properties, ChartSeries s, ChartPlot plot, string kind, bool close = false)
     {
         ChartMarkerSymbol? symbol = s.Marker.Symbol;
+        if (close && symbol is null or ChartMarkerSymbol.Automatic)
+        {
+            symbol = ChartMarkerSymbol.Dash;
+        }
         bool shows = kind switch
         {
             "scatter" => plot.ScatterStyle is not (ChartScatterStyle.Line or ChartScatterStyle.Smooth),
@@ -794,69 +829,135 @@ internal sealed class OdpChartWriter
     }
 
     /// <summary>
-    /// An ODF data style for an Excel number format code: a percentage, a date or time, or a number with its decimals and
-    /// grouping; null for a code it does not read.
+    /// An ODF data style for an Excel number format code: a percentage, a date or time, or a number with its decimals,
+    /// grouping, scale and the text around it; null for a code it does not read.
     /// </summary>
     internal static XElement? DataStyle(string code)
     {
-        (string plain, string? currency, bool currencyFirst) = Plain(code.Split(';')[0]);
-        if (plain.Length == 0 || plain.Contains('@', StringComparison.Ordinal) || plain.Equals("General", StringComparison.OrdinalIgnoreCase))
+        List<(char Char, bool Literal)> parts = Parts(code);
+        string plain = new([.. parts.Where(p => !p.Literal).Select(p => p.Char)]);
+        if (parts.Count == 0 || plain.Contains('@', StringComparison.Ordinal) || plain.Equals("General", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        string lower = plain.ToLowerInvariant();
-        if (lower.IndexOfAny(['d', 'y', 'h', 's']) >= 0 || (lower.Contains('m', StringComparison.Ordinal) && !lower.Contains('0', StringComparison.Ordinal) && !lower.Contains('#', StringComparison.Ordinal)))
+        // General among text shows the number.
+        for (int i = 0; i + 7 <= parts.Count; i++)
         {
-            return DateStyle(lower);
+            if (parts.Skip(i).Take(7).All(p => !p.Literal) && new string([.. parts.Skip(i).Take(7).Select(p => p.Char)]).Equals("General", StringComparison.OrdinalIgnoreCase))
+            {
+                parts.RemoveRange(i, 7);
+                parts.Insert(i, ('0', false));
+            }
         }
 
-        int dot = plain.IndexOf('.', StringComparison.Ordinal);
-        int decimals = 0;
-        if (dot >= 0)
+        string lower = plain.ToLowerInvariant();
+        if (!lower.Contains("general", StringComparison.Ordinal)
+            && (lower.IndexOfAny(['d', 'y', 'h', 's']) >= 0 || (lower.Contains('m', StringComparison.Ordinal) && !lower.Contains('0', StringComparison.Ordinal) && !lower.Contains('#', StringComparison.Ordinal))))
         {
-            while (dot + 1 + decimals < plain.Length && plain[dot + 1 + decimals] is '0' or '#')
+            return DateStyle(parts);
+        }
+
+        bool Is(int i, char c) => !parts[i].Literal && parts[i].Char == c;
+        bool Digit(int i) => !parts[i].Literal && parts[i].Char is '0' or '#' or '?';
+
+        // The digits run from the first placeholder (or a point before it) to the last, with the commas that scale the number.
+        int first = -1, last = -1;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (Digit(i))
+            {
+                first = first < 0 ? (i > 0 && Is(i - 1, '.') ? i - 1 : i) : first;
+                last = i;
+            }
+        }
+
+        bool percentage = plain.Contains('%', StringComparison.Ordinal);
+        XElement style = new(NumberNs + (percentage ? "percentage-style" : "number-style"));
+        System.Text.StringBuilder text = new();
+        void Flush()
+        {
+            if (text.Length > 0)
+            {
+                style.Add(new XElement(NumberNs + "text", text.ToString()));
+                text.Clear();
+            }
+        }
+
+        for (int i = 0; i < (first < 0 ? parts.Count : first); i++)
+        {
+            text.Append(parts[i].Char);
+        }
+
+        if (first >= 0)
+        {
+            int point = first;
+            while (point <= last && !Is(point, '.'))
+            {
+                point++;
+            }
+
+            int decimals = 0;
+            while (point + 1 + decimals <= last && Digit(point + 1 + decimals))
             {
                 decimals++;
             }
-        }
 
-        XElement number = new(NumberNs + "number", new XAttribute(NumberNs + "decimal-places", decimals.ToString(CultureInfo.InvariantCulture)),
-            new XAttribute(NumberNs + "min-integer-digits", "1"));
-        if (plain.Contains(',', StringComparison.Ordinal))
-        {
-            number.Add(new XAttribute(NumberNs + "grouping", "true"));
-        }
-
-        XElement style = plain.Contains('%', StringComparison.Ordinal)
-            ? new XElement(NumberNs + "percentage-style", number, new XElement(NumberNs + "text", "%"))
-            : new XElement(NumberNs + "number-style", number);
-        if (currency is not null)
-        {
-            XElement symbol = new(NumberNs + "text", currency);
-            if (currencyFirst)
+            bool grouping = false;
+            int commas = 0;
+            for (int i = first; i < Math.Min(point, last + 1); i++)
             {
-                style.AddFirst(symbol);
+                if (Is(i, ','))
+                {
+                    commas++;
+                }
+                else if (Digit(i) && commas > 0)
+                {
+                    grouping = true;
+                    commas = 0;
+                }
             }
-            else
+
+            int after = last + 1;
+            while (after < parts.Count && Is(after, ','))
             {
-                style.Add(symbol);
+                commas++;
+                after++;
+            }
+
+            XElement number = new(NumberNs + "number", new XAttribute(NumberNs + "decimal-places", decimals.ToString(CultureInfo.InvariantCulture)),
+                new XAttribute(NumberNs + "min-integer-digits", "1"));
+            if (grouping)
+            {
+                number.Add(new XAttribute(NumberNs + "grouping", "true"));
+            }
+
+            if (commas > 0)
+            {
+                number.Add(new XAttribute(NumberNs + "display-factor", Number(Math.Pow(1000, Math.Min(commas, 5)))));
+            }
+
+            Flush();
+            style.Add(number);
+            for (int i = after; i < parts.Count; i++)
+            {
+                text.Append(parts[i].Char);
             }
         }
 
+        Flush();
         return style;
     }
 
     /// <summary>
-    /// A section of a format code without its quotes, escapes and bracketed parts (ECMA-376 Part 1, 18.8.31): a colour, condition
-    /// or locale shows nothing, elapsed hours, minutes and seconds keep their letters, and the currency symbol of [$x-lcid] is
-    /// returned by itself, with whether it comes before the digits.
+    /// The first section of a format code (ECMA-376 Part 1, 18.8.31) as its characters, each with whether it is text to show
+    /// (quoted, escaped, or a currency symbol of [$x-lcid]). A colour, condition or locale shows nothing, nor does the width
+    /// of a character (_) or a fill (*); elapsed hours, minutes and seconds keep their letters.
     /// </summary>
-    private static (string Plain, string? Currency, bool CurrencyFirst) Plain(string code)
+    private static List<(char Char, bool Literal)> Parts(string code)
     {
-        System.Text.StringBuilder plain = new(code.Length);
-        string? currency = null;
-        bool first = false, quoted = false;
+        List<(char, bool)> parts = [];
+        bool quoted = false;
         for (int i = 0; i < code.Length; i++)
         {
             char c = code[i];
@@ -865,45 +966,71 @@ internal sealed class OdpChartWriter
             {
                 quoted = !quoted;
             }
+            else if (quoted)
+            {
+                parts.Add((c, true));
+            }
+            else if (c == ';')
+            {
+                break;
+            }
             else if (c == '\\')
             {
                 if (i + 1 < code.Length)
                 {
-                    plain.Append(code[++i]);
+                    parts.Add((code[++i], true));
                 }
             }
-            else if (c == '[' && !quoted && (close = code.IndexOf(']', i + 1)) >= 0)
+            else if (c is '_' or '*')
+            {
+                i++;
+            }
+            else if (c == '[' && (close = code.IndexOf(']', i + 1)) >= 0)
             {
                 ReadOnlySpan<char> inside = code.AsSpan(i + 1, close - i - 1);
                 if (inside.StartsWith("$"))
                 {
                     int dash = inside.IndexOf('-');
-                    ReadOnlySpan<char> symbol = inside[1..(dash < 0 ? inside.Length : dash)];
-                    if (symbol.Length > 0)
+                    foreach (char symbol in inside[1..(dash < 0 ? inside.Length : dash)])
                     {
-                        currency = symbol.ToString();
-                        first = !plain.ToString().AsSpan().ContainsAny('0', '#');
+                        parts.Add((symbol, true));
                     }
                 }
                 else if (!inside.ContainsAnyExcept(ElapsedUnits))
                 {
-                    plain.Append(inside);
+                    foreach (char unit in inside)
+                    {
+                        parts.Add((unit, false));
+                    }
                 }
 
                 i = close;
             }
             else
             {
-                plain.Append(c);
+                parts.Add((c, false));
             }
         }
 
-        return (plain.ToString(), currency, first);
+        return parts;
     }
 
-    private static XElement DateStyle(string code)
+    private static XElement DateStyle(List<(char Char, bool Literal)> parts)
     {
         XElement style = new(NumberNs + "date-style");
+        System.Text.StringBuilder text = new();
+        void Add(XElement element)
+        {
+            if (text.Length > 0)
+            {
+                style.Add(new XElement(NumberNs + "text", text.ToString()));
+                text.Clear();
+            }
+
+            style.Add(element);
+        }
+
+        string code = new([.. parts.Select(p => p.Literal ? '"' : char.ToLowerInvariant(p.Char))]);
         bool hours = false;
         int i = 0;
         while (i < code.Length)
@@ -919,43 +1046,51 @@ internal sealed class OdpChartWriter
             switch (c)
             {
                 case 'd' when run >= 3:
-                    style.Add(new XElement(NumberNs + "day-of-week", run >= 4 ? new XAttribute(NumberNs + "style", "long") : null));
+                    Add(new XElement(NumberNs + "day-of-week", run >= 4 ? new XAttribute(NumberNs + "style", "long") : null));
                     break;
                 case 'd':
-                    style.Add(new XElement(NumberNs + "day", longForm));
+                    Add(new XElement(NumberNs + "day", longForm));
                     break;
                 case 'y':
-                    style.Add(new XElement(NumberNs + "year", run >= 3 ? new XAttribute(NumberNs + "style", "long") : null));
+                    Add(new XElement(NumberNs + "year", run >= 3 ? new XAttribute(NumberNs + "style", "long") : null));
                     break;
                 case 'h':
                     hours = true;
-                    style.Add(new XElement(NumberNs + "hours", longForm));
+                    Add(new XElement(NumberNs + "hours", longForm));
                     break;
                 case 'm' when hours:
-                    style.Add(new XElement(NumberNs + "minutes", longForm));
+                    Add(new XElement(NumberNs + "minutes", longForm));
                     break;
                 case 'm':
-                    style.Add(new XElement(NumberNs + "month", run >= 3 ? new XAttribute(NumberNs + "textual", "true") : null,
+                    Add(new XElement(NumberNs + "month", run >= 3 ? new XAttribute(NumberNs + "textual", "true") : null,
                         run == 2 || run >= 4 ? new XAttribute(NumberNs + "style", "long") : null));
                     break;
                 case 's':
-                    style.Add(new XElement(NumberNs + "seconds", longForm));
+                    Add(new XElement(NumberNs + "seconds", longForm));
                     break;
                 default:
                     if (code.AsSpan(i).StartsWith("am/pm", StringComparison.Ordinal))
                     {
-                        style.Add(new XElement(NumberNs + "am-pm"));
+                        Add(new XElement(NumberNs + "am-pm"));
                         run = 5;
                     }
                     else
                     {
-                        style.Add(new XElement(NumberNs + "text", new string(c, run)));
+                        for (int k = 0; k < run; k++)
+                        {
+                            text.Append(parts[i + k].Char);
+                        }
                     }
 
                     break;
             }
 
             i += run;
+        }
+
+        if (text.Length > 0)
+        {
+            style.Add(new XElement(NumberNs + "text", text.ToString()));
         }
 
         return style;
@@ -1287,24 +1422,61 @@ internal sealed class OdpChartWriter
         if (data.Count == 0)
         {
             // Without categories, the points are numbered from 1.
-            return [.. Enumerable.Range(1, Math.Min(first.Values.Count, MaxPoints)).Select(i => new Cell(null, i.ToString(CultureInfo.InvariantCulture)))];
+            return [.. Enumerable.Range(1, first.Values.PlottedNumbers().Count).Select(i => new Cell(null, i.ToString(CultureInfo.InvariantCulture)))];
         }
 
-        if (xy)
+        if (!xy && data.IsNumeric)
         {
-            return Texts(data);
+            return Numbers(data);
         }
 
-        return data.IsNumeric && data.FormatCode is { } code && code != "General" ? Numbers(data) : data.IsNumeric ? Numbers(data) : Texts(data);
+        return xy ? Texts(data) : Joined(data.PlottedTextLevels());
+    }
+
+    /// <summary>
+    /// Labels in levels as one label a point, outermost first ("2023 Q1"), as PowerPoint writes them: it shows only the first
+    /// column of a category range. An outer label counts until the next one.
+    /// </summary>
+    private static List<Cell> Joined(IReadOnlyList<IReadOnlyList<string?>> levels)
+    {
+        if (levels.Count < 2)
+        {
+            return levels.Count == 0 ? [] : [.. levels[0].Select(text => new Cell(null, text))];
+        }
+
+        int depth = Math.Min(levels.Count, MaxLevels);
+        string?[] current = new string?[depth];
+        List<Cell> cells = new(levels[0].Count);
+        for (int i = 0; i < levels[0].Count; i++)
+        {
+            for (int level = depth - 1; level >= 0; level--)
+            {
+                if (level == 0)
+                {
+                    current[level] = levels[level][i];
+                }
+                else if (levels[level][i] is { } outer)
+                {
+                    // A new group: the labels inside it start again.
+                    current[level] = outer;
+                    Array.Clear(current, 0, level);
+                }
+            }
+
+            string label = string.Join(' ', current.Reverse().Where(text => !string.IsNullOrEmpty(text)));
+            cells.Add(new Cell(null, label.Length == 0 ? null : label));
+        }
+
+        return cells;
     }
 
     private static List<Cell> Numbers(ChartData data)
     {
-        IReadOnlyList<double?> numbers = data.Numbers;
-        List<Cell> cells = new(Math.Min(numbers.Count, MaxPoints));
-        for (int i = 0; i < numbers.Count && i < MaxPoints; i++)
+        IReadOnlyList<double?> numbers = data.PlottedNumbers();
+        List<Cell> cells = new(numbers.Count);
+        foreach (double? number in numbers)
         {
-            cells.Add(new Cell(numbers[i] is { } n && double.IsFinite(n) ? n : null, null));
+            cells.Add(new Cell(number is { } n && double.IsFinite(n) ? n : null, null));
         }
 
         return cells;
@@ -1312,14 +1484,8 @@ internal sealed class OdpChartWriter
 
     private static List<Cell> Texts(ChartData data)
     {
-        IReadOnlyList<string?> texts = data.Text;
-        List<Cell> cells = new(Math.Min(texts.Count, MaxPoints));
-        for (int i = 0; i < texts.Count && i < MaxPoints; i++)
-        {
-            cells.Add(new Cell(null, texts[i]));
-        }
-
-        return cells;
+        IReadOnlyList<IReadOnlyList<string?>> levels = data.PlottedTextLevels();
+        return levels.Count == 0 ? [] : [.. levels[0].Select(text => new Cell(null, text))];
     }
 
     private static XElement Domain(int column)

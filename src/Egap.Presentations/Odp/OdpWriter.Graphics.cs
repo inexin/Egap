@@ -73,6 +73,11 @@ internal sealed partial class OdpWriter
         {
             properties.SetAttributeValue(DrawNs + "fill", "solid");
             properties.SetAttributeValue(DrawNs + "fill-color", Hex(C(stops[0])));
+            if (C(stops[0]).A < 255)
+            {
+                properties.SetAttributeValue(DrawNs + "opacity", Percent(C(stops[0]).A / 255.0));
+            }
+
             return;
         }
 
@@ -158,7 +163,14 @@ internal sealed partial class OdpWriter
     {
         XElement? blip = fill.Element(A + "blip");
         string? id = (string?)blip?.Attribute(R + "embed");
-        string? href = id is null ? null : Media(deck.Package.Target(ownerPart, id));
+        // A fill of the theme's format scheme (a bgRef or fillRef) names its picture in the theme part.
+        if (fill.Document?.Root is { } root && root.Name == A + "theme")
+        {
+            ownerPart = deck.Package.Parts.FirstOrDefault(p => p.Xml?.Root == root)?.Name ?? ownerPart;
+        }
+
+        PackagePart? picture = id is null ? null : deck.Package.Target(ownerPart, id);
+        string? href = picture?.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true ? Media(picture) : null;
         if (href is null)
         {
             properties.SetAttributeValue(DrawNs + "fill", "none");

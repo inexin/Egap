@@ -21,7 +21,7 @@ internal enum OdsValueKind : byte
 /// style, the first sections applied through <c>style:map</c> conditions to the last, as Excel picks a code's section by
 /// the value's sign or the section's condition.
 /// </summary>
-internal sealed class OdsDataStyles
+internal sealed class OdsDataStyles(string prefix = "N")
 {
     private readonly Dictionary<string, (string Name, OdsValueKind Kind)> made = new(StringComparer.Ordinal);
 
@@ -31,7 +31,7 @@ internal sealed class OdsDataStyles
     /// <summary>The data style for a format code and the kind of value its cells hold; a null name for General.</summary>
     public (string? Name, OdsValueKind Kind) For(string code)
     {
-        if (code.Length == 0 || code.Equals("General", StringComparison.OrdinalIgnoreCase))
+        if (IsGeneral(code))
         {
             return (null, OdsValueKind.Float);
         }
@@ -42,15 +42,15 @@ internal sealed class OdsDataStyles
         }
 
         FormatSection[] sections = FormatParser.Parse(code);
-        string name = "N" + (made.Count + 1).ToString(CultureInfo.InvariantCulture);
+        string name = prefix + (made.Count + 1).ToString(CultureInfo.InvariantCulture);
         OdsValueKind kind = sections[0].IsDate
             ? sections[0].Tokens.Any(t => t.Kind is TokenKind.Year or TokenKind.Month or TokenKind.Day) ? OdsValueKind.Date : OdsValueKind.Time
             : sections[0].Percents > 0 ? OdsValueKind.Percentage : OdsValueKind.Float;
 
         // Excel's sections without conditions: positive and zero, negative; or positive, negative, zero. A last section that
         // shows text (the fourth, or one with @ after one to three number sections) is the text section. A text section of
-        // just @ shows text as ODF does by default and is left out; one with more becomes the main text style, which maps
-        // every number to its section.
+        // just @ shows text as ODF does by default and is left out; any other, an empty one that shows nothing too, becomes
+        // the main text style, which maps every number to its section.
         FormatSection? textSection = sections.Length >= 4 ? sections[3]
             : sections.Length >= 2 && sections[^1].IsTextOnly ? sections[^1]
             : null;
@@ -59,7 +59,7 @@ internal sealed class OdsDataStyles
         {
             Elements.Add(Section(name, sections[0], OdsValueKind.Float, text: true));
         }
-        else if (textSection is not null && !textSection.Tokens.All(t => t.Kind == TokenKind.Text)
+        else if (textSection is not null && textSection is not { Color: null, Tokens: [{ Kind: TokenKind.Text }] }
             && numeric.All(n => n.Condition is null))
         {
             string[] conditions = numeric.Length switch
@@ -121,8 +121,25 @@ internal sealed class OdsDataStyles
         const string Key = "\u0001boolean";
         if (!made.TryGetValue(Key, out (string Name, OdsValueKind Kind) known))
         {
-            known = ("N" + (made.Count + 1).ToString(CultureInfo.InvariantCulture), OdsValueKind.Float);
+            known = (prefix + (made.Count + 1).ToString(CultureInfo.InvariantCulture), OdsValueKind.Float);
             Elements.Add(new XElement(NumberNs + "boolean-style", new XAttribute(StyleNs + "name", known.Name), new XElement(NumberNs + "boolean")));
+            made[Key] = known;
+        }
+
+        return known.Name;
+    }
+
+    private static bool IsGeneral(string code) => code.Length == 0 || code.Equals("General", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The style that shows a number as General does, for a cell that would else take its parent's format.</summary>
+    public string General()
+    {
+        const string Key = "\u0001general";
+        if (!made.TryGetValue(Key, out (string Name, OdsValueKind Kind) known))
+        {
+            known = (prefix + (made.Count + 1).ToString(CultureInfo.InvariantCulture), OdsValueKind.Float);
+            Elements.Add(new XElement(NumberNs + "number-style", new XAttribute(StyleNs + "name", known.Name),
+                new XElement(NumberNs + "number", new XAttribute(NumberNs + "min-integer-digits", "1"))));
             made[Key] = known;
         }
 
@@ -449,6 +466,11 @@ internal sealed class OdsDataStyles
             else if (tokens[i].Kind == TokenKind.Literal && denominatorDigits == 0 && tokens[i].Text.All(char.IsAsciiDigit))
             {
                 fixedDenominator += tokens[i].Text;
+            }
+            else if (tokens[i] is { Kind: TokenKind.Digit, Placeholder: '0' } && fixedDenominator.Length > 0)
+            {
+                // The zeros of a denominator such as 10 or 100 read as digit places.
+                fixedDenominator += "0";
             }
             else
             {

@@ -559,11 +559,8 @@ internal static partial class ShapePainter
                 canvas.FillPath(Path.Polygon([tip, back + (normal * half), tip - (direction * length * 0.6f), back - (normal * half)]), paint);
                 break;
             case "diamond":
-                {
-                    Vector2 middle = tip - (direction * length / 2);
-                    canvas.FillPath(Path.Polygon([tip + (direction * length / 2), middle + (normal * half), tip - (direction * length / 2), middle - (normal * half)]), paint);
-                    break;
-                }
+                canvas.FillPath(Path.Polygon([tip + (direction * length / 2), tip + (normal * half), tip - (direction * length / 2), tip - (normal * half)]), paint);
+                break;
 
             case "oval":
                 canvas.FillOval(new RectF(tip.X - (length / 2), tip.Y - half, length, half * 2), paint);
