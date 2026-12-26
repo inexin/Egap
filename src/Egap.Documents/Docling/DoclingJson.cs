@@ -931,7 +931,14 @@ internal static class DoclingReader
                     string name = n == 1 ? parts[0] : string.Join('/', parts, 0, n);
                     if (!arrays.TryGetValue(name, out JsonElement[]? items))
                     {
-                        arrays[name] = items = [.. at.EnumerateArray()];
+                        items = new JsonElement[at.GetArrayLength()];
+                        int listed = 0;
+                        foreach (JsonElement element in at.EnumerateArray())
+                        {
+                            items[listed++] = element;
+                        }
+
+                        arrays[name] = items;
                     }
 
                     at = items[i];

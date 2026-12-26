@@ -123,23 +123,34 @@ internal static class LayoutDocument
     /// <summary>Adds text with its line feeds as line breaks, code in a fixed-pitch font.</summary>
     private static void AddText(Paragraph paragraph, string text, bool code)
     {
-        bool first = true;
-        foreach (string line in text.ReplaceLineEndings("\n").Split('\n'))
+        // Most text is one line, and is added as the string it is.
+        if (!text.AsSpan().ContainsAny('\r', '\n'))
         {
-            if (!first)
+            AddLine(paragraph, text, code);
+            return;
+        }
+
+        string[] lines = text.ReplaceLineEndings("\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
             {
                 paragraph.AddBreak(BreakKind.Line);
             }
 
-            first = false;
-            if (line.Length > 0)
+            if (lines[i].Length > 0)
             {
-                Run run = paragraph.AddRun(line);
-                if (code)
-                {
-                    run.Format.FontAscii = run.Format.FontHighAnsi = "Courier New";
-                }
+                AddLine(paragraph, lines[i], code);
             }
+        }
+    }
+
+    private static void AddLine(Paragraph paragraph, string line, bool code)
+    {
+        Run run = paragraph.AddRun(line);
+        if (code)
+        {
+            run.Format.FontAscii = run.Format.FontHighAnsi = "Courier New";
         }
     }
 
