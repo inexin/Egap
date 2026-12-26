@@ -301,7 +301,8 @@ internal sealed partial class DocxWriter
         }
 
         properties ??= Set(root, new XElement(Ns.W + name));
-        properties.Element(Ns.W + "numFmt")?.Remove();
+        XElement? read = properties.Element(Ns.W + "numFmt");
+        read?.Remove();
         properties.Element(Ns.W + "numStart")?.Remove();
         List<XElement> notes = [.. properties.Elements(Ns.W + "footnote").Concat(properties.Elements(Ns.W + "endnote"))];
         foreach (XElement note in notes)
@@ -311,7 +312,9 @@ internal sealed partial class DocxWriter
 
         // CT_FtnDocProps: pos, numFmt, numStart, numRestart, then the separator notes.
         XElement? position = properties.Element(Ns.W + "pos");
-        XElement format = DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(style));
+        XElement format = read is not null && DocxProperties.NumberFormat(read.Val()) == style
+            ? read
+            : DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(style));
         if (position is not null)
         {
             position.AddAfterSelf(format);

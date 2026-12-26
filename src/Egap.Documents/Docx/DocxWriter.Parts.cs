@@ -612,7 +612,12 @@ internal sealed partial class DocxWriter
         XElement e = source is not null ? new XElement(source.Name, source.Attributes()) : new XElement(Ns.W + "lvl");
         e.SetAttributeValue(Ns.W + "ilvl", level.Index);
         e.Add(DocxPropertyWriter.Val("start", level.StartAt.ToString(CultureInfo.InvariantCulture)));
-        e.Add(DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(level.NumberStyle)));
+        // The format as the file had it (a custom one, or one the model has not) stays while the level's style does.
+        XElement? format = source?.Elements().FirstOrDefault(c => c.Name == Ns.W + "numFmt"
+            || (MarkupCompatibility.IsAlternateContent(c) && c.Descendants(Ns.W + "numFmt").Any()));
+        e.Add(format is not null && level.NumberStyle == DocxProperties.NumberFormat(format.Name == Ns.W + "numFmt" ? format.Val() : null)
+            ? new XElement(format)
+            : DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(level.NumberStyle)));
         if (level.RestartAfterLevel is int restart)
         {
             e.Add(DocxPropertyWriter.Val("lvlRestart", (restart + 1).ToString(CultureInfo.InvariantCulture)));

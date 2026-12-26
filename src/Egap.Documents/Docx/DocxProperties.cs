@@ -632,10 +632,12 @@ internal static class DocxProperties
                     break;
                 case "pgNumType":
                     Measure(setup, WordSectionProperty.PageNumberStart, DocxUnits.Int(e.W("start")));
-                    Measure(setup, WordSectionProperty.PageNumberStyle, e.W("fmt") is { } fmt ? (int)NumberFormat(fmt) : null);
-                    if (e.Attributes().Any(a => a.Name.LocalName is "chapStyle" or "chapSep"))
+                    // A format the model has not is kept as written, like the chapter settings.
+                    bool known = e.W("fmt") is not { } fmt || IsNumberFormat(fmt);
+                    Measure(setup, WordSectionProperty.PageNumberStyle, known && e.W("fmt") is { } own ? (int)NumberFormat(own) : null);
+                    if (!known || e.Attributes().Any(a => a.Name.LocalName is "chapStyle" or "chapSep"))
                     {
-                        unknown?.Invoke(new XElement(e.Name, e.Attributes().Where(a => a.Name.LocalName is "chapStyle" or "chapSep")));
+                        unknown?.Invoke(new XElement(e.Name, e.Attributes().Where(a => a.Name.LocalName is "chapStyle" or "chapSep" || (!known && a.Name.LocalName == "fmt"))));
                     }
 
                     break;
@@ -683,6 +685,9 @@ internal static class DocxProperties
             }
         }
     }
+
+    /// <summary>Whether a <c>w:numFmt</c> value is one the model has.</summary>
+    public static bool IsNumberFormat(string? format) => format == "decimal" || NumberFormat(format) != NumberStyle.Decimal;
 
     public static NumberStyle NumberFormat(string? format)
     {

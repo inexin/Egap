@@ -29,6 +29,9 @@ public abstract class Style : IFormatOwner
     private int? priority;
     private bool primary;
 
+    // How many styles are based on this one. A base can only close a loop when something is.
+    private int derived;
+
     /// <summary>The style's BasedOn chain as formatting last resolved it, with the formatting version it is for.</summary>
     internal (long FormattingVersion, object Chain)? ChainCache { get; set; }
 
@@ -78,7 +81,7 @@ public abstract class Style : IFormatOwner
                     throw new ArgumentException($"A {Type} style cannot be based on a {value.Type} style.", nameof(value));
                 }
 
-                for (Style? s = value; s is not null; s = s.basedOn)
+                for (Style? s = derived > 0 || value == this ? value : null; s is not null; s = s.basedOn)
                 {
                     if (s == this)
                     {
@@ -87,11 +90,31 @@ public abstract class Style : IFormatOwner
                 }
             }
 
-            if (basedOn != value)
-            {
-                basedOn = value;
-                Notify(nameof(BasedOn));
-            }
+            SetBaseUnchecked(value);
+        }
+    }
+
+    /// <summary>Sets <see cref="BasedOn"/> for a caller that has made sure of its type, document and that it makes no loop.</summary>
+    internal void SetBaseUnchecked(Style? value)
+    {
+        if (basedOn != value)
+        {
+            Link(value);
+            Notify(nameof(BasedOn));
+        }
+    }
+
+    private void Link(Style? value)
+    {
+        if (basedOn is not null)
+        {
+            basedOn.derived--;
+        }
+
+        basedOn = value;
+        if (value is not null)
+        {
+            value.derived++;
         }
     }
 
@@ -148,7 +171,7 @@ public abstract class Style : IFormatOwner
     /// <summary>Copies links to other styles through <paramref name="map"/>, once every style has a copy.</summary>
     internal virtual void CopyLinks(Style copy, Func<Style, Style> map)
     {
-        copy.basedOn = basedOn is null ? null : map(basedOn);
+        copy.Link(basedOn is null ? null : map(basedOn));
     }
 
     /// <summary>Copies the settings every style has.</summary>

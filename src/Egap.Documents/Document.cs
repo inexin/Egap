@@ -331,6 +331,7 @@ public sealed partial class Document : Node
         CloneContext context = new(copy, wholeDocument: true);
         copy.Lists.CopyFrom(Lists, context);
         copy.Styles.CopyFrom(Styles, context);
+        copy.Lists.LinkStyles(Lists, context);
         copy.Theme.CopyFrom(Theme);
         copy.Properties.CopyFrom(Properties);
         copy.Variables.CopyFrom(Variables);

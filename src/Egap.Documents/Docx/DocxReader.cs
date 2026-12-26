@@ -213,6 +213,13 @@ internal sealed partial class DocxReader
         DocxExtension extension = DocxExtension.Of(section);
         extension.Original = sectPr;
         DocxProperties.ReadSection(sectPr, section.PageSetup, e => extension.AddUnknownProperty("sectPr", e));
+        if (sectPr.Element(Ns.W + "pgNumType")?.W("fmt") is { } pageFormat)
+        {
+            ReadNumberFormat(pageFormat);
+        }
+
+        section.FootnoteRules = ReadNoteRules(sectPr.Element(Ns.W + "footnotePr"));
+        section.EndnoteRules = ReadNoteRules(sectPr.Element(Ns.W + "endnotePr"));
         PageSetup snapshot = new();
         snapshot.CopyRaw(section.PageSetup);
         extension.Snapshot = snapshot;
