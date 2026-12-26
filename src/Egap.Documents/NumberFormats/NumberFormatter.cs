@@ -20,12 +20,12 @@ internal static class NumberFormatter
     private static DateTimeFormatInfo NamesOf(CultureInfo culture)
     {
         DateTimeFormatInfo names = culture.DateTimeFormat;
-        if (names.Calendar is GregorianCalendar)
-        {
-            return names;
-        }
+        return names.Calendar is GregorianCalendar ? names : GregorianNamesOf(culture);
+    }
 
-        return GregorianNames.GetValue(names, own =>
+    // On its own, so that the closure is only made for the cultures that need it.
+    private static DateTimeFormatInfo GregorianNamesOf(CultureInfo culture) =>
+        GregorianNames.GetValue(culture.DateTimeFormat, own =>
         {
             GregorianCalendar? gregorian = culture.OptionalCalendars.OfType<GregorianCalendar>()
                 .OrderBy(c => c.CalendarType == GregorianCalendarTypes.Localized ? 0 : 1).FirstOrDefault();
@@ -38,7 +38,6 @@ internal static class NumberFormatter
             copy.Calendar = gregorian;
             return copy;
         });
-    }
 
     public static string Format(FormatSection section, double number, CultureInfo culture, bool date1904)
     {

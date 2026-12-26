@@ -140,6 +140,19 @@ internal static class TextBodyPainter
     {
         XElement? lists = txBody.Element(A + "lstStyle");
         List<Block> blocks = [];
+
+        // Runs mostly share a font: the last one measured is kept.
+        (Look Look, float Height)? measured = null;
+        float Height(Look look)
+        {
+            if (measured is not { } last || last.Look.Font != look.Font || last.Look.Size != look.Size || last.Look.Bold != look.Bold || last.Look.Italic != look.Italic)
+            {
+                measured = last = (look, LineHeightOf(look, fonts));
+            }
+
+            return last.Height;
+        }
+
         foreach (XElement p in txBody.Elements(A + "p"))
         {
             XElement? pPr = p.Element(A + "pPr");
@@ -152,22 +165,12 @@ internal static class TextBodyPainter
             XElement? lineSpacing = Find(paragraphChain, "lnSpc");
             float? points = lineSpacing?.Element(A + "spcPts") is null ? null : Spacing(paragraphChain, "lnSpc", 0, 0, 1);
             float share = (float)((DrawingNs.Percent((string?)lineSpacing?.Element(A + "spcPct")?.Attribute("val")) ?? 100000) / 100000) * (1 - spacingCut);
-            (Look Look, float Height)? measured = null;
-
             TextStyle Spaced(Look look)
             {
-                TextStyle style = Style(look, fonts);
-                if (points is { } fixedHeight)
-                {
-                    return style with { LineHeight = Egami.Fonts.Layout.LineHeight.Absolute(Math.Max(0, fixedHeight * (1 - spacingCut))) };
-                }
-
-                if (measured is not { } last || last.Look.Font != look.Font || last.Look.Size != look.Size || last.Look.Bold != look.Bold || last.Look.Italic != look.Italic)
-                {
-                    measured = last = (look, LineHeightOf(look, fonts));
-                }
-
-                return style with { LineHeight = Egami.Fonts.Layout.LineHeight.Multiple(Math.Max(0, share * last.Height / (style.Size ?? look.Size))) };
+                float size = look.Baseline != 0 ? look.Size * 2 / 3 : look.Size;
+                return Style(look, fonts, points is { } fixedHeight
+                    ? Egami.Fonts.Layout.LineHeight.Absolute(Math.Max(0, fixedHeight * (1 - spacingCut)))
+                    : Egami.Fonts.Layout.LineHeight.Multiple(Math.Max(0, share * Height(look) / size)));
             }
 
             RichTextBuilder builder = new();
@@ -201,7 +204,7 @@ internal static class TextBodyPainter
                 builder.Pop();
             }
 
-            float lineHeight = LineHeightOf(mark, fonts);
+            float lineHeight = Height(mark);
             float before = Spacing(paragraphChain, "spcBef", mark.Size, lineHeight, 0) ?? 0;
             float after = Spacing(paragraphChain, "spcAft", mark.Size, lineHeight, 0) ?? 0;
 
@@ -380,7 +383,7 @@ internal static class TextBodyPainter
             baseline);
     }
 
-    private static TextStyle Style(Look look, FontProvider fonts)
+    private static TextStyle Style(Look look, FontProvider fonts, Egami.Fonts.Layout.LineHeight? lineHeight = null)
     {
         FontStyle style = (look.Bold, look.Italic) switch { (true, true) => FontStyle.BoldItalic, (true, false) => FontStyle.Bold, (false, true) => FontStyle.Italic, _ => FontStyle.Normal };
         TextDecorationLines lines = (look.Underline ? TextDecorationLines.Underline : TextDecorationLines.None) | (look.Strike ? TextDecorationLines.LineThrough : TextDecorationLines.None);
@@ -389,6 +392,7 @@ internal static class TextBodyPainter
         float size = look.Baseline != 0 ? look.Size * 2 / 3 : look.Size;
         return new TextStyle
         {
+            LineHeight = lineHeight ?? Egami.Fonts.Layout.LineHeight.Normal,
             FontFamilies = fonts.ResolveFamily(look.Font, style) is { } family ? [family] : null,
             Size = size,
             FontStyle = style,
