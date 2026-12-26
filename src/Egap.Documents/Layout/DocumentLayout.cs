@@ -235,7 +235,7 @@ public sealed class PageLayout
 
     private IReadOnlyList<PageRevisionAnchor>? revisionAnchors;
 
-    // The lines inside turned or scaled boxes, with the transform the page draws each under.
+    // The lines inside turned or scaled boxes and rotated shapes, with the transform the page draws each under.
     private Dictionary<LineBox, Matrix3x2>? transforms;
 
     internal bool TryGetTransform(LineBox line, out Matrix3x2 transform)
@@ -280,10 +280,10 @@ public sealed class PageLayout
                 found[line] = transform;
                 break;
             case TurnedBox turned:
-                LayoutRect r = turned.Bounds;
-                transform = Matrix3x2.CreateRotation((float)(turned.Angle * Math.PI / 180), new Vector2((float)(r.X + (r.Width / 2)), (float)(r.Y + (r.Height / 2))))
-                    * Matrix3x2.CreateTranslation(0, (float)turned.Down)
-                    * transform;
+                transform = Turn(turned.Angle, turned.Bounds) * Matrix3x2.CreateTranslation(0, (float)turned.Down) * transform;
+                break;
+            case ObjectBox { Children.Count: > 0 } drawn when PageDrawing.TurnOf(drawn) is var degrees && degrees != 0:
+                transform = Turn(degrees, drawn.Bounds) * transform;
                 break;
             case ScaledBox scaled:
                 transform = Matrix3x2.CreateScale((float)scaled.Scale, new Vector2((float)scaled.Bounds.X, (float)scaled.Bounds.Y)) * transform;
@@ -295,6 +295,10 @@ public sealed class PageLayout
             FindTransforms(child, transform, found);
         }
     }
+
+    /// <summary>A turn clockwise about the middle of <paramref name="r"/>.</summary>
+    private static Matrix3x2 Turn(double degrees, LayoutRect r) =>
+        Matrix3x2.CreateRotation((float)(degrees * Math.PI / 180), new Vector2((float)(r.X + (r.Width / 2)), (float)(r.Y + (r.Height / 2))));
 
     private List<PageRevisionAnchor> FindRevisionAnchors()
     {

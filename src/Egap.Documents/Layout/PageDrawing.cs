@@ -971,6 +971,13 @@ internal static class PageDrawing
         }
     }
 
+    /// <summary>
+    /// The degrees an object is drawn turned about the middle of its bounds, its text with it; 0 for one whose text is
+    /// drawn upright, as that of a shape drawn from its DOCX markup is.
+    /// </summary>
+    internal static double TurnOf(ObjectBox box) =>
+        box.Node is Shape shape && shape.Rotation % 360 != 0 && DocxDrawings.ShapeMarkup(shape) is null ? shape.Rotation : 0;
+
     private static void DrawObject(ObjectBox box, Canvas canvas, LayoutDrawObserver? observer)
     {
         RectF rect = Rect(box.Bounds);
@@ -1009,10 +1016,11 @@ internal static class PageDrawing
                 break;
             case Shape shape:
                 {
-                    if (shape.Rotation % 360 != 0)
+                    double degrees = TurnOf(box);
+                    if (degrees != 0)
                     {
                         canvas.Save();
-                        canvas.Rotate((float)shape.Rotation, new Vector2(rect.Left + (rect.Width / 2), rect.Top + (rect.Height / 2)));
+                        canvas.Rotate((float)degrees, new Vector2(rect.Left + (rect.Width / 2), rect.Top + (rect.Height / 2)));
                         turned = true;
                     }
 
