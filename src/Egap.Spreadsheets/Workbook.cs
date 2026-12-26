@@ -119,6 +119,9 @@ public sealed partial class Workbook
     /// <summary>The package a loaded workbook came from, whose other parts are written back; null for a workbook made in code.</summary>
     internal WorkbookSource? Source { get; set; }
 
+    /// <summary>How many cells' values each chart of the workbook was last filled with; the charts keep them in memory.</summary>
+    internal Dictionary<Egap.Documents.Charts.Chart, long> FilledChartCells { get; } = [];
+
     /// <summary>The pivot tables and caches read from the file, read when first needed.</summary>
     internal PivotModel Pivots => pivots ??= PivotModel.Load(this);
 

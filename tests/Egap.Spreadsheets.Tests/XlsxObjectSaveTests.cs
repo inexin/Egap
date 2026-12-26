@@ -144,4 +144,29 @@ public sealed class XlsxObjectSaveTests
         Assert.Empty(blip.Elements());
         Assert.DoesNotContain("svg", Encoding.UTF8.GetString(parts["xl/drawings/_rels/drawing1.xml.rels"]), StringComparison.Ordinal);
     }
+    [Fact]
+    public void ChartsOfAWorkbookShareWhatTheyReadOfItsCells()
+    {
+        Workbook made = Workbook.Create();
+        for (int row = 0; row < 1500; row++)
+        {
+            made.Worksheets[0][row, 0].Value = row;
+        }
+
+        (_, MemoryStream package) = XlsxSeed.RoundTrip(made);
+        Workbook book = Workbook.Load(package, new WorkbookLoadOptions { Limits = new Egap.Documents.DocumentLimits { MaxTotalSize = 1L << 20 } });
+        Worksheet sheet = book.Worksheets[0];
+        RangeAddress data = RangeAddress.Parse("A1:A1500");
+
+        SheetDrawing first = sheet.Drawings.AddChart(RangeAddress.Parse("C1:H10"), Egap.Documents.Charts.ChartType.Line, data);
+        SheetDrawing second = sheet.Drawings.AddChart(RangeAddress.Parse("C11:H20"), Egap.Documents.Charts.ChartType.Line, data);
+
+        // 1 MiB leaves 1,024 cells: the reference that starts within them is read whole, and nothing after it.
+        Assert.Equal(1500, first.Chart!.Series[0].Values.Count);
+        Assert.Equal(0, second.Chart!.Series[0].Values.Count);
+
+        // Filling the first again counts its own cells once, not twice.
+        first.RefreshChart();
+        Assert.Equal(1500, first.Chart.Series[0].Values.Count);
+    }
 }
