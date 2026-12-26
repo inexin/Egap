@@ -20,6 +20,9 @@ public sealed partial class Presentation
     private const string MainContentType = "application/vnd.openxmlformats-officedocument.presentationml.";
     private const string MacroContentType = "application/vnd.ms-powerpoint.";
 
+    /// <summary>The shortest and longest side of a slide, in EMUs.</summary>
+    private const long MinSide = 914_400, MaxSide = 51_206_400;
+
     private readonly XmlPart main;
     private readonly List<SlideMaster> masters = [];
     private NotesMaster? notesMaster;
@@ -63,7 +66,8 @@ public sealed partial class Presentation
 
     /// <summary>
     /// The size of every slide, in EMUs with points alongside (<c>p:sldSz</c>). Setting it changes the size the slides are
-    /// shown and printed at; their shapes keep their positions.
+    /// shown and printed at; their shapes keep their positions. A side a file gives outside the range PowerPoint allows,
+    /// 1 to 56 inches, is read as the nearest end of it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A side is shorter than 1 inch (914,400 EMUs) or longer than 56 inches (51,206,400 EMUs), as PowerPoint allows.</exception>
     public SlideSize SlideSize
@@ -71,17 +75,17 @@ public sealed partial class Presentation
         get => ReadSize(main.Root.Element(PptxNames.P + "sldSz")) ?? new SlideSize(12_192_000, 6_858_000);
         set
         {
-            if (value.Width is < 914_400 or > 51_206_400 || value.Height is < 914_400 or > 51_206_400)
+            if (value.Width is < MinSide or > MaxSide || value.Height is < MinSide or > MaxSide)
             {
                 throw new ArgumentOutOfRangeException(nameof(value), "Each side of a slide must be from 914,400 to 51,206,400 EMUs (1 to 56 inches).");
             }
 
-            if (value == SlideSize)
+            XElement? size = main.Root.Element(PptxNames.P + "sldSz");
+            if (value == (WrittenSize(size) ?? SlideSize))
             {
                 return;
             }
 
-            XElement? size = main.Root.Element(PptxNames.P + "sldSz");
             if (size is null)
             {
                 size = new XElement(PptxNames.P + "sldSz");
@@ -105,7 +109,10 @@ public sealed partial class Presentation
         }
     }
 
-    /// <summary>The size of the notes pages, in EMUs with points alongside (<c>p:notesSz</c>).</summary>
+    /// <summary>
+    /// The size of the notes pages, in EMUs with points alongside (<c>p:notesSz</c>), each side held to 1 to 56 inches as
+    /// <see cref="SlideSize"/> is.
+    /// </summary>
     public SlideSize NotesSize => ReadSize(main.Root.Element(PptxNames.P + "notesSz")) ?? new SlideSize(6_858_000, 9_144_000);
 
     /// <summary>The slide masters, in the order the presentation lists them, each with its layouts and theme.</summary>
@@ -570,10 +577,12 @@ public sealed partial class Presentation
         }
     }
 
-    private static SlideSize? ReadSize(XElement? element)
-    {
-        return PptxNames.Long(element, "cx") is long cx && PptxNames.Long(element, "cy") is long cy ? new SlideSize(cx, cy) : null;
-    }
+    /// <summary>A size as read: held to the range a slide can have, which also bounds how large a picture of one comes out.</summary>
+    private static SlideSize? ReadSize(XElement? element) =>
+        WrittenSize(element) is { } size ? new SlideSize(Math.Clamp(size.Width, MinSide, MaxSide), Math.Clamp(size.Height, MinSide, MaxSide)) : null;
+
+    private static SlideSize? WrittenSize(XElement? element) =>
+        PptxNames.Long(element, "cx") is long cx && PptxNames.Long(element, "cy") is long cy ? new SlideSize(cx, cy) : null;
 
     private static string ContentTypeOf(PresentationFormat format) => format switch
     {

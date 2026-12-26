@@ -89,6 +89,31 @@ public sealed class BuildingTests
         Assert.Empty(presentation.Sections);
     }
 
+    [Theory]
+    [InlineData(500_000_000, 500_000_000, 51_206_400, 51_206_400)]
+    [InlineData(1, 51_206_400, 914_400, 51_206_400)]
+    [InlineData(-5, 0, 914_400, 914_400)]
+    public void ASizeOutsideWhatASlideCanHaveIsHeldToIt(long cx, long cy, long width, long height)
+    {
+        Presentation presentation = Presentation.Create();
+        foreach (string name in new[] { "sldSz", "notesSz" })
+        {
+            XElement size = presentation.Main.Root.Elements().Single(e => e.Name.LocalName == name);
+            size.SetAttributeValue("cx", cx);
+            size.SetAttributeValue("cy", cy);
+        }
+
+        presentation.Main.MarkChanged();
+        Presentation read = Reload(presentation);
+
+        Assert.Equal(new SlideSize(width, height), read.SlideSize);
+        Assert.Equal(new SlideSize(width, height), read.NotesSize);
+
+        // Setting the size read puts it in the file in place of the one that was there.
+        read.SlideSize = new SlideSize(width, height);
+        Assert.Equal(width, (long)read.Main.Root.Elements().Single(e => e.Name.LocalName == "sldSz").Attribute("cx")!);
+    }
+
     [Fact]
     public void ANewPresentationSurvivesASaveAndLoad()
     {
