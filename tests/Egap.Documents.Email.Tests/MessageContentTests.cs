@@ -205,14 +205,15 @@ public sealed class MessageContentTests
         Assert.Equal(expected, RtfUnwrap.Unwrap(Encoding.ASCII.GetBytes(rtf), html: false, new DocumentLimits()));
 
     [Fact]
-    public void ManyPlaceholdersInOneRunArePlacedInOnePass()
+    [Trait("Category", "Timing")]
+    public void ManyPlaceholdersPastTheAttachmentsArePlacedInLinearTime()
     {
-        byte[] rtf = Encoding.ASCII.GetBytes(@"{\rtf1\ansi " + string.Concat(Enumerable.Repeat(@"\objattph ", 20_000)) + "end}");
+        byte[] rtf = Encoding.ASCII.GetBytes(@"{\rtf1\ansi " + string.Concat(Enumerable.Repeat(@"\objattph ", 100_000)) + "end}");
         byte[] msg = new TestMsg().Set(0x001A, "IPM.Note").Set(0x0037, "S").Set(0x1009, TestMsg.CompressRtf(rtf))
             .Attach("a.bin", "application/octet-stream", [1]).Build();
-        long before = GC.GetAllocatedBytesForCurrentThread();
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         Document document = EmailFormat.Load(new MemoryStream(msg), new EmailLoadOptions { IncludeHeader = false });
-        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 100_000_000);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), watch.Elapsed.ToString());
         Assert.Contains("end", document.GetText(), StringComparison.Ordinal);
     }
 }
