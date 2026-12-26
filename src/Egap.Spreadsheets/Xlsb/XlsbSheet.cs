@@ -64,6 +64,19 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         {
             state.Reads.Count(vml);
             shapes = SheetObjectReader.NoteShapes(vml, state.Package.Limits);
+            Dictionary<string, OpcPart> pictures = new(StringComparer.Ordinal);
+            foreach (OpcRelationship relationship in vml.Relationships)
+            {
+                if (XlsxNames.SameType(relationship.Type, SheetObjectReader.ImageRelationship) && state.Target(vml, relationship.Id) is { } picture)
+                {
+                    pictures.TryAdd(relationship.Id, picture);
+                }
+            }
+
+            foreach (XElement shape in shapes.Values)
+            {
+                shape.AddAnnotation(pictures);
+            }
         }
 
         state.ReadComments(sheet, part, shapes);

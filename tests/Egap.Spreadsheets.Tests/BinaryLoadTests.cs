@@ -384,4 +384,57 @@ public sealed class BinaryLoadTests
         using Stream stream = zip.GetEntry(part)!.Open();
         return XElement.Load(stream);
     }
+
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    [Fact]
+    public void SavesAnXlsbNotesPictureFillWithItsImage()
+    {
+        static string Shape(int row, string relid) =>
+            $"<v:shape id=\"_x0000_s{1025 + row}\"><v:fill o:relid=\"{relid}\" type=\"frame\"/><x:ClientData ObjectType=\"Note\"><x:Row>{row}</x:Row><x:Column>0</x:Column></x:ClientData></v:shape>";
+        static byte[] Note(int row) => [.. Record(635, 0, row, row, 0, 0), .. Record(637, (byte)0, "note"), .. Record(636)];
+        string vml = "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\">"
+            + Shape(0, "rId1") + Shape(1, "rId9") + Shape(2, "rId1") + "</xml>";
+        Workbook book = Workbook.Load(XlsbFile(after: Record(551, "rId2"),
+            sheetRels: [("rId1", "comments", "../comments1.bin"), ("rId2", "vmlDrawing", "../drawings/vmlDrawing1.vml")],
+            parts:
+            [
+                ("xl/comments1.bin", Join(Record(632, "a"), Note(0), Note(1), Note(2))),
+                ("xl/drawings/vmlDrawing1.vml", Bytes(vml)),
+                ("xl/drawings/_rels/vmlDrawing1.vml.rels", Bytes(Relationships(("rId1", "image", "../media/image1.png")))),
+                ("xl/media/image1.png", Png),
+            ]));
+        using MemoryStream saved = new();
+        book.Save(saved);
+
+        Dictionary<string, byte[]> parts = XlsxSeed.Parts(saved);
+        XElement rel = XlsxSeed.Xml(parts, "xl/drawings/_rels/vmlDrawing1.vml.rels").Root!.Elements().Single();
+        Assert.Equal(Png, parts["xl/media/" + Path.GetFileName((string)rel.Attribute("Target")!)]);
+        XNamespace v = "urn:schemas-microsoft-com:vml";
+        XName relid = XName.Get("relid", "urn:schemas-microsoft-com:office:office");
+        List<XElement> fills = [.. XlsxSeed.Xml(parts, "xl/drawings/vmlDrawing1.vml").Root!.Elements(v + "shape").Select(s => s.Element(v + "fill")!)];
+        Assert.Equal([(string)rel.Attribute("Id")!, null, (string)rel.Attribute("Id")!], fills.Select(f => (string?)f.Attribute(relid)));
+        Assert.Null(fills[1].Attribute("type"));
+    }
+
+    [Fact]
+    public void WritesPicturesThatShareTheirDataOnce()
+    {
+        Workbook book = Workbook.Create();
+        foreach (Worksheet sheet in (Worksheet[])[book.Worksheets.Add("a"), book.Worksheets.Add("b")])
+        {
+            sheet.Drawings.AddPicture(CellAddress.Parse("A1"), Png, 10, 10);
+            sheet.Drawings.AddPicture(CellAddress.Parse("C1"), Png, 10, 10);
+        }
+
+        using MemoryStream saved = new();
+        book.Save(saved);
+
+        Dictionary<string, byte[]> parts = XlsxSeed.Parts(saved);
+        Assert.Single(parts.Keys, k => k.StartsWith("xl/media/", StringComparison.Ordinal));
+        foreach (string drawing in (string[])["xl/drawings/_rels/drawing1.xml.rels", "xl/drawings/_rels/drawing2.xml.rels"])
+        {
+            Assert.Single(XlsxSeed.Xml(parts, drawing).Root!.Elements());
+        }
+    }
 }

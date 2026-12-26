@@ -115,6 +115,7 @@ internal static class WorkbookPackages
             ("[Content_Types].xml", Bytes("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
                 + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
                 + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                + "<Default Extension=\"png\" ContentType=\"image/png\"/>"
                 + "<Default Extension=\"bin\" ContentType=\"application/vnd.ms-excel.worksheet\"/>"
                 + "<Override PartName=\"/xl/workbook.bin\" ContentType=\"application/vnd.ms-excel.sheet.binary.macroEnabled.main\"/></Types>")),
             ("_rels/.rels", Bytes(Relationships(("rId1", "officeDocument", "xl/workbook.bin")))),
