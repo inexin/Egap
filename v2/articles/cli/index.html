@@ -100,12 +100,15 @@ egap merge cover.pdf body.pdf#2-z appendix.pdf -o book.pdf
 <p>Every command follows the same rules, which are those of Egami's <code>egami</code> command.</p>
 <ul>
 <li><strong>Inputs.</strong> Files, globs (<code>*</code>, <code>?</code>, <code>[abc]</code>, <code>**</code>) that egap expands itself, so they behave the same in every shell,
-folders with <code>--recursive</code>, or <code>-</code> for standard input. Several inputs run at once (<code>--jobs</code>); a file that fails is
-reported and the rest carry on, unless <code>--fail-fast</code>.</li>
+folders with <code>--recursive</code>, or <code>-</code> for standard input. From a folder a command takes only the files it reads: PDFs for
+most commands. Several inputs run at once (<code>--jobs</code>); a file that fails is reported and the rest carry on, unless
+<code>--fail-fast</code>.</li>
 <li><strong>Outputs.</strong> <code>-o</code> takes a file, a folder, a template such as <code>out/{name}.pdf</code> (<code>{name}</code>, <code>{ext}</code>, <code>{dir}</code>, <code>{index}</code>,
-<code>{page}</code>) or <code>-</code> for standard output. egap never writes over an input unless you give <code>--in-place</code>, and every output
-is written to a temporary file first, so a failed command leaves the old file as it was. Two inputs that would be
-written to the same file, or two records of <code>merge-data --each</code>, stop the command before anything is written.</li>
+<code>{page}</code>) or <code>-</code> for standard output. egap never writes over an input unless you give <code>--in-place</code>, which lets a file
+be written over itself but not over another input, and every output is written to a temporary file first, so a failed
+command leaves the old file as it was. Two inputs that would be written to the same file, or two records of
+<code>merge-data --each</code>, stop the command before anything is written. Two sheets whose names give one CSV file name are
+numbered.</li>
 <li><strong>Arguments from a file.</strong> On a command line, <code>@args.rsp</code> reads more arguments from the file <code>args.rsp</code>. An argument
 that names a file as written, such as <code>@2x.png</code>, has a wildcard or names an output (the value of <code>-o</code>) is taken as it
 stands. A call to the <code>mcp</code> server and a workflow file read no such files.</li>
@@ -288,6 +291,9 @@ egap portfolio create cover.pdf --file q1.pdf --file Reports/2026=q2.pdf --view 
 egap portfolio extract portfolio.pdf -o files/
 egap invoice embed invoice.pdf --xml factur-x.xml -o e-invoice.pdf
 </code></pre>
+<p><code>redact</code> warns of each <code>--text</code> or <code>--regex</code> that matched nothing. <code>attach extract</code> and <code>portfolio extract</code> replace no
+file: when a name is taken in the output folder, the new file is numbered (<code>report-2.txt</code>, then <code>report-3.txt</code>) and a
+warning says so. <code>attach add</code> and <code>portfolio create</code> refuse two files that would share one name in the PDF.</p>
 <p>The lengths of <code>redact --rect</code> are measured on the page as a viewer shows it: from the lower left corner of its crop box,
 after its rotation.</p>
 <h2 id="signing-and-checking">Signing and checking</h2>
@@ -314,7 +320,8 @@ egap color flyer.pdf --target FOGRA39 -o flyer-cmyk.pdf
 <h2 id="scans-and-mail-merge">Scans and mail merge</h2>
 <p><code>ocr</code> makes scans searchable through an OCR program you install, such as Tesseract: it runs the program on each page
 image and adds the words as invisible text. The output is PDF/A-2b unless <code>--pdfa none</code>. Pages that already have text are
-left alone; <code>--mode redo</code> replaces an earlier OCR layer and <code>--mode force</code> reads every page.</p>
+left alone; <code>--mode redo</code> replaces an earlier OCR layer and <code>--mode force</code> reads every page. A page the program fails on
+is left as it was, with a warning.</p>
 <pre><code class="lang-sh">egap ocr scan.pdf --engine-command &quot;tesseract {image} {output} -l {langs} --dpi {dpi} hocr&quot; --lang eng -o searchable.pdf
 egap ocr &quot;scans/*.pdf&quot; --engine-command &quot;tesseract {image} {output} -l {langs} hocr&quot; --lang eng+nor --mode redo -o &quot;ocr/{name}.pdf&quot;
 egap ocr-layer scan.pdf --hocr &quot;ocr/page-{page}.hocr&quot; -o searchable.pdf
