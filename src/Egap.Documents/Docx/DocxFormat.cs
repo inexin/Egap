@@ -255,7 +255,8 @@ public static partial class DocxFormat
 
     /// <summary>
     /// Writes <paramref name="document"/> as DOCX to <paramref name="path"/>. A document read from DOCX keeps what the model
-    /// does not name; parts and paragraphs that were not edited are written as they were read.
+    /// does not name; parts and paragraphs that were not edited are written as they were read. A file at the path is replaced
+    /// once the new one is written whole, so a save that fails leaves it.
     /// </summary>
     /// <returns>What DOCX could not hold: margin boxes in the corners and at the sides of the page.</returns>
     public static IReadOnlyList<ConversionWarning> Save(Document document, string path, DocxSaveOptions? options = null)

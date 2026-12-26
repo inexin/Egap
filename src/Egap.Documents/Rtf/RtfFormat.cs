@@ -163,6 +163,7 @@ public static class RtfFormat
     /// <summary>
     /// Writes <paramref name="document"/> as RTF to <paramref name="path"/>. Text outside ASCII is written as Unicode escapes,
     /// pictures as PNG, JPEG, EMF or WMF (other images are converted to PNG), and what the reader kept is written back.
+    /// A file at the path is replaced once the new one is written whole, so a save that fails leaves it.
     /// </summary>
     /// <returns>What RTF could not hold, such as margin boxes, content controls and SVG pictures.</returns>
     public static IReadOnlyList<ConversionWarning> Save(Document document, string path, RtfSaveOptions? options = null)

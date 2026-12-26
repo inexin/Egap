@@ -212,7 +212,8 @@ public static class OdtFormat
 
     /// <summary>
     /// Writes <paramref name="document"/> to <paramref name="path"/> as OpenDocument Text: a document, or a template or flat
-    /// file as <see cref="OdtSaveOptions.Kind"/> or the extension (.ott, .fodt, .fott) says.
+    /// file as <see cref="OdtSaveOptions.Kind"/> or the extension (.ott, .fodt, .fott) says. A file at the path is replaced
+    /// once the new one is written whole, so a save that fails leaves it.
     /// </summary>
     /// <returns>What OpenDocument could not hold, such as margin boxes and content controls.</returns>
     /// <exception cref="ArgumentException">A password was given for a flat file.</exception>
