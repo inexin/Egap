@@ -260,11 +260,16 @@ internal static class LayerContentRemover
         content.RemoveAt(start);
     }
 
-    /// <summary>What a text operator that showed no glyph does besides: <c>'</c> and <c>"</c> move to the next line.</summary>
+    /// <summary>
+    /// What a text operator that showed no glyph does besides: <c>TJ</c> displaces by its numbers, <c>'</c> and <c>"</c> move
+    /// to the next line.
+    /// </summary>
     private static List<PdfOperation> LineMove(PdfOperation operation)
     {
         return operation.Operator switch
         {
+            "TJ" when operation.Operands is [PdfArray items] && items.Any(i => i is PdfInteger or PdfReal)
+                => [new PdfOperation("TJ", (PdfObject)new PdfArray(items.Where(i => i is PdfInteger or PdfReal)))],
             "'" => [new PdfOperation("T*")],
             "\"" when operation.Operands is [var wordSpacing, var characterSpacing, _] => [new PdfOperation("Tw", wordSpacing), new PdfOperation("Tc", characterSpacing), new PdfOperation("T*")],
             _ => [],

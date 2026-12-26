@@ -117,6 +117,18 @@ public sealed class LayerContentTests
     }
 
     [Fact]
+    public void ADisplacementWithoutGlyphsStillMovesWhatFollows()
+    {
+        (PdfDocument pdf, PdfPage page) = Document("BT /F1 12 Tf /OC /L1 BDC [-500] TJ [() 200 ()] TJ [] TJ EMC (shown) Tj ET");
+        using (pdf)
+        {
+            Assert.Equal(1, pdf.Layers[0].RemoveContent());
+
+            Assert.Equal("BT /F1 12 Tf [-500] TJ [200] TJ (shown) Tj ET", Text(page));
+        }
+    }
+
+    [Fact]
     public void TheTextOfARemovedLayerCannotBeExtracted()
     {
         (PdfDocument pdf, PdfPage page) = Document(
