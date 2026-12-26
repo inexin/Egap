@@ -120,6 +120,7 @@ public sealed class DocFidelityTests
     [InlineData(1, 0x0419, "\u00CF", "\u041F")]
     [InlineData(128, 0, "\u0082\u00A0x", "\u3042x")]
     [InlineData(0, 0x0419, "caf\u00E9", "caf\u00E9")]
+    [InlineData(77, 0, "\u0093x\u0092", "\u201Cx\u2019")]
     public void Word6TextIsInItsFontsCodePage(int charset, int lid, string stored, string expected)
     {
         DocBuilder builder = new() { Word6 = true, Lid = (ushort)lid };

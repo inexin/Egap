@@ -42,8 +42,11 @@ internal static class DocCodePages
         };
     }
 
-    /// <summary>The code page of a font's character set (chs), or <paramref name="fallback"/> when it names none.</summary>
-    public static int OfCharset(int charset, int fallback) => RtfReader.CodePageOf(charset) ?? fallback;
+    /// <summary>
+    /// The code page of a font's character set (chs), or <paramref name="fallback"/> when it names none. The Macintosh
+    /// sets (77 to 89) name none either: Word for Windows keeps such a font's text in its own code page.
+    /// </summary>
+    public static int OfCharset(int charset, int fallback) => charset is >= 77 and <= 89 ? fallback : RtfReader.CodePageOf(charset) ?? fallback;
 
     /// <summary>Whether the code page has characters of two bytes, the first of which <paramref name="value"/> may be.</summary>
     public static bool IsLeadByte(int codePage, byte value) => codePage switch
