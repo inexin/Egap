@@ -6,15 +6,31 @@ namespace Egap.Pdf.IO;
 /// </summary>
 internal sealed class ScratchFile : IDisposable
 {
-    private readonly FileStream file = new(
-        Path.Combine(Path.GetTempPath(), "egap-" + Guid.NewGuid().ToString("N") + ".tmp"),
-        FileMode.CreateNew,
-        FileAccess.ReadWrite,
-        FileShare.None,
-        64 * 1024,
-        FileOptions.DeleteOnClose);
+    private readonly FileStream file = Create();
 
     private readonly Lock gate = new();
+
+    /// <summary>The file's path, for tests.</summary>
+    internal string FilePath => file.Name;
+
+    private static FileStream Create()
+    {
+        FileStreamOptions options = new()
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            BufferSize = 64 * 1024,
+            Options = FileOptions.DeleteOnClose,
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            // The content may belong to a document that is saved encrypted: only this user reads it.
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(Path.Combine(Path.GetTempPath(), "egap-" + Guid.NewGuid().ToString("N") + ".tmp"), options);
+    }
 
     /// <summary>Appends bytes; returns where they start.</summary>
     public long Append(ReadOnlySpan<byte> bytes)
