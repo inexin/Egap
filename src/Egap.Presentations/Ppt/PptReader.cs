@@ -97,8 +97,19 @@ internal sealed class PptReader
     /// Opens a round-trip part; null when the bytes are not one or go past the limits, among them what is left of
     /// <see cref="DocumentLimits.MaxTotalSize"/> for all of them together.
     /// </summary>
-    /// <summary>The footer's text of the document's settings for slides, or an empty string.</summary>
-    public string FooterText => documentHeaders.IsEmpty ? "" : documentHeaders.Child(PptTypes.CString, 2) is { IsEmpty: false } text ? text.Utf16() : "";
+    /// <summary>
+    /// The footer's text of the document's settings for slides, or an empty string; at most the 255 characters PowerPoint
+    /// takes.
+    /// </summary>
+    public string FooterText
+    {
+        get
+        {
+            const int Most = 255;
+            string text = documentHeaders.IsEmpty ? "" : documentHeaders.Child(PptTypes.CString, 2) is { IsEmpty: false } footer ? footer.Utf16() : "";
+            return text.Length <= Most ? text : text[..(char.IsHighSurrogate(text[Most - 1]) ? Most - 1 : Most)];
+        }
+    }
 
     public PptRoundTrip? RoundTrip(ReadOnlySpan<byte> bytes) => PptRoundTrip.Open(bytes, Limits, ref roundTripBytes);
 

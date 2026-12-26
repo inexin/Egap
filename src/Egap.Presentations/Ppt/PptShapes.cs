@@ -673,16 +673,25 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             }
         }
 
-        IReadOnlyDictionary<int, string> fields = text.Fields;
-        if (text.Fields.ContainsValue("footer"))
-        {
-            // DrawingML has no footer field: the footer's text stands where it was, as literal text ("=").
-            fields = text.Fields.ToDictionary(f => f.Key, f => f.Value == "footer" ? "=" + reader.FooterText : f.Value);
-        }
-
-        body.Add(PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, fields, links));
+        body.Add(PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, Fields(text), links));
         _ = shape;
         return body;
+    }
+
+    /// <summary>
+    /// A text's fields as DrawingML has them. It has no footer field: the footer's text stands where one was, as literal text
+    /// ("="), and counts against the limit each time.
+    /// </summary>
+    private Dictionary<int, string> Fields(PptTextBlock text)
+    {
+        if (!text.Fields.ContainsValue("footer"))
+        {
+            return text.Fields;
+        }
+
+        string footer = "=" + reader.FooterText;
+        reader.Count((int)(text.Fields.Count(f => f.Value == "footer") * (long)(footer.Length - 1) / 256));
+        return text.Fields.ToDictionary(f => f.Key, f => f.Value == "footer" ? footer : f.Value);
     }
 
     /// <summary>A TextRulerAtom ([MS-PPT] 2.9.57) as the list style's level indents, tab stops and tab size; the number of stops.</summary>
@@ -1136,7 +1145,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             // where the counts match.
             List<XElement?> kept = [.. txBody.Elements(A + "p").Select(p => p.Element(A + "pPr"))];
             txBody.Elements(A + "p").Remove();
-            List<XElement> paragraphs = [.. PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, text.Fields, links)];
+            List<XElement> paragraphs = [.. PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, Fields(text), links)];
             if (kept.Count == paragraphs.Count)
             {
                 for (int i = 0; i < kept.Count; i++)
