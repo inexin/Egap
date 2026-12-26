@@ -294,6 +294,7 @@ internal static partial class Roles
     private static List<NoteLink> Footnotes(IReadOnlyList<PageDraft> pages, Style body)
     {
         List<NoteLink> links = [];
+        HashSet<PageGlyph> used = new(ReferenceEqualityComparer.Instance);
         foreach (PageDraft page in pages)
         {
             List<BlockDraft> text = [.. page.Blocks.Where(b => b.Tag is null && b.Role == LayoutRole.Text)];
@@ -309,7 +310,7 @@ internal static partial class Roles
 
                 // No body text below the note: notes sit at the foot.
                 bool atFoot = !text.Any(b => b != block && b.Box.Top > block.Box.Bottom && b.Lines[0].Size >= body.Size * 0.95);
-                (PageGlyph Glyph, BlockDraft Block) reference = raised.FirstOrDefault(r => r.Glyph.Text == marker && r.Block != block && r.Block.Box.Bottom <= block.Box.Top);
+                (PageGlyph Glyph, BlockDraft Block) reference = raised.FirstOrDefault(r => r.Glyph.Text == marker && r.Block != block && r.Block.Box.Bottom <= block.Box.Top && !used.Contains(r.Glyph));
                 bool numbered = char.IsDigit(marker[0]) || marker.Length == 1 || block.Lines[0].Words[0].Text.StartsWith('(');
                 if (atFoot && (reference.Glyph is not null || numbered))
                 {
@@ -318,6 +319,7 @@ internal static partial class Roles
                     block.Confidence = reference.Glyph is not null ? 0.9 : 0.6;
                     if (reference.Glyph is not null)
                     {
+                        used.Add(reference.Glyph);
                         links.Add(new NoteLink(reference.Glyph, block));
                     }
                 }
