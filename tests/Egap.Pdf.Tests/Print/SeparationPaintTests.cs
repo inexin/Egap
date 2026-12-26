@@ -155,14 +155,16 @@ public sealed class SeparationPaintTests
         Assert.InRange(renderer.PeakInkImageBytes, 1, settings.ImageCacheLimit);
     }
 
-    [Fact]
-    public void AnOutputIntentThatCannotBeConvertedIntoIsNotThePressProfile()
+    // The profile's tables one way are renamed, so it converts only the other way.
+    [Theory]
+    [InlineData("B2A")]
+    [InlineData("A2B")]
+    public void AnOutputIntentThatConvertsOneWayOnlyStillRendersAndMakesPlates(string removed)
     {
-        // The profile's tables from the connection space are renamed, so it only converts from its inks.
         byte[] icc = ColorProfile.Fogra39.ToIcc();
         for (int i = 128; i + 4 <= icc.Length && i < 1024; i++)
         {
-            if (icc.AsSpan(i, 3).SequenceEqual("B2A"u8))
+            if (icc.AsSpan(i, 3).SequenceEqual(Encoding.ASCII.GetBytes(removed)))
             {
                 "zzz"u8.CopyTo(icc.AsSpan(i));
             }
@@ -175,10 +177,12 @@ public sealed class SeparationPaintTests
         {
             new PdfDictionary { ["S"] = PdfName.Get("GTS_PDFX"), ["DestOutputProfile"] = pdf.Objects.Add(profile) },
         };
-        PdfPage page = Page(pdf, "1 0 0 rg 0 0 20 20 re f", new PdfDictionary());
+        PdfPage page = Page(pdf, "1 0 0 rg 0 0 10 20 re f 0 0 0 1 k 10 0 10 20 re f", new PdfDictionary());
 
+        using Egami.Raster<Egami.Pixels.Rgba8> raster = page.Render(new PdfRenderOptions { Dpi = 72 });
         using PdfSeparations plates = page.RenderSeparations(new PdfRenderOptions { Dpi = 72 });
 
+        Assert.True(raster.Row(10)[15].R < 80);
         Assert.True(plates.MaxCoverage > 0);
     }
 

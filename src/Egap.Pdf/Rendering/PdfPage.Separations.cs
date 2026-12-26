@@ -93,8 +93,8 @@ public sealed partial class PdfPage
 
         try
         {
-            // A profile with tables from its inks only reads but makes no plates.
-            _ = ColorTransform.Create(ColorProfile.Srgb, intent, new ColorTransformOptions());
+            // Plates are made with black point compensation, which needs the profile's tables both ways.
+            _ = ColorTransform.Create(ColorProfile.Srgb, intent, new ColorTransformOptions { Intent = RenderingIntent.RelativeColorimetric, BlackPointCompensation = true });
             return intent;
         }
         catch (Exception e) when (e is Egami.EgamiException or ArgumentException or InvalidDataException)
