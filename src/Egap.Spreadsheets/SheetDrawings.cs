@@ -162,7 +162,25 @@ public sealed class SheetDrawing
             throw new InvalidOperationException("Only a chart on a sheet reads cells.");
         }
 
-        ChartCells.Fill(own, Sheet.Workbook);
+        // A drawing that was removed is not one of the charts the workbook keeps.
+        ChartCells.Fill(own, Sheet.Workbook, kept: Sheet.Drawings.Holds(this));
+    }
+
+    /// <summary>Takes the drawing's charts out of what the workbook's charts have read between them.</summary>
+    internal void ForgetFilledCells(Workbook book)
+    {
+        if (LoadedChart is { } own)
+        {
+            book.FilledChartCells.Remove(own);
+        }
+
+        foreach ((_, _, _, Chart? grouped) in GroupParts ?? [])
+        {
+            if (grouped is not null)
+            {
+                book.FilledChartCells.Remove(grouped);
+            }
+        }
     }
 
     /// <summary>The file's anchor element, for everything the model does not hold; null for a picture made in code.</summary>
@@ -392,6 +410,11 @@ public sealed class SheetDrawingCollection : IReadOnlyList<SheetDrawing>
 
         bool removed = drawings.Remove(drawing!);
         Changed |= removed;
+        if (removed)
+        {
+            drawing!.ForgetFilledCells(sheet.Workbook);
+        }
+
         return removed;
     }
 
@@ -399,6 +422,9 @@ public sealed class SheetDrawingCollection : IReadOnlyList<SheetDrawing>
     public IEnumerator<SheetDrawing> GetEnumerator() => drawings.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    /// <summary>Whether an object is on the sheet.</summary>
+    internal bool Holds(SheetDrawing drawing) => drawings.Contains(drawing);
 
     internal void AddRead(SheetDrawing drawing)
     {

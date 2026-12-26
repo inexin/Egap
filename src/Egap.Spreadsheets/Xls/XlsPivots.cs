@@ -405,6 +405,7 @@ internal sealed class XlsPivots
         CacheValue[]? row = null;
         int next = 0;
         int indexBytes = -1;
+        bool inline = false, shares = false;
         while (biff.Read() && biff.Type != BiffType.Eof)
         {
             ReadOnlySpan<byte> body = biff.Body;
@@ -462,17 +463,19 @@ internal sealed class XlsPivots
             }
 
             // A record: SXDBB with the indexes of the fields with shared items, then a value for each other field.
-            bool inline = fields.Any(f => !f.Shared);
+            // The fields are complete by the first record, so what they are is worked out once.
+            if (indexBytes < 0)
+            {
+                indexBytes = fields.Sum(f => !f.Shared ? 0 : f.Wide ? 2 : 1);
+                inline = fields.Any(f => !f.Shared);
+                shares = fields.Any(f => f.Shared);
+            }
+
             if (type == 0x00C8)
             {
                 if (row is not null)
                 {
                     rows.Add(row);
-                }
-
-                if (indexBytes < 0)
-                {
-                    indexBytes = fields.Sum(f => !f.Shared ? 0 : f.Wide ? 2 : 1);
                 }
 
                 // A record too short for its indexes, or more cells than the streams hold: the cache is damaged.
@@ -512,7 +515,7 @@ internal sealed class XlsPivots
 
             if (row is null)
             {
-                if (fields.Any(f => f.Shared))
+                if (shares)
                 {
                     continue;
                 }

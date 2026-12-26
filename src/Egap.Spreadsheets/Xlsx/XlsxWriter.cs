@@ -557,7 +557,7 @@ internal static class XlsxWriter
 
             if (name.Comment is not null)
             {
-                element.Add(new XAttribute("comment", name.Comment));
+                element.Add(new XAttribute("comment", XlsxNames.Encode(name.Comment)));
             }
 
             if (name.Extra is not null)
@@ -565,7 +565,7 @@ internal static class XlsxWriter
                 element.Add(name.Extra);
             }
 
-            element.Add(new XText(name.Typed ? FormulaPrinter.StoredForm(name.Formula, default, dynamic: true, book) : name.Formula));
+            element.Add(new XText(XlsxNames.Encode(name.Typed ? FormulaPrinter.StoredForm(name.Formula, default, dynamic: true, book) : name.Formula)));
             names.Add(element);
         }
 
@@ -613,6 +613,11 @@ internal static class XlsxWriter
             {
                 view.SetAttributeValue("firstSheet", XlsxNames.Integer(first));
             }
+        }
+        else if (book.Worksheets.FirstOrDefault(s => s.Visibility == SheetVisibility.Visible && s.View.Selected) is { } selected && positions[selected] > 0)
+        {
+            // A workbook that is not from an XLSX file opens on its first selected sheet.
+            root.Element(ns + "bookViews")!.Element(ns + "workbookView")!.SetAttributeValue("activeTab", XlsxNames.Integer(positions[selected]));
         }
 
         WriteCalculation(book, root);

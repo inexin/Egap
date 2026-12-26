@@ -32,6 +32,10 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
     private (int Spin, string? Algorithm, byte[] Hash, byte[] Salt)? strongPassword;
     private string? strongRange;
     private long searches;
+
+    // The last formula cell read, and the shared formulas by the formula cell each follows.
+    private (int Row, int Column) lastFormula = (-1, -1);
+    private readonly Dictionary<(int, int), int> sharedByFormula = [];
     private string? vmlId;
     private string? drawingId;
 
@@ -60,6 +64,23 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         {
             state.Reads.Count(vml);
             shapes = SheetObjectReader.NoteShapes(vml, state.Package.Limits);
+            Dictionary<string, OpcPart> pictures = new(StringComparer.Ordinal);
+            foreach (OpcRelationship relationship in vml.Relationships)
+            {
+                if (XlsxNames.SameType(relationship.Type, SheetObjectReader.ImageRelationship) && state.Target(vml, relationship.Id) is { } picture)
+                {
+                    pictures.TryAdd(relationship.Id, picture);
+                }
+            }
+
+            // Most drawings name no picture, and their shapes are then saved as they are.
+            if (pictures.Count > 0 || vml.Data.AsSpan().IndexOf("relid"u8) >= 0)
+            {
+                foreach (XElement shape in shapes.Values)
+                {
+                    shape.AddAnnotation(pictures);
+                }
+            }
         }
 
         state.ReadComments(sheet, part, shapes);
@@ -179,6 +200,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
                         }
 
                         list.Add(sharedFormulas.Count);
+                        sharedByFormula.TryAdd(lastFormula, sharedFormulas.Count);
                         sharedFormulas.Add((new RangeAddress(r1, c1, r2, c2), tokens, extra));
                     }
 
@@ -253,6 +275,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             case 425: // BrtEndUserShViews
                 userViews = false;
                 break;
+            case (392 or 394 or 396 or 476 or 477 or 478 or 479) when userViews: // A custom view's page setup and breaks are not the sheet's.
+                break;
             case 161 when !userViews && sheet.AutoFilter is null: // BrtBeginAFilter
                 filter = XlsbFilter.Begin(ref record);
                 break;
@@ -300,7 +324,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             case 471 when ruleChild is not null: // BrtCFVO
                 ValueObject(ref record);
                 break;
-            case 564 when ruleChild is not null: // BrtColor
+            case 564 when ruleChild is not null && ruleChild.Elements(Ns + "color").Take(3).Count() < 3: // BrtColor: a rule has up to three.
                 if (XlsbStyles.Color("color", ref record) is { } color)
                 {
                     ruleChild.Add(color);
@@ -461,6 +485,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             return;
         }
 
+        lastFormula = (row, column);
         if (XlsbFormula.Anchor(tokens, extra) is { } anchor)
         {
             pending.Add(new Pending { Row = row, Column = column, Style = style, Anchor = anchor, Result = result, Dynamic = dynamic });
@@ -521,7 +546,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
 
     /// <summary>
     /// The shared formula of a cell whose PtgExp names <paramref name="anchor"/>: the first cell that uses it, where its
-    /// BrtShrFmla range starts. When several ranges start there, the first one that holds the cell is it.
+    /// BrtShrFmla range starts or whose record it follows. When several ranges start there, the first one that holds the cell
+    /// is it.
     /// </summary>
     private (RangeAddress Range, byte[] Tokens, byte[] Extra)? SharedFormula((int Row, int Column) anchor, int r, int c)
     {
@@ -547,6 +573,11 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             }
 
             return sharedFormulas[list[0]];
+        }
+
+        if (sharedByFormula.TryGetValue(anchor, out int followed) && sharedFormulas[followed].Range.Contains(cell))
+        {
+            return sharedFormulas[followed];
         }
 
         CellAddress first = new(anchor.Row, anchor.Column);
@@ -608,6 +639,12 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         if ((flags & 0x40) != 0 && xf > 0 && xf < book.Styles.Count)
         {
             made.Style = xf;
+        }
+
+        // Where rows without a record are hidden, a visible row keeps a record of its own.
+        if (!made.Hidden && sheet.ConvertedFormat is not null)
+        {
+            made.Extra ??= [];
         }
 
         if (!made.IsDefault || !double.IsNaN(made.FittedHeight))
@@ -920,13 +957,13 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
 
         // Relative references count from the top left of the ranges' bounds.
         (int baseRow, int baseColumn) = (ranges.Min(r => r.First.Row), ranges.Min(r => r.First.Column));
-        if (tokens1.Length > 0 && XlsbFormula.Decode(state.Links, tokens1, extra1, baseRow, baseColumn) is { } formula1)
+        if (tokens1.Length > 0 && state.Decode(tokens1, extra1, baseRow, baseColumn) is { } formula1)
         {
             // A list typed into the rule is a string of its items with NUL between them, as Excel shows them with commas.
             element.Add(new XElement(Ns + "formula1", (flags & 0x80) != 0 ? formula1.Replace('\0', ',') : formula1));
         }
 
-        if (tokens2.Length > 0 && XlsbFormula.Decode(state.Links, tokens2, extra2, baseRow, baseColumn) is { } formula2)
+        if (tokens2.Length > 0 && state.Decode(tokens2, extra2, baseRow, baseColumn) is { } formula2)
         {
             element.Add(new XElement(Ns + "formula2", formula2));
         }
@@ -1000,7 +1037,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             if (size > 0 && record.Remaining >= 8)
             {
                 (byte[] tokens, byte[] extra) = record.Formula();
-                if (XlsbFormula.Decode(state.Links, tokens, extra, conditionalBase.Row, conditionalBase.Column) is { } formula)
+                if (state.Decode(tokens, extra, conditionalBase.Row, conditionalBase.Column) is { } formula)
                 {
                     formulas.Add(formula);
                 }
@@ -1113,7 +1150,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         if (size > 0 && record.Remaining >= 8)
         {
             (byte[] tokens, byte[] extra) = record.Formula();
-            formula = XlsbFormula.Decode(state.Links, tokens, extra, conditionalBase.Row, conditionalBase.Column);
+            formula = state.Decode(tokens, extra, conditionalBase.Row, conditionalBase.Column);
         }
 
         XElement cfvo = new(Ns + "cfvo", new XAttribute("type", (uint)type < (uint)ValueTypes.Length && type is not (0 or 6) ? ValueTypes[type] : "num"));
@@ -1127,8 +1164,15 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             cfvo.Add(new XAttribute("gte", "0"));
         }
 
+        // A data bar has two thresholds, a colour scale up to three and an icon set up to five; more are left out.
+        int most = ruleChild!.Name.LocalName switch { "dataBar" => 2, "colorScale" => 3, _ => 5 };
+        if (ruleChild.Elements(Ns + "cfvo").Take(most).Count() == most)
+        {
+            return;
+        }
+
         // The thresholds go before the colours.
-        if (ruleChild!.Elements(Ns + "color").FirstOrDefault() is { } firstColor)
+        if (ruleChild.Elements(Ns + "color").FirstOrDefault() is { } firstColor)
         {
             firstColor.AddBeforeSelf(cfvo);
         }

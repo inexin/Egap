@@ -161,9 +161,8 @@ internal static class XlsReader
         /// <summary>A chart sheet's substream: its chart, placed after the worksheet before it.</summary>
         private void ReadChartSheet(string name, int visibility, Worksheet? after)
         {
-            if (!biff.Read() || biff.Type != BiffType.Bof || string.IsNullOrEmpty(name)
-                || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                || book.ChartSheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            name = XmlChars.Clean(name);
+            if (!biff.Read() || biff.Type != BiffType.Bof || string.IsNullOrEmpty(name) || taken.Contains(name))
             {
                 return;
             }
@@ -194,6 +193,7 @@ internal static class XlsReader
                     2 => SheetVisibility.VeryHidden,
                     _ => SheetVisibility.Visible,
                 };
+                taken.Add(name);
                 book.ChartSheetList.Add(new ChartSheet(book, name, state, chart, after));
             }
         }
@@ -233,13 +233,15 @@ internal static class XlsReader
         /// <summary>What the shapes of all sheets have unpacked of their newer XML.</summary>
         public XlsDrawing.MetroParts Metro { get; } = new(limits);
 
+        /// <summary>The names of the sheets and chart sheets added so far.</summary>
+        private readonly HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);
+
         private Worksheet AddSheet(string name)
         {
             try
             {
                 // A binary file can give a name characters no XML file holds; they are left out.
-                name = XmlChars.Clean(name);
-                return book.Worksheets.AddRead(string.IsNullOrEmpty(name) || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null : name);
+                return book.Worksheets.AddRead(XmlChars.Clean(name), taken);
             }
             catch (ArgumentException e)
             {
@@ -443,7 +445,7 @@ internal static class XlsReader
 
             record.UInt16();
             record.UInt32();
-            links.Books[^1].Names.Add(record.ShortUnicodeString());
+            links.Books[^1].Names.Add(XmlChars.Clean(record.ShortUnicodeString()));
         }
 
         private void ReadName(RecordReader record)
@@ -461,13 +463,17 @@ internal static class XlsReader
             {
                 name = BuiltInName(name[0]);
             }
+            else if ((name = XmlChars.Clean(name)).Length == 0)
+            {
+                // Nothing is left of a name of characters no XML file holds; it is not added below.
+            }
             else if (name.Length > 0 && char.IsAsciiDigit(name[0]))
             {
                 // A name may not start with a digit in XLSX; Excel saves such a name with "_1_" in front.
                 name = "_1_" + name;
             }
 
-            links.Names.Add(name);
+            links.Names.Add(name.Length > 0 ? name : "#NAME?");
             links.NameSheets.Add(sheet - 1);
             byte[] tokens = size > 0 && size <= record.SegmentRemaining ? record.Bytes(size).ToArray() : [];
             byte[] extra = record.SegmentRemaining > 0 ? record.Rest().ToArray() : [];
@@ -584,7 +590,7 @@ internal static class XlsReader
         {
             foreach ((string name, int sheetIndex, byte[] tokens, byte[] extra, bool builtIn, bool hidden) in names)
             {
-                if (tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
+                if (name.Length == 0 || tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
                 {
                     continue;
                 }
@@ -596,7 +602,7 @@ internal static class XlsReader
                 }
 
                 string full = builtIn ? "_xlnm." + name : name;
-                if (book.Names.Any(n => n.Name.Equals(full, StringComparison.OrdinalIgnoreCase) && n.Sheet == sheet))
+                if (book.Names.TryGet(full, sheet, out _))
                 {
                     continue;
                 }
@@ -673,7 +679,12 @@ internal static class XlsReader
         private readonly List<(RangeAddress Range, byte[] Tokens, byte[] Extra)> sharedFormulas = [];
         private long searches;
         private double? standardWidth;
+        private double? defaultSpanWidth;
         private int beforeDefaultWidth;
+
+        // The last FORMULA cell read, and the shared formulas by the FORMULA cell each follows.
+        private (int Row, int Column) lastFormula = (-1, -1);
+        private readonly Dictionary<(int, int), int> sharedByFormula = [];
         private readonly Dictionary<(int, int), List<int>> sharedByFirstCell = [];
         private readonly Dictionary<(int, int), (RangeAddress Range, byte[] Tokens, byte[] Extra)> arrays = [];
         private readonly List<Pending> pending = [];
@@ -856,6 +867,7 @@ internal static class XlsReader
                             }
 
                             list.Add(sharedFormulas.Count);
+                            sharedByFormula.TryAdd(lastFormula, sharedFormulas.Count);
                             sharedFormulas.Add((new RangeAddress(firstRow, firstColumn, lastRow, lastColumn), tokens, record.Rest().ToArray()));
                         }
 
@@ -1007,6 +1019,8 @@ internal static class XlsReader
                 return;
             }
 
+            lastFormula = (row, column);
+
             if (tokens.Length == 5 && tokens[0] == 0x01)
             {
                 pending.Add(new Pending
@@ -1055,6 +1069,12 @@ internal static class XlsReader
             if (sheet.DefaultColumnWidth is null && baseWidth != 8)
             {
                 sheet.DefaultColumnWidth = state.DefaultColumnWidth(baseWidth);
+            }
+
+            // A plain span to the last column gives the default width, whatever the sheet's standard width record says.
+            if (defaultSpanWidth is { } spanWidth)
+            {
+                sheet.DefaultColumnWidth = spanWidth;
             }
 
             // The columns before a span that set the default width, and have no span of their own, keep the sheet's width.
@@ -1109,8 +1129,8 @@ internal static class XlsReader
 
         /// <summary>
         /// The shared formula of a cell whose PtgExp names <paramref name="anchor"/>: the first cell that uses it, which its
-        /// SHRFMLA record's range holds, though that range may start before it ([MS-XLS] 2.4.260). When several ranges start
-        /// there, the first one that holds the cell is it, as in Excel.
+        /// SHRFMLA record follows and its range holds, though that range may start before it ([MS-XLS] 2.4.260). When several
+        /// ranges start there, the first one that holds the cell is it, as in Excel.
         /// </summary>
         private (RangeAddress Range, byte[] Tokens, byte[] Extra)? SharedFormula((int Row, int Column) anchor, int row, int column)
         {
@@ -1136,6 +1156,11 @@ internal static class XlsReader
                 }
 
                 return sharedFormulas[list[0]];
+            }
+
+            if (sharedByFormula.TryGetValue(anchor, out int followed) && sharedFormulas[followed].Range.Contains(cell))
+            {
+                return sharedFormulas[followed];
             }
 
             CellAddress first = new(anchor.Row, anchor.Column);
@@ -1187,6 +1212,12 @@ internal static class XlsReader
                 record.Style = state.Styles.Index(state.Book, xf);
             }
 
+            // Where rows without a record are hidden, a visible row keeps a record of its own.
+            if (!record.Hidden && sheet.ConvertedFormat is not null)
+            {
+                record.Extra = [];
+            }
+
             if (!record.IsDefault || !double.IsNaN(record.FittedHeight))
             {
                 sheet.RowRecords[row] = record;
@@ -1211,7 +1242,7 @@ internal static class XlsReader
             {
                 // A plain span to the sheet's last column is the default width, as Excel saves it to XLSX; the columns before it
                 // keep the sheet's own.
-                sheet.DefaultColumnWidth = state.ColumnWidth(width);
+                defaultSpanWidth = state.ColumnWidth(width);
                 beforeDefaultWidth = first;
                 return;
             }

@@ -16,6 +16,9 @@ internal sealed class SheetObjectParts(Func<string, bool> exists, Action<string,
 {
     private readonly HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<(string Stem, string Extension), int> next = [];
+    private readonly Dictionary<byte[], string> media = new(ReferenceEqualityComparer.Instance);
+
     public void Add(string name, string contentType, byte[] data, List<OpcRelationship> relationships)
     {
         taken.Add(name);
@@ -25,15 +28,38 @@ internal sealed class SheetObjectParts(Func<string, bool> exists, Action<string,
     /// <summary>The first <c>stemN.extension</c> no part has.</summary>
     public string FreeName(string stem, string extension)
     {
-        for (int i = 1; ; i++)
+        for (int i = next.GetValueOrDefault((stem, extension), 1); ; i++)
         {
             string name = stem + XlsxNames.Integer(i) + "." + extension;
             if (!exists(name) && !taken.Contains(name))
             {
                 taken.Add(name);
+                next[(stem, extension)] = i + 1;
                 return name;
             }
         }
+    }
+
+    /// <summary>The media part holding an image, added on first use: pictures that share their data share the part.</summary>
+    public string Media(byte[] image, string? contentType)
+    {
+        if (!media.TryGetValue(image, out string? name))
+        {
+            string extension = contentType switch
+            {
+                "image/png" => "png",
+                "image/jpeg" => "jpeg",
+                "image/gif" => "gif",
+                "image/bmp" => "bmp",
+                "image/tiff" => "tiff",
+                "image/x-emf" => "emf",
+                _ => "wmf",
+            };
+            name = media[image] = FreeName("/xl/media/image", extension);
+            Add(name, contentType!, image, []);
+        }
+
+        return name;
     }
 }
 
@@ -613,6 +639,10 @@ internal static class SheetObjectWriter
         int shapeId = Math.Max(sheetNumber * 1024, vmlRoot.Elements(V + "shape").Concat(comments.Select(c => c.Shape).OfType<XElement>())
             .Select(s => ShapeNumber((string?)s.Attribute("id"))).DefaultIfEmpty(0).Max()) + 1;
         HashSet<string> shapeIds = [.. vmlRoot.Elements(V + "shape").Select(s => (string?)s.Attribute("id") ?? "")];
+        OpcRelationship? vmlRel = source?.LegacyDrawing is { } legacy && (string?)legacy.Attribute(XlsxNames.R + "id") is { } legacyId ? relationships.Find(r => r.Id == legacyId) : null;
+        string vmlName = vmlRel?.TargetName ?? parts.FreeName("/xl/drawings/vmlDrawing", "vml");
+        List<OpcRelationship> vmlRels = source?.VmlPart is { } keptVml ? [.. keptVml.Relationships] : [];
+        NoteImages images = new(vmlName, vmlRels, parts);
         foreach (CellComment comment in comments)
         {
             if (comment.Shape is null)
@@ -627,18 +657,22 @@ internal static class SheetObjectWriter
                 shape.SetAttributeValue("id", "_x0000_s" + Attr(shapeId++));
             }
 
+            // A shape read from a file whose VML part is not kept brings its pictures along.
+            if (comment.Shape.Annotation<Dictionary<string, OpcPart>>() is { } pictures)
+            {
+                images.Carry(shape, pictures);
+            }
+
             vmlRoot.Add(shape);
         }
 
-        OpcRelationship? vmlRel = source?.LegacyDrawing is { } legacy && (string?)legacy.Attribute(XlsxNames.R + "id") is { } legacyId ? relationships.Find(r => r.Id == legacyId) : null;
-        string vmlName = vmlRel?.TargetName ?? parts.FreeName("/xl/drawings/vmlDrawing", "vml");
         using MemoryStream output = new();
         using (XmlWriter writer = XmlWriter.Create(output, new XmlWriterSettings { Encoding = new UTF8Encoding(false), OmitXmlDeclaration = true }))
         {
             vml.Save(writer);
         }
 
-        parts.Add(vmlName, VmlType, output.ToArray(), source?.VmlPart is { } keptVml ? [.. keptVml.Relationships] : []);
+        parts.Add(vmlName, VmlType, output.ToArray(), vmlRels);
         string id = vmlRel?.Id ?? nextId();
         if (vmlRel is null)
         {
@@ -646,6 +680,56 @@ internal static class SheetObjectWriter
         }
 
         return new XElement(Ns + "legacyDrawing", new XAttribute(XlsxNames.R + "id", id));
+    }
+
+    /// <summary>The pictures of note shapes, as relationships of the VML part being written.</summary>
+    private sealed class NoteImages(string vmlName, List<OpcRelationship> relationships, SheetObjectParts parts)
+    {
+        private readonly Dictionary<string, string> ids = new(StringComparer.Ordinal);
+        private int next = 1;
+        private HashSet<string>? taken;
+
+        /// <summary>Points a shape's picture references at this part; one that leads to no image goes, leaving a plain fill.</summary>
+        public void Carry(XElement shape, Dictionary<string, OpcPart> pictures)
+        {
+            foreach (XAttribute reference in shape.DescendantsAndSelf().Attributes().Where(a => a.Name == O + "relid" || a.Name == XlsxNames.R + "id").ToList())
+            {
+                if (pictures.GetValueOrDefault(reference.Value) is { } image)
+                {
+                    reference.Value = Id(parts.Media(image.Data, image.ContentType));
+                    continue;
+                }
+
+                XElement element = reference.Parent!;
+                reference.Remove();
+                if (element.Name == V + "imagedata")
+                {
+                    element.Remove();
+                }
+                else if (element.Name == V + "fill")
+                {
+                    element.Attribute("type")?.Remove();
+                }
+            }
+        }
+
+        private string Id(string media)
+        {
+            if (!ids.TryGetValue(media, out string? id))
+            {
+                taken ??= [.. relationships.Select(r => r.Id)];
+                do
+                {
+                    id = "rId" + Attr(next++);
+                }
+                while (!taken.Add(id));
+
+                ids[media] = id;
+                relationships.Add(new OpcRelationship(id, SheetObjectReader.ImageRelationship, Relative(vmlName, media), false, media));
+            }
+
+            return id;
+        }
     }
 
     private static bool IsNote(XElement shape) => (string?)shape.Element(X + "ClientData")?.Attribute("ObjectType") == "Note";
@@ -780,22 +864,16 @@ internal static class SheetObjectWriter
 
         string drawingName = drawingRel?.TargetName ?? parts.FreeName("/xl/drawings/drawing", "xml");
 
+        Dictionary<string, string> imageIds = new(StringComparer.Ordinal);
         string AddImage(byte[] image, string? contentType)
         {
-            string extension = contentType switch
+            string media = parts.Media(image, contentType);
+            if (!imageIds.TryGetValue(media, out string? id))
             {
-                "image/png" => "png",
-                "image/jpeg" => "jpeg",
-                "image/gif" => "gif",
-                "image/bmp" => "bmp",
-                "image/tiff" => "tiff",
-                "image/x-emf" => "emf",
-                _ => "wmf",
-            };
-            string media = parts.FreeName("/xl/media/image", extension);
-            parts.Add(media, contentType!, image, []);
-            string id = NextImageId();
-            drawingRels.Add(new OpcRelationship(id, SheetObjectReader.ImageRelationship, Relative(drawingName, media), false, media));
+                id = imageIds[media] = NextImageId();
+                drawingRels.Add(new OpcRelationship(id, SheetObjectReader.ImageRelationship, Relative(drawingName, media), false, media));
+            }
+
             return id;
         }
 
@@ -840,8 +918,6 @@ internal static class SheetObjectWriter
             XElement anchor = Anchor(drawing, imageId, shapeId++);
             if (drawing.GroupParts is { } groupParts)
             {
-                // Pictures that share their data share the part.
-                Dictionary<byte[], string> images = new(ReferenceEqualityComparer.Instance);
                 Dictionary<string, string> linked = new(StringComparer.Ordinal);
                 foreach ((string standIn, byte[]? data, string? contentType, Chart? chart) in groupParts)
                 {
@@ -851,7 +927,7 @@ internal static class SheetObjectWriter
                     }
                     else if (data is not null)
                     {
-                        linked[standIn] = images.TryGetValue(data, out string? shared) ? shared : images[data] = AddImage(data, contentType);
+                        linked[standIn] = AddImage(data, contentType);
                     }
                 }
 

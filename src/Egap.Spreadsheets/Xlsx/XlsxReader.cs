@@ -105,12 +105,23 @@ internal static class XlsxReader
             ReadName(book, element, positions);
         }
 
-        // Formulas number the linked books from 1, in this order.
+        // Formulas number the linked books from 1, in this order. A part named more than once is one book's, read once.
+        Dictionary<OpcPart, ExternalBook> linked = [];
         foreach (XElement link in root.Element(ns + "externalReferences")?.Elements(ns + "externalReference") ?? [])
         {
             OpcRelationship? relationship = workbookPart.GetRelationship((string?)link.Attribute(XlsxNames.R + "id") ?? "");
             bool isLink = relationship is { External: false } && XlsxNames.SameType(relationship.Type, XlsxNames.ExternalLinkRelationship);
-            book.ExternalBooks.Add(new ExternalBook(book, isLink ? package.GetPart(relationship!.TargetName) : null));
+            OpcPart? part = isLink ? package.GetPart(relationship!.TargetName) : null;
+            if (part is null || !linked.TryGetValue(part, out ExternalBook? external))
+            {
+                external = new ExternalBook(book, part);
+                if (part is not null)
+                {
+                    linked[part] = external;
+                }
+            }
+
+            book.ExternalBooks.Add(external);
         }
 
         source.Reads = null;
@@ -157,7 +168,8 @@ internal static class XlsxReader
     private static void ReadName(Workbook book, XElement element, List<(Worksheet? Sheet, int Kept)> positions)
     {
         string? name = (string?)element.Attribute("name");
-        string formula = element.Value;
+        // A name's formula and comment escape what XML cannot hold as _xHHHH_, as a cell's formula does.
+        string formula = XlsxNames.Decode(element.Value);
         if (string.IsNullOrEmpty(name) || formula.Length == 0)
         {
             return;
@@ -180,7 +192,7 @@ internal static class XlsxReader
         book.Names.AddRead(new DefinedName(name, formula, sheet)
         {
             Hidden = XlsxNames.Bool((string?)element.Attribute("hidden"), false),
-            Comment = (string?)element.Attribute("comment"),
+            Comment = (string?)element.Attribute("comment") is { } comment ? XlsxNames.Decode(comment) : null,
             Extra = extra.Length == 0 ? null : extra,
             KeptScope = kept,
         });
@@ -532,12 +544,13 @@ internal static class SheetDataReader
 
         int depth = reader.Depth;
         int nextRow = 0;
+        bool hidesRows = XlsxNames.Bool((string?)sheet.Source?.SheetFormat?.Attribute("zeroHeight"), false);
         reader.Read();
         while (!reader.EOF && reader.Depth > depth)
         {
             if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "row")
             {
-                nextRow = ReadRow(book, sheet, reader, nextRow, source, maxDepth) + 1;
+                nextRow = ReadRow(book, sheet, reader, nextRow, source, maxDepth, hidesRows) + 1;
             }
             else
             {
@@ -551,7 +564,7 @@ internal static class SheetDataReader
         }
     }
 
-    private static int ReadRow(Workbook book, Worksheet sheet, XmlReader reader, int row, WorkbookSource source, int maxDepth)
+    private static int ReadRow(Workbook book, Worksheet sheet, XmlReader reader, int row, WorkbookSource source, int maxDepth, bool hidesRows)
     {
         RowRecord record = new();
         List<XAttribute>? extra = null;
@@ -642,6 +655,13 @@ internal static class SheetDataReader
         }
 
         record.Extra = extra?.ToArray();
+
+        // Where rows without a record are hidden, a visible row keeps a record of its own.
+        if (hidesRows && !record.Hidden)
+        {
+            record.Extra ??= [];
+        }
+
         if (!record.IsDefault && !past)
         {
             sheet.RowRecords[row] = record;
