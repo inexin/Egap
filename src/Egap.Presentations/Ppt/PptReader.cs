@@ -36,6 +36,10 @@ internal sealed class PptReader
     private readonly Dictionary<int, string> slidePartsById = [];
     private readonly List<string> slidePartsByNumber = [];
     private readonly List<MasterInfo> masters = [];
+
+    // The title masters' layouts by the ids slides name them by, and the containers of those with a background of their own.
+    private readonly Dictionary<int, (MasterInfo Master, string Layout)> titleMasters = [];
+    private readonly Dictionary<string, PptRecord> titleBackgrounds = [];
     private List<ImageData?> blips = [];
     private PptMasterStyle?[] documentStyles = new PptMasterStyle?[9];
 
@@ -690,7 +694,7 @@ internal sealed class PptReader
     /// <summary>The main masters of the master list, and the title masters as layouts of theirs.</summary>
     private void ReadMasters(List<(PptRecord Persist, List<PptTextBlock> Texts)> list)
     {
-        List<(PptRecord Container, List<PptTextBlock> Texts)> titleMasters = [];
+        List<(PptRecord Container, int SlideId, List<PptTextBlock> Texts)> titles = [];
         foreach ((PptRecord persist, List<PptTextBlock> texts) in list)
         {
             Count();
@@ -706,11 +710,11 @@ internal sealed class PptReader
             }
             else if (container.Type == PptTypes.Slide)
             {
-                titleMasters.Add((container, texts));
+                titles.Add((container, (int)persist.U32(12), texts));
             }
         }
 
-        foreach ((PptRecord container, List<PptTextBlock> texts) in titleMasters)
+        foreach ((PptRecord container, int slideId, List<PptTextBlock> texts) in titles)
         {
             int masterId = container.Child(PptTypes.SlideAtom).S32(12);
             MasterInfo? master = masters.FirstOrDefault(m => m.SlideId == masterId) ?? masters.FirstOrDefault();
@@ -720,11 +724,13 @@ internal sealed class PptReader
             }
 
             string name = LayoutName();
-            PptStyleContext style = new(fonts, Scheme(container) ?? master.Scheme);
+            List<uint> scheme = Scheme(container) ?? master.Scheme;
+            PptStyleContext style = new(fonts, scheme);
             PptPart part = new(this, name);
             PptShapes shapes = new(part, new PptSheet(PptSheetKind.Layout, style) { Outline = texts });
             PptRecord atom = container.Child(PptTypes.SlideAtom);
             List<XElement> tree = shapes.Shapes(container.Child(PptTypes.Drawing));
+            OtherText(tree, master, scheme);
             XElement layout = new(P + "sldLayout", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
                 new XAttribute("type", "title"), new XAttribute("preserve", "1"));
             if ((atom.U16(20) & 0x1) == 0)
@@ -738,6 +744,11 @@ internal sealed class PptReader
             part.Relate(PptxNames.SlideMasterRelationship, master.PartName);
             master.Layouts.Add(name);
             master.TitleLayout = name;
+            titleMasters.TryAdd(slideId, (master, name));
+            if ((atom.U16(20) & 0x4) == 0)
+            {
+                titleBackgrounds[name] = container;
+            }
         }
     }
 
@@ -869,6 +880,7 @@ internal sealed class PptReader
         PptStyleContext style = new(fonts, master.Scheme);
         PptShapes shapes = new(part, new PptSheet(PptSheetKind.Master, style) { Outline = master.Texts });
         List<XElement> tree = master.Container.IsEmpty ? [] : shapes.Shapes(master.Container.Child(PptTypes.Drawing));
+        OtherText(tree, master, master.Scheme);
         string? name = master.Container.IsEmpty ? null : master.Container.Child(PptTypes.CString, 2) is { IsEmpty: false } cstring ? cstring.Utf16() : null;
         XElement cSld = new(P + "cSld", name is { Length: > 0 } ? new XAttribute("name", name) : null,
             shapes.Background ?? new XElement(P + "bg", new XElement(P + "bgPr", new XElement(A + "solidFill", PptStyleContext.Srgb(master.Scheme[0])), new XElement(A + "effectLst"))),
@@ -951,7 +963,14 @@ internal sealed class PptReader
         PptRecord atom = container.Child(PptTypes.SlideAtom);
         int flags = atom.U16(20);
         int masterRef = atom.S32(12);
-        MasterInfo master = masters.FirstOrDefault(m => m.SlideId == masterRef) ?? masters[0];
+        MasterInfo? named = masters.FirstOrDefault(m => m.SlideId == masterRef);
+        string? titled = null;
+        if (named is null && titleMasters.TryGetValue(masterRef, out (MasterInfo Master, string Layout) follows))
+        {
+            (named, titled) = follows;
+        }
+
+        MasterInfo master = named ?? masters[0];
         string layout;
         if (container.Child(PptTypes.RoundTripContentMasterId12Atom) is { IsEmpty: false } layoutAtom)
         {
@@ -961,7 +980,7 @@ internal sealed class PptReader
             master = owner;
             layout = owner.LayoutsByInstance.TryGetValue(instance, out string? found) ? found : owner.Layouts.FirstOrDefault() ?? LegacyLayout(owner, (int)atom.U32(0));
         }
-        else if (atom.U32(0) == 0 && master.TitleLayout is { } title)
+        else if ((titled ?? (atom.U32(0) == 0 ? master.TitleLayout : null)) is { } title)
         {
             layout = title;
         }
@@ -991,12 +1010,15 @@ internal sealed class PptReader
         if (!scheme.SequenceEqual(master.Scheme))
         {
             // The master's colours are written as they are, so what a slide with its own scheme takes from it is written here.
-            if ((flags & 0x4) != 0)
+            // A slide on a title master with a background takes that one, and one on a saved layout with a background that.
+            bool fromTitle = titleBackgrounds.TryGetValue(layout, out PptRecord source);
+            if ((flags & 0x4) != 0 && (fromTitle || Package.Xml(Package.GetPart(layout)!).Root.Element(P + "cSld")?.Element(P + "bg") is null))
             {
+                source = fromTitle ? source : master.Container;
                 PptShapes behind = new(part, new PptSheet(PptSheetKind.Slide, new PptStyleContext(fonts, scheme)));
-                if (!master.Container.IsEmpty)
+                if (!source.IsEmpty)
                 {
-                    behind.ReadBackground(master.Container.Child(PptTypes.Drawing));
+                    behind.ReadBackground(source.Child(PptTypes.Drawing));
                 }
 
                 background = behind.Background
@@ -1009,6 +1031,7 @@ internal sealed class PptReader
             }
         }
 
+        OtherText(tree, master, scheme);
         XElement spTree = SpTree(tree);
         slide.Add(new XElement(P + "cSld", background, spTree), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
         PptRecord settings = container.Child(PptTypes.HeadersFooters) is { IsEmpty: false } mine ? mine : documentHeaders;
@@ -1212,6 +1235,123 @@ internal sealed class PptReader
                         defaults.AddFirst(new XElement(color));
                     }
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Text outside placeholders takes the presentation's default text style, which is the first master's. On a sheet of
+    /// another master, or of another scheme, writes where that sheet's "other" text differs into its list styles; runs and
+    /// list styles that say a setting keep it.
+    /// </summary>
+    private void OtherText(List<XElement> tree, MasterInfo master, IReadOnlyList<uint> scheme)
+    {
+        if (masters.Count == 0 || (master == masters[0] && scheme.SequenceEqual(master.Scheme)))
+        {
+            return;
+        }
+
+        XElement[]? own = null, first = null;
+        foreach (XElement body in tree.SelectMany(e => e.DescendantsAndSelf())
+            .Where(e => (e.Name == P + "txBody" && e.Parent is { } shape && shape.Name == P + "sp" && shape.Element(P + "nvSpPr")?.Element(P + "nvPr")?.Element(P + "ph") is null)
+                || e.Name == A + "txBody"))
+        {
+            if (body.Element(A + "lstStyle") is not { } list)
+            {
+                continue;
+            }
+
+            own ??= [.. Levels(master.Styles[PptText.Other], new PptStyleContext(fonts, scheme))];
+            first ??= [.. Levels(masters[0].Styles[PptText.Other], new PptStyleContext(fonts, masters[0].Scheme))];
+            Count();
+            for (int level = own.Length - 1; level >= 0; level--)
+            {
+                if (own[level].Element(A + "defRPr") is { } mine)
+                {
+                    SetDifferences(list, own[level].Name, mine, level < first.Length ? first[level].Element(A + "defRPr") : null);
+                }
+            }
+        }
+    }
+
+    // The children of a:defRPr in the order the schema has them, as far as they are set here.
+    private static readonly string[] RunChildren = ["ln", "noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill", "effectLst", "effectDag",
+        "highlight", "uLnTx", "uLn", "uFillTx", "uFill", "latin", "ea", "cs", "sym", "hlinkClick", "hlinkMouseOver", "rtl", "extLst"];
+
+    /// <summary>Writes what <paramref name="mine"/> sets otherwise than <paramref name="first"/> into a list style's level.</summary>
+    private static void SetDifferences(XElement list, XName level, XElement mine, XElement? first)
+    {
+        List<XAttribute> attributes = [];
+        foreach (string name in (ReadOnlySpan<string>)["sz", "b", "i"])
+        {
+            string? value = (string?)mine.Attribute(name) ?? (name == "sz" || first?.Attribute(name) is null ? null : "0");
+            if (value is not null && value != (string?)first?.Attribute(name))
+            {
+                attributes.Add(new XAttribute(name, value));
+            }
+        }
+
+        List<XElement> children = [];
+        foreach (string name in (ReadOnlySpan<string>)["solidFill", "latin", "ea", "cs", "sym"])
+        {
+            if (mine.Element(A + name) is { } child && !XNode.DeepEquals(child, first?.Element(A + name)))
+            {
+                children.Add(child);
+            }
+        }
+
+        if (attributes.Count == 0 && children.Count == 0)
+        {
+            return;
+        }
+
+        XElement? properties = list.Element(level);
+        if (properties is null)
+        {
+            // Levels go from the deepest up, each before those already there.
+            properties = new XElement(level);
+            XElement? deeper = list.Elements().FirstOrDefault(e => e.Name.LocalName.StartsWith("lvl", StringComparison.Ordinal)
+                && string.CompareOrdinal(e.Name.LocalName, level.LocalName) > 0);
+            if (deeper is not null)
+            {
+                deeper.AddBeforeSelf(properties);
+            }
+            else
+            {
+                list.Add(properties);
+            }
+        }
+
+        XElement? defaults = properties.Element(A + "defRPr");
+        if (defaults is null)
+        {
+            properties.Add(defaults = new XElement(A + "defRPr"));
+        }
+
+        foreach (XAttribute attribute in attributes)
+        {
+            if (defaults.Attribute(attribute.Name) is null)
+            {
+                defaults.Add(attribute);
+            }
+        }
+
+        foreach (XElement child in children)
+        {
+            bool fill = child.Name == A + "solidFill";
+            if (defaults.Elements().Any(e => fill ? e.Name.LocalName is "noFill" or "solidFill" or "gradFill" or "blipFill" or "pattFill" or "grpFill" : e.Name == child.Name))
+            {
+                continue;
+            }
+
+            int order = Array.IndexOf(RunChildren, child.Name.LocalName);
+            if (defaults.Elements().FirstOrDefault(e => Array.IndexOf(RunChildren, e.Name.LocalName) > order) is { } later)
+            {
+                later.AddBeforeSelf(new XElement(child));
+            }
+            else
+            {
+                defaults.Add(new XElement(child));
             }
         }
     }

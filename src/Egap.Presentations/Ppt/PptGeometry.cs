@@ -95,6 +95,11 @@ internal static class PptGeometry
             case 13 or 14:
                 Arrow(21600 - Value(0, 16200), width, Value(1, 5400));
                 break;
+            case 15 or 55:
+                // A pentagon arrow's or chevron's tip: Office Art gives where it starts across the width, DrawingML its
+                // length against the shorter side.
+                Add("adj", Math.Max(0, (21600 - Value(0, 16200)) / 21600 * width / shortest * 100000));
+                break;
             case 66:
                 Arrow(Value(0, 5400), width, Value(1, 5400));
                 break;
