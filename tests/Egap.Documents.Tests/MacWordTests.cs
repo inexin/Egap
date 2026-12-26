@@ -482,8 +482,9 @@ public sealed class MacWordTests
     {
         byte[] fork = MacWord.MacWordContainer.DataFork(File.ReadAllBytes(Bin("w51-plain")), out _, out _, out _).ToArray();
         int fcMin = BinaryPrimitives.ReadInt32BigEndian(fork.AsSpan(0x14));
-        int mark = Array.IndexOf(fork, (byte)0x0D, fcMin);
-        fork[mark] = 0x0C;
+
+        // A break in the middle of the first paragraph, inside the run of its properties.
+        fork[fcMin + 2] = 0x0C;
 
         Document document = Doc.DocReader.ReadMacWord(fork, new DocumentLimits(), out _);
 
