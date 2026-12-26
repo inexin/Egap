@@ -689,7 +689,7 @@ internal sealed partial class OdtWriter
         string? href = link.Address is { Length: > 0 } address
             ? PackageHref(address) + (link.Anchor is { Length: > 0 } a ? "#" + a : "")
             : link.Anchor is { Length: > 0 } anchor ? "#" + anchor : null;
-        if (href is not null && !writer.InLink && link.Inlines.Count > 0 && link.Inlines.All(i => i is Picture or Shape or Island))
+        if (href is not null && !writer.InLink && HoldsOnlyDrawings(link))
         {
             WriteLinkedDrawings(link, href, writer, revision);
             return;
@@ -746,6 +746,19 @@ internal sealed partial class OdtWriter
         }
 
         writer.PopTo(depth);
+    }
+
+    private static bool HoldsOnlyDrawings(Hyperlink link)
+    {
+        for (int i = 0; i < link.Inlines.Count; i++)
+        {
+            if (link.Inlines[i] is not (Picture or Shape or Island))
+            {
+                return false;
+            }
+        }
+
+        return link.Inlines.Count > 0;
     }
 
     /// <summary>A link around pictures and shapes alone is <c>draw:a</c> (ODF 1.3 Part 3, 10.4.12), one for each.</summary>

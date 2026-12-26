@@ -605,18 +605,20 @@ internal sealed partial class OdtWriter
                 {
                     element.Add(new XAttribute(TextNs + "is-list-header", "true"));
                 }
-
-                if (restart is { } start)
-                {
-                    element.Add(new XAttribute(TextNs + "restart-numbering", "true"), new XAttribute(TextNs + "start-value", Int(Math.Max(0, start))));
-                }
             }
 
             container.Add(element);
             return element;
         }
 
-        ParagraphWriter writer = new(this, Make(null, withMaster: true), Make) { Skip = trailing };
+        XElement first = Make(null, withMaster: true);
+        if (restart is { } start)
+        {
+            // Outside Make, whose closure every paragraph pays for.
+            first.Add(new XAttribute(TextNs + "restart-numbering", "true"), new XAttribute(TextNs + "start-value", Int(Math.Max(0, start))));
+        }
+
+        ParagraphWriter writer = new(this, first, Make) { Skip = trailing };
         if (paragraph.FormatRevision is not null)
         {
             FormatChangeDropped();

@@ -275,7 +275,7 @@ internal sealed partial class OdtWriter
         int column = 0;
         NodeCollection<Cell> each = row.Cells;
         int after = each.Count;
-        column = Math.Clamp(row.GetEffectiveFormat().GridBefore ?? 0, 0, Math.Max(0, MaxColumns - after));
+        column = Math.Clamp(row.Format.GridBefore ?? 0, 0, Math.Max(0, MaxColumns - after));
         foreach (Cell cell in each)
         {
             // Every cell after this one keeps a column of its own.
@@ -327,7 +327,7 @@ internal sealed partial class OdtWriter
                 warnings.Add(ConversionWarningKind.LayoutApproximated, "Table cells spanning past 1,024 columns were narrowed.");
             }
 
-            RowFormat format = row.GetEffectiveFormat();
+            RowFormat format = row.Format;
             long skipped = Math.Max(0L, format.GridBefore ?? 0) + Math.Max(0, format.GridAfter ?? 0);
             columns = Math.Max(columns, (int)Math.Min(written + skipped, Math.Max(MaxColumns, written)));
         }
