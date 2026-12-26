@@ -23,7 +23,7 @@ internal static class DrawingFills
     {
         foreach (XElement stop in gradient?.Element(DrawingNs.A + "gsLst")?.Elements(DrawingNs.A + "gs") ?? [])
         {
-            yield return ((DrawingNs.Double((string?)stop.Attribute("pos")) ?? 0) / 100000, stop);
+            yield return ((DrawingNs.Percent((string?)stop.Attribute("pos")) ?? 0) / 100000, stop);
         }
     }
 

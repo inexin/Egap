@@ -181,6 +181,14 @@ internal sealed partial class SlideRenderer
         ShapePainter.FillArea(canvas, Egami.Drawing.Path.Rect(rect), fill, placeholder, Context(owner));
     }
 
+    /// <summary>
+    /// The part a shape's picture fill names its picture from: the one whose properties set the fill (a layout's or master's
+    /// for an inherited one), or the theme's for a picture among its fill styles.
+    /// </summary>
+    private string FillOwner(ShapeLook look, SlideShape shape) => look.FillPart
+        ?? (themePart is not null && look.Style is not null && ShapePainter.FillOf(look.Properties, look.Style, Theme).Item1?.Name == A + "blipFill"
+            ? themePart.Name : shape.Owner.PartName);
+
     /// <summary>The picture relationship <paramref name="id"/> of part <paramref name="owner"/> names, or null.</summary>
     private BlipImage? Picture(string owner, string id) =>
         presentation.Package.Target(owner, id) is { } part ? presentation.RenderCache.Picture(part) : null;
@@ -282,8 +290,11 @@ internal sealed partial class SlideRenderer
     {
         XElement? properties = group.Element.Element(P + "grpSpPr");
         XElement? xfrm = properties?.Element(A + "xfrm");
-        if (Offset(xfrm, "off", "ext") is not { } box)
+        if (Offset(xfrm, "off", "ext") is not { } box || (box is { Width: 0, Height: 0 } && Offset(xfrm, "chOff", "chExt") is null or { Width: 0, Height: 0 }))
         {
+            // A group without a transform (or one of no size at all) leaves its shapes where they say they are.
+            XElement? own = properties?.Elements().FirstOrDefault(DrawingFills.IsFill);
+            DrawTree(group.Shapes, place, own is null || own.Name == A + "grpFill" ? outerFill : own, inheritedOnly: false);
             return;
         }
 
@@ -330,8 +341,7 @@ internal sealed partial class SlideRenderer
 
         RectF rect = place(box.X, box.Y, box.Width, box.Height);
         ReportLink(shape, rect);
-        string owner = shape.Owner.PartName;
-        ShapePaintContext context = Context(owner);
+        ShapePaintContext context = Context(FillOwner(look, shape));
         if (groupFill is not null && groupArea is { } area)
         {
             context = context with { Group = area };
@@ -564,7 +574,7 @@ internal sealed partial class SlideRenderer
             }
         }
 
-        ShapePainter.Draw(canvas, rect, properties, look.Style, Context(picture.Owner.PartName));
+        ShapePainter.Draw(canvas, rect, properties, look.Style, Context(picture.Element.Element(P + "blipFill") is null ? FillOwner(look, picture) : picture.Owner.PartName));
     }
 
     /// <summary>

@@ -215,15 +215,23 @@ internal static partial class TextEngine
             foreach ((Path glyphs, RunLook look) in line.Runs)
             {
                 Path path = glyphs.Warp(map, 0.1f);
-                if (look.Fill is { Name.LocalName: "gradFill" or "pattFill" or "blipFill" } fill)
+                XElement? fill = look.Fill;
+                if (fill?.Name.LocalName == "blipFill" && fill.Element(PptxNames.A + "blip") is { } blip
+                    && (string?)blip.Attribute(PptxNames.R + "embed") is { } id && frame.Pictures?.Invoke(fill, id) is { } picture)
                 {
-                    if (ShapePainter.PaintOf(fill, path.Bounds, frame.Theme, null) is { } paint)
-                    {
-                        canvas.FillPath(path, paint);
-                    }
+                    // A picture fills the letters: the picture across the run, clipped to them.
+                    int saved = canvas.Save();
+                    canvas.ClipPath(path);
+                    picture.Draw(canvas, path.Bounds, blip, frame.Theme);
+                    canvas.RestoreToCount(saved);
                 }
-                else if (look.Fill is not { Name.LocalName: "noFill" })
+                else if (fill is { Name.LocalName: "gradFill" or "pattFill" } && ShapePainter.PaintOf(fill, path.Bounds, frame.Theme, null) is { } paint)
                 {
+                    canvas.FillPath(path, paint);
+                }
+                else if (fill is not { Name.LocalName: "noFill" })
+                {
+                    // Also a fill that cannot be painted: the letters in their colour, as unwarped text is drawn.
                     canvas.FillPath(path, new SolidPaint(RgbaF32.FromRgba8(look.Color)));
                 }
 

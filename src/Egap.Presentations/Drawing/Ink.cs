@@ -21,6 +21,9 @@ internal static class Ink
     /// <summary>One stroke: its points in centimetres and its brush.</summary>
     private sealed record Trace(List<Vector2> Points, Brush Brush);
 
+    /// <summary>Where a trace format's X and Y channels stand, and their units per centimetre.</summary>
+    private sealed record Format(int X, int Y, float PerCmX, float PerCmY);
+
     private sealed record Brush(Rgba8 Color, float Width, float Height, bool Rectangle, bool Highlighter);
 
     /// <summary>Draws the strokes of <paramref name="ink"/> (an <c>inkml:ink</c> root) with their bounds fitted to <paramref name="rect"/>.</summary>
@@ -84,7 +87,7 @@ internal static class Ink
     private static List<Trace> Read(XElement ink)
     {
         Dictionary<string, Brush> brushes = [];
-        Dictionary<string, (string[] Channels, float[] PerCm)> contexts = [];
+        Dictionary<string, Format> contexts = [];
         foreach (XElement brush in ink.Descendants(InkMl + "brush"))
         {
             if ((string?)brush.Attribute(Xml + "id") is { } id)
@@ -97,9 +100,17 @@ internal static class Ink
         {
             if ((string?)context.Attribute(Xml + "id") is { } id && context.Descendants(InkMl + "traceFormat").FirstOrDefault() is { } format)
             {
-                string[] channels = format.Elements(InkMl + "channel").Select(c => (string?)c.Attribute("name") ?? "").ToArray();
-                float[] perCm = channels.Select(name => PerCm(context, name)).ToArray();
-                contexts[id] = (channels, perCm);
+                // Only where X and Y stand among the channels matters, however many there are.
+                int index = 0, atX = -1, atY = -1;
+                foreach (XElement channel in format.Elements(InkMl + "channel"))
+                {
+                    string? name = (string?)channel.Attribute("name");
+                    atX = atX < 0 && name == "X" ? index : atX;
+                    atY = atY < 0 && name == "Y" ? index : atY;
+                    index++;
+                }
+
+                contexts[id] = new Format(atX, atY, PerCm(context, "X"), PerCm(context, "Y"));
             }
         }
 
@@ -108,17 +119,16 @@ internal static class Ink
         foreach (XElement trace in ink.Descendants(InkMl + "trace"))
         {
             string? brushRef = Ref(trace, "brushRef") ?? trace.Ancestors(InkMl + "traceGroup").Select(g => Ref(g, "brushRef")).FirstOrDefault(r => r is not null);
-            (string[] channels, float[] perCm) = Ref(trace, "contextRef") is { } contextRef && contexts.TryGetValue(contextRef, out var found) ? found : (["X", "Y"], [1000f, 1000f]);
-            int x = Array.IndexOf(channels, "X"), y = Array.IndexOf(channels, "Y");
-            if (x < 0 || y < 0)
+            Format format = Ref(trace, "contextRef") is { } contextRef && contexts.TryGetValue(contextRef, out Format? found) ? found : new Format(0, 1, 1000, 1000);
+            if (format.X < 0 || format.Y < 0)
             {
                 continue;
             }
 
             List<Vector2> points = [];
-            foreach (double[] point in Points(trace.Value, channels.Length))
+            foreach ((double x, double y) in Points(trace.Value, format.X, format.Y))
             {
-                points.Add(new Vector2((float)(point[x] / perCm[x]), (float)(point[y] / perCm[y])));
+                points.Add(new Vector2((float)(x / format.PerCmX), (float)(y / format.PerCmY)));
             }
 
             if (points.Count > 0)
@@ -192,11 +202,10 @@ internal static class Ink
     /// A trace's points (InkML 1.0, 3.2.1): points apart by commas, values by spaces or signs; a value after <c>!</c> is
     /// explicit, after <c>'</c> a first difference and after <c>"</c> a second, each channel keeping its mode until changed.
     /// </summary>
-    private static IEnumerable<double[]> Points(string data, int channels)
+    private static IEnumerable<(double X, double Y)> Points(string data, int x, int y)
     {
-        double[] value = new double[channels], velocity = new double[channels];
-        char[] mode = new char[channels];
-        Array.Fill(mode, '!');
+        // Only the two channels drawn are followed: each one's value, velocity and mode.
+        Followers state = new(x, y);
         int channel = 0;
         bool any = false;
         int i = 0;
@@ -207,7 +216,7 @@ internal static class Ink
             {
                 if (any)
                 {
-                    yield return (double[])value.Clone();
+                    yield return (state.X.Value, state.Y.Value);
                 }
 
                 channel = 0;
@@ -224,11 +233,7 @@ internal static class Ink
 
             if (c is '!' or '\'' or '"')
             {
-                if (channel < channels)
-                {
-                    mode[channel] = c;
-                }
-
+                state.Mode(channel, c);
                 i++;
                 continue;
             }
@@ -254,26 +259,68 @@ internal static class Ink
                 continue;
             }
 
-            if (channel < channels)
-            {
-                switch (mode[channel])
-                {
-                    case '\'':
-                        velocity[channel] = number;
-                        break;
-                    case '"':
-                        velocity[channel] += number;
-                        break;
-                    default:
-                        velocity[channel] = number - value[channel];
-                        break;
-                }
+            any |= state.Add(channel, number);
+            channel++;
+        }
+    }
 
-                value[channel] += velocity[channel];
-                any = true;
+    /// <summary>One followed channel: its value, its velocity and how its next number is read.</summary>
+    private struct Followed
+    {
+        public double Value;
+        private double velocity;
+        private char mode;
+
+        public void SetMode(char next) => mode = next;
+
+        public void Add(double number)
+        {
+            velocity = mode switch
+            {
+                '\'' => number,
+                '"' => velocity + number,
+                _ => number - Value,
+            };
+            Value += velocity;
+        }
+    }
+
+    /// <summary>The X and Y channels, at their places among a trace's values.</summary>
+    private sealed class Followers(int atX, int atY)
+    {
+        public Followed X;
+        public Followed Y;
+
+        public void Mode(int channel, char mode)
+        {
+            if (channel == atX)
+            {
+                X.SetMode(mode);
             }
 
-            channel++;
+            if (channel == atY)
+            {
+                Y.SetMode(mode);
+            }
+        }
+
+        /// <summary>Takes a number at <paramref name="channel"/>; returns whether it was one of the channels drawn.</summary>
+        public bool Add(int channel, double number)
+        {
+            if (channel == atX)
+            {
+                X.Add(number);
+            }
+            else if (channel == atY)
+            {
+                Y.Add(number);
+            }
+            else
+            {
+                return false;
+            }
+
+            return true;
         }
     }
 }
