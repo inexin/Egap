@@ -1075,6 +1075,17 @@ internal sealed partial class HtmlReader
     private void EndRow(Row row, SortedDictionary<int, (int Span, int Last)> spans, int column, int index)
     {
         column = FillSpans(row, spans, column, index);
+        if (spannedCells >= MaxSpannedCells && spans.Count > 0)
+        {
+            // No span adds a cell from here on: kept, each further row would walk them all for nothing.
+            if (spans.Values.Any(s => s.Last > index))
+            {
+                Warn(ConversionWarningKind.FormattingDropped, "Row spans past the most cells they may add");
+            }
+
+            spans.Clear();
+        }
+
         if (spans.Count == 0)
         {
             return;
