@@ -1,3 +1,6 @@
+using Egami.Fonts;
+using Egami.Fonts.Substitutes;
+
 using Egap.Documents.Layout;
 
 namespace Egap.Documents.Tests;
@@ -28,5 +31,16 @@ public sealed class SymbolFontTests
 
         // In the laid-out text the symbol takes two units, so "b" is at index 3 and is the run's character 2.
         Assert.Equal((run, 2), LayoutInteraction.Locate(layout, new DocumentPosition(paragraph, 3)));
+    }
+
+    [Fact]
+    public void AnInstalledFontsMissingCharacterIsNotTakenFromAnotherFont()
+    {
+        // A face without private-use characters stands for an installed symbol font that lacks the code.
+        Assert.True(SubstituteFonts.Collection.TryGetFamily("Carlito", out FontFamily? family));
+        Typeface face = family.Match(new FontStyle(Weight: 400)).Typeface;
+
+        Assert.Equal("\u00A0", SymbolFonts.Map("\uF0FA", "Wingdings 2", face));
+        Assert.Equal("\u2611", SymbolFonts.Map("\uF052", "Wingdings 2", face));
     }
 }

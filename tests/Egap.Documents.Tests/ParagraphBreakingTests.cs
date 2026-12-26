@@ -247,4 +247,65 @@ public sealed class ParagraphBreakingTests
         Assert.True(lines[0].Bounds.Height > 0);
         Assert.True(lines[1].Bounds.Y >= lines[0].Bounds.Bottom - 0.01);
     }
+
+    [Fact]
+    public void AFloatThatLeavesNoRoomDoesNotGoOnForEver()
+    {
+        (Document document, Section section) = Lines(10);
+        Add(section);
+        Paragraph anchor = Add(section, "text");
+        Picture picture = anchor.Inlines.Add(new Picture(document, Pixel, 612, 344));
+        picture.Floating = new FloatingPlacement { HorizontalAnchor = HorizontalAnchor.Page, VerticalAnchor = VerticalAnchor.Page, Wrap = WrapMode.Square };
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
+
+        DocumentLayout layout = document.Layout(Isolated, limit.Token);
+
+        // The picture goes on with its paragraph once, and the text goes on from there: no page is left empty.
+        Assert.Equal(3, layout.Pages.Count);
+        Assert.Equal([2], PagesOfLines(layout, anchor));
+    }
+
+    [Theory]
+    [InlineData(14, false)]
+    [InlineData(4, true)]
+    public void AKeptChainThatNeedsNotGoOnStaysWhereItIs(int kept, bool broken)
+    {
+        (Document document, Section section) = Lines(10);
+        for (int i = 0; i < 6; i++)
+        {
+            Add(section);
+        }
+
+        // A chain longer than a page, and one that a page break ends.
+        Paragraph[] chain = [.. Enumerable.Range(0, kept).Select(_ => Add(section))];
+        foreach (Paragraph paragraph in chain)
+        {
+            paragraph.Format.KeepWithNext = true;
+        }
+
+        if (broken)
+        {
+            chain[0].Inlines.Add(new Break(document, BreakKind.Page));
+        }
+
+        Add(section);
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Equal(0, PagesOfLines(layout, chain[0])[0]);
+    }
+
+    [Fact]
+    public void AFloatOnAPageOfItsOwnStaysThere()
+    {
+        (Document document, Section section) = Lines(10);
+        Paragraph anchor = Add(section, "text");
+        Picture picture = anchor.Inlines.Add(new Picture(document, Pixel, 612, 344));
+        picture.Floating = new FloatingPlacement { HorizontalAnchor = HorizontalAnchor.Page, VerticalAnchor = VerticalAnchor.Page, Wrap = WrapMode.Square };
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Equal(2, layout.Pages.Count);
+        Assert.Equal(0, IndexOf(layout, Assert.Single(layout.FindBoxes(picture)).Page));
+    }
 }

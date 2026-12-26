@@ -1184,7 +1184,8 @@ internal sealed partial class Paginator
             }
 
             if (placed == 0 && whole && format.KeepWithNext && !NothingBetter && NeighbourBlock(paragraph, forward: true) is { } following
-                && !ChainFits(following, top + Height(lines, 0, fit) + after, before + Height(lines, 0, fit) + after))
+                && !ChainFits(following, top + Height(lines, 0, fit) + after, before + Height(lines, 0, fit) + after,
+                    head: content.Breaks.Count == 0 && (NeighbourBlock(paragraph, forward: false) is not Paragraph kept || !kept.GetEffectiveFormat().KeepWithNext)))
             {
                 NextColumnWith(content, before, ref own);
                 continue;
@@ -1646,25 +1647,27 @@ internal sealed partial class Paginator
 
     /// <summary>
     /// The next column for a paragraph none of whose lines is placed: its floats go on with it, placed again at
-    /// <paramref name="before"/> from the new column's top.
+    /// <paramref name="before"/> from the new column's top. From a column that has nothing else they stay: they are what
+    /// leaves no room there, and would leave none on the next.
     /// </summary>
     private void NextColumnWith(ParagraphContent content, double before, ref OwnFloats own)
     {
+        bool stay = NothingBetter;
         NextColumn();
-        if (own.Count > 0)
+        if (own.Count > 0 && !stay)
         {
             own.Page.Floats.RemoveRange(own.Start, own.Count);
-            int mark = page!.Floats.Count;
             PlaceFloats(content, y + before);
-            own = new OwnFloats(page, mark, page.Floats.Count - mark);
+            own = default;
         }
     }
 
     /// <summary>
     /// Whether what keep with next holds after a paragraph fits below <paramref name="top"/>: the first line that follows,
-    /// and the whole chain of kept paragraphs where it and the paragraph, <paramref name="own"/> tall, fit a column together.
+    /// and, for the <paramref name="head"/> of a chain of kept paragraphs, the whole chain where it and the paragraph,
+    /// <paramref name="own"/> tall, fit a column together. Word breaks a chain longer than that where the page is full.
     /// </summary>
-    private bool ChainFits(Block following, double top, double own)
+    private bool ChainFits(Block following, double top, double own, bool head)
     {
         double first = -1, chain = 0;
         Block? block = following;
@@ -1685,7 +1688,8 @@ internal sealed partial class Paginator
                 List<PlacedLine> lines = Lines(content, Column.Width);
                 double one = content.Format.SpaceBefore + (lines.Count > 0 ? lines[0].Height : 0);
                 first = first < 0 ? one : first;
-                if (!content.Format.KeepWithNext)
+                // A break ends what is kept: what follows it is on another page or column anyway.
+                if (!head || !content.Format.KeepWithNext || content.Breaks.Count > 0)
                 {
                     chain += one;
                     break;

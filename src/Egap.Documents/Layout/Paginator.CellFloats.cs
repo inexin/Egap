@@ -190,7 +190,18 @@ internal sealed partial class Paginator
     private static void AddFloatBoxes(List<LayoutBox> blocks, CellArea area)
     {
         int behind = 0;
-        foreach (PlacedFloat placed in area.Floats.OrderBy(f => f.Placement.ZOrder))
+        // Most cells hold one float, or floats in their stacking order already.
+        IEnumerable<PlacedFloat> stacked = area.Floats;
+        for (int i = 1; i < area.Floats.Count; i++)
+        {
+            if (area.Floats[i].Placement.ZOrder < area.Floats[i - 1].Placement.ZOrder)
+            {
+                stacked = area.Floats.OrderBy(f => f.Placement.ZOrder);
+                break;
+            }
+        }
+
+        foreach (PlacedFloat placed in stacked)
         {
             if (placed.Wrap == WrapMode.BehindText)
             {

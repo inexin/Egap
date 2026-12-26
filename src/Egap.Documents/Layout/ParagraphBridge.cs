@@ -1362,7 +1362,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     /// </summary>
     /// <summary>A symbol font's characters as they are drawn: mapped to Unicode, unless an installed font draws them itself.</summary>
     private string Symbols(string text, string font) =>
-        SymbolFonts.KeepsOwnGlyphs(font) && fonts.Has(font) ? text : SymbolFonts.Map(text, font);
+        SymbolFonts.Map(text, font, SymbolFonts.KeepsOwnGlyphs(font) ? fonts.FaceOf(font) : null);
 
     private List<string>? MissingDictionaries(RichText rich, int labelLength)
     {

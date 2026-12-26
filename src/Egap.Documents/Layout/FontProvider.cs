@@ -165,6 +165,9 @@ internal sealed class FontProvider
     /// <summary>Whether the document, the settings' collections or the system have <paramref name="family"/> itself.</summary>
     public bool Has(string family) => Search(family.Trim(), new FontStyle(Weight: 400)) is not null;
 
+    /// <summary>The face <see cref="Has"/> found, or null.</summary>
+    public Typeface? FaceOf(string family) => Search(family.Trim(), new FontStyle(Weight: 400))?.Typeface;
+
     /// <summary>Records that <paramref name="requested"/> was missing and <paramref name="used"/> stood in for it.</summary>
     public void NoteMissing(string requested, FontStyle style, string used) => Note(requested, style, used, FontSubstitutionReason.Missing);
 

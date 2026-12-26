@@ -1,5 +1,7 @@
 using System.Text;
 
+using Egami.Fonts;
+
 namespace Egap.Documents.Layout;
 
 /// <summary>
@@ -39,7 +41,7 @@ internal static class SymbolFonts
     /// The text with a symbol font's private-use characters mapped, or the text itself when there is nothing to map. A mapped
     /// character can take two UTF-16 units where the private-use one took one.
     /// </summary>
-    public static string Map(string text, string font)
+    public static string Map(string text, string font, Typeface? own = null)
     {
         string name = font.Trim().ToUpperInvariant();
         bool symbol = name == "SYMBOL", wingdings = name == "WINGDINGS";
@@ -59,7 +61,8 @@ internal static class SymbolFonts
         Span<char> pair = stackalloc char[2];
         foreach (char c in text)
         {
-            if (c is < '\uF020' or > '\uF0FF')
+            // The font's own glyph, where it has one.
+            if (c is < '\uF020' or > '\uF0FF' || (own is not null && own.TryGetGlyph(c, out ushort glyph) && glyph != 0))
             {
                 mapped.Append(c);
                 continue;
@@ -76,7 +79,8 @@ internal static class SymbolFonts
             }
             else
             {
-                mapped.Append(c);
+                // Neither the installed font nor the table has it: a blank, as Word shows, not another font's private use.
+                mapped.Append(own is null ? c : '\u00A0');
             }
         }
 
