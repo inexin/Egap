@@ -112,6 +112,9 @@ public sealed partial class PdfPage
         PdfContentWriter content = new();
         content.Save();
         byte[] own = ContentBytes();
+
+        // What the content leaves open is closed, and a Q too many is given a q to take, so the appearances start clean.
+        (int stray, int open) = Pages.GraphicsStateBalance.Of(own, Document);
         PdfDictionary resources = Resources is PdfDictionary pageResources ? (PdfDictionary)Bring(pageResources) : [];
         PdfDictionary annotationForms = [];
         PdfDictionary? named = resources.Get<PdfDictionary>("XObject");
@@ -192,9 +195,18 @@ public sealed partial class PdfPage
 
         // The page's content first, in a q and Q of its own so its state cannot reach the appearances drawn over it.
         using MemoryStream data = new();
-        data.Write("q\n"u8);
+        for (int i = 0; i <= stray; i++)
+        {
+            data.Write("q\n"u8);
+        }
+
         data.Write(own);
-        data.Write("\nQ\n"u8);
+        data.Write("\n"u8);
+        for (int i = 0; i <= open; i++)
+        {
+            data.Write("Q\n"u8);
+        }
+
         data.Write(content.Restore().ToArray());
 
         PdfStream form = new(new PdfDictionary
@@ -278,7 +290,7 @@ public sealed partial class PdfPage
     {
         PdfDictionary? ap = annotation.Dictionary.Get<PdfDictionary>("AP");
         PdfObject? normal = ap?["N"];
-        PdfObject? held = normal is PdfReference r ? r : normal?.Resolve() is PdfDictionary states && annotation.AppearanceState is string state ? states[state] : null;
+        PdfObject? held = normal is PdfReference r && r.Resolve() is PdfStream ? r : normal?.Resolve() is PdfDictionary states && annotation.AppearanceState is string state ? states[state] : null;
         if (held is PdfReference reference)
         {
             return bring(reference) as PdfReference ?? target.Objects.Add(appearance.Clone());

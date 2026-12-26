@@ -23,6 +23,11 @@ internal sealed class PdfXRules
     private readonly bool fixing;
     private readonly List<PdfAIssue> issues = [];
 
+    private bool groupsRemoved;
+
+    /// <summary>The actions reported already, so a dictionary reached twice is reported once.</summary>
+    private readonly HashSet<(PdfDictionary Holder, string Key)> reported = [];
+
     /// <summary>Where what colour conversion could not do is noted, when the caller wants it.</summary>
     private List<PdfWarning>? conversionWarnings;
 
@@ -137,6 +142,10 @@ internal sealed class PdfXRules
         PdfDictionary[] intents = [.. (document.Catalog.Get<PdfArray>("OutputIntents") ?? []).Select(i => i.Resolve()).OfType<PdfDictionary>()
             .Where(i => i.GetName("S")?.Value == "GTS_PDFX")];
         PdfOutputCondition? wanted = options.OutputCondition;
+
+        // Without a condition asked for, an intent that already serves is kept as it is, whatever it names.
+        PdfDictionary? serves = wanted is null && (intents.Length > 1 || (intents.Length == 1 && !intents[0].ContainsKey("OutputConditionIdentifier")))
+            ? intents.FirstOrDefault(Serves) : null;
         Action? replace = WriteIntent(wanted ?? Existing(intents.FirstOrDefault()) ?? PdfOutputCondition.Fogra39);
         if (intents.Length == 0)
         {
@@ -147,7 +156,7 @@ internal sealed class PdfXRules
 
         if (intents.Length > 1)
         {
-            Issue("OutputIntent", "the file has more than one PDF/X output intent; one is kept", replace);
+            Issue("OutputIntent", "the file has more than one PDF/X output intent; one is kept", serves is null ? replace : () => Keep(serves));
             return;
         }
 
@@ -160,7 +169,7 @@ internal sealed class PdfXRules
 
         if (intent.Get<PdfString>("OutputConditionIdentifier") is null)
         {
-            Issue("OutputIntent", "the output intent names no output condition identifier", replace);
+            Issue("OutputIntent", "the output intent names no output condition identifier", serves is null ? replace : () => Keep(serves));
         }
 
         if (ProfileByReference)
@@ -192,9 +201,7 @@ internal sealed class PdfXRules
 
         string space = ColorScan.ProfileSpace(data);
         string deviceClass = data.Length >= 16 ? System.Text.Encoding.ASCII.GetString(data, 12, 4) : "";
-        bool spaceFits = NColor ? space.EndsWith("CLR", StringComparison.Ordinal) && space != "3CLR" && space != "4CLR"
-            : conformance == PdfXConformance.PdfX1a ? space is "CMYK" or "GRAY" : space is "CMYK" or "GRAY" or "RGB";
-        if (!spaceFits)
+        if (!SpaceFits(space))
         {
             Issue("OutputIntent", $"the output profile is {space}, which {VersionName(conformance)} does not print to", NColor ? null : replace);
         }
@@ -203,6 +210,57 @@ internal sealed class PdfXRules
         {
             Issue("OutputIntent", $"the output profile is a '{deviceClass.Trim()}' profile, not an output ('prtr') profile", replace);
         }
+    }
+
+    private bool SpaceFits(string space) => NColor ? space.EndsWith("CLR", StringComparison.Ordinal) && space != "3CLR" && space != "4CLR"
+        : conformance == PdfXConformance.PdfX1a ? space is "CMYK" or "GRAY" : space is "CMYK" or "GRAY" or "RGB";
+
+    /// <summary>Whether an intent embeds an output profile this version can print to.</summary>
+    private bool Serves(PdfDictionary intent)
+    {
+        if (ProfileByReference || intent.Get<PdfStream>("DestOutputProfile") is not PdfStream profile)
+        {
+            return false;
+        }
+
+        try
+        {
+            byte[] data = profile.GetDecodedBytes();
+            if (data.Length < 20 || System.Text.Encoding.ASCII.GetString(data, 12, 4) != "prtr" || !SpaceFits(ColorScan.ProfileSpace(data)))
+            {
+                return false;
+            }
+
+            _ = ColorProfile.FromIcc(data);
+            return true;
+        }
+        catch (Exception e) when (e is Egami.EgamiException or ArgumentException or InvalidDataException or PdfException and not PdfLimitException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Leaves <paramref name="intent"/> as the only PDF/X output intent, naming its condition when it does not.</summary>
+    private void Keep(PdfDictionary intent)
+    {
+        if (document.Catalog.Get<PdfArray>("OutputIntents") is PdfArray all)
+        {
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                if (all.Get(i) is PdfDictionary other && other.GetName("S")?.Value == "GTS_PDFX" && !ReferenceEquals(other, intent))
+                {
+                    all.RemoveAt(i);
+                }
+            }
+        }
+
+        if (intent.Get<PdfString>("OutputConditionIdentifier") is null)
+        {
+            intent["OutputConditionIdentifier"] = PdfString.FromText("Custom");
+            intent["Info"] ??= PdfString.FromText("Custom");
+        }
+
+        document.ResetRenderCache();
     }
 
     /// <summary>The condition an existing intent names, when Egap knows it and can embed its profile.</summary>
@@ -410,7 +468,8 @@ internal sealed class PdfXRules
     /// </summary>
     private void Content(CancellationToken cancellationToken)
     {
-        List<PdfPreflightItem> items = new Inventory(document, 0).Run(cancellationToken);
+        Inventory inventory = new(document, 0);
+        List<PdfPreflightItem> items = inventory.Run(cancellationToken);
         string intentSpace = IntentSpace();
         PdfColorSpaceKinds allowed = conformance switch
         {
@@ -423,12 +482,14 @@ internal sealed class PdfXRules
         }
 
         PdfPreflightItem[] wrong = [.. items.Where(i => i.Kind is PdfPreflightItemKind.ColorSpace or PdfPreflightItemKind.Image && (i.ColorSpace & ~allowed) != 0)];
-        if (wrong.Length > 0)
+        (PdfColorSpaceKinds Kind, int Page, string Name)[] alternates = [.. inventory.Alternates.Where(a => (a.Kind & ~allowed) != 0).OrderBy(a => a.Page)];
+        if (wrong.Length > 0 || alternates.Length > 0)
         {
-            string spaces = string.Join(", ", wrong.Select(w => w.ColorSpaceName).Distinct(StringComparer.Ordinal).Take(6));
+            string spaces = string.Join(", ", wrong.Select(w => w.ColorSpaceName!).Concat(alternates.Select(a => $"{a.Name} as a spot colour's alternate")).Distinct(StringComparer.Ordinal).Take(6));
+            int?[] pages = [.. wrong.Select(w => w.Page).Concat(alternates.Select(a => (int?)a.Page)).Distinct()];
             // An n-colorant intent takes content already in its inks: conversion into one is not part of Egap.
             Issue("ColorSpace", $"content paints in {spaces}, which {VersionName(conformance)} with a {intentSpace} output intent does not allow"
-                + (NColor ? "" : "; it is converted into the output intent's profile"), NColor ? null : ConvertColors, wrong.Select(w => w.Page).Distinct().Count() == 1 ? wrong[0].Page : null);
+                + (NColor ? "" : "; it is converted into the output intent's profile"), NColor ? null : ConvertColors, pages.Length == 1 ? pages[0] : null);
         }
 
         if (OldStyle)
@@ -445,7 +506,14 @@ internal sealed class PdfXRules
         {
             if (form.Dictionary.GetName("Subtype")?.Value == "PS")
             {
-                Issue("PostScript", "a PostScript XObject draws on the page; it is removed", () => form.Dictionary["Subtype"] = PdfName.Get("Form"), page);
+                // Left as a form that draws nothing: its text is not page content, and viewers never drew it.
+                Issue("PostScript", "a PostScript XObject draws on the page; it is removed", () =>
+                {
+                    form.SetDecodedBytes([], compress: false);
+                    form.Dictionary.Remove("Level1");
+                    form.Dictionary["Subtype"] = PdfName.Get("Form");
+                    form.Dictionary["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0) };
+                }, page);
             }
 
             if (form.Dictionary.ContainsKey("Ref") && !ExternalAllowed)
@@ -474,18 +542,15 @@ internal sealed class PdfXRules
     /// <summary>The output intent's colour space: <c>CMYK</c>, <c>RGB</c>, <c>GRAY</c>, or the one conversion will add.</summary>
     private string IntentSpace()
     {
-        foreach (PdfDictionary intent in (document.Catalog.Get<PdfArray>("OutputIntents") ?? []).Select(i => i.Resolve()).OfType<PdfDictionary>())
+        if (UsedIntent()?.Get<PdfStream>("DestOutputProfile") is PdfStream stream)
         {
-            if (intent.GetName("S")?.Value == "GTS_PDFX" && intent.Get<PdfStream>("DestOutputProfile") is PdfStream stream)
+            try
             {
-                try
-                {
-                    return ColorScan.ProfileSpace(stream.GetDecodedBytes());
-                }
-                catch (PdfException e) when (e is not PdfLimitException)
-                {
-                    break;
-                }
+                return ColorScan.ProfileSpace(stream.GetDecodedBytes());
+            }
+            catch (PdfException e) when (e is not PdfLimitException)
+            {
+                // As without an intent.
             }
         }
 
@@ -507,28 +572,33 @@ internal sealed class PdfXRules
         }
 
         PdfColorConversionOptions conversion = options.ColorConversion with { Target = target };
-        PdfColorConversionResult result = PdfColorConverter.Convert(document, conversion, forceDevice: conformance == PdfXConformance.PdfX1a);
+        PdfColorConversionResult result = PdfColorConverter.Convert(document, conversion, forceDevice: conformance == PdfXConformance.PdfX1a, hardMasks: OldStyle);
         conversionWarnings?.AddRange(result.Warnings);
     }
 
     private ColorProfile? IntentProfile()
     {
-        foreach (PdfDictionary intent in (document.Catalog.Get<PdfArray>("OutputIntents") ?? []).Select(i => i.Resolve()).OfType<PdfDictionary>())
+        if (UsedIntent()?.Get<PdfStream>("DestOutputProfile") is PdfStream stream)
         {
-            if (intent.GetName("S")?.Value == "GTS_PDFX" && intent.Get<PdfStream>("DestOutputProfile") is PdfStream stream)
+            try
             {
-                try
-                {
-                    return ColorProfile.FromIcc(stream.GetDecodedBytes());
-                }
-                catch (Exception e) when (e is Egami.EgamiException or ArgumentException or InvalidDataException or PdfException)
-                {
-                    return null;
-                }
+                return ColorProfile.FromIcc(stream.GetDecodedBytes());
+            }
+            catch (Exception e) when (e is Egami.EgamiException or ArgumentException or InvalidDataException or PdfException)
+            {
+                return null;
             }
         }
 
         return null;
+    }
+
+    /// <summary>The PDF/X output intent colours go to: the one that serves, else the first with a profile.</summary>
+    private PdfDictionary? UsedIntent()
+    {
+        PdfDictionary[] intents = [.. (document.Catalog.Get<PdfArray>("OutputIntents") ?? []).Select(i => i.Resolve()).OfType<PdfDictionary>()
+            .Where(i => i.GetName("S")?.Value == "GTS_PDFX" && i.Get<PdfStream>("DestOutputProfile") is not null)];
+        return intents.Length > 1 ? intents.FirstOrDefault(Serves) ?? intents[0] : intents.FirstOrDefault();
     }
 
     private void RemoveGroups(int? page)
@@ -544,9 +614,16 @@ internal sealed class PdfXRules
             pdfPage.Dictionary.Remove("Group");
         }
 
-        foreach ((PdfStream form, int formPage) in Forms())
+        // Every form, once: one can be drawn by a page other than the first whose resources list it, or from inside a pattern.
+        if (groupsRemoved)
         {
-            if (formPage == number && form.Dictionary.Get<PdfDictionary>("Group")?.GetName("S")?.Value == "Transparency")
+            return;
+        }
+
+        groupsRemoved = true;
+        foreach (PdfStream form in ResourceWalker.Walk(document).Forms)
+        {
+            if (form.Dictionary.Get<PdfDictionary>("Group")?.GetName("S")?.Value == "Transparency")
             {
                 form.Dictionary.Remove("Group");
             }
@@ -617,7 +694,79 @@ internal sealed class PdfXRules
             if (inside.Count > 0)
             {
                 Issue("Annotations", string.Create(CultureInfo.InvariantCulture, $"{inside.Count} annotations print inside the bleed box; their appearances are flattened into the page"),
-                    () => page.Annotations.Flatten(PdfFlattenFilter.All), i + 1);
+                    () => Flatten(page, inside), i + 1);
+            }
+        }
+    }
+
+    /// <summary>Draws these annotations into the page and removes them, widgets and the fields left without one included.</summary>
+    private void Flatten(PdfPage page, List<PdfAnnotation> annotations)
+    {
+        HashSet<PdfDictionary> widgets = new(annotations.OfType<PdfWidgetAnnotation>().Select(w => w.Dictionary), ReferenceEqualityComparer.Instance);
+        if (widgets.Count > 0)
+        {
+            // A widget without an appearance, or whose value viewers are asked to redraw, is drawn first.
+            bool redraw = document.Form.NeedAppearances;
+            foreach (PdfField field in document.Form.GetTerminalFields())
+            {
+                bool text = field is PdfTextField or PdfChoiceField;
+                if (!field.Widgets.Any(w => widgets.Contains(w.Dictionary) && (w.GetAppearance() is null || (redraw && text))))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (text)
+                    {
+                        Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: !redraw);
+                    }
+                    else
+                    {
+                        field.UpdateAppearances();
+                    }
+                }
+                catch (PdfException e) when (e is not PdfLimitException)
+                {
+                    conversionWarnings?.Add(new PdfWarning(PdfWarningCode.AppearanceNotDrawn, $"Field {field.FullName}'s appearance was not drawn: {e.Message}"));
+                }
+            }
+        }
+
+        // The page's annotations are read again: a redrawn widget has a new appearance.
+        HashSet<PdfDictionary> chosen = new(annotations.Select(a => a.Dictionary), ReferenceEqualityComparer.Instance);
+        Egap.Pdf.Annotations.Flattener.Flatten(page, [.. page.Annotations.Where(a => chosen.Contains(a.Dictionary))], PdfFlattenFilter.Print);
+        if (widgets.Count > 0 && document.Catalog.Get<PdfDictionary>("AcroForm") is PdfDictionary form && form.Get<PdfArray>("Fields") is PdfArray fields)
+        {
+            Prune(fields, widgets, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance), 0);
+            if (fields.Count == 0)
+            {
+                document.Catalog.Remove("AcroForm");
+            }
+        }
+    }
+
+    /// <summary>Takes the removed widgets out of the field tree, and each field that has no kid left.</summary>
+    private static void Prune(PdfArray fields, HashSet<PdfDictionary> removed, HashSet<PdfDictionary> seen, int depth)
+    {
+        for (int i = fields.Count - 1; i >= 0; i--)
+        {
+            if (fields.Get(i) is not PdfDictionary field)
+            {
+                continue;
+            }
+
+            if (removed.Contains(field))
+            {
+                fields.RemoveAt(i);
+            }
+            else if (depth < PdfForm.MaxDepth && seen.Add(field) && field.Get<PdfArray>("Kids") is { Count: > 0 } kids)
+            {
+                Prune(kids, removed, seen, depth + 1);
+                if (kids.Count == 0)
+                {
+                    fields.RemoveAt(i);
+                }
             }
         }
     }
@@ -636,9 +785,102 @@ internal sealed class PdfXRules
             Issue("Actions", "the document has additional actions; they are removed", () => catalog.Remove("AA"));
         }
 
-        if (catalog.Get("OpenAction")?.Resolve() is PdfDictionary open && open.GetName("S")?.Value is "JavaScript" or "Launch")
+        Action(catalog, "OpenAction", "the document runs an action when it opens", null);
+        for (int i = 0; i < document.Pages.Count; i++)
         {
-            Issue("Actions", "the document runs an action when it opens; it is removed", () => catalog.Remove("OpenAction"));
+            PdfPage page = document.Pages[i];
+            if (page.Dictionary.ContainsKey("AA"))
+            {
+                Issue("Actions", "the page has additional actions; they are removed", () => page.Dictionary.Remove("AA"), i + 1);
+            }
+
+            foreach (PdfAnnotation annotation in page.Annotations)
+            {
+                EventActions(annotation.Dictionary, "an annotation", i + 1);
+            }
+        }
+
+        if (catalog.Get<PdfDictionary>("AcroForm")?.Get<PdfArray>("Fields") is not PdfArray fields)
+        {
+            return;
+        }
+
+        Stack<PdfDictionary> pending = new(Enumerable.Range(0, fields.Count).Select(fields.Get<PdfDictionary>).OfType<PdfDictionary>());
+        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+        while (pending.TryPop(out PdfDictionary? field))
+        {
+            if (!seen.Add(field))
+            {
+                continue;
+            }
+
+            EventActions(field, "a form field", null);
+            PdfArray? kids = field.Get<PdfArray>("Kids");
+            for (int k = 0; k < kids?.Count; k++)
+            {
+                if (kids.Get(k) is PdfDictionary kid)
+                {
+                    pending.Push(kid);
+                }
+            }
+        }
+    }
+
+    /// <summary>The additional actions of an annotation or field, and the scripts and launches of its action.</summary>
+    private void EventActions(PdfDictionary holder, string what, int? page)
+    {
+        // A widget that is its own field is come across twice, and reported once: the first look removes, the check does not repeat.
+        if (holder.ContainsKey("AA") && reported.Add((holder, "AA")))
+        {
+            Issue("Actions", $"{what} has additional actions; they are removed", () => holder.Remove("AA"), page);
+        }
+
+        Action(holder, "A", $"{what} runs a script or starts a program", page);
+    }
+
+    /// <summary>
+    /// The action under <paramref name="key"/> and those chained to it by /Next: a script or launch first removes the entry,
+    /// one further down the chain removes the chain after the first action.
+    /// </summary>
+    private void Action(PdfDictionary holder, string key, string what, int? page)
+    {
+        if (holder.Get(key)?.Resolve() is not PdfDictionary first || reported.Contains((holder, key)))
+        {
+            return;
+        }
+
+        static bool Forbidden(PdfDictionary action) => action.GetName("S")?.Value is "JavaScript" or "Launch";
+        if (Forbidden(first))
+        {
+            reported.Add((holder, key));
+            Issue("Actions", $"{what}; it is removed", () => holder.Remove(key), page);
+            return;
+        }
+
+        Stack<PdfObject?> pending = new([first.Get("Next")]);
+        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance) { first };
+        while (pending.TryPop(out PdfObject? next))
+        {
+            switch (next?.Resolve())
+            {
+                case PdfArray several:
+                    for (int i = 0; i < several.Count; i++)
+                    {
+                        pending.Push(several[i]);
+                    }
+
+                    break;
+                case PdfDictionary action when seen.Add(action):
+                    if (Forbidden(action))
+                    {
+                        reported.Add((holder, key));
+                        Issue("Actions", $"{what} after another action; the actions chained to the first are removed", () => first.Remove("Next"), page);
+                        return;
+                    }
+
+                    pending.Push(action.Get("Next"));
+                    break;
+            }
         }
     }
 

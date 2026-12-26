@@ -69,6 +69,15 @@ internal sealed class MarkdownReader
     /// <summary>Set after a task list's check box, so the space Markdig leaves before the item's text is not doubled.</summary>
     private bool afterTaskBox;
 
+    /// <summary>The task list mark the list paragraph made a check box for, which its text then leaves out.</summary>
+    private TaskList? boxed;
+
+    /// <summary>Notes referred to only from other notes, which follow the note referring to them in the body.</summary>
+    private readonly Queue<MdFootnote> notesFromNotes = new();
+
+    /// <summary>The notes referred to from the body, and those queued from notes; null when the file has no notes.</summary>
+    private HashSet<MdFootnote>? placedNotes;
+
     /// <summary>Checked before each block.</summary>
     private readonly CancellationToken cancellation;
 
@@ -95,10 +104,78 @@ internal sealed class MarkdownReader
             reader.ReadFrontMatter(front.Lines.ToString());
         }
 
+        reader.FindNotes(syntax);
         Section section = document.AddSection();
         reader.AddBlocks(syntax, new Context(section.Body, 0, null, 0, null, []));
         reader.FlushRun();
         return document;
+    }
+
+    /// <summary>
+    /// Which notes the body refers to, outside the notes themselves; asked only when a note refers to a note, as few do.
+    /// </summary>
+    private void FindNotes(MarkdownDocument syntax)
+    {
+        foreach (Markdig.Syntax.Block block in syntax)
+        {
+            if (block is FootnoteGroup notes && References(notes, null))
+            {
+                placedNotes = [];
+                foreach (Markdig.Syntax.Block other in syntax)
+                {
+                    if (other is not FootnoteGroup)
+                    {
+                        References(other, placedNotes);
+                    }
+                }
+
+                return;
+            }
+        }
+    }
+
+    /// <summary>Whether the blocks refer to a note, adding each one referred to into <paramref name="found"/>.</summary>
+    private static bool References(Markdig.Syntax.Block root, HashSet<MdFootnote>? found)
+    {
+        bool any = false;
+        Stack<Markdig.Syntax.Block> blocks = new();
+        blocks.Push(root);
+        while (blocks.TryPop(out Markdig.Syntax.Block? block))
+        {
+            if (block is ContainerBlock container)
+            {
+                foreach (Markdig.Syntax.Block child in container)
+                {
+                    blocks.Push(child);
+                }
+            }
+            else if (block is LeafBlock { Inline: { } inline })
+            {
+                for (Markdig.Syntax.Inlines.Inline? at = inline.FirstChild; at is not null;)
+                {
+                    if (at is FootnoteLink { IsBackLink: false } reference)
+                    {
+                        any = true;
+                        found?.Add(reference.Footnote);
+                    }
+
+                    if (at is ContainerInline { FirstChild: { } first })
+                    {
+                        at = first;
+                        continue;
+                    }
+
+                    while (at.NextSibling is null && at.Parent is { } parent && parent != inline)
+                    {
+                        at = parent;
+                    }
+
+                    at = at.NextSibling;
+                }
+            }
+        }
+
+        return any;
     }
 
     /// <summary>Where blocks go: the container, the block quote depth, the list and level they are in, the extra indent.</summary>
@@ -279,7 +356,8 @@ internal sealed class MarkdownReader
             {
                 if (first && child is ParagraphBlock p)
                 {
-                    Paragraph paragraph = ListParagraph(context, state, level, mdList, p.Inline?.FirstChild is TaskList task ? task.Checked : null, inner.Frames);
+                    boxed = p.Inline?.FirstChild as TaskList;
+                    Paragraph paragraph = ListParagraph(context, state, level, mdList, boxed?.Checked, inner.Frames);
                     AddInlines(paragraph, p.Inline);
                 }
                 else if (first)
@@ -294,10 +372,14 @@ internal sealed class MarkdownReader
                     int before = inner.Container.Blocks.Count;
                     AddBlock(child, inner);
                     MarkFrames(inner, before);
-                    foreach (Paragraph added in inner.Container.Blocks.Skip(before).OfType<Paragraph>().Where(x => x.Format.List is null))
+                    // By index: the collection is not a list, so skipping would walk it from its start each time.
+                    for (int i = before; i < inner.Container.Blocks.Count; i++)
                     {
-                        added.Style ??= (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.ListParagraph);
-                        added.Format.ContextualSpacing = mdList.IsLoose ? false : null;
+                        if (inner.Container.Blocks[i] is Paragraph { Format.List: null } added)
+                        {
+                            added.Style ??= (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.ListParagraph);
+                            added.Format.ContextualSpacing = mdList.IsLoose ? false : null;
+                        }
                     }
                 }
 
@@ -503,9 +585,12 @@ internal sealed class MarkdownReader
                 case CodeInline code:
                     AppendRun(target, code.Content, format, (CharacterStyle)document.Styles.AddBuiltIn(BuiltInStyle.HtmlCode));
                     break;
-                case TaskList:
+                case TaskList task when ReferenceEquals(task, boxed):
                     // The list paragraph already holds the check box.
                     afterTaskBox = true;
+                    break;
+                case TaskList task:
+                    AppendRun(target, task.Checked ? "[x]" : "[ ]", format, style);
                     break;
                 case EmphasisInline { DelimiterChar: '~' } strike:
                     AddInlines(target, strike, With(format, f => f.Strikethrough = true), style);
@@ -550,7 +635,13 @@ internal sealed class MarkdownReader
                 case FootnoteLink { IsBackLink: true }:
                     break;
                 case FootnoteLink reference when notesInProgress > 0:
-                    // Notes cannot hold notes (as in Word): a reference inside a note stays as its number, superscript.
+                    // Notes cannot hold notes (as in Word): a reference inside a note stays as its number, superscript. A
+                    // note nothing else refers to follows the referring note in the body, so that its text is kept.
+                    if (placedNotes?.Add(reference.Footnote) == true)
+                    {
+                        notesFromNotes.Enqueue(reference.Footnote);
+                    }
+
                     AppendRun(target, reference.Footnote.Order.ToString(CultureInfo.InvariantCulture), With(format, f => f.VerticalPosition = VerticalTextPosition.Superscript), style);
                     break;
                 case FootnoteLink reference:
@@ -627,6 +718,14 @@ internal sealed class MarkdownReader
         }
 
         target.Add(note);
+        if (notesInProgress == 0 && notesFromNotes.Count > 0)
+        {
+            // Adding one may queue more; the outermost call takes them all.
+            while (notesFromNotes.TryDequeue(out MdFootnote? next))
+            {
+                AddFootnote(target, next);
+            }
+        }
     }
 
     /// <summary>The text of an image's description, as its alt attribute: markup dropped.</summary>

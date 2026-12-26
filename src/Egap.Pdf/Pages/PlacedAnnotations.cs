@@ -25,15 +25,19 @@ internal static class PlacedAnnotations
 
             HashSet<PdfDictionary> claimed = new(ReferenceEqualityComparer.Instance);
             List<PdfAnnotation> added = [];
+
+            // A widget an earlier call or import put on a page is left there: a page's fields come along once.
+            HashSet<PdfReference>? attached = null;
             foreach (PdfPagePlacement placement in group)
             {
                 foreach (PdfAnnotation annotation in placement.Source.Annotations)
                 {
                     if (annotation is PdfWidgetAnnotation && placement.FormFields && annotation.Reference is PdfReference reference
                         && claimed.Add(annotation.Dictionary) && copier.Copy(reference) is PdfReference copied
-                        && target.Objects[copied] is PdfDictionary widget)
+                        && target.Objects[copied] is PdfDictionary widget && (attached ??= Attached(target)).Add(copied))
                     {
                         Place(widget, placement);
+                        Turn(target, copier, annotation.Dictionary, widget, placement.Matrix);
                         Attach(placement.Target, copied);
                         added.Add(PdfAnnotation.FromDictionary(widget, copied, target));
                         widgets++;
@@ -62,29 +66,41 @@ internal static class PlacedAnnotations
         link.Remove("P");
         link.Remove("Popup");
         link.Remove("StructParent");
+        // A destination is set after copying: its page is the target's, not one of the source's to be copied.
+        PdfArray? direct = null, gone = null;
         if (link.Get("Dest") is PdfObject dest)
         {
-            if (Destination(source, dest, placements) is not PdfArray moved)
+            if ((direct = Destination(source, dest, placements)) is null)
             {
                 return null;
             }
 
-            link["Dest"] = moved;
+            link.Remove("Dest");
         }
         else if (link.Get<PdfDictionary>("A") is PdfDictionary action && action.GetName("S")?.Value == "GoTo")
         {
-            if (Destination(source, action["D"], placements) is not PdfArray moved)
+            if ((gone = Destination(source, action["D"], placements)) is null)
             {
                 return null;
             }
 
             PdfDictionary goTo = action.Clone();
-            goTo["D"] = moved;
+            goTo.Remove("D");
             goTo.Remove("Next");
             link["A"] = goTo;
         }
 
         PdfDictionary copy = (PdfDictionary)copier.Copy(link);
+        if (direct is not null)
+        {
+            copy["Dest"] = direct;
+        }
+
+        if (gone is not null)
+        {
+            copy.Get<PdfDictionary>("A")!["D"] = gone;
+        }
+
         Place(copy, placement);
         if (copy.Get<PdfArray>("QuadPoints") is PdfArray quads)
         {
@@ -103,8 +119,8 @@ internal static class PlacedAnnotations
     }
 
     /// <summary>
-    /// A destination in the source moved to the target page where its page is placed first, as an array whose page is the
-    /// source page's reference (the copier maps it); null when it names no page that is placed.
+    /// A destination in the source moved to the target page where its page is placed first; null when it names no page that
+    /// is placed.
     /// </summary>
     private static PdfArray? Destination(PdfDocument source, PdfObject? value, IEnumerable<PdfPagePlacement> placements)
     {
@@ -125,7 +141,9 @@ internal static class PlacedAnnotations
             Right = destination.Right is null ? null : bottomRight?.X,
             Bottom = destination.Bottom is null ? null : bottomRight?.Y,
         };
-        return moved.ToArray();
+        PdfArray array = moved.ToArray();
+        array[0] = placed.Target.Reference!;
+        return array;
     }
 
     /// <summary>The annotation's rectangle moved by the placement, and its page set to the target.</summary>
@@ -136,6 +154,104 @@ internal static class PlacedAnnotations
         {
             annotation["Rect"] = placement.Matrix.Transform(rectangle.Normalize()).Normalize().ToArray();
         }
+    }
+
+    /// <summary>The annotations already on the document's pages.</summary>
+    private static HashSet<PdfReference> Attached(PdfDocument target)
+    {
+        HashSet<PdfReference> attached = [];
+        foreach (PdfPage page in target.Pages)
+        {
+            if (page.Dictionary.Get<PdfArray>("Annots") is PdfArray annots)
+            {
+                for (int i = 0; i < annots.Count; i++)
+                {
+                    if (annots[i] is PdfReference reference)
+                    {
+                        attached.Add(reference);
+                    }
+                }
+            }
+        }
+
+        return attached;
+    }
+
+    /// <summary>
+    /// A widget placed turned by quarters turns with its page: its appearance streams get the turn in their /Matrix, in copies
+    /// of their own, and /MK /R says how it now stands, for when it is drawn again.
+    /// </summary>
+    private static void Turn(PdfDocument target, ObjectCopier copier, PdfDictionary original, PdfDictionary widget, PdfMatrix placement)
+    {
+        double scale = Math.Max(Math.Abs(placement.A), Math.Max(Math.Abs(placement.B), Math.Max(Math.Abs(placement.C), Math.Abs(placement.D))));
+        bool Zero(double value) => Math.Abs(value) <= scale * 1e-6;
+        (int Degrees, PdfMatrix By)? turn = placement switch
+        {
+            _ when Zero(placement.B) && Zero(placement.C) && placement.A > 0 && placement.D > 0 => (0, PdfMatrix.Identity),
+            _ when Zero(placement.B) && Zero(placement.C) && placement.A < 0 && placement.D < 0 => (180, new PdfMatrix(-1, 0, 0, -1, 0, 0)),
+            _ when Zero(placement.A) && Zero(placement.D) && placement.B > 0 && placement.C < 0 => (90, new PdfMatrix(0, 1, -1, 0, 0, 0)),
+            _ when Zero(placement.A) && Zero(placement.D) && placement.B < 0 && placement.C > 0 => (270, new PdfMatrix(0, -1, 1, 0, 0, 0)),
+            _ => null,
+        };
+        if (turn is not (int degrees, PdfMatrix by))
+        {
+            target.Log.Add(PdfWarningCode.AppearanceNotDrawn, "A field placed skewed, mirrored or turned by other than quarters keeps the appearance it had.");
+            return;
+        }
+
+        if (degrees == 0)
+        {
+            return;
+        }
+
+        PdfDictionary marks = widget.Get<PdfDictionary>("MK")?.Clone() ?? [];
+        long rotation = (((original.Get<PdfDictionary>("MK")?.GetInt("R") ?? 0) + degrees) % 360 + 360) % 360;
+        marks["R"] = new PdfInteger(rotation);
+        widget["MK"] = marks;
+        if (original.Get<PdfDictionary>("AP") is not PdfDictionary appearances)
+        {
+            return;
+        }
+
+        PdfObject? Turned(PdfObject value)
+        {
+            if (value.Resolve() is not PdfStream stream || copier.Copy(value) is not PdfObject brought || brought.Resolve() is not PdfStream copied)
+            {
+                return null;
+            }
+
+            PdfMatrix own = stream.Dictionary.Get<PdfArray>("Matrix") is { Count: 6 } m
+                ? new(m.GetNumber(0) ?? 1, m.GetNumber(1) ?? 0, m.GetNumber(2) ?? 0, m.GetNumber(3) ?? 1, m.GetNumber(4) ?? 0, m.GetNumber(5) ?? 0)
+                : PdfMatrix.Identity;
+            PdfMatrix matrix = own * by;
+            PdfStream turned = new(copied.Dictionary.Clone(), copied.Data) { Origin = copied.Origin };
+            turned.Dictionary["Matrix"] = new PdfArray([new PdfReal(matrix.A), new PdfReal(matrix.B), new PdfReal(matrix.C), new PdfReal(matrix.D), new PdfReal(matrix.E), new PdfReal(matrix.F)]);
+            return target.Objects.Add(turned);
+        }
+
+        PdfDictionary made = [];
+        foreach ((PdfName kind, PdfObject value) in appearances.Entries)
+        {
+            if (value.Resolve() is PdfDictionary states)
+            {
+                PdfDictionary each = [];
+                foreach ((PdfName state, PdfObject stream) in states.Entries)
+                {
+                    if (Turned(stream) is PdfObject turned)
+                    {
+                        each[state] = turned;
+                    }
+                }
+
+                made[kind] = each;
+            }
+            else if (Turned(value) is PdfObject turned)
+            {
+                made[kind] = turned;
+            }
+        }
+
+        widget["AP"] = made;
     }
 
     private static void Attach(PdfPage page, PdfReference annotation)

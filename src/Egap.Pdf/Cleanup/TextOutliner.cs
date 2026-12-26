@@ -23,6 +23,9 @@ internal sealed class TextOutliner
 
     /// <summary>The text render mode each form is first drawn in, which its text inherits (text state is graphics state).</summary>
     private readonly Dictionary<PdfStream, int> formModes = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The resources of the content that first draws each form, which one without its own takes its names from.</summary>
+    private readonly Dictionary<PdfStream, PdfDictionary> formResources = new(ReferenceEqualityComparer.Instance);
     private int glyphs;
 
     private TextOutliner(PdfDocument document)
@@ -65,7 +68,7 @@ internal sealed class TextOutliner
                 };
                 foreach (PdfStream stream in streams)
                 {
-                    outliner.Form(stream, 0, 0);
+                    outliner.Form(stream, 0, 0, page.Resources);
                 }
             }
         }
@@ -85,18 +88,18 @@ internal sealed class TextOutliner
         {
             if (form.Dictionary.GetName("Subtype")?.Value == "Form")
             {
-                Form(form, formModes.GetValueOrDefault(form), depth + 1);
+                Form(form, formModes.GetValueOrDefault(form), depth + 1, resources);
             }
         }
 
         foreach (PdfStream pattern in (resources.Get<PdfDictionary>("Pattern")?.Entries ?? []).Select(e => e.Value.Resolve()).OfType<PdfStream>().ToList())
         {
-            Form(pattern, 0, depth + 1);
+            Form(pattern, 0, depth + 1, resources);
         }
     }
 
     /// <summary>A form's content, its text drawn as outlines; <paramref name="mode"/> is the text render mode its callers draw it in.</summary>
-    private void Form(PdfStream form, int mode, int depth)
+    private void Form(PdfStream form, int mode, int depth, PdfDictionary? inherited)
     {
         // As deep as content is walked and drawn; the check also bounds the recursion.
         if (depth > document.Options.MaxNestingDepth)
@@ -110,7 +113,7 @@ internal sealed class TextOutliner
             return;
         }
 
-        PdfDictionary resources = form.Dictionary.Get<PdfDictionary>("Resources") ?? [];
+        PdfDictionary resources = form.Dictionary.Get<PdfDictionary>("Resources") ?? formResources.GetValueOrDefault(form) ?? inherited ?? [];
         PdfContent? content;
         try
         {
@@ -140,6 +143,11 @@ internal sealed class TextOutliner
     {
         Recorder recorder = new(inheritedMode);
         recorder.Walk(content, resources, PdfMatrix.Identity, document.Options);
+        foreach ((PdfStream form, PdfDictionary drawing) in recorder.FormResources)
+        {
+            formResources.TryAdd(form, drawing);
+        }
+
         foreach ((PdfStream form, int mode) in recorder.FormModes)
         {
             formModes.TryAdd(form, mode);
@@ -224,7 +232,8 @@ internal sealed class TextOutliner
                 }
             }
 
-            foreach ((PdfReference form, PdfMatrix matrix) in forms)
+            // Modes 3 and 7 show nothing: their Type 3 glyphs are not drawn.
+            foreach ((PdfReference form, PdfMatrix matrix) in mode is 3 or 7 ? [] : forms)
             {
                 PdfName name = Name(resources, form);
                 result.Add(new PdfOperation("q", []));
@@ -348,21 +357,19 @@ internal sealed class TextOutliner
 
         // d0 and d1 belong to a glyph procedure only; the form draws what follows them.
         PdfContent drawing = [.. PdfContent.Read(procedure).Where(op => op.Operator is not ("d0" or "d1"))];
-        PdfRectangle box = reader.BoundingBox;
+        // Text is not clipped to the font's box, which many fonts give too small: the form's box holds a hundred text units.
+        PdfMatrix unit = reader.FontMatrix;
+        double scale = Math.Max(Math.Max(Math.Abs(unit.A), Math.Abs(unit.B)), Math.Max(Math.Abs(unit.C), Math.Abs(unit.D)));
+        double reach = scale > 0 ? Math.Clamp(100 / scale, 100_000, 1e9) : 100_000;
         PdfStream form = new(new PdfDictionary
         {
             ["Type"] = PdfName.Get("XObject"),
             ["Subtype"] = PdfName.Get("Form"),
-            ["BBox"] = new PdfArray { new PdfReal(box.Left), new PdfReal(box.Bottom), new PdfReal(box.Right), new PdfReal(box.Top) },
+            ["BBox"] = new PdfArray { new PdfReal(-reach), new PdfReal(-reach), new PdfReal(reach), new PdfReal(reach) },
         });
         if ((font.Get<PdfDictionary>("Resources") ?? pageResources) is PdfDictionary own)
         {
             form.Dictionary["Resources"] = own.Clone();
-        }
-
-        if (box.IsEmpty)
-        {
-            form.Dictionary["BBox"] = new PdfArray { new PdfInteger(-100000), new PdfInteger(-100000), new PdfInteger(100000), new PdfInteger(100000) };
         }
 
         form.SetDecodedBytes(drawing.ToBytes());
@@ -408,6 +415,8 @@ internal sealed class TextOutliner
         /// <summary>The text render mode each form is drawn in.</summary>
         public Dictionary<PdfStream, int> FormModes { get; } = new(ReferenceEqualityComparer.Instance);
 
+        public Dictionary<PdfStream, PdfDictionary> FormResources { get; } = new(ReferenceEqualityComparer.Instance);
+
         private int Mode => modeSet ? State.TextRenderMode : inheritedMode;
 
         protected override void OnOperation(PdfOperation operation)
@@ -437,6 +446,11 @@ internal sealed class TextOutliner
         protected override bool OnBeginForm(PdfStream form, PdfName name)
         {
             FormModes.TryAdd(form, Mode);
+            if (Resources is PdfDictionary drawing)
+            {
+                FormResources.TryAdd(form, drawing);
+            }
+
             return false;
         }
 

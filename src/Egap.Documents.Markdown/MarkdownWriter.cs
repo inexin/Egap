@@ -15,6 +15,12 @@ internal sealed class MarkdownWriter
         "Consolas", "Courier New", "Courier", "Cascadia Code", "Cascadia Mono", "Lucida Console", "Menlo", "Monaco", "Liberation Mono", "DejaVu Sans Mono",
     };
 
+    /// <summary>The most block quotes inside each other that a paragraph's indent is written as.</summary>
+    private const int MaxQuoteDepth = 32;
+
+    /// <summary>The most columns a table's merged cells are written out to.</summary>
+    private const int MaxSpannedColumns = 256;
+
     private readonly Document document;
     private readonly MarkdownSaveOptions options;
     private readonly WarningCollector warnings = new();
@@ -128,6 +134,12 @@ internal sealed class MarkdownWriter
             return;
         }
 
+        // A "---" on the file's first line would open YAML front matter.
+        if (output.Length == 0 && lines[0] == "---")
+        {
+            lines[0] = "***";
+        }
+
         if (output.Length > 0 && !(output.Length >= 2 && output[^1] == '\n' && output[^2] == '\n'))
         {
             output.Append('\n');
@@ -167,6 +179,11 @@ internal sealed class MarkdownWriter
         for (int i = 0; i < list.Count; i++)
         {
             Block block = list[i];
+            if (block is Paragraph gone && IsGone(gone))
+            {
+                continue;
+            }
+
             switch (block)
             {
                 case Paragraph paragraph when IsCode(paragraph):
@@ -174,7 +191,11 @@ internal sealed class MarkdownWriter
                         List<Paragraph> run = [paragraph];
                         while (i + 1 < list.Count && list[i + 1] is Paragraph next && IsCode(next) && next.Extensions.Get<MarkdownExtension>(MarkdownExtension.Format) is null)
                         {
-                            run.Add(next);
+                            if (!IsGone(next))
+                            {
+                                run.Add(next);
+                            }
+
                             i++;
                         }
 
@@ -220,7 +241,10 @@ internal sealed class MarkdownWriter
                     {
                         List<string> rows = [];
                         WriteTable(table, rows);
-                        collected.Add(new OutBlock(FramesOf(table, state), "table", rows));
+                        if (rows.Count > 0)
+                        {
+                            collected.Add(new OutBlock(FramesOf(table, state), "table", rows));
+                        }
                         break;
                     }
 
@@ -256,6 +280,67 @@ internal sealed class MarkdownWriter
             }
         }
     }
+
+    /// <summary>
+    /// Whether a paragraph is not in the text written: deleted as a tracked change with all it holds, in the final view, or
+    /// hidden with all it holds.
+    /// </summary>
+    private bool IsGone(Paragraph paragraph)
+    {
+        bool deleted = options.RevisionView == RevisionView.Final && paragraph.MarkRevision is { Removes: true };
+        bool hidden = paragraph.MarkFormat.Hidden == true;
+        if ((!deleted && !hidden) || !HoldsNothingShown(paragraph.Inlines))
+        {
+            return false;
+        }
+
+        if (deleted)
+        {
+            warnings.Add(ConversionWarningKind.ChangesAccepted, "tracked changes, written as if accepted");
+        }
+        else
+        {
+            warnings.Add(ConversionWarningKind.FormattingDropped, "hidden text, left out");
+        }
+
+        return true;
+    }
+
+    private bool HoldsNothingShown(NodeCollection<Inline> inlines)
+    {
+        foreach (Inline inline in inlines)
+        {
+            bool nothing = (options.RevisionView == RevisionView.Final && inline.Revision is { Removes: true }) || inline switch
+            {
+                Run run => run.Text.Length == 0 || IsHidden(run),
+                Hyperlink link => HoldsNothingShown(link.Inlines),
+                BookmarkStart or BookmarkEnd or CommentRangeStart or CommentRangeEnd => true,
+                _ => false,
+            };
+            if (!nothing)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a run is hidden text, as formatting resolves it. The formatting is resolved only when a style or the defaults
+    /// say anything of hiding, as in most documents none does.
+    /// </summary>
+    private bool IsHidden(Run run) => run.Format.Hidden ?? (StylesHide() && run.GetEffectiveFormat().Hidden);
+
+    private bool? stylesHide;
+
+    private bool StylesHide() => stylesHide ??= document.Styles.DefaultRunFormat.Hidden is not null || document.Styles.Any(style => style switch
+    {
+        ParagraphStyle paragraph => paragraph.RunFormat.Hidden is not null,
+        CharacterStyle character => character.RunFormat.Hidden is not null,
+        TableStyle table => table.RunFormat.Hidden is not null || Enum.GetValues<TableStyleRegion>().Any(r => table[r].RunFormat.Hidden is not null),
+        _ => false,
+    });
 
     /// <summary>
     /// The text boxes of the paragraph just collected, as blocks after it: each as plain blocks, or as a block quote when the
@@ -324,14 +409,15 @@ internal sealed class MarkdownWriter
             return null;
         }
 
-        static string Encode(string text) => System.Net.WebUtility.HtmlEncode(text);
+        // A line break as a character reference: a blank line would end the HTML block, and Markdown would show the rest.
+        static string Encode(string text) => System.Net.WebUtility.HtmlEncode(text).ReplaceLineEndings("&#10;");
         string img = $"<img src=\"{Encode(url)}\" alt=\"{Encode(picture.Description ?? "")}\">";
         string figcaption = $"<figcaption>{Encode(caption.GetText().Trim())}</figcaption>";
         List<string> lines = ["<figure>", .. caption == first ? (string[])[figcaption, img] : [img, figcaption], "</figure>"];
         return (lines, i + 1);
     }
 
-    private static IReadOnlyList<MarkdownFrame> FramesOf(Block block, FrameState state, bool heading = false)
+    private IReadOnlyList<MarkdownFrame> FramesOf(Block block, FrameState state, bool heading = false)
     {
         if (block.Extensions.Get<MarkdownExtension>(MarkdownExtension.Format) is { } extension)
         {
@@ -454,13 +540,16 @@ internal sealed class MarkdownWriter
                     {
                         bool sibling = common == k && open.Count > k && open[k].Kind == 'I' && open[k].List == frames[k].List;
                         bool firstNested = common == k && open.Count == k && k > 0 && frames[k - 1].Kind == 'I';
+                        // Only a list that starts at 1 with text on its first line can follow text without a blank line.
+                        bool interrupts = block.Lines.Count > 0 && frames[k].Marker is not [.., '.' or ')'] or ['1', _];
                         blank = sibling ? !frames[k].Tight
-                            : firstNested ? shared >= 0 && !frames[shared].Tight
+                            : firstNested ? (shared >= 0 && !frames[shared].Tight) || (!interrupts && previous.Lines.Count > 0 && previous.Kind is "item" or "p")
                             : true;
                     }
                     else
                     {
-                        blank = !frames[k].Tight || (previous.Kind == "p" && block.Kind is "p" or "item");
+                        blank = !frames[k].Tight || (previous.Kind == "p" && block.Kind is "p" or "item")
+                            || (previous.Kind == "item" && previous.Lines.Count > 0 && block.Kind == "p");
                     }
                 }
 
@@ -509,7 +598,13 @@ internal sealed class MarkdownWriter
                 string prefix = Prefix(frames, markerFrom, j == 0, markers);
 
                 // A rule on the marker line is written with underscores, so "- ---" is not read as a rule of its own.
-                string line = joins && j == 0 && block.Kind == "hr" ? "___" : block.Lines[j];
+                string line = block.Lines[j];
+                if (block.Kind == "hr" && j == 0)
+                {
+                    // A "---" right under text would make that text a heading.
+                    line = joins ? "___" : previous?.Kind is "item" or "p" && lines.Count > 0 && lines[^1].Trim(' ', '>').Length > 0 ? "***" : line;
+                }
+
                 lines.Add(line.Length == 0 ? prefix.TrimEnd() : prefix + line);
             }
 
@@ -558,7 +653,8 @@ internal sealed class MarkdownWriter
             return 0;
         }
 
-        return Math.Max(1, (int)Math.Round(paragraph.GetEffectiveFormat().LeftIndent / 36));
+        // The indent is the file's to set, so the depth it stands for is bounded.
+        return (int)Math.Clamp(Math.Round(paragraph.GetEffectiveFormat().LeftIndent / 36), 1, MaxQuoteDepth);
     }
 
     private static bool IsCode(Paragraph paragraph)
@@ -571,7 +667,7 @@ internal sealed class MarkdownWriter
         return paragraph.ListLabel is null && paragraph.Style is { } style && style.BasedOnChain().Any(s => s.Id is "HTMLPreformatted" or "HTMLPreformattedChar" or "SourceCode" or "Code");
     }
 
-    private static string Marker(Paragraph paragraph, ListLabel label)
+    private string Marker(Paragraph paragraph, ListLabel label)
     {
         if (label.Format.NumberStyle == NumberStyle.Bullet)
         {
@@ -579,9 +675,15 @@ internal sealed class MarkdownWriter
             return bullet.ToString();
         }
 
-        string text = label.Text.TrimEnd('.', ')');
+        // The number is the list's count at this level, whatever the label makes of it; Markdown has only "3." and "3)".
+        string number = Math.Clamp(label.Value, 0, 999_999_999).ToString(CultureInfo.InvariantCulture);
+        if (!label.Text.AsSpan().TrimEnd(".)").SequenceEqual(number))
+        {
+            warnings.Add(ConversionWarningKind.FormattingDropped, "list labels, written as plain numbers");
+        }
+
         char delimiter = paragraph.Extensions.Get<MarkdownExtension>(MarkdownExtension.Format)?.Marker is ')' ? ')' : '.';
-        return (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number) ? Math.Min(number, 999_999_999) : 1).ToString(CultureInfo.InvariantCulture) + delimiter;
+        return number + delimiter;
     }
 
     private List<string> ParagraphLines(Paragraph paragraph)
@@ -648,7 +750,7 @@ internal sealed class MarkdownWriter
         return paragraph.Inlines.Count == 0 && paragraph.Format.BorderBottom is { IsVisible: true } && paragraph.Format.BorderTop is null;
     }
 
-    private static void WriteCode(List<Paragraph> paragraphs, List<string> lines, int depth)
+    private void WriteCode(List<Paragraph> paragraphs, List<string> lines, int depth)
     {
         List<string> code = [];
         foreach (Paragraph paragraph in paragraphs)
@@ -658,7 +760,7 @@ internal sealed class MarkdownWriter
             {
                 switch (node)
                 {
-                    case Run run when run.Revision is not { Removes: true }:
+                    case Run run when run.Revision is not { Removes: true } && !IsHidden(run):
                         line.Append(run.Text);
                         break;
                     case Tab:
@@ -690,7 +792,14 @@ internal sealed class MarkdownWriter
         List<ParagraphAlignment?> alignments = [];
         foreach (Row row in table.Rows)
         {
+            if (options.RevisionView == RevisionView.Final && row.Revision is { Removes: true })
+            {
+                warnings.Add(ConversionWarningKind.ChangesAccepted, "tracked changes, written as if accepted");
+                continue;
+            }
+
             List<string> cells = [];
+            Span(cells, row.Format.GridBefore ?? 0);
             foreach (Cell cell in row.Cells)
             {
                 if (cell.Format.GridSpan > 1 || cell.Format.VerticalMerge is VerticalMerge.Restart or VerticalMerge.Continue)
@@ -717,6 +826,9 @@ internal sealed class MarkdownWriter
                 {
                     alignments[column] = cell.Paragraphs.FirstOrDefault()?.Format.Alignment;
                 }
+
+                // A merged cell takes the columns it spans, so the cells after it stay under theirs.
+                Span(cells, (cell.Format.GridSpan ?? 1) - 1);
             }
 
             rows.Add(cells);
@@ -750,6 +862,15 @@ internal sealed class MarkdownWriter
         }
     }
 
+    /// <summary>Empty cells for the grid columns a merged cell or a row's indent takes.</summary>
+    private static void Span(List<string> cells, int columns)
+    {
+        for (int i = 0; i < columns && cells.Count < MaxSpannedColumns; i++)
+        {
+            cells.Add("");
+        }
+    }
+
     /// <summary>A cell's blocks as parts of its one line; a paragraph's text boxes follow it as parts of their own.</summary>
     private void CellParts(NodeCollection<Block> blocks, List<string> parts, bool header)
     {
@@ -757,7 +878,7 @@ internal sealed class MarkdownWriter
         {
             if (block is Paragraph p)
             {
-                parts.Add(CellText(InlineLines(p, task: false, header)));
+                parts.Add(CellText(InlineLines(p, task: false, header, keepLastBreak: true)));
                 if (textBoxes.Count > 0)
                 {
                     TextBoxStory[] boxes = [.. textBoxes];
@@ -805,7 +926,7 @@ internal sealed class MarkdownWriter
     // Inlines.
 
     /// <summary>The paragraph's inlines as Markdown, split into lines at line breaks (each ending with a backslash but the last).</summary>
-    private List<string> InlineLines(Paragraph paragraph, bool task, bool header = false)
+    private List<string> InlineLines(Paragraph paragraph, bool task, bool header = false, bool keepLastBreak = false)
     {
         StringBuilder text = new();
         InlineState state = new() { Outer = (header, false, false) };
@@ -826,6 +947,14 @@ internal sealed class MarkdownWriter
 
         Finish(text, state);
         string result = text.ToString().TrimEnd(' ', '\t');
+
+        // A backslash ending the paragraph is no line break but shows as a backslash, so breaks at the end are left out. An
+        // even number of backslashes before the line feed are the text's own.
+        while (!keepLastBreak && result.EndsWith('\n') && (result.Length - 1 - result.AsSpan(0, result.Length - 1).TrimEnd('\\').Length) % 2 == 1)
+        {
+            result = result[..^2].TrimEnd(' ', '\t');
+        }
+
         if (result.Length == 0)
         {
             return [];
@@ -861,6 +990,8 @@ internal sealed class MarkdownWriter
             text.Append(CloseMark(open));
             openRevision = null;
         }
+
+        state.UseTagsWhereMarkersFail(text);
     }
 
     private string OpenMark(Revision revision)
@@ -923,6 +1054,9 @@ internal sealed class MarkdownWriter
 
         switch (inline)
         {
+            case Run run when IsHidden(run):
+                warnings.Add(ConversionWarningKind.FormattingDropped, "hidden text, left out");
+                break;
             case Run run:
                 WriteText(run, run.Text, text, state);
                 break;
@@ -942,6 +1076,11 @@ internal sealed class MarkdownWriter
                     text.Append(' ');
                 }
 
+                break;
+            case Hyperlink link when link.Inlines.Count > 0 && HoldsNothingShown(link.Inlines):
+                warnings.Add(
+                    link.Inlines.Any(i => i.Revision is { Removes: true }) ? ConversionWarningKind.ChangesAccepted : ConversionWarningKind.FormattingDropped,
+                    link.Inlines.Any(i => i.Revision is { Removes: true }) ? "tracked changes, written as if accepted" : "hidden text, left out");
                 break;
             case Hyperlink link:
                 {
@@ -963,12 +1102,13 @@ internal sealed class MarkdownWriter
                     Finish(inner, innerState);
                     (openRevision, outerRevision) = (savedOpen, savedOuter);
                     string destination = link.Address is { } address ? address + (link.Anchor is { } a ? "#" + a : "") : "#" + link.Anchor;
-                    if (inner.ToString() == Escape(destination, atLineStart: false) && link.Address is not null && link.Tooltip is null && Uri.TryCreate(destination, UriKind.Absolute, out _) && !destination.Contains('>'))
+                    if (inner.ToString() == Escape(destination, atLineStart: false) && link.Address is not null && link.Tooltip is null && IsAutolink(destination))
                     {
                         text.Append('<').Append(destination).Append('>');
                     }
                     else
                     {
+                        EscapeBang(text);
                         text.Append('[').Append(inner).Append("](").Append(Destination(destination)).Append(Title(link.Tooltip)).Append(')');
                     }
 
@@ -1025,6 +1165,7 @@ internal sealed class MarkdownWriter
                 }
 
                 notes.Add(note);
+                EscapeBang(text);
                 text.Append("[^").Append(notes.Count.ToString(CultureInfo.InvariantCulture)).Append(']');
                 break;
             case Comment:
@@ -1063,6 +1204,49 @@ internal sealed class MarkdownWriter
 
                 break;
         }
+    }
+
+    /// <summary>A '!' just before a '[' of the writer's would make what follows an image, so it is escaped.</summary>
+    private static void EscapeBang(StringBuilder text)
+    {
+        if (text.Length == 0 || text[^1] != '!')
+        {
+            return;
+        }
+
+        int backslashes = 0;
+        while (backslashes < text.Length - 1 && text[text.Length - 2 - backslashes] == '\\')
+        {
+            backslashes++;
+        }
+
+        if (backslashes % 2 == 0)
+        {
+            text.Insert(text.Length - 1, '\\');
+        }
+    }
+
+    /// <summary>
+    /// Whether an address can be written as &lt;address&gt;: CommonMark's absolute URI, a scheme of 2 to 32 characters and ':'
+    /// with no spaces, control characters or angle brackets after it.
+    /// </summary>
+    private static bool IsAutolink(string address)
+    {
+        int colon = address.IndexOf(':', StringComparison.Ordinal);
+        if (colon is < 2 or > 32 || !char.IsAsciiLetter(address[0]))
+        {
+            return false;
+        }
+
+        for (int i = 1; i < colon; i++)
+        {
+            if (!char.IsAsciiLetterOrDigit(address[i]) && address[i] is not ('+' or '.' or '-'))
+            {
+                return false;
+            }
+        }
+
+        return !address.AsSpan(colon + 1).ContainsAnyInRange('\0', ' ') && !address.AsSpan().ContainsAny('<', '>');
     }
 
     private void WriteText(Run? run, string value, StringBuilder text, InlineState state)
@@ -1157,7 +1341,10 @@ internal sealed class MarkdownWriter
     /// <summary>The markers open for the text written so far, closed and opened as formatting changes.</summary>
     private sealed class InlineState
     {
-        private readonly List<string> open = [];
+        private readonly List<(string Marker, int At)> open = [];
+
+        /// <summary>The closed pairs of markers that CommonMark may not read as emphasis.</summary>
+        private List<(int Open, int Close, string Marker)>? pairs;
 
         /// <summary>What waits to be written; made only for a paragraph that has any, as most have not.</summary>
         private Deferred? deferred;
@@ -1251,25 +1438,13 @@ internal sealed class MarkdownWriter
         public void Set(StringBuilder text, bool bold, bool italic, bool strike, string leading)
         {
             FlushCode(text);
-            List<string> wanted = [];
-            if (strike && !Outer.Strike)
-            {
-                wanted.Add("~~");
-            }
-
-            if (bold && !Outer.Bold)
-            {
-                wanted.Add("**");
-            }
-
-            if (italic && !Outer.Italic)
-            {
-                wanted.Add("*");
-            }
+            bool wantStrike = strike && !Outer.Strike;
+            bool wantBold = bold && !Outer.Bold;
+            bool wantItalic = italic && !Outer.Italic;
 
             // Keep the open markers that are still wanted (as far as they nest), close the rest, then open what is missing.
             int keep = 0;
-            while (keep < open.Count && wanted.Contains(open[keep]))
+            while (keep < open.Count && open[keep].Marker switch { "~~" => wantStrike, "**" => wantBold, _ => wantItalic })
             {
                 keep++;
             }
@@ -1279,14 +1454,52 @@ internal sealed class MarkdownWriter
             WriteBreak(text);
             text.Append(PendingSpace).Append(leading);
             PendingSpace = "";
-            foreach (string marker in wanted)
+            Open(text, "~~", wantStrike);
+            Open(text, "**", wantBold);
+            Open(text, "*", wantItalic);
+        }
+
+        private void Open(StringBuilder text, string marker, bool wanted)
+        {
+            if (wanted && !IsOpen(marker))
             {
-                if (!open.Contains(marker))
+                open.Add((marker, text.Length));
+                text.Append(marker);
+            }
+        }
+
+        private bool IsOpen(string marker)
+        {
+            foreach ((string at, int _) in open)
+            {
+                if (at == marker)
                 {
-                    text.Append(marker);
-                    open.Add(marker);
+                    return true;
                 }
             }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether the pair about to close at the text's end may fail: its opening marker does, or a space or punctuation
+        /// stands before the closing one, whose other side is not written yet.
+        /// </summary>
+        private static bool MayFail(StringBuilder text, int at, int length)
+        {
+            if (!CanOpen(text, at, length))
+            {
+                return true;
+            }
+
+            int end = text.Length;
+            while (end > 0 && text[end - 1] == text[at] && !Escaped(text, end - 1))
+            {
+                end--;
+            }
+
+            int before = Before(text, end);
+            return IsSpace(before) || IsPunctuation(before);
         }
 
         public void Close(StringBuilder text)
@@ -1298,11 +1511,131 @@ internal sealed class MarkdownWriter
             PendingSpace = "";
         }
 
+        /// <summary>
+        /// Writes a pair of markers as HTML tags where CommonMark would not read them as emphasis: a marker next to punctuation
+        /// or a no-break space with a letter on its other side cannot open or close, as in "**注意：**请阅读". Called once all
+        /// of the text the pairs are in is written.
+        /// </summary>
+        public void UseTagsWhereMarkersFail(StringBuilder text)
+        {
+            if (pairs is null)
+            {
+                return;
+            }
+
+            List<(int At, int Length, string Tag)>? edits = null;
+            foreach ((int start, int end, string marker) in pairs)
+            {
+                if (CanOpen(text, start, marker.Length) && CanClose(text, end, marker.Length))
+                {
+                    continue;
+                }
+
+                string name = marker switch { "**" => "strong", "*" => "em", _ => "del" };
+                (edits ??= []).Add((start, marker.Length, "<" + name + ">"));
+                edits.Add((end, marker.Length, "</" + name + ">"));
+            }
+
+            pairs = null;
+            if (edits is not null)
+            {
+                // From the end, so the places still to be edited do not move.
+                edits.Sort((a, b) => b.At.CompareTo(a.At));
+                foreach ((int at, int length, string tag) in edits)
+                {
+                    text.Remove(at, length).Insert(at, tag);
+                }
+            }
+        }
+
+        /// <summary>CommonMark's left-flanking rule for the whole run of the marker's character around it.</summary>
+        private static bool CanOpen(StringBuilder text, int at, int length)
+        {
+            (int start, int end) = DelimiterRun(text, at, length);
+            (int before, int after) = (Before(text, start), After(text, end));
+            return !IsSpace(after) && (!IsPunctuation(after) || IsSpace(before) || IsStrictPunctuation(before));
+        }
+
+        private static bool CanClose(StringBuilder text, int at, int length)
+        {
+            (int start, int end) = DelimiterRun(text, at, length);
+            (int before, int after) = (Before(text, start), After(text, end));
+            return !IsSpace(before) && (!IsPunctuation(before) || IsSpace(after) || IsStrictPunctuation(after));
+        }
+
+        private static (int Start, int End) DelimiterRun(StringBuilder text, int at, int length)
+        {
+            char c = text[at];
+            int start = at;
+            int end = at + length;
+            while (start > 0 && text[start - 1] == c && !Escaped(text, start - 1))
+            {
+                start--;
+            }
+
+            while (end < text.Length && text[end] == c)
+            {
+                end++;
+            }
+
+            return (start, end);
+        }
+
+        private static bool Escaped(StringBuilder text, int at)
+        {
+            int backslashes = 0;
+            while (at - backslashes > 0 && text[at - 1 - backslashes] == '\\')
+            {
+                backslashes++;
+            }
+
+            return backslashes % 2 == 1;
+        }
+
+        /// <summary>The character before <paramref name="at"/>, or a space at the start of the text.</summary>
+        private static int Before(StringBuilder text, int at)
+        {
+            if (at == 0)
+            {
+                return ' ';
+            }
+
+            char c = text[at - 1];
+            return char.IsLowSurrogate(c) && at > 1 && char.IsHighSurrogate(text[at - 2]) ? char.ConvertToUtf32(text[at - 2], c) : c;
+        }
+
+        private static int After(StringBuilder text, int at)
+        {
+            if (at >= text.Length)
+            {
+                return ' ';
+            }
+
+            char c = text[at];
+            return char.IsHighSurrogate(c) && at + 1 < text.Length && char.IsLowSurrogate(text[at + 1]) ? char.ConvertToUtf32(c, text[at + 1]) : c;
+        }
+
+        private static bool IsSpace(int c) => c <= char.MaxValue && char.IsWhiteSpace((char)c);
+
+        /// <summary>Punctuation to any CommonMark reader: Unicode punctuation and ASCII's.</summary>
+        private static bool IsStrictPunctuation(int c) =>
+            c < 128 ? char.IsPunctuation((char)c) || char.IsSymbol((char)c)
+            : Rune.TryCreate(c, out Rune rune) && Rune.IsPunctuation(rune);
+
+        /// <summary>Punctuation to some reader: later specifications count symbols too.</summary>
+        private static bool IsPunctuation(int c) => Rune.TryCreate(c, out Rune rune) && (Rune.IsPunctuation(rune) || Rune.IsSymbol(rune));
+
         private void CloseTo(StringBuilder text, int keep)
         {
             for (int i = open.Count - 1; i >= keep; i--)
             {
-                text.Append(open[i]);
+                (string marker, int at) = open[i];
+                if (MayFail(text, at, marker.Length))
+                {
+                    (pairs ??= []).Add((at, text.Length, marker));
+                }
+
+                text.Append(marker);
                 open.RemoveAt(i);
             }
         }
@@ -1390,7 +1723,8 @@ internal sealed class MarkdownWriter
 
     private static string Title(string? title)
     {
-        return title is null ? "" : " \"" + title.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+        // A title may run over lines but not hold a blank one, so its line breaks become spaces.
+        return title is null ? "" : " \"" + title.ReplaceLineEndings(" ").Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
     }
 
     private static string Yaml(string value)

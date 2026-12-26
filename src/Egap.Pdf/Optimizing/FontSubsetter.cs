@@ -366,7 +366,8 @@ internal static class FontSubsetter
                 bool widget = annotation.Subtype == "Widget";
                 foreach (PdfStream appearance in Appearances(ap))
                 {
-                    PdfDictionary? resources = appearance.Dictionary.Get<PdfDictionary>("Resources");
+                    // An appearance without resources of its own is drawn with the page's.
+                    PdfDictionary? resources = appearance.Dictionary.Get<PdfDictionary>("Resources") ?? page.Resources;
                     if (widget)
                     {
                         AllFonts(resources, excluded, new(ReferenceEqualityComparer.Instance), 0);
@@ -469,14 +470,14 @@ internal static class FontSubsetter
             {
                 foreach (PdfStream pattern in (resources.Get<PdfDictionary>("Pattern")?.Entries ?? []).Select(e => e.Value.Resolve()).OfType<PdfStream>())
                 {
-                    AllFonts(pattern.Dictionary.Get<PdfDictionary>("Resources"), excluded, new(ReferenceEqualityComparer.Instance), 0);
+                    AllFonts(pattern.Dictionary.Get<PdfDictionary>("Resources") ?? resources, excluded, new(ReferenceEqualityComparer.Instance), 0);
                 }
 
                 foreach (PdfDictionary state in (resources.Get<PdfDictionary>("ExtGState")?.Entries ?? []).Select(e => e.Value.Resolve()).OfType<PdfDictionary>())
                 {
                     if (state.Get<PdfDictionary>("SMask")?.Get("G")?.Resolve() is PdfStream group)
                     {
-                        AllFonts(group.Dictionary.Get<PdfDictionary>("Resources"), excluded, new(ReferenceEqualityComparer.Instance), 0);
+                        AllFonts(group.Dictionary.Get<PdfDictionary>("Resources") ?? resources, excluded, new(ReferenceEqualityComparer.Instance), 0);
                     }
                 }
             }

@@ -27,6 +27,9 @@ namespace Egap.Pdf.Optimizing;
 /// </remarks>
 internal static class ImageRecompressor
 {
+    /// <summary>The longest side a JPEG holds.</summary>
+    internal const int MaxJpegSide = 65535;
+
     /// <summary>Optimizes one surveyed image; the change made, or null when it was left as it was.</summary>
     public static ImageChange? Optimize(PdfDocument document, SurveyedImage surveyed, ImageSettings settings)
     {
@@ -135,6 +138,9 @@ internal static class ImageRecompressor
         {
             jpeg = false;
         }
+
+        // A JPEG's frame header holds 16-bit sizes.
+        jpeg &= width <= MaxJpegSide && height <= MaxJpegSide;
 
         PdfStream? oldMask = surveyed.SoftMask;
         long before = stream.EncodedLength + (oldMask?.EncodedLength ?? 0);

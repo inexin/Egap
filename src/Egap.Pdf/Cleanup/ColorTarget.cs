@@ -140,6 +140,9 @@ internal sealed class IccTarget : ColorTarget
     /// <summary>Whether every colour-managed space is converted, ICC-based CMYK in the target's own profile included (PDF/X-1a).</summary>
     public bool ForceDevice { get; init; }
 
+    /// <summary>Whether a colour key becomes a stencil mask instead of a soft mask.</summary>
+    public bool HardMasks { get; init; }
+
     /// <summary>The widest rule, in points, that black handling treats as thin.</summary>
     public double ThinRuleWidth { get; init; } = 0.5;
 

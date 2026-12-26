@@ -441,13 +441,18 @@ internal sealed partial class MsgReader
                     }
             }
 
-            if (email.HtmlBody is { } html && Linked(html, contentId, location))
+            attachments.Add(result);
+        }
+
+        // What the HTML links to is shown, not attached.
+        if (email.HtmlBody is { } html && attachments.Count > 0)
+        {
+            bool[] linked = LinkedParts.Find(html, [.. attachments.Select(a => (a.ContentId, a.ContentLocation))], limits.Cancellation);
+            List<EmailAttachment> all = attachments;
+            attachments = [];
+            for (int i = 0; i < all.Count; i++)
             {
-                resources.Add(result);
-            }
-            else
-            {
-                attachments.Add(result);
+                (linked[i] ? resources : attachments).Add(all[i]);
             }
         }
 
@@ -456,11 +461,6 @@ internal sealed partial class MsgReader
 
         static string Name(string? name, string fallback) => name is not null && EmailReader.Clean(name) is { Length: > 0 } clean ? clean : fallback;
     }
-
-    private static bool Linked(string html, string? contentId, string? location) =>
-        (contentId is not null && (html.Contains("cid:" + contentId, StringComparison.OrdinalIgnoreCase)
-            || html.Contains("cid:" + Uri.EscapeDataString(contentId), StringComparison.OrdinalIgnoreCase)))
-        || (location is not null && html.Contains(location, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// A storage as a compound file of its own: an embedded message as an MSG file (its property header widened to a top-level

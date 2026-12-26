@@ -41,6 +41,10 @@ Text stamps fill placeholders per page: `{page}`, `{total-pages}` (or `{pages}`)
 and `{file}`, with an optional format such as `{page:000}` or `{date:yyyy-MM-dd}`. `PdfPlaceholders.Fill` fills the same
 names in your own text.
 
+A text stamp without a `Font` is drawn in Helvetica, which has Western European (WinAnsi) characters only and no line
+breaks. Give it a `Font` for anything else, or `Stamp` throws `InvalidOperationException` naming the characters and leaves
+the document as it was. A stamp on a PDF/A file needs a `Font`, and on PDF/A-1 takes no `Layer`.
+
 ```csharp
 using Egap.Pdf;
 
@@ -99,7 +103,8 @@ changes.WriteMarkup("contract-changes.pdf");                      // the new doc
 
 ## Clean-up
 
-`ConvertToGray` turns every colour to gray, `RemoveBlankPages` drops empty pages, `DeskewScannedPages` straightens scans,
+`ConvertToGray` turns every colour to gray, `RemoveBlankPages` drops empty pages (never one with text that shows, or with
+a visible annotation other than a link), `DeskewScannedPages` straightens scans,
 and `ConvertTextToOutlines` turns text into paths so a file shows the same without its fonts.
 
 ## Recipes

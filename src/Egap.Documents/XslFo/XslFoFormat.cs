@@ -16,7 +16,8 @@ public sealed class XslFoLoadOptions
     /// <summary>
     /// Fetches an image the file names, by absolute address, or returns null to leave it out. The reader fetches nothing by
     /// itself: without a resolver only <c>data:</c> addresses are read, and other images are left out with a
-    /// <see cref="ConversionWarningKind.ResourceNotLoaded"/> warning.
+    /// <see cref="ConversionWarningKind.ResourceNotLoaded"/> warning. Loading a file by its path without a resolver reads
+    /// images from the file's folder.
     /// </summary>
     public Func<Uri, byte[]?>? ResourceResolver { get; init; }
 
@@ -52,6 +53,22 @@ public sealed class XslFoLoadOptions
 
     /// <summary>A copy with the load's cancellation token in its limits.</summary>
     internal XslFoLoadOptions WithCancellation(CancellationToken cancellationToken) => !cancellationToken.CanBeCanceled ? this : With(Limits.WithCancellation(cancellationToken));
+
+    /// <summary>A copy that reads from <paramref name="folder"/>, for options that give no resolver of their own.</summary>
+    internal XslFoLoadOptions WithFolder(string folder)
+    {
+        XslFoLoadOptions inFolder = InFolder(folder);
+        return new()
+        {
+            BaseUri = BaseUri ?? inFolder.BaseUri,
+            ResourceResolver = inFolder.ResourceResolver,
+            SourceResolution = SourceResolution,
+            Limits = Limits,
+            Stylesheet = Stylesheet,
+            StylesheetParameters = StylesheetParameters,
+            ApplyStylesheetInstruction = ApplyStylesheetInstruction,
+        };
+    }
 
     /// <summary>A copy with other limits.</summary>
     internal XslFoLoadOptions With(DocumentLimits limits) => new()
@@ -145,7 +162,10 @@ public static class XslFoFormat
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         cancellationToken.ThrowIfCancellationRequested();
-        options ??= XslFoLoadOptions.InFolder(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        string folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        options = options is null ? XslFoLoadOptions.InFolder(folder)
+            : options.ResourceResolver is null ? options.WithFolder(folder)
+            : options;
         Document document = Read(File.ReadAllBytes(path), out warnings, options.WithCancellation(cancellationToken));
         document.FileName = path;
         return document;

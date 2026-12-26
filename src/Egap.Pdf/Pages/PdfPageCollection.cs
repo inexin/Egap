@@ -138,6 +138,19 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
             List<(PdfPageLabelStyle, string?, int)>? labelsBefore = Pages.ImportExtras.LabelsOf(document)
                 ?? (source.Pages.GetLabelRanges().Count > 0 ? [.. Enumerable.Range(1, List.Count).Select(n => (PdfPageLabelStyle.Arabic, (string?)null, n))] : null);
             List<PdfPage> added = new(sourcePages.Count);
+
+            // A page copied within the document stays on the layers it was on: the layers are not copied.
+            if (ReferenceEquals(source, document) && document.Catalog.Get<PdfDictionary>("OCProperties")?.Get<PdfArray>("OCGs") is PdfArray layers)
+            {
+                for (int i = 0; i < layers.Count; i++)
+                {
+                    if (layers[i] is PdfReference layer)
+                    {
+                        copier.MapPage(layer, layer);
+                    }
+                }
+            }
+
             foreach (PdfPage page in sourcePages)
             {
                 PdfPage made = Editor().Insert(index++, []);
@@ -168,6 +181,21 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
                     if (into.Get(key) is null or PdfNull && from.InheritedValue(key) is PdfObject inherited)
                     {
                         into[key] = copier.Copy(inherited);
+                    }
+                }
+
+                // What the source page has from nowhere is its default, not what the target's page tree would give it.
+                foreach (PdfName key in new PdfName[] { "Resources", "MediaBox", "CropBox", "Rotate" })
+                {
+                    if (into.Get(key) is null or PdfNull && added[i].InheritedValue(key) is not null)
+                    {
+                        into[key] = key.Value switch
+                        {
+                            "Resources" => new PdfDictionary(),
+                            "MediaBox" => from.MediaBox.ToArray(),
+                            "CropBox" => from.CropBox.ToArray(),
+                            _ => new PdfInteger(0),
+                        };
                     }
                 }
             }
