@@ -150,9 +150,11 @@ public sealed class MessageContentTests
         static byte[] Listed(double size, string text)
         {
             Document source = new();
-            source.Styles.DefaultParagraphStyle!.RunFormat.Size = size;
+            // A base of the documents' own, which the message has no style like until the first is copied.
+            ParagraphStyle letter = source.Styles.AddParagraphStyle("Letter", "Letter");
+            letter.RunFormat.Size = size;
             ParagraphStyle list = source.Styles.AddParagraphStyle("Listing", "Listing");
-            list.BasedOn = source.Styles.DefaultParagraphStyle;
+            list.BasedOn = letter;
             list.ParagraphFormat.LeftIndent = 36;
             source.AddSection().Body.AddParagraph(text).Style = list;
             return Docx(source);
