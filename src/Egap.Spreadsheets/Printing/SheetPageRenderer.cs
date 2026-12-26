@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Numerics;
 
 using Egami.Drawing;
@@ -7,14 +7,14 @@ using Egami.Fonts.Layout;
 using Egami.Fonts.Shaping;
 using Egami.Pixels;
 
-using Egap.Documents.Charts;
-using Egap.Documents.Layout;
-
 
 namespace Egap.Spreadsheets.Printing;
 
 /// <summary>What one print of a workbook shares: the workbook, its fonts and colours, and the header and footer fields.</summary>
-internal sealed record PrintContext(Workbook Book, SheetFonts Fonts, SheetColors Colors, DateTime Time, string? FilePath);
+internal sealed record PrintContext(Workbook Book, SheetFonts Fonts, SheetColors Colors, DateTime Time, string? FilePath)
+{
+    public PrintCache Cache { get; } = new();
+}
 
 /// <summary>Groups what a page draws into tags, for a tagged PDF; the renderer calls it around each piece.</summary>
 internal interface IPageTagger
@@ -57,6 +57,7 @@ internal sealed partial class SheetPageRenderer
     private readonly SheetPage page;
     private readonly Canvas canvas;
     private readonly IPageTagger? tagger;
+    private readonly Action<SheetDrawing, Egap.Documents.ConversionWarningKind, string>? report;
     private readonly Worksheet sheet;
     private readonly Workbook book;
     private readonly SheetGrid grid;
@@ -74,8 +75,9 @@ internal sealed partial class SheetPageRenderer
     private readonly GlyphBuffer glyphs = new();
     private readonly Dictionary<(IReadOnlyList<FontFamily>?, float?, FontStyle?), double> hashWidths = [];
 
-    public SheetPageRenderer(SheetPage page, Canvas canvas, IPageTagger? tagger)
+    public SheetPageRenderer(SheetPage page, Canvas canvas, IPageTagger? tagger, Action<SheetDrawing, Egap.Documents.ConversionWarningKind, string>? report = null)
     {
+        this.report = report;
         this.page = page;
         this.canvas = canvas;
         this.tagger = tagger;
@@ -503,89 +505,6 @@ internal sealed partial class SheetPageRenderer
             drawing.DrawBar(canvas, r, c, rect);
             drawing.DrawIcon(canvas, r, c, rect);
         });
-    }
-
-    private void DrawPictures()
-    {
-        foreach (SheetDrawing drawing in sheet.Drawings)
-        {
-            Chart? chart = drawing.Chart;
-            byte[]? data = drawing.Kind == SheetDrawingKind.Picture ? drawing.ImageData : null;
-            Slicer? slicer = drawing.Kind == SheetDrawingKind.Slicer ? drawing.Slicer : null;
-            if (data is null && chart is null && slicer is null)
-            {
-                continue;
-            }
-
-            (double x, double y, double width, double height) = grid.Bounds(drawing);
-            if (width <= 0 || height <= 0)
-            {
-                continue;
-            }
-
-            EncodedImage? image = null;
-            foreach (Segment row in rows)
-            {
-                foreach (Segment column in columns)
-                {
-                    double left = column.Start - column.Skip + x - grid.Columns(0, column.First - 1);
-                    double top = row.Start + y - grid.Rows(0, row.First - 1);
-                    if (left >= column.Start + column.Size || left + width <= column.Start || top >= row.Start + row.Size || top + height <= row.Start)
-                    {
-                        continue;
-                    }
-
-                    if (slicer is not null)
-                    {
-                        canvas.Save();
-                        canvas.ClipRect(Rect(column.Start, row.Start, column.Size, row.Size));
-                        Begin(t => t.BeginFigure(page, drawing));
-                        DrawSlicer(slicer, left, top, width, height);
-                        End();
-                        canvas.Restore();
-                        continue;
-                    }
-
-                    if (chart is not null)
-                    {
-                        canvas.Save();
-                        canvas.ClipRect(Rect(column.Start, row.Start, column.Size, row.Size));
-                        Begin(t => t.BeginFigure(page, drawing));
-                        ChartPrinting.Draw(chart, book, canvas, Rect(left, top, width, height), colors, fonts);
-                        End();
-                        canvas.Restore();
-                        continue;
-                    }
-
-                    try
-                    {
-                        image ??= EncodedImage.Load(data!);
-                    }
-                    catch (Exception e) when (e is Egami.EgamiException or InvalidDataException or NotSupportedException or ArgumentException)
-                    {
-                        // An image Egami cannot read (an EMF, say) is left out.
-                        break;
-                    }
-
-                    canvas.Save();
-                    canvas.ClipRect(Rect(column.Start, row.Start, column.Size, row.Size));
-                    Begin(t => t.BeginFigure(page, drawing));
-                    try
-                    {
-                        canvas.DrawImage(image, Rect(left, top, width, height));
-                    }
-                    catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
-                    {
-                        // Loading reads only the header: a picture whose pixels cannot be decoded is left out too.
-                    }
-                    finally
-                    {
-                        End();
-                        canvas.Restore();
-                    }
-                }
-            }
-        }
     }
 
     private void DrawHeadings()

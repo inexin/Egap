@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 using Egap.Documents.Pdf;
 using Egap.Pdf;
@@ -18,7 +18,10 @@ internal sealed class SheetPdfExporter : IPageTagger
     private readonly Dictionary<(Worksheet Sheet, int Row, int Column), PdfStructureElement> cells = [];
     private readonly HashSet<(Worksheet Sheet, int Row, int Column)> drawn = [];
     private readonly Dictionary<ChartSheetPage, PdfStructureElement> chartFigures = [];
-    private readonly Dictionary<SheetDrawing, PdfStructureElement> figures = [];
+    private readonly Dictionary<SheetDrawing, (PdfStructureElement Section, PdfStructureElement Figure)> figures = [];
+    private readonly HashSet<SheetDrawing> figuresDrawn = [];
+    private readonly HashSet<SheetDrawing> reported = [];
+    private readonly Egap.Documents.WarningCollector warnings = new();
     private PdfCanvas? canvas;
 
     public SheetPdfExporter(SheetPrintLayout layout, SheetPdfOptions options)
@@ -64,6 +67,23 @@ internal sealed class SheetPdfExporter : IPageTagger
                 else
                 {
                     DrawChartPage(pdf, layout.ChartPages[index - layout.Pages.Count]);
+                }
+            }
+
+            // A picture that could not be drawn leaves no figure without content.
+            foreach ((SheetDrawing drawing, (PdfStructureElement section, PdfStructureElement figure)) in figures)
+            {
+                if (!figuresDrawn.Contains(drawing))
+                {
+                    section.Remove(figure);
+                }
+            }
+
+            if (options.OnWarning is { } warn)
+            {
+                foreach (Egap.Documents.ConversionWarning warning in warnings.ToList())
+                {
+                    warn(warning);
                 }
             }
 
@@ -123,11 +143,20 @@ internal sealed class SheetPdfExporter : IPageTagger
         PdfPage pdfPage = pdf.Pages.AddBlank(new PdfRectangle(0, 0, page.Width, page.Height));
         using PdfCanvas pageCanvas = new(pdfPage);
         canvas = pageCanvas;
-        new SheetPageRenderer(page, pageCanvas, options.IsTagged ? this : null).Draw();
+        new SheetPageRenderer(page, pageCanvas, options.IsTagged ? this : null, Report).Draw();
         canvas = null;
         if (options.IsTagged)
         {
             pdfPage.Dictionary["Tabs"] = PdfName.Get("S");
+        }
+    }
+
+    private void Report(SheetDrawing drawing, Egap.Documents.ConversionWarningKind kind, string message)
+    {
+        // Once for a drawing, however many pages show it.
+        if (reported.Add(drawing))
+        {
+            warnings.Add(kind, message);
         }
     }
 
@@ -223,21 +252,14 @@ internal sealed class SheetPdfExporter : IPageTagger
 
             foreach (SheetDrawing drawing in sheet.Drawings)
             {
-                if ((drawing.Kind == SheetDrawingKind.Picture && drawing.ImageData is not null) || drawing.Chart is not null)
+                if (!DrawingParts.Prints(drawing) || AlternateText(drawing) is not { } alternate)
                 {
-                    PdfStructureElement figure = section.Add(PdfStructureType.Figure);
-                    figure.AlternateText = string.IsNullOrWhiteSpace(drawing.Description) ? (drawing.Name.Length > 0 ? drawing.Name : "Picture") : drawing.Description;
-                    figures[drawing] = figure;
+                    continue;
                 }
-                else if (drawing.Kind == SheetDrawingKind.Slicer && drawing.Slicer is { } slicer)
-                {
-                    // A slicer reads as its caption and the items it has selected.
-                    PdfStructureElement figure = section.Add(PdfStructureType.Figure);
-                    figure.AlternateText = string.IsNullOrWhiteSpace(drawing.Description)
-                        ? $"Slicer {slicer.Caption}: {string.Join(", ", slicer.SelectedItems)}"
-                        : drawing.Description;
-                    figures[drawing] = figure;
-                }
+
+                PdfStructureElement figure = section.Add(PdfStructureType.Figure);
+                figure.AlternateText = alternate;
+                figures[drawing] = (section, figure);
             }
         }
 
@@ -249,6 +271,22 @@ internal sealed class SheetPdfExporter : IPageTagger
             figure.AlternateText = page.Sheet.Name;
             chartFigures[page] = figure;
         }
+    }
+
+    /// <summary>What a drawing's figure reads as, or null when it prints nothing.</summary>
+    private static string? AlternateText(SheetDrawing drawing)
+    {
+        string? own = string.IsNullOrWhiteSpace(drawing.Description) ? null : drawing.Description;
+        return drawing.Kind switch
+        {
+            SheetDrawingKind.Picture when drawing.ImageData is not null => own ?? (drawing.Name.Length > 0 ? drawing.Name : "Picture"),
+            SheetDrawingKind.Chart when drawing.Chart is not null => own ?? (drawing.Name.Length > 0 ? drawing.Name : "Picture"),
+            // A slicer reads as its caption and the items it has selected.
+            SheetDrawingKind.Slicer when drawing.Slicer is { } slicer => own ?? $"Slicer {slicer.Caption}: {string.Join(", ", slicer.SelectedItems)}",
+            // A shape reads as the text it prints.
+            SheetDrawingKind.Shape when DrawingParts.Text(drawing) is not null => own ?? drawing.Text,
+            _ => null,
+        };
     }
 
     public void BeginArtifact() => canvas!.BeginArtifact();
@@ -268,9 +306,10 @@ internal sealed class SheetPdfExporter : IPageTagger
 
     public void BeginFigure(SheetPage page, SheetDrawing drawing)
     {
-        if (figures.TryGetValue(drawing, out PdfStructureElement? figure))
+        if (figures.TryGetValue(drawing, out (PdfStructureElement Section, PdfStructureElement Figure) figure))
         {
-            canvas!.BeginTag(figure);
+            figuresDrawn.Add(drawing);
+            canvas!.BeginTag(figure.Figure);
         }
         else
         {

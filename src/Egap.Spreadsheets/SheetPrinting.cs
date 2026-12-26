@@ -85,7 +85,9 @@ public sealed record SheetPdfOptions
 
     /// <summary>
     /// Called for each thing the export writes differently from what was asked, such as a see-through stamp drawn opaque in
-    /// PDF/A-1 (<see cref="Egap.Documents.ConversionWarningKind.StampDrawnOpaque"/>); null to hear of none.
+    /// PDF/A-1 (<see cref="Egap.Documents.ConversionWarningKind.StampDrawnOpaque"/>), a shape printed as its text only or left out
+    /// (<see cref="Egap.Documents.ConversionWarningKind.DrawingDropped"/>) and a picture that cannot be read
+    /// (<see cref="Egap.Documents.ConversionWarningKind.PictureDropped"/>); null to hear of none.
     /// </summary>
     public Action<Egap.Documents.ConversionWarning>? OnWarning { get; init; }
 

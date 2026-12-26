@@ -168,7 +168,10 @@ internal sealed class SheetPaginator
 
         foreach (SheetDrawing drawing in sheet.Drawings)
         {
-            used = Union(used, grid.Cells(drawing));
+            if (DrawingParts.Prints(drawing))
+            {
+                used = Union(used, grid.Cells(drawing));
+            }
         }
 
         // Excel prints from A1, however far down and right the cells in use start.
@@ -610,7 +613,7 @@ internal sealed class SheetPaginator
             }
         }
 
-        drawingCells ??= [.. Sheet.Drawings.Select(Grid.Cells)];
+        drawingCells ??= [.. Sheet.Drawings.Where(DrawingParts.Prints).Select(Grid.Cells)];
         foreach (RangeAddress cells in drawingCells)
         {
             if (cells.Intersects(page))

@@ -497,8 +497,10 @@ from A1), page order, manual breaks, scale or fit to pages, print titles on ever
 header and footer with their fields filled in. Cells draw with their fills, borders, fonts, alignment, wrapping,
 rotation, shrinking and overflow into empty neighbours, number formats (`###` where a number does not fit), colour
 scales, data bars, icon sets and pictures. Text centred across a selection is centred over the empty cells that share the
-setting, and text turned at an angle runs on past its column within its row's height. A picture that cannot be decoded is
-left out. A print of more than 200,000 pages throws a `DocumentLimitException`.
+setting, and text turned at an angle runs on past its column within its row's height. Pictures print cropped, turned and
+mirrored as set, metafiles (EMF, WMF) included, and a shape or text box prints as its text. Hidden drawings and those set
+not to print stay off paper. `SheetPdfOptions.OnWarning` hears of a drawing left out or printed only in part. A print of
+more than 200,000 pages throws a `DocumentLimitException`.
 
 ```csharp
 using Egami;
