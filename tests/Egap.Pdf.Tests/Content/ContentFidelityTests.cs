@@ -21,6 +21,17 @@ public sealed class ContentFidelityTests
         Assert.Equal(data, Encoding.Latin1.GetString(((PdfInlineImage)content[1]).Data));
     }
 
+    [Theory]
+    [InlineData("/F /AHx ID Q q\nEI Q BI /F /AHx ID ff>EI Q", "Q q")]
+    [InlineData("/F /AHx ID ff>\0\0\0\0", "ff>\0\0\0\0")]
+    [InlineData("/F /A85 ID 5l\nEI Q BI /F /A85 ID 5l~>EI Q", "5l")]
+    public void AnAsciiFilteredImageDoesNotReachPastItsOwnData(string image, string data)
+    {
+        PdfContent content = PdfContent.Parse(Encoding.Latin1.GetBytes($"BI /W 1 /H 1 /BPC 8 /CS /G {image}"));
+
+        Assert.Equal(data, Encoding.Latin1.GetString(((PdfInlineImage)content[0]).Data));
+    }
+
     [Fact]
     public void AFilteredInlineImageStillEndsAtAnEiAfterWhiteSpace()
     {
