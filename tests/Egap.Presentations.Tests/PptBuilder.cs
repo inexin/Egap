@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Text;
 
 using Egap.Documents.Office;
@@ -82,6 +82,18 @@ internal sealed class PptBuilder
     /// <summary>Records added to the main master's container.</summary>
     public byte[] MasterRecords { get; set; } = [];
 
+    /// <summary>Shape records added to the main master's drawing.</summary>
+    public List<byte[]> MasterShapes { get; } = [];
+
+    /// <summary>A second main master with its own colour scheme and records, listed after the first; null for none.</summary>
+    public (int[] Scheme, byte[] Records)? SecondMaster { get; set; }
+
+    /// <summary>The first slide's colour scheme, which its SlideAtom flags (0x1) make it use; null writes the master's.</summary>
+    public int[]? SlideScheme { get; set; }
+
+    /// <summary>The slides' SlideAtom flags: 0x1 follows the master's objects, 0x2 its scheme, 0x4 its background.</summary>
+    public int SlideFlags { get; set; } = 0x0001;
+
     /// <summary>Records added to the document's container, and to the first slide's.</summary>
     public (byte[] Document, byte[] Slide) Records { get; set; } = ([], []);
 
@@ -108,6 +120,13 @@ internal sealed class PptBuilder
 
         offsets[1] = (int)stream.Position;
         stream.Write(Document());
+
+        if (SecondMaster is { } second)
+        {
+            // Persist id 3 + slides: an encrypted file of two masters is not written.
+            offsets[3 + slides] = (int)stream.Position;
+            stream.Write(Container(0x03F8, SlideAtom(0, 0), Record(0x07F0, Ints(second.Scheme), 1), Drawing(1, []), second.Records));
+        }
 
         // An encrypted file's CryptSession10Container is the persist object after the slides.
         PptEncryptor? encryptor = Password is null ? null : new(Password, KeyBits, [.. Enumerable.Range(0, 16).Select(i => (byte)(200 - i))]);
@@ -315,7 +334,8 @@ internal sealed class PptBuilder
         return Container(
             0x03E8,
             Record(0x03E9, atom, version: 1),
-            Container(0x0FF0, 1, [.. Enumerable.Repeat(Record(0x03F3, Ints(2, 0, 0, MasterId, 0)), Entries)]),
+            Container(0x0FF0, 1, [.. Enumerable.Repeat(Record(0x03F3, Ints(2, 0, 0, MasterId, 0)), Entries),
+                SecondMaster is null ? [] : Record(0x03F3, Ints(3 + Slides.Count, 0, 0, MasterId + 1, 0))]),
             Container(0x0FF0, 0, [.. slideList]),
             Picture is null ? [] : DrawingGroup(),
             Sound is null && Movie is null ? [] : Container(0x0409, [Record(0x040A, Ints(2)), .. MediaObjects()]),
@@ -329,7 +349,7 @@ internal sealed class PptBuilder
     private byte[] Master()
     {
         byte[] scheme = Ints(0xFFFFFF, 0x000000, 0x808080, 0x000000, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00);
-        return Container(0x03F8, SlideAtom(0, 0), Record(0x07F0, scheme, 6), Drawing(1, []), MasterRecords);
+        return Container(0x03F8, SlideAtom(0, 0), Record(0x07F0, scheme, 6), Drawing(1, [.. MasterShapes]), MasterRecords);
     }
 
     private byte[] Slide(string title, string body, int index)
@@ -346,9 +366,9 @@ internal sealed class PptBuilder
         ];
         return Container(
             0x03EE,
-            SlideAtom(MasterId, 0),
+            SlideAtom(MasterId, 0, SlideFlags),
             Drawing(2 + index, shapes),
-            Record(0x07F0, Ints(0xFFFFFF, 0x000000, 0x808080, 0x000000, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00), 6),
+            Record(0x07F0, Ints((index == 0 ? SlideScheme : null) ?? [0xFFFFFF, 0x000000, 0x808080, 0x000000, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00]), index == 0 && SlideScheme is not null ? 1 : 6),
             Animations && index == 0 ? Container(0x1388, Container(0x138A, Record(0x0FBA, Encoding.Unicode.GetBytes("___PPT10")), Record(0x138B, [.. TimeTree(3, 4), .. BuildList(3)]))) : [],
             index == 0 ? Records.Slide : []);
     }
@@ -415,12 +435,12 @@ internal sealed class PptBuilder
         Container(0x2B08, Record(0x2B03, [.. Ints(1, 0, spid), 1, 1, 0, 0]), Record(0x2B09, [.. Ints(1, 1), 0, 0, 0, 0, .. Ints(0)], version: 1)));
 
     /// <summary>A SlideAtom ([MS-PPT] 2.5.10): layout, placeholder types, master and notes ids, flags.</summary>
-    private static byte[] SlideAtom(int master, int notes)
+    private static byte[] SlideAtom(int master, int notes, int flags = 0x0001)
     {
         byte[] atom = new byte[24];
         BinaryPrimitives.WriteInt32LittleEndian(atom.AsSpan(12), master);
         BinaryPrimitives.WriteInt32LittleEndian(atom.AsSpan(16), notes);
-        BinaryPrimitives.WriteUInt16LittleEndian(atom.AsSpan(20), 0x0001);
+        BinaryPrimitives.WriteUInt16LittleEndian(atom.AsSpan(20), (ushort)flags);
         return Record(0x03EF, atom, version: 2);
     }
 

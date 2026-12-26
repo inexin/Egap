@@ -801,7 +801,17 @@ internal static class PptText
                         p.Add(new XElement(a + "br", RunProperties(a + "rPr", format, context, null)));
                         pendingStart = position + 1;
                     }
-                    else if (fields.TryGetValue(position, out string? field))
+                    else if (fields.TryGetValue(position, out string? field) && field.StartsWith('='))
+                    {
+                        // Literal text for the meta character.
+                        if (pending.Length == 0)
+                        {
+                            pendingStart = position;
+                        }
+
+                        pending.Append(field, 1, field.Length - 1);
+                    }
+                    else if (field is not null)
                     {
                         Flush(position);
                         p.Add(new XElement(a + "fld", new XAttribute("id", "{" + Guid.NewGuid().ToString().ToUpperInvariant() + "}"), new XAttribute("type", field),
@@ -895,7 +905,7 @@ internal static class PptText
             : new XElement(a + "spcPts", new XAttribute("val", Math.Min(-v * 100 / 8, 158400)))));
     }
 
-    private static List<(int Position, int Kind)> Tabs(ReadOnlySpan<byte> data, ref int at)
+    internal static List<(int Position, int Kind)> Tabs(ReadOnlySpan<byte> data, ref int at)
     {
         int count = U16(data, ref at);
         List<(int, int)> tabs = [];

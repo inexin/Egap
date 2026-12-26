@@ -187,6 +187,10 @@ internal static class PptTypes
     public const int BinaryTagDataBlob = 0x138B;
 
     public const int StyleTextProp9Atom = 0x0FAC;
+
+    public const int OutlineTextProps9 = 0x0FAE;
+
+    public const int OutlineTextPropsHeaderExAtom = 0x0FAF;
     public const int ExHyperlinkAtom = 0x0FD3;
     public const int ExHyperlink = 0x0FD7;
     public const int SlideNumberMCAtom = 0x0FD8;

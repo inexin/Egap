@@ -604,17 +604,20 @@ or text, compared with `DocumentComparer` and cut into chunks for search and RAG
 section: its title as a Heading 1 (or "Slide n" when it has none), then its content in reading order, the placeholders by
 type (title, subtitle, then the rest by index) and the other shapes top to bottom and left to right, groups taken apart.
 
-- Text keeps its paragraphs, and its bullets and numbering as lists at their levels, with bold, italic, underline, line
-  breaks and web links; an equation becomes its text in a line. A numbered list goes on after a sublist.
+- Text keeps its paragraphs, and its bullets and numbering as lists at their levels, with bold, italic, underline,
+  strikethrough, superscript, subscript, line breaks and web links; an equation becomes its text in a line. A numbered
+  list keeps its letters, roman numerals or digits, its punctuation and its first number (numbering in another script or
+  shape is written with digits, with a warning), and goes on after a sublist.
 - Tables keep their merged cells (none wider than the table) and their header row.
 - Pictures keep their crop and their alternative text; a picture in a format a document cannot hold leaves its alternative text as a
   caption, with a warning.
 - A chart becomes its title as PowerPoint shows it ("Chart Title" or the series name when the file asks only for a
-  title), as a caption, and a table of its data: a row per category, a column per series. The table takes the first 255
+  title), as a caption, and a table of its data: a row per category (numbers and dates as their number format shows
+  them), a column per series. The table takes the first 255
   series, stops its rows where the [drawn chart](charts.md#drawing) stops its points, and has no rows when the chart
   holds no points. A table holds about a million cells at most and a deck's chart tables two million together; a table cut
   short is reported as a warning.
-- SmartArt becomes its text, as a bulleted list by the diagram's levels.
+- SmartArt becomes its text, as a bulleted list: the diagram's tree in its order, each node and assistant at its level.
 - The notes follow each slide under a Notes heading (Heading 2), in the `Slide Notes` paragraph style.
 
 Dates, footers and slide numbers are left out, and so are the master's and layout's own shapes; hidden slides are left out
@@ -661,7 +664,7 @@ each slide, in the order the page paints them:
 - the page's colour, and an image painted first over the whole page (such as a scan), are the slide's background when
   they are opaque, unclipped and unblended; whatever is painted over them is drawn over it;
 - each stored image is a picture with its bytes kept (a JPEG stays a JPEG; other images become PNG with their soft masks
-  as transparency), turned, flipped, see-through and cropped to the page and to rectangular clips as it is drawn; an image
+  as transparency; a JPEG with a `/Decode` array that changes its samples is decoded to PNG too), turned, flipped, see-through and cropped to the page and to rectangular clips as it is drawn; an image
   under another clip or a blend mode is a picture of the page over the part that shows;
 - painted paths are shapes: rectangles, rounded rectangles, ellipses and lines as preset shapes, anything else as a
   freeform, with their fill and outline: colours through the PDF's colour spaces (spot colours and ICC ones too) and
@@ -683,7 +686,8 @@ each slide, in the order the page paints them:
 and over all of them the text, in text boxes that do not wrap: one per block of text (and per table cell, figure label and
 stray line), its lines broken where the PDF breaks them and set at the PDF's own spacing, left, centred or right as they
 stand. Runs keep the font (its name mapped to one an editor knows, as PDF to Word maps it), size, bold, italic, colour,
-underline and strikethrough drawn as lines under or through the text, superscript and subscript, and a character spacing
+underline and strikethrough drawn as lines under or through the text, superscript and subscript, the alpha of see-through
+text, and a character spacing
 that makes each line as wide as in the PDF; a gap far wider than a space is a tab. List markers become bullets and
 numbering, turned text keeps its angle, and invisible text (an OCR layer) stays invisible. Link annotations become
 hyperlinks on their text: a web link, or a jump to the slide of the page a link goes to.
@@ -705,7 +709,8 @@ text boxes over the scan, invisible, so it can be found, copied and edited while
 `EmbedFonts = true` embeds the TrueType and OpenType programs of the fonts the text is set in, as PowerPoint's Embed
 fonts does, so the slides show them where they are not installed. PDFs mostly hold subsets of their fonts, only the
 characters they use, so text typed later may fall back to another font; fonts a PDF carries as Type 1 or bare CFF are not
-embedded. The deck can be saved as ODP too (`PresentationFormat.Odp`), which keeps all but the embedded fonts.
+embedded. Of several subsets of one font, the one with most of the slides' characters is embedded, with a warning when
+none has them all. The deck can be saved as ODP too (`PresentationFormat.Odp`), which keeps all but the embedded fonts.
 
 ```csharp
 using Egami.Ocr;
