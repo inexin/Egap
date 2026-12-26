@@ -952,7 +952,7 @@ internal static class OdsReader
             };
             if (formula is not null && element.Attr(TableNs, "base-cell-address") is { } baseCell)
             {
-                formula = FromBase(formula, baseCell);
+                formula = FromBase(formula, baseCell, Ranges(baseCell, context.Renamed));
             }
 
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(formula) || book.Names.Any(n => n.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && n.Sheet == sheet))
@@ -973,15 +973,17 @@ internal static class OdsReader
 
     /// <summary>
     /// A name's formula with its relative references as Excel counts them, from A1: ODF counts them from the name's
-    /// table:base-cell-address (ODF 1.3 Part 3, 19.590), and both wrap round the sheet's edges.
+    /// table:base-cell-address (ODF 1.3 Part 3, 19.590), and both wrap round the sheet's edges. A reference that names no
+    /// sheet gets the base cell's, as an Excel name's references name theirs.
     /// </summary>
-    private static string FromBase(string formula, string baseCell)
+    private static string FromBase(string formula, string baseCell, string? baseAddress)
     {
-        if (!CellAddress.TryParse(baseCell[(baseCell.LastIndexOf('.') + 1)..].Replace("$", "", StringComparison.Ordinal), out CellAddress origin)
-            || origin == default)
+        if (!CellAddress.TryParse(baseCell[(baseCell.LastIndexOf('.') + 1)..].Replace("$", "", StringComparison.Ordinal), out CellAddress origin))
         {
             return formula;
         }
+
+        string? sheet = baseAddress?.LastIndexOf('!') is int mark and > 0 ? baseAddress[..(mark + 1)] : null;
 
         static int Moved(int value, bool absolute, int delta, int count) => absolute ? value : (value - delta + count) % count;
 
@@ -1007,7 +1009,9 @@ internal static class OdsReader
 
         // Each area of a list of them by itself, as a comma outside parentheses is no formula.
         return string.Join(',', OdsWriter.TopLevel(formula).Select(part =>
-            FormulaParser.TryParse(part, r1c1: false, default) is { } parsed ? FormulaPrinter.Print(parsed, Rebased) : part));
+            FormulaParser.TryParse(part, r1c1: false, default) is { } parsed
+                ? FormulaPrinter.Print(parsed, Rebased, reference => reference.Prefix is null && reference.Area.Kind != AreaKind.Error ? sheet : null)
+                : part));
     }
 
     /// <summary>

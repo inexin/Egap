@@ -194,6 +194,7 @@ public sealed class OdsFidelityTests
         book.CalculateFull();
 
         Assert.Equal(used == "B5" ? 0 : 7, book.Worksheets[0]["B5"].Value.Number);
+        Assert.StartsWith("Sheet1!", book.Names.Single(n => n.Name == "Left").Formula, StringComparison.Ordinal);
     }
 
     [Fact]
