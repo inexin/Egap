@@ -17,6 +17,8 @@ namespace Egap.Pdf.PostScript;
 /// </summary>
 internal sealed partial class PostScriptInterpreter
 {
+    private PsObject? metricsName, cdevProcName;
+
     /// <summary>The deepest nesting of BuildGlyph procedures that show text themselves.</summary>
     private const int MaxBuildDepth = 8;
 
@@ -773,7 +775,9 @@ internal sealed partial class PostScriptInterpreter
         double w0y = 0;
         double em = face is null ? 1000 : face.Face is null ? 1000 : face.Face.UnitsPerEm / face.Scale;
         PsObject metricsKey = name is not null ? NameObject(name) : PsObject.Integer(g.Selector);
-        if (Lookup(leaf, "Metrics") is { Type: PsType.Dictionary } metrics && metrics.AsDictionary.Entries.TryGetValue(metricsKey, out PsObject m))
+        // Made once: these two are looked up for every glyph.
+        if (leaf.Entries.TryGetValue(metricsName ??= NameObject("Metrics"), out PsObject metrics) && metrics.Type == PsType.Dictionary
+            && metrics.AsDictionary.Entries.TryGetValue(metricsKey, out PsObject m))
         {
             if (m.IsNumber)
             {
@@ -794,7 +798,7 @@ internal sealed partial class PostScriptInterpreter
             }
         }
 
-        PsObject? cdev = Lookup(leaf, "CDevProc") is { } given && IsProcedure(given) ? given : null;
+        PsObject? cdev = leaf.Entries.TryGetValue(cdevProcName ??= NameObject("CDevProc"), out PsObject given) && IsProcedure(given) ? given : null;
         if (g.WMode == 0 && cdev is null)
         {
             return (w0, w0y);
