@@ -89,6 +89,27 @@ public class OdfEncryptionTests
     }
 
     [Fact]
+    public void APackageOfManyFilesOpensAgain()
+    {
+        using MemoryStream package = new();
+        package.Write(Plain("Many files"));
+        using (ZipArchive zip = new(package, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            for (int i = 0; i < 250; i++)
+            {
+                using Stream entry = zip.CreateEntry($"Pictures/{i}.bin").Open();
+                entry.WriteByte((byte)i);
+            }
+        }
+
+        byte[] file = Encrypt(package.ToArray(), "pw", OdfEncryptionMethod.AesCbc);
+
+        Document loaded = OdtFormat.Load(new MemoryStream(file), new OdtLoadOptions { Password = "pw" });
+
+        Assert.Contains("Many files", loaded.GetText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PerFileEncryptionHidesTheTextAndDropsTheThumbnail()
     {
         byte[] file = Encrypt(Plain("Findable words"), "pw", OdfEncryptionMethod.AesCbc);

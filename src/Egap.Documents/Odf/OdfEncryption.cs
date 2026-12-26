@@ -107,13 +107,15 @@ internal static class OdfEncryption
             return;
         }
 
-        long total = entries.Sum(e => e.UsesPbkdf2 ? (long)e.Iterations : 0);
+        // Files that derive their keys alike share one, which is derived once and counted once.
+        List<Encrypted> derived = [.. entries.DistinctBy(e => e.Derivation)];
+        long total = derived.Sum(e => e.UsesPbkdf2 ? (long)e.Iterations : 0);
         if (total > MaxTotalIterations)
         {
             throw new DocumentLimitException($"The encrypted files ask for {total} PBKDF2 iterations together, past the limit of {MaxTotalIterations}.");
         }
 
-        long work = entries.Sum(e => e.Argon2Work);
+        long work = derived.Sum(e => e.Argon2Work);
         if (work > MaxTotalArgon2Work)
         {
             throw new DocumentLimitException($"The encrypted files ask for Argon2id passing over {work} KiB together, past the limit of {MaxTotalArgon2Work}.");
@@ -126,7 +128,8 @@ internal static class OdfEncryption
         Encrypted probe = entries.MinBy(e => e.Data.Length)!;
         bool given = password is not null;
         byte[]? probed = null;
-        bool right = password is not null && probe.TryDecrypt(password, room, out probed);
+        Dictionary<(string Password, string Derivation), byte[]> keys = [];
+        bool right = password is not null && probe.TryDecrypt(password, room, keys, out probed);
         for (int attempt = 1; !right && callback is not null; attempt++)
         {
             string? next = callback(attempt);
@@ -137,7 +140,7 @@ internal static class OdfEncryption
 
             given = true;
             password = next;
-            right = probe.TryDecrypt(password, room, out probed);
+            right = probe.TryDecrypt(password, room, keys, out probed);
         }
 
         if (!right)
@@ -156,7 +159,7 @@ internal static class OdfEncryption
                 continue;
             }
 
-            if (!entry.TryDecrypt(password!, room, out byte[]? plain))
+            if (!entry.TryDecrypt(password!, room, keys, out byte[]? plain))
             {
                 // Files of one package share the password; one that does not decrypt with it is damaged.
                 throw new DocumentException($"The encrypted file {entry.Name} is damaged: it does not decrypt with the document's password.");
@@ -201,6 +204,11 @@ internal static class OdfEncryption
         }
 
         byte[] startKey = SHA256.HashData(Encoding.UTF8.GetBytes(password));
+
+        // One salt, and so one key, for the package's files, each with its own initialisation vector: however many files it
+        // has, opening and saving it derive the key once.
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+        byte[] key = Rfc2898DeriveBytes.Pbkdf2(startKey, salt, 100_000, HashAlgorithmName.SHA1, 32);
         using ZipArchive zip = new(output, ZipArchiveMode.Create, leaveOpen: true);
         Write(zip, "mimetype", Encoding.ASCII.GetBytes(mediaType), CompressionLevel.NoCompression);
         foreach ((string name, byte[] data) in files)
@@ -219,9 +227,7 @@ internal static class OdfEncryption
             }
 
             byte[] compressed = Deflate(data);
-            byte[] salt = RandomNumberGenerator.GetBytes(16);
             byte[] iv = RandomNumberGenerator.GetBytes(16);
-            byte[] key = Rfc2898DeriveBytes.Pbkdf2(startKey, salt, 100_000, HashAlgorithmName.SHA1, 32);
             byte[] checksum = SHA256.HashData(compressed.AsSpan(0, Math.Min(1024, compressed.Length)));
             using Aes aes = Aes.Create();
             aes.Key = key;
@@ -406,6 +412,9 @@ internal static class OdfEncryption
 
         public int Iterations => iterations;
 
+        /// <summary>What the key is derived from besides the password.</summary>
+        public string Derivation => string.Join('|', derivation, startKeyName, iterations, keySize, argon2Memory, argon2Lanes, Convert.ToBase64String(salt));
+
         public bool UsesPbkdf2 => derivation != Argon2idName;
 
         /// <summary>Memory times passes for Argon2id, 0 for PBKDF2.</summary>
@@ -453,10 +462,14 @@ internal static class OdfEncryption
         /// Decrypts and inflates the file, to no more than <paramref name="room"/> bytes; false when the key from
         /// <paramref name="password"/> is not its key.
         /// </summary>
-        public bool TryDecrypt(string password, long room, out byte[]? plain)
+        public bool TryDecrypt(string password, long room, Dictionary<(string Password, string Derivation), byte[]> keys, out byte[]? plain)
         {
             plain = null;
-            byte[] key = Key(password);
+            if (!keys.TryGetValue((password, Derivation), out byte[]? key))
+            {
+                keys[(password, Derivation)] = key = Key(password);
+            }
+
             byte[] compressed;
             if (algorithm is Blowfish or BlowfishUrn)
             {
