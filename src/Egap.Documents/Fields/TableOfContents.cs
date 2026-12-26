@@ -15,7 +15,7 @@ internal static class TableOfContents
     public static bool Build(Field field, FieldCode code)
     {
         Document document = field.Start.Document;
-        (int from, int to) = Levels(code.Switch("\\O"));
+        (int from, int to) = Levels(code.Switch("\\O") is { Length: > 0 } outlined ? outlined : null);
         Dictionary<string, int> styleLevels = StyleLevels(code.Switch("\\T"));
         bool links = code.Has("\\H");
         (int noPagesFrom, int noPagesTo) = code.Switch("\\N") is { } unnumbered ? Levels(unnumbered.Length == 0 ? null : unnumbered) : (10, 0);

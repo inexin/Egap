@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace Egap.Documents;
 
@@ -16,6 +16,9 @@ internal sealed partial class FieldUpdater
 
     /// <summary>The characters a result may have without counting against what is left of the update's limit.</summary>
     private const int SmallResult = 1024;
+
+    /// <summary>The characters a tab or break in a result counts as.</summary>
+    private const int BreakCost = 100;
 
     /// <summary>Word's result for a DOCVARIABLE field that names no variable.</summary>
     internal const string DocumentVariableNotDefined = "Error! Document Variable not defined.";
@@ -38,6 +41,7 @@ internal sealed partial class FieldUpdater
     private readonly FieldUpdater total;
     private long written;
     private bool full;
+    private FieldWork? work;
 
     // The INDEX fields met, built after every other field from layout; null in updates without one.
     private List<FieldStart>? indexes;
@@ -206,6 +210,7 @@ internal sealed partial class FieldUpdater
                 // A paragraph's number, or "above" and "below", is not worked out: the text would be the wrong result.
                 return false;
             case FieldKind.Ref or FieldKind.StyleRef when total.full:
+            case FieldKind.If or FieldKind.Formula when Work.Spent:
                 return false;
             case FieldKind.DocVariable when code.Arguments.Count == 0 || !document.Variables.ContainsKey(code.Arguments[0]):
                 // Word's texts for a field without a name and for a variable the document does not have; no switch changes them.
@@ -456,7 +461,12 @@ internal sealed partial class FieldUpdater
             int equals = resolved.IndexOf('=', StringComparison.Ordinal);
             int switches = resolved.IndexOf('\\', equals + 1);
             string expression = switches < 0 ? resolved[(equals + 1)..] : resolved[(equals + 1)..switches];
-            (double value, string? error, NumberLook look) = FormulaEvaluator.EvaluateWithLook(expression, document, field.Start, Bookmark, tables ??= []);
+            (double value, string? error, NumberLook look) = FormulaEvaluator.EvaluateWithLook(expression, document, field.Start, Bookmark, tables ??= [], Work);
+            if (Work.Spent)
+            {
+                return false;
+            }
+
             if (error is not null)
             {
                 Write(field, error);
@@ -500,8 +510,8 @@ internal sealed partial class FieldUpdater
         bool numeric = first is not null && second is not null;
         double a = first ?? 0, b = second ?? 0;
         int comparison = numeric ? a.CompareTo(b) : string.Compare(left, right, StringComparison.Ordinal);
-        bool? matches = !numeric && op is "=" or "<>" ? Wildcard(left, right) : comparison == 0;
-        if (matches is null)
+        bool? matches = !numeric && op is "=" or "<>" ? Wildcard(left, right, Work) : comparison == 0;
+        if (matches is null || Work.Spent)
         {
             return null;
         }
@@ -519,7 +529,17 @@ internal sealed partial class FieldUpdater
         return truth ? code.Arguments[3] : code.Arguments.Count > 4 ? code.Arguments[4] : "";
 
         // A bookmark's name stands for its text.
-        string Operand(string text) => text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') && Bookmark(text) is { } bookmark ? BookmarkText(bookmark) : text;
+        string Operand(string text)
+        {
+            if (text.Length == 0 || !(char.IsLetter(text[0]) || text[0] == '_') || Bookmark(text) is not { } bookmark)
+            {
+                return text;
+            }
+
+            string read = BookmarkText(bookmark);
+            Work.Take(read.Length);
+            return read;
+        }
 
         double? Number(string text)
         {
@@ -533,10 +553,13 @@ internal sealed partial class FieldUpdater
                 return null;
             }
 
-            (double result, string? error) = FormulaEvaluator.Evaluate(text, document, field.Start, Bookmark, tables ??= []);
+            (double result, string? error) = FormulaEvaluator.Evaluate(text, document, field.Start, Bookmark, tables ??= [], Work);
             return error is null ? result : null;
         }
     }
+
+    // What is left of the whole update's work on operands, shared with the updaters of included text.
+    private FieldWork Work => total.work ??= new FieldWork(total.options.MaxOperandWork);
 
     /// <summary>
     /// Counts a result against the update's limit, false when it is too long for what is left. Fields that copy text from
@@ -544,13 +567,20 @@ internal sealed partial class FieldUpdater
     /// </summary>
     private bool Fits(string result)
     {
-        if (result.Length > SmallResult && total.written + result.Length > options.MaxResultCharacters)
+        // A tab or break becomes nodes of its own, which take far more memory than a character of a run.
+        long cost = result.Length;
+        for (ReadOnlySpan<char> rest = result; rest.IndexOfAny(Breaks) is int at and >= 0; rest = rest[(at + 1)..])
+        {
+            cost += BreakCost;
+        }
+
+        if (cost > SmallResult && total.written + cost > options.MaxResultCharacters)
         {
             total.full = true;
             return false;
         }
 
-        total.written += result.Length;
+        total.written += cost;
         return true;
     }
 
@@ -579,22 +609,24 @@ internal sealed partial class FieldUpdater
     {
         Dictionary<(Story?, string), (BookmarkEnd End, int At)> ends = [];
         List<(BookmarkStart Start, int At, bool[] Fields)> starts = [];
-        FieldLevels levels = default;
+        // Fields are counted in each story by itself: a field left open in a header holds nothing in the body. The sections'
+        // bodies are one.
+        Dictionary<Node, FieldLevels> levels = [];
         int at = 0;
         foreach (Node node in document.Descendants())
         {
             at++;
             if (node is BookmarkStart start)
             {
-                starts.Add((start, at, levels.Snapshot()));
+                starts.Add((start, at, Levels(start).Snapshot()));
             }
             else if (node is BookmarkEnd end)
             {
                 ends.TryAdd((end.OwnerStory, end.Name), (end, at));
             }
-            else
+            else if (node is FieldStart or FieldSeparator or FieldEnd)
             {
-                levels.See(node);
+                Levels(node).See(node);
             }
         }
 
@@ -606,16 +638,19 @@ internal sealed partial class FieldUpdater
         }
 
         return found;
+
+        ref FieldLevels Levels(Node node) => ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(
+            levels, node.OwnerStory is { } story and not Body ? story : document, out _);
     }
 
     /// <summary>
     /// Whether <paramref name="text"/> is <paramref name="pattern"/>, where <c>*</c> stands for any characters and <c>?</c> for
     /// one, neither for a line feed. Null when telling would take more work than any real field needs.
     /// </summary>
-    private static bool? Wildcard(string text, string pattern)
+    private static bool? Wildcard(string text, string pattern, FieldWork work)
     {
         // Each step moves on in the text or the pattern, or takes up one more character into the last star.
-        long budget = 20_000_000;
+        long allowed = Math.Min(20_000_000, work.Left), budget = allowed;
         ReadOnlySpan<char> rest = text.AsSpan();
         if (rest.EndsWith("\n") && !pattern.EndsWith('\n'))
         {
@@ -627,6 +662,7 @@ internal sealed partial class FieldUpdater
         {
             if (--budget < 0)
             {
+                work.Take(allowed + 1);
                 return null;
             }
 
@@ -647,6 +683,7 @@ internal sealed partial class FieldUpdater
             }
             else
             {
+                work.Take(allowed - budget);
                 return false;
             }
         }
@@ -656,6 +693,7 @@ internal sealed partial class FieldUpdater
             p++;
         }
 
+        work.Take(allowed - budget);
         return p == pattern.Length;
     }
 
@@ -866,5 +904,30 @@ internal sealed partial class FieldUpdater
         RunFormat copy = new();
         copy.CopyRaw(format);
         return copy;
+    }
+}
+
+/// <summary>
+/// What one update may still spend on the operands of IF and formula fields: the steps of wildcard comparisons and the
+/// characters of bookmarks' and long cells' text read.
+/// </summary>
+internal sealed class FieldWork(long left)
+{
+    public long Left { get; private set; } = Math.Max(0, left);
+
+    /// <summary>Whether something was asked for that was no longer there.</summary>
+    public bool Spent { get; private set; }
+
+    public bool Take(long units)
+    {
+        if (units > Left)
+        {
+            Left = 0;
+            Spent = true;
+            return false;
+        }
+
+        Left -= units;
+        return true;
     }
 }
