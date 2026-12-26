@@ -351,6 +351,30 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public void ALongChainOfOlderRepliesIsReadInOnePass()
+    {
+        const int count = 4000;
+        Presentation presentation = Presentation.Create();
+        Slide slide = presentation.Slides.Add(presentation.SlideMasters[0].Layouts[6]);
+        System.Text.StringBuilder list = new($"<p:cmLst {DefaultTemplate.Namespaces} xmlns:p15=\"http://schemas.microsoft.com/office/powerpoint/2012/main\">");
+        for (int i = 1; i <= count; i++)
+        {
+            list.Append(LegacyComment(i, "c", i == 1 ? null : i - 1));
+        }
+
+        PackagePart comments = presentation.Package.AddXmlPart("/ppt/comments/comment1.xml", DefaultTemplate.Ct + "comments+xml",
+            DefaultTemplate.Parse(list.Append("</p:cmLst>").ToString()));
+        presentation.Package.AddRelationship(slide.PartName, PptxNames.Office + "comments", comments.Name);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        SlideComment thread = Assert.Single(slide.Comments);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(count - 1, thread.Replies.Count);
+        Assert.InRange(allocated, 0, 20_000_000);
+    }
+
+    [Fact]
     public void SectionsSplitTheSlidesAndFollowTheirChanges()
     {
         Presentation presentation = Presentation.Create();

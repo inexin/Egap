@@ -141,6 +141,9 @@ public sealed class SheetDrawing
     /// <summary>The name of the slicer the object shows, as its graphic frame names it.</summary>
     internal string? SlicerName { get; set; }
 
+    /// <summary>The names of the slicers a group holds, or null.</summary>
+    internal IReadOnlyList<string>? GroupedSlicers { get; set; }
+
     /// <summary>The part a file's chart is kept in.</summary>
     internal OpcPart? ChartPart { get; set; }
 
@@ -373,7 +376,7 @@ public sealed class SheetDrawingCollection : IReadOnlyList<SheetDrawing>
     /// <returns>Whether it was on the sheet.</returns>
     public bool Remove(SheetDrawing drawing)
     {
-        if (drawing?.Kind == SheetDrawingKind.Slicer)
+        if (drawing?.Kind == SheetDrawingKind.Slicer || drawing?.GroupedSlicers is not null)
         {
             // The slicers are read before their drawing goes, so the save drops the slicer and a cache no slicer is left on.
             _ = sheet.Workbook.Slicers;

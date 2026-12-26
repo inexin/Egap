@@ -35,7 +35,7 @@ internal sealed partial class OdpWriter
             return null;
         }
 
-        string? styleId = (string?)tblPr?.Element(A + "tableStyleId") ?? TableStyles.Default(deck);
+        string? styleId = (string?)tblPr?.Element(A + "tableStyleId") ?? TableStyles.Unnamed;
         XElement? style = tblPr?.Element(A + "tableStyle") ?? TableStyles.Find(deck, styleId);
         SlideRenderer.TableLook look = new(tblPr, rows, columns);
 

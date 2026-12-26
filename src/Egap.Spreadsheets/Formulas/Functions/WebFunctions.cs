@@ -101,39 +101,34 @@ internal static partial class FormulaFunctions
             }
         }
 
-        object found;
+        List<EvalValue> values = [];
         try
         {
-            found = document.XPathEvaluate(arguments[1].Text, namespaces);
-        }
-        catch (XPathException)
-        {
-            return Error(CellError.Value);
-        }
-        catch (ArgumentException)
-        {
-            return Error(CellError.Value);
-        }
-
-        if (found is not IEnumerable<object> nodes)
-        {
-            return Error(CellError.Value);
-        }
-
-        List<EvalValue> values = [];
-        foreach (object node in nodes)
-        {
-            string? text = node switch
+            // An expression may visit the document over and over, so the steps it takes through it are counted.
+            if (new CountingNavigator(document.CreateNavigator(), new XPathWork()).Evaluate(arguments[1].Text, namespaces) is not XPathNodeIterator nodes)
             {
-                XElement element => string.Concat(element.Nodes().OfType<XText>().Select(t => t.Value)),
-                XAttribute attribute => attribute.Value,
-                _ => null,
-            };
-            values.Add(text is null || text.Length == 0 ? Error(CellError.Value) : TypedValue(text, context));
-            if (values.Count > EvalContext.MaxArrayCells)
-            {
-                return Error(CellError.Number);
+                return Error(CellError.Value);
             }
+
+            foreach (XPathNavigator found in nodes)
+            {
+                string? text = found.UnderlyingObject switch
+                {
+                    XElement element => string.Concat(element.Nodes().OfType<XText>().Select(t => t.Value)),
+                    XAttribute attribute => attribute.Value,
+                    _ => null,
+                };
+                values.Add(text is null || text.Length == 0 ? Error(CellError.Value) : TypedValue(text, context));
+                if (values.Count > EvalContext.MaxArrayCells)
+                {
+                    return Error(CellError.Number);
+                }
+            }
+        }
+        catch (Exception e) when (e is XPathException or ArgumentException or NotSupportedException or InvalidOperationException or OperationCanceledException)
+        {
+            // Not an expression, one the navigator can't run (id), or one that takes more steps than it may.
+            return Error(CellError.Value);
         }
 
         return values.Count switch
@@ -307,6 +302,157 @@ internal static partial class FormulaFunctions
         else if (units > 0)
         {
             text.Append(ThaiDigits[units]);
+        }
+    }
+    /// <summary>The steps one FILTERXML expression has taken through its document.</summary>
+    private sealed class XPathWork
+    {
+        private const long MaxSteps = 50_000_000;
+
+        private long steps;
+        private Dictionary<XNode, int>? places;
+
+        public void Take(long count)
+        {
+            if ((steps += count) > MaxSteps)
+            {
+                throw new OperationCanceledException();
+            }
+        }
+
+        /// <summary>Takes the steps to a node from its first sibling, as LINQ to XML goes to find the one before it.</summary>
+        public void TakeSiblings(object? node)
+        {
+            if (node is not XNode { Parent: { } parent } child)
+            {
+                Take(1);
+                return;
+            }
+
+            places ??= [];
+            if (!places.TryGetValue(child, out int place))
+            {
+                int i = 0;
+                foreach (XNode sibling in parent.Nodes())
+                {
+                    places[sibling] = i++;
+                }
+
+                place = places.GetValueOrDefault(child);
+            }
+
+            Take(1 + place);
+        }
+    }
+
+    /// <summary>A navigator that counts the steps an expression takes and stops it when they are too many.</summary>
+    private sealed class CountingNavigator(XPathNavigator inner, XPathWork work) : XPathNavigator
+    {
+        private readonly XPathNavigator inner = inner;
+
+        public override XmlNameTable NameTable => inner.NameTable;
+
+        public override string BaseURI => inner.BaseURI;
+
+        public override XPathNodeType NodeType => inner.NodeType;
+
+        public override string LocalName => inner.LocalName;
+
+        public override string Name => inner.Name;
+
+        public override string NamespaceURI => inner.NamespaceURI;
+
+        public override string Prefix => inner.Prefix;
+
+        public override bool IsEmptyElement => inner.IsEmptyElement;
+
+        public override object? UnderlyingObject => inner.UnderlyingObject;
+
+        public override string Value
+        {
+            get
+            {
+                // An element's value is all the text under it, however many nodes that is.
+                if (inner.UnderlyingObject is not XContainer container)
+                {
+                    string value = inner.Value;
+                    work.Take(1 + (value.Length / 64));
+                    return value;
+                }
+
+                // One text node is the value as it stands.
+                if (container is XElement { FirstNode: XText only } element && only == element.LastNode)
+                {
+                    work.Take(1 + (only.Value.Length / 64));
+                    return only.Value;
+                }
+
+                StringBuilder text = new();
+                foreach (XNode node in container.DescendantNodes())
+                {
+                    work.Take(1);
+                    if (node is XText part)
+                    {
+                        work.Take(part.Value.Length / 64);
+                        text.Append(part.Value);
+                    }
+                }
+
+                return text.ToString();
+            }
+        }
+
+        public override XPathNavigator Clone()
+        {
+            work.Take(1);
+            return new CountingNavigator(inner.Clone(), work);
+        }
+
+        public override bool IsSamePosition(XPathNavigator other) => other is CountingNavigator counting && inner.IsSamePosition(counting.inner);
+
+        public override XmlNodeOrder ComparePosition(XPathNavigator? nav)
+        {
+            if (nav is not CountingNavigator counting)
+            {
+                return XmlNodeOrder.Unknown;
+            }
+
+            work.TakeSiblings(inner.UnderlyingObject);
+            return inner.ComparePosition(counting.inner);
+        }
+
+        public override bool MoveTo(XPathNavigator other)
+        {
+            work.Take(1);
+            return other is CountingNavigator counting && inner.MoveTo(counting.inner);
+        }
+
+        public override bool MoveToFirstAttribute() => Step(inner.MoveToFirstAttribute());
+
+        public override bool MoveToNextAttribute() => Step(inner.MoveToNextAttribute());
+
+        public override bool MoveToFirstNamespace(XPathNamespaceScope namespaceScope) => Step(inner.MoveToFirstNamespace(namespaceScope));
+
+        public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope) => Step(inner.MoveToNextNamespace(namespaceScope));
+
+        public override bool MoveToParent() => Step(inner.MoveToParent());
+
+        public override bool MoveToFirstChild() => Step(inner.MoveToFirstChild());
+
+        public override bool MoveToNext() => Step(inner.MoveToNext());
+
+        public override bool MoveToPrevious()
+        {
+            work.TakeSiblings(inner.UnderlyingObject);
+            return inner.MoveToPrevious();
+        }
+
+        public override bool MoveToId(string id) => inner.MoveToId(id);
+
+        private bool Step(bool moved)
+        {
+            work.Take(1);
+            return moved;
         }
     }
 }

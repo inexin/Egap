@@ -194,6 +194,72 @@ public sealed class FrameDrawingTests
         Assert.Empty(provider.LastResortFamilies);
     }
 
+    [Fact]
+    public void ATableThatNamesNoStyleHasAGridAndNoFill()
+    {
+        using Raster<Rgba8> raster = Render(Table("<a:tblPr firstRow=\"1\" bandRow=\"1\"/>", ""));
+        Assert.Equal(new Rgba8(255, 255, 255, 255), At(raster, 110, 100));
+        Assert.Contains(Enumerable.Range(141, 7), y => At(raster, 110, y).R < 128);
+    }
+
+    [Fact]
+    public void TurnedTextDoesNotGrowItsRowByItsWidth()
+    {
+        using Raster<Rgba8> raster = Render(OneCell("<a:r><a:rPr lang=\"en-US\"/><a:t>several words that run well past the row</a:t></a:r>", " vert=\"vert270\"", Inch / 2));
+        Assert.Equal(new Rgba8(0x00, 0xB0, 0x50, 255), At(raster, 100, 100));
+        Assert.Equal(new Rgba8(255, 255, 255, 255), At(raster, 100, 170));
+    }
+
+    [Fact]
+    public void APictureBulletIsDrawnInATableCell()
+    {
+        using Raster<Rgba8> plain = Bulleted("<a:buNone/>");
+        using Raster<Rgba8> picture = Bulleted("<a:buBlip><a:blip r:embed=\"rId2\"/></a:buBlip>");
+        Assert.True(Differences(plain, picture) > 20);
+
+        static Raster<Rgba8> Bulleted(string bullet)
+        {
+            PptxBuilder builder = new() { Image = true };
+            builder.Slides.Add(OneCell($"<a:pPr marL=\"342900\" indent=\"-342900\">{bullet}</a:pPr><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r>", "", Inch));
+            return PresentationTests.Load(builder).Slides[0].Render(Options);
+        }
+    }
+
+    [Theory]
+    [InlineData("flipH=\"1\"", 0)]
+    [InlineData("flipV=\"1\"", 180)]
+    [InlineData("flipH=\"1\" flipV=\"1\"", 180)]
+    public void TextInAFlippedGroupIsNotMirrored(string flip, int turned)
+    {
+        const string Text = "<a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\" sz=\"4000\"/><a:t>Forward 7</a:t></a:r></a:p>";
+        string box = Box(Text, "");
+        string bounds = $"<a:off x=\"{Inch}\" y=\"{Inch}\"/><a:ext cx=\"{4 * Inch}\" cy=\"{2 * Inch}\"/>";
+        string group = $"<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"9\" name=\"Group\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm {flip}>{bounds}"
+            + bounds.Replace("a:off", "a:chOff", StringComparison.Ordinal).Replace("a:ext", "a:chExt", StringComparison.Ordinal) + $"</a:xfrm></p:grpSpPr>{box}</p:grpSp>";
+        using Raster<Rgba8> flipped = Render(group);
+        using Raster<Rgba8> expected = Render(box.Replace("<a:xfrm>", $"<a:xfrm rot=\"{turned * 60000}\">", StringComparison.Ordinal));
+        int ink = Count(expected, p => p.R < 128);
+        Assert.True(ink > 200);
+        Assert.InRange(Differences(flipped, expected), 0, ink / 4);
+    }
+
+    [Fact]
+    public void AnEmptyPlaceholderDoesNotDrawTheTextItInherits()
+    {
+        PptxBuilder builder = new();
+        builder.SlideLayouts.Add(1);
+        builder.Slides.Add(PptxBuilder.Placeholder(2, "Title 1", "title", null, null, null, null, null));
+        Presentation deck = PresentationTests.Load(builder);
+        using Raster<Rgba8> raster = deck.Slides[0].Render(Options);
+        Assert.Equal(0, Count(raster, p => p.R + p.G + p.B < 600));
+        Assert.DoesNotContain(deck.ToDocument().Sections.SelectMany(s => s.Body.Blocks).OfType<Paragraph>(), p => p.ToString()!.Contains("Click to edit", StringComparison.Ordinal));
+    }
+
+    /// <summary>A table of one cell, filled green, one row half an inch high.</summary>
+    internal static string OneCell(string paragraph, string cellAttributes, long width) =>
+        Frame("http://schemas.openxmlformats.org/drawingml/2006/table", $"<a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"{width}\"/></a:tblGrid><a:tr h=\"457200\">"
+            + $"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p>{paragraph}</a:p></a:txBody><a:tcPr{cellAttributes}><a:solidFill><a:srgbClr val=\"00B050\"/></a:solidFill></a:tcPr></a:tc></a:tr></a:tbl>");
+
     private static string Table(string tblPr, string firstCellFill)
     {
         StringBuilder rows = new();

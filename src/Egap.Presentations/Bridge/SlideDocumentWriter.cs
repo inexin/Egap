@@ -230,8 +230,9 @@ internal sealed class SlideDocumentWriter
     /// <summary>A shape's paragraphs, bulleted and numbered ones as list items at their levels.</summary>
     private void WriteText(BlockContainer body, SlideBase page, SlideShape shape, XElement? masterStyle, ParagraphStyle? style)
     {
-        List<XElement> bodies = ShapeLook.Of(shape).TextBodies;
-        if (bodies.Count == 0)
+        ShapeLook look = ShapeLook.Of(shape);
+        List<XElement> bodies = look.TextBodies;
+        if (look.OwnBody is null)
         {
             return;
         }

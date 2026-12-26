@@ -242,7 +242,7 @@ internal sealed class XlsPivots
     private static PivotParts? Build(List<CacheSource> sources, Dictionary<int, byte[]> streams, List<(Worksheet Sheet, List<(int Type, byte[] Body)> Records)> views, Func<int, int> numberFormat, DocumentLimits limits)
     {
         Dictionary<int, (XDocument Definition, XDocument? Records, string? File, List<string> Fields)?> made = [];
-        List<(Worksheet Sheet, XDocument Table, int Cache)> tables = [];
+        List<(Worksheet Sheet, XDocument Table, int Cache, bool Filtered)> tables = [];
 
         // The cells the caches' records may still take: each value of a record needs a byte of its cache's stream or more,
         // so sound caches never have more cells than their streams have bytes.
@@ -279,7 +279,7 @@ internal sealed class XlsPivots
 
                     if (cache is { } parts && view.Fields.Count == parts.Fields.Count)
                     {
-                        tables.Add((sheet, view.Table(view.Cache, parts.Fields), view.Cache));
+                        tables.Add((sheet, view.Table(view.Cache, parts.Fields), view.Cache, view.Filtered));
                     }
                 }
                 catch (InvalidDataException)
@@ -352,7 +352,8 @@ internal sealed class XlsPivots
 
         zip.Position = 0;
         OpcPackage package = OpcPackage.Read(zip, limits);
-        return new PivotParts(package, [.. tables.Select((t, i) => (t.Sheet, package.GetPart("/xl/pivotTables/pivotTable" + XlsxNames.Integer(i + 1) + ".xml")!))]);
+        return new PivotParts(package, [.. tables.Select((t, i) => (t.Sheet, package.GetPart("/xl/pivotTables/pivotTable" + XlsxNames.Integer(i + 1) + ".xml")!,
+            t.Filtered ? "The pivot table has label, value or Top 10 filters, which Egap does not apply." : null))]);
     }
 
     private static void RelationshipsEntry(ZipArchive archive, string name, List<(string Id, string Type, string Target, bool External)> rels)
@@ -891,6 +892,9 @@ internal sealed class XlsPivots
 
         public int Cache { get; private set; }
 
+        /// <summary>Whether the view has filters, which the part made from it does not hold.</summary>
+        public bool Filtered { get; private set; }
+
         public List<Field> Fields { get; } = [];
 
         public static PivotView Read(List<(int Type, byte[] Body)> records, Func<int, int> numberFormat)
@@ -956,7 +960,8 @@ internal sealed class XlsPivots
                         {
                             Field field = view.Fields[^1];
                             field.Extra = reader.UInt32();
-                            reader.Skip(4);
+                            field.SortData = reader.Int16();
+                            reader.Skip(2);
                             field.NumberFormat = reader.UInt16() is > 0 and int format ? numberFormat(format) : 0;
                             if (reader.Left >= 10)
                             {
@@ -1033,7 +1038,12 @@ internal sealed class XlsPivots
                         {
                             reader.Skip(4);
                             int kind = reader.Byte(), part = reader.Byte();
-                            if (kind == 0x00 && part == 0x19 && reader.Left >= 4)
+                            if (kind == 0x1C && part == 0x00)
+                            {
+                                // The view's label and value filters (SXAddl class SXCFilters).
+                                view.Filtered = true;
+                            }
+                            else if (kind == 0x00 && part == 0x19 && reader.Left >= 4)
                             {
                                 view.viewInfo = reader.UInt32();
                             }
@@ -1210,6 +1220,15 @@ internal sealed class XlsPivots
                     element.Add(items);
                 }
 
+                // Sorted by a data field's values, not by the items' names.
+                if ((field.Extra & 0x200) != 0 && field.SortData >= 0)
+                {
+                    element.Add(new XElement(Ns + "autoSortScope", new XElement(Ns + "pivotArea", new XAttribute("dataOnly", "0"), new XAttribute("outline", "0"),
+                        new XElement(Ns + "references", new XAttribute("count", "1"),
+                            new XElement(Ns + "reference", new XAttribute("field", "4294967294"), new XAttribute("count", "1"), new XAttribute("selected", "0"),
+                                new XElement(Ns + "x", new XAttribute("v", XlsxNames.Integer(field.SortData))))))));
+                }
+
                 fields.Add(element);
             }
 
@@ -1261,6 +1280,9 @@ internal sealed class XlsPivots
 
         public int NumberFormat { get; set; }
 
+        /// <summary>The data field the items are sorted by, or -1 for their names.</summary>
+        public int SortData { get; set; } = -1;
+
         public string? SubtotalCaption { get; set; }
 
         public List<(int Type, int Flags, int Cache, string? Caption)> Items { get; } = [];
@@ -1309,4 +1331,4 @@ internal sealed class XlsPivots
 }
 
 /// <summary>The pivot table parts made from an XLS file: a package of their own, and each table's sheet and part.</summary>
-internal sealed record PivotParts(OpcPackage Package, List<(Worksheet Sheet, OpcPart Table)> Tables);
+internal sealed record PivotParts(OpcPackage Package, List<(Worksheet Sheet, OpcPart Table, string? Problem)> Tables);

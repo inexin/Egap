@@ -385,8 +385,9 @@ internal static partial class FormulaFunctions
             return error;
         }
 
-        height = Math.Truncate(height);
-        width = Math.Truncate(width);
+        // A height or width left empty is the reference's own, as one left off is.
+        height = arguments.Length > 3 && arguments[3].Kind == EvalKind.Missing ? range.RowCount : Math.Truncate(height);
+        width = arguments.Length > 4 && arguments[4].Kind == EvalKind.Missing ? range.ColumnCount : Math.Truncate(width);
         if (height == 0 || width == 0)
         {
             return Error(CellError.Reference);

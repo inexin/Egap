@@ -15,6 +15,9 @@ namespace Egap.Spreadsheets.Pivots;
 /// </summary>
 internal sealed class PivotCache
 {
+    /// <summary>A source of more cells than this, header row aside, is read only when at least one in 16 holds something.</summary>
+    private const long SparseSourceCells = 1 << 22;
+
     private readonly XNamespace ns;
 
     public PivotCache(OpcPackage package, OpcPart part, XDocument definition, bool date1904)
@@ -282,7 +285,7 @@ internal sealed class PivotCache
             return date;
         }
 
-        int count = range.RowCount - 1;
+        int count = RecordCount(sheet, range);
         PivotValue[][] records = new PivotValue[count][];
         for (int r = 0; r < count; r++)
         {
@@ -356,6 +359,45 @@ internal sealed class PivotCache
         }
 
         return data;
+    }
+
+    /// <summary>
+    /// How many records the source gives: its rows under the header row, with the rows after the last value counted as one
+    /// blank record, as Excel counts those of a source of whole columns.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The source is very large and mostly empty.</exception>
+    private static int RecordCount(Worksheet sheet, RangeAddress range)
+    {
+        RangeAddress rows = new(range.First.Row + 1, range.First.Column, range.Last.Row, range.Last.Column);
+        int lastValue = range.First.Row;
+        for (int c = range.First.Column; c <= range.Last.Column; c++)
+        {
+            if (!sheet.GetValue(range.Last.Row, c).IsEmpty)
+            {
+                lastValue = range.Last.Row;
+                break;
+            }
+        }
+
+        if (lastValue != range.Last.Row)
+        {
+            foreach ((int row, int column) in sheet.Store.Occupied(rows))
+            {
+                if (row != lastValue && !sheet.GetValue(row, column).IsEmpty)
+                {
+                    lastValue = row;
+                }
+            }
+        }
+
+        int count = Math.Min(range.RowCount - 1, lastValue - range.First.Row + 1);
+        long cells = (long)count * range.ColumnCount;
+        if (cells > SparseSourceCells && cells / 16 > sheet.Store.Occupied(rows).LongCount())
+        {
+            throw new InvalidOperationException("The pivot cache's source is too large for how little of it holds data.");
+        }
+
+        return count;
     }
 
     /// <summary>Writes what <see cref="Read"/> found into the definition and the records.</summary>

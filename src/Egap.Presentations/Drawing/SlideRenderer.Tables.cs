@@ -28,7 +28,7 @@ internal sealed partial class SlideRenderer
         XElement tbl = table.Element;
         XElement? tblPr = tbl.Element(A + "tblPr");
         XElement? style = tblPr?.Element(A + "tableStyle")
-            ?? TableStyles.Find(presentation, (string?)tblPr?.Element(A + "tableStyleId") ?? TableStyles.Default(presentation));
+            ?? TableStyles.Find(presentation, (string?)tblPr?.Element(A + "tableStyleId") ?? TableStyles.Unnamed);
         int rows = table.Rows.Count, columns = table.Columns.Count;
         if (rows == 0 || columns == 0)
         {
@@ -67,8 +67,11 @@ internal sealed partial class SlideRenderer
                 width += widths[c];
             }
 
-            cell.Frame = CellFrame(cell);
-            float need = TextEngine.Height(cell.Frame, width);
+            cell.Frame = CellFrame(cell, owner);
+
+            // Turned text runs down the cell and wraps within the row's height: PowerPoint does not grow the row for it past
+            // the height of one line, as an empty cell has.
+            float need = (cell.Frame.BodyAttribute("vert") ?? "horz") == "horz" ? TextEngine.Height(cell.Frame, width) : TextEngine.LineHeight(cell.Frame);
             float have = 0;
             for (int r = cell.Row; r < cell.Row + cell.RowSpan; r++)
             {
@@ -120,7 +123,7 @@ internal sealed partial class SlideRenderer
 
         foreach (TableCellDraw cell in cells)
         {
-            TextEngine.Draw(canvas, Box(cell), 0, cell.Frame!);
+            DrawUnmirrored(Box(cell), 0, cell.Frame!);
         }
     }
 
@@ -222,7 +225,7 @@ internal sealed partial class SlideRenderer
     }
 
     /// <summary>A cell's text frame: its text body, its margins and anchor from its properties, and its style's text look.</summary>
-    private TextFrame CellFrame(TableCellDraw cell)
+    private TextFrame CellFrame(TableCellDraw cell, string ownerPart)
     {
         XElement? tcPr = cell.Element.Element(A + "tcPr");
         XElement body = new(
@@ -236,7 +239,11 @@ internal sealed partial class SlideRenderer
             new XAttribute("anchorCtr", (string?)tcPr?.Attribute("anchorCtr") ?? "0"),
             new XAttribute("wrap", "square"));
         XElement textBody = cell.Element.Element(A + "txBody") ?? new XElement(A + "txBody", new XElement(A + "bodyPr"), new XElement(A + "p"));
-        return new TextFrame(textBody, body, cell.Look.Text, null, presentation.Main.Root.Element(P + "defaultTextStyle"), Theme, Fonts, Fields);
+        return new TextFrame(textBody, body, cell.Look.Text, null, presentation.Main.Root.Element(P + "defaultTextStyle"), Theme, Fonts, Fields)
+        {
+            Pictures = BulletPicture,
+            Links = TextLinks(ownerPart),
+        };
     }
 
     /// <summary>What the style's parts and the cell's own properties give a cell: its fill, borders and text look.</summary>
