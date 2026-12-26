@@ -24,7 +24,7 @@ internal sealed class PptxPackage
 
     private readonly List<PackagePart> order = [];
     private readonly Dictionary<string, PackagePart> parts = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, RelationshipSet> relationships = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, RelationshipList> relationships = new(StringComparer.OrdinalIgnoreCase);
 
     private PptxPackage(DocumentLimits limits)
     {
@@ -85,16 +85,16 @@ internal sealed class PptxPackage
     public XmlPart Xml(PackagePart part) => part.Xml ??= XmlPart.Load(part, this);
 
     /// <summary>The relationships from <paramref name="sourceName"/> ("/" for the package), targets resolved.</summary>
-    public IReadOnlyList<OpcRelationship> Relationships(string sourceName) => Set(sourceName).List;
+    public IReadOnlyList<OpcRelationship> Relationships(string sourceName) => List(sourceName);
 
-    private RelationshipSet Set(string sourceName)
+    private RelationshipList List(string sourceName)
     {
-        if (relationships.TryGetValue(sourceName, out RelationshipSet? cached))
+        if (relationships.TryGetValue(sourceName, out RelationshipList? cached))
         {
             return cached;
         }
 
-        RelationshipSet set = new();
+        RelationshipList list = [];
         if (GetPart(OpcPackage.RelationshipsPartName(sourceName)) is { } rels)
         {
             foreach (XElement element in Xml(rels).Root.Elements())
@@ -106,16 +106,16 @@ internal sealed class PptxPackage
                 }
 
                 bool external = string.Equals((string?)element.Attribute("TargetMode"), "External", StringComparison.OrdinalIgnoreCase);
-                set.Add(new OpcRelationship(id, type, target, external, external ? target : OpcPackage.ResolveTarget(sourceName, target)));
+                list.Add(new OpcRelationship(id, type, target, external, external ? target : OpcPackage.ResolveTarget(sourceName, target)));
             }
         }
 
-        relationships[sourceName] = set;
-        return set;
+        relationships[sourceName] = list;
+        return list;
     }
 
     /// <summary>The relationship with <paramref name="id"/> from <paramref name="sourceName"/>, or null.</summary>
-    public OpcRelationship? Relationship(string sourceName, string id) => Set(sourceName).ById.GetValueOrDefault(id);
+    public OpcRelationship? Relationship(string sourceName, string id) => List(sourceName).Find(id);
 
     /// <summary>The part the relationship <paramref name="id"/> from <paramref name="sourceName"/> points at, or null.</summary>
     public PackagePart? Target(string sourceName, string id)
@@ -142,12 +142,12 @@ internal sealed class PptxPackage
     {
         string relsName = OpcPackage.RelationshipsPartName(sourceName);
         PackagePart rels = GetPart(relsName) ?? AddXmlPart(relsName, RelationshipsContentType, new XDocument(new XElement(RelationshipsNs + "Relationships")), register: false);
-        RelationshipSet set = Set(sourceName);
+        Dictionary<string, OpcRelationship> used = List(sourceName).ById;
         string id;
-        for (int i = set.ById.Count + 1; ; i++)
+        for (int i = used.Count + 1; ; i++)
         {
             id = "rId" + i.ToString(CultureInfo.InvariantCulture);
-            if (!set.ById.ContainsKey(id))
+            if (!used.ContainsKey(id))
             {
                 break;
             }
@@ -178,9 +178,9 @@ internal sealed class PptxPackage
         xml.MarkChanged();
 
         // The relationships already read gain the new one, rather than all being read again at the next lookup.
-        if (relationships.TryGetValue(sourceName, out RelationshipSet? set))
+        if (relationships.TryGetValue(sourceName, out RelationshipList? list))
         {
-            set.Add(new OpcRelationship(id, writtenType, written, external, external ? written : OpcPackage.ResolveTarget(sourceName, written)));
+            list.Append(new OpcRelationship(id, writtenType, written, external, external ? written : OpcPackage.ResolveTarget(sourceName, written)));
         }
     }
 
@@ -516,17 +516,50 @@ internal sealed class PptxPackage
     }
 }
 
-/// <summary>The relationships of one source as read and added: in order, and by id (the first of a repeated id).</summary>
-internal sealed class RelationshipSet
+/// <summary>The relationships of one source, in order. A long list is looked up by an index (the first of a repeated id).</summary>
+internal sealed class RelationshipList : List<OpcRelationship>
 {
-    public List<OpcRelationship> List { get; } = [];
+    private Dictionary<string, OpcRelationship>? byId;
 
-    public Dictionary<string, OpcRelationship> ById { get; } = new(StringComparer.Ordinal);
-
-    public void Add(OpcRelationship relationship)
+    public Dictionary<string, OpcRelationship> ById
     {
-        List.Add(relationship);
-        ById.TryAdd(relationship.Id, relationship);
+        get
+        {
+            if (byId is null)
+            {
+                byId = new(StringComparer.Ordinal);
+                foreach (OpcRelationship relationship in this)
+                {
+                    byId.TryAdd(relationship.Id, relationship);
+                }
+            }
+
+            return byId;
+        }
+    }
+
+    public OpcRelationship? Find(string id)
+    {
+        if (byId is null && Count <= 8)
+        {
+            foreach (OpcRelationship relationship in this)
+            {
+                if (relationship.Id == id)
+                {
+                    return relationship;
+                }
+            }
+
+            return null;
+        }
+
+        return ById.GetValueOrDefault(id);
+    }
+
+    public void Append(OpcRelationship relationship)
+    {
+        Add(relationship);
+        byId?.TryAdd(relationship.Id, relationship);
     }
 }
 
