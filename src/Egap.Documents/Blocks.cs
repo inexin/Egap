@@ -235,6 +235,7 @@ public sealed class Paragraph : Block
             FieldKind.Include => "INCLUDETEXT",
             FieldKind.Equation => "EQ",
             FieldKind.Formula => "=",
+            FieldKind.IndexEntry => "XE",
             _ => kind.ToString().ToUpperInvariant(),
         });
         field.Start.IsDirty = true;
@@ -327,6 +328,11 @@ public sealed class Paragraph : Block
         if (PageMarkers is { } markers)
         {
             copy.PageMarkers = [.. markers];
+        }
+
+        if (Document.StructureRoles?.GetValueOrDefault(this) is { } role)
+        {
+            (copy.Document.StructureRoles ??= new(ReferenceEqualityComparer.Instance))[copy] = role;
         }
 
         copy.RetainedBorders = RetainedBorders;
@@ -464,6 +470,11 @@ public sealed class Table : Block
     private protected override Node CloneShallow(CloneContext context)
     {
         Table copy = new(context.Target) { style = context.Map(style), grid = grid };
+        if (Document.StructureRoles?.GetValueOrDefault(this) is { } role)
+        {
+            (copy.Document.StructureRoles ??= new(ReferenceEqualityComparer.Instance))[copy] = role;
+        }
+
         copy.Format.CopyRaw(Format);
         return copy;
     }

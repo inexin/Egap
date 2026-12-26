@@ -260,7 +260,7 @@ public sealed class Field
     public IReadOnlyList<Node> ResultNodes { get; }
 
     /// <summary>The code, such as " PAGE \* MERGEFORMAT ", nested fields' results in place of the fields.</summary>
-    public string Code => string.Concat(CodeNodes.Select(static n => n switch { Run r => r.Text, Tab => "\t", _ => null }));
+    public string Code => CodeNodes is [Run only] ? only.Text : Resolve(out _);
 
     /// <summary>The kind, from the code's first word.</summary>
     public FieldKind Kind => KindOf(CodeNodes is [Run only] ? only.Text : CodeHead());
@@ -271,9 +271,15 @@ public sealed class Field
         // Longer than any keyword: a first word cut off here names no field, as the whole word would not.
         const int Longest = 32;
         StringBuilder head = new();
+        FieldLevels levels = default;
         foreach (Inline inline in CodeNodes)
         {
-            string? text = inline switch { Run r => r.Text, Tab => "\t", _ => null };
+            if (levels.See(inline) || levels.InCode)
+            {
+                continue;
+            }
+
+            string? text = TextOf(inline);
             if (text is null)
             {
                 continue;
@@ -297,53 +303,49 @@ public sealed class Field
         return head.ToString();
     }
 
-    /// <summary>The code with each nested field replaced by its result, as Word reads an IF's or a formula's operands.</summary>
-    internal string ResolvedCode => Resolve(out _);
-
     /// <summary>
-    /// <see cref="ResolvedCode"/>, and where in it each nested field's result is (null when the code has none), so that a
-    /// result can be read as one operand.
+    /// <see cref="Code"/>, and where in it each nested field's result is (null when the code has none), so that a result can
+    /// be read as one operand.
     /// </summary>
     internal string Resolve(out List<(int Start, int Length)>? nested)
     {
         nested = null;
         StringBuilder text = new();
-        Stack<bool> inCode = new();
-        int codeLevels = 0;
+        FieldLevels levels = default;
         int resultStart = 0;
         foreach (Inline inline in CodeNodes)
         {
-            switch (inline)
+            bool outside = levels.Depth == 0;
+            if (levels.See(inline))
             {
-                case FieldStart:
-                    if (inCode.Count == 0)
-                    {
-                        resultStart = text.Length;
-                    }
-
-                    inCode.Push(true);
-                    codeLevels++;
-                    break;
-                case FieldSeparator when inCode.Count > 0 && inCode.Peek():
-                    inCode.Pop();
-                    inCode.Push(false);
-                    codeLevels--;
-                    break;
-                case FieldEnd when inCode.Count > 0:
-                    codeLevels -= inCode.Pop() ? 1 : 0;
-                    if (inCode.Count == 0)
-                    {
-                        (nested ??= []).Add((resultStart, text.Length - resultStart));
-                    }
-
-                    break;
-                case Run run when codeLevels == 0:
-                    text.Append(run.Text);
-                    break;
+                if (outside)
+                {
+                    resultStart = text.Length;
+                }
+                else if (levels.Depth == 0)
+                {
+                    (nested ??= []).Add((resultStart, text.Length - resultStart));
+                }
+            }
+            else if (!levels.InCode && TextOf(inline) is { } value)
+            {
+                text.Append(value);
             }
         }
 
         return text.ToString();
+    }
+
+    /// <summary>The text an inline of a field stands for: a run's, a tab or a break character, or null.</summary>
+    private static string? TextOf(Node node)
+    {
+        return node switch
+        {
+            Run run => run.Text,
+            Tab => "\t",
+            Break b => b.Kind == BreakKind.Page ? "\f" : b.Kind == BreakKind.Column ? "\u000E" : "\v",
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -369,28 +371,22 @@ public sealed class Field
         return FieldUpdater.UpdateOne(this, options);
     }
 
-    /// <summary>The result's text, paragraph breaks as <see cref="ControlChar.ParagraphBreak"/>.</summary>
+    /// <summary>The result's text, paragraph breaks as <see cref="ControlChar.ParagraphBreak"/>; nested fields show their results.</summary>
     public string Result
     {
         get
         {
             StringBuilder text = new();
+            FieldLevels levels = default;
             foreach (Node node in ResultNodes)
             {
-                switch (node)
+                if (node is Paragraph)
                 {
-                    case Run run:
-                        text.Append(run.Text);
-                        break;
-                    case Tab:
-                        text.Append(ControlChar.Tab);
-                        break;
-                    case Break b:
-                        text.Append(b.Kind == BreakKind.Page ? ControlChar.PageBreak : b.Kind == BreakKind.Column ? ControlChar.ColumnBreak : ControlChar.LineBreak);
-                        break;
-                    case Paragraph:
-                        text.Append(ControlChar.ParagraphBreak);
-                        break;
+                    text.Append(ControlChar.ParagraphBreak);
+                }
+                else if (!levels.See(node) && !levels.InCode && TextOf(node) is { } value)
+                {
+                    text.Append(value);
                 }
             }
 
@@ -604,6 +600,75 @@ public sealed class Field
         }
 
         return null;
+    }
+}
+
+/// <summary>
+/// Where a walk over inlines is among the fields it has met: how deep, and whether the text there is some field's code.
+/// Allocates nothing until a field starts.
+/// </summary>
+internal struct FieldLevels
+{
+    private Stack<bool>? open;
+    private int codes;
+
+    /// <summary>The levels as they are at a place inside fields: true for each, outermost first, that is in its code.</summary>
+    public FieldLevels(IReadOnlyList<bool> inCode)
+    {
+        foreach (bool code in inCode)
+        {
+            (open ??= new()).Push(code);
+            codes += code ? 1 : 0;
+        }
+    }
+
+    /// <summary>How many fields the place is inside.</summary>
+    public readonly int Depth => open?.Count ?? 0;
+
+    /// <summary>Whether any of those fields is in its code there.</summary>
+    public readonly bool InCode => codes > 0;
+
+    /// <summary>Each field's state, outermost first.</summary>
+    public readonly bool[] Snapshot()
+    {
+        if (open is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        bool[] state = [.. open];
+        Array.Reverse(state);
+        return state;
+    }
+
+    /// <summary>Takes a field's start, separator or end into account; false for any other node.</summary>
+    public bool See(Node node)
+    {
+        switch (node)
+        {
+            case FieldStart:
+                (open ??= new()).Push(true);
+                codes++;
+                return true;
+            case FieldSeparator:
+                if (open is { Count: > 0 } && open.Peek())
+                {
+                    open.Pop();
+                    open.Push(false);
+                    codes--;
+                }
+
+                return true;
+            case FieldEnd:
+                if (open is { Count: > 0 } && open.Pop())
+                {
+                    codes--;
+                }
+
+                return true;
+            default:
+                return false;
+        }
     }
 }
 

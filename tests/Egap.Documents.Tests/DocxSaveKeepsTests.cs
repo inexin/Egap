@@ -662,6 +662,53 @@ public class DocxSaveKeepsTests
         Assert.DoesNotContain(whole, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
     }
 
+    private const string Changed = " w:id=\"9\" w:author=\"Ann\" w:date=\"2026-01-02T03:04:05Z\"";
+
+    /// <summary>A change of every kind the model does not list, in a paragraph mark, a table and the section.</summary>
+    private static string UnlistedChanges => "<w:p><w:pPr><w:rPr><w:b/><w:rPrChange" + Changed + "><w:rPr/></w:rPrChange></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>"
+        + "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblPrChange" + Changed + "><w:tblPr/></w:tblPrChange></w:tblPr>"
+        + "<w:tblGrid><w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"2000\"/><w:tblGridChange w:id=\"10\"><w:tblGrid/></w:tblGridChange></w:tblGrid>"
+        + "<w:tr><w:tblPrEx><w:tblPrExChange" + Changed + "><w:tblPrEx/></w:tblPrExChange></w:tblPrEx><w:trPr><w:trPrChange" + Changed + "><w:trPr/></w:trPrChange></w:trPr>"
+        + "<w:tc><w:tcPr><w:cellIns" + Changed + "/><w:tcPrChange" + Changed + "><w:tcPr/></w:tcPrChange></w:tcPr><w:p><w:r><w:t>kept</w:t></w:r></w:p></w:tc>"
+        + "<w:tc><w:tcPr><w:cellDel" + Changed + "/></w:tcPr><w:p><w:r><w:t>gone</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+        + "<w:p/><w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:sectPrChange" + Changed + "><w:sectPr/></w:sectPrChange></w:sectPr>";
+
+    [Fact]
+    public void LoadingTellsOfTrackedChangesThatAreNotListed()
+    {
+        Document document = DocxFormat.Load(new MemoryStream(Package(UnlistedChanges)), out IReadOnlyList<ConversionWarning> warnings);
+
+        ConversionWarning[] told = [.. warnings.Where(w => w.Kind == ConversionWarningKind.TrackedChangesKept)];
+        Assert.Equal(8, told.Length);
+        Assert.Empty(document.Revisions);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AcceptingAllTakesUnlistedChangesOutOfTheSavedFile(bool clone)
+    {
+        Document document = Load(UnlistedChanges);
+
+        document.Revisions.AcceptAll();
+        XElement saved = MainPart(Save(clone ? document.Clone() : document));
+
+        Assert.DoesNotContain(saved.Descendants(), e => e.Name.LocalName.EndsWith("Change", StringComparison.Ordinal) || e.Name.LocalName is "cellIns" or "cellDel" or "cellMerge");
+        Assert.Equal(["a", "kept"], saved.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value));
+    }
+
+    [Fact]
+    public void RejectingAllKeepsUnlistedChanges()
+    {
+        Document document = Load(UnlistedChanges);
+
+        document.Revisions.RejectAll();
+        XElement saved = MainPart(Save(document));
+
+        Assert.Contains(saved.Descendants(), e => e.Name.LocalName == "tblPrChange");
+        Assert.Contains(saved.Descendants(), e => e.Name.LocalName == "cellDel");
+    }
+
     private static byte[] Png()
     {
         return Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");

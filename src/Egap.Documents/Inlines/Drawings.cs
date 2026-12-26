@@ -147,7 +147,10 @@ public sealed record FloatingPlacement
     /// <summary>Which sides text flows on.</summary>
     public WrapSide WrapSide { get; init; } = WrapSide.Both;
 
-    /// <summary>The outline text wraps to, for tight and through wrapping: points in the object's own space, 0 to 21600 as Word stores them.</summary>
+    /// <summary>
+    /// The outline text wraps to, for tight and through wrapping: points as fractions of the object's width and height, 0 to
+    /// 1 across it ((0, 0) its top left, (1, 1) its bottom right).
+    /// </summary>
     public IReadOnlyList<(double X, double Y)>? WrapPolygon { get; init; }
 
     /// <summary>The space text keeps above, in points.</summary>

@@ -113,6 +113,9 @@ public sealed partial class Document : Node
     /// </summary>
     internal Dictionary<Node, string>? StructureRoles { get; set; }
 
+    /// <summary>Whether all revisions were accepted, so that DOCX is written without the tracked changes it does not list.</summary>
+    internal bool UnlistedChangesAccepted { get; set; }
+
     /// <summary>
     /// Whether lines take a font's height from its typographic ascender and descender (OS/2), as XSL-FO formatters do with
     /// a font's ascender and descender, rather than from the line metrics Word and browsers use: set by the XSL-FO reader.
@@ -345,6 +348,9 @@ public sealed partial class Document : Node
         copy.MathSettings = MathSettings;
         copy.Outline = Outline;
         copy.DiscardsSpaceAtBreaks = DiscardsSpaceAtBreaks;
+        copy.TypographicLineMetrics = TypographicLineMetrics;
+        copy.UnlistedChangesAccepted = UnlistedChangesAccepted;
+        copy.defaultLayoutOptions = defaultLayoutOptions;
         copy.pageColor = pageColor;
         copy.PageFill = PageFill;
 

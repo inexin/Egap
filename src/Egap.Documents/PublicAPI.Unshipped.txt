@@ -1,5 +1,6 @@
 #nullable enable
 Egap.Documents.ConversionWarningKind.IntegrityNotChecked = 18 -> Egap.Documents.ConversionWarningKind
+Egap.Documents.ConversionWarningKind.TrackedChangesKept = 19 -> Egap.Documents.ConversionWarningKind
 Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction.get -> bool
 Egap.Documents.Pdf.PdfConvertOptions.ApplyStylesheetInstruction.init -> void
 Egap.Documents.Pdf.PdfConvertOptions.Xps.get -> Egap.Pdf.PdfXpsOptions?

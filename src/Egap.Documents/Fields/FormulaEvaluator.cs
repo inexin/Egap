@@ -24,7 +24,7 @@ internal sealed class FormulaEvaluator
     private readonly Cell? cell;
     private readonly char decimalSymbol;
     private readonly char listSeparator;
-    private readonly Dictionary<Table, Cell?[][]> grids = [];
+    private readonly Dictionary<Table, TableCells> grids;
     private NumberLook look;
     private List<Token> tokens = [];
     private int position;
@@ -33,8 +33,9 @@ internal sealed class FormulaEvaluator
     // The left spine of the chain of operators being worked out, shared by the nested chains.
     private List<Binary>? chain;
 
-    private FormulaEvaluator(Document document, Node? at, Func<string, Bookmark?>? bookmarks)
+    private FormulaEvaluator(Document document, Node? at, Func<string, Bookmark?>? bookmarks, Dictionary<Table, TableCells>? tables)
     {
+        grids = tables ?? [];
         this.bookmarks = bookmarks ?? document.GetBookmark;
         cell = at?.GetAncestor<Cell>();
         decimalSymbol = document.Settings.DecimalSymbol;
@@ -54,9 +55,9 @@ internal sealed class FormulaEvaluator
     /// references), or Word's error text. <paramref name="bookmarks"/> finds bookmarks by name (the document's own lookup
     /// when null).
     /// </summary>
-    public static (double Value, string? Error) Evaluate(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null)
+    public static (double Value, string? Error) Evaluate(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null, Dictionary<Table, TableCells>? tables = null)
     {
-        (double value, string? error, _) = EvaluateWithLook(expression, document, at, bookmarks);
+        (double value, string? error, _) = EvaluateWithLook(expression, document, at, bookmarks, tables);
         return (value, error);
     }
 
@@ -64,9 +65,9 @@ internal sealed class FormulaEvaluator
     /// As <see cref="Evaluate"/>, and the look of the cell and bookmark numbers the formula read (digit grouping, a
     /// negative in parentheses), which Word gives the result too.
     /// </summary>
-    public static (double Value, string? Error, NumberLook Look) EvaluateWithLook(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null)
+    public static (double Value, string? Error, NumberLook Look) EvaluateWithLook(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null, Dictionary<Table, TableCells>? tables = null)
     {
-        FormulaEvaluator evaluator = new(document, at, bookmarks);
+        FormulaEvaluator evaluator = new(document, at, bookmarks, tables);
         try
         {
             Expr tree = evaluator.ParseAll(expression);
@@ -823,7 +824,7 @@ internal sealed class FormulaEvaluator
         {
             Table table = TableFor(reference.Table, name);
             (int row, int column) = CellAddress(name);
-            Cell?[][] grid = Grid(table);
+            Cell?[][] grid = Grid(table).Grid;
             if (row >= grid.Length || column >= grid[row].Length || grid[row][column] is not { } found)
             {
                 if (scalar)
@@ -922,8 +923,9 @@ internal sealed class FormulaEvaluator
     /// </summary>
     private List<double> Positional(Table table, string side)
     {
-        Cell?[][] grid = Grid(table);
-        (int row, int column) = Find(grid, cell!);
+        TableCells cells = Grid(table);
+        Cell?[][] grid = cells.Grid;
+        (int row, int column) = cells.Find(cell!);
         (int dr, int dc) = side switch
         {
             "LEFT" => (0, -1),
@@ -957,7 +959,7 @@ internal sealed class FormulaEvaluator
 
     private List<Cell> RangeCells(Table table, string first, string last)
     {
-        Cell?[][] grid = Grid(table);
+        Cell?[][] grid = Grid(table).Grid;
         int columns = grid.Length == 0 ? 0 : grid.Max(r => r.Length);
         int r1, c1, r2, c2;
         if (IsRowColumnName(first) || IsRowColumnName(last))
@@ -989,9 +991,10 @@ internal sealed class FormulaEvaluator
 
     private List<Cell> Between(Table table, Cell first, Cell last)
     {
-        Cell?[][] grid = Grid(table);
-        (int r1, int c1) = Find(grid, first);
-        (int r2, int c2) = Find(grid, last);
+        TableCells cells = Grid(table);
+        Cell?[][] grid = cells.Grid;
+        (int r1, int c1) = cells.Find(first);
+        (int r2, int c2) = cells.Find(last);
         return Rectangle(grid, Math.Min(r1, r2), Math.Min(c1, c2), Math.Max(r1, r2), Math.Max(c1, c2));
     }
 
@@ -1013,27 +1016,13 @@ internal sealed class FormulaEvaluator
         return cells;
     }
 
-    private static (int Row, int Column) Find(Cell?[][] grid, Cell target)
-    {
-        for (int r = 0; r < grid.Length; r++)
-        {
-            int c = Array.IndexOf(grid[r], target);
-            if (c >= 0)
-            {
-                return (r, c);
-            }
-        }
-
-        return (0, 0);
-    }
-
     /// <summary>
     /// The table's cells as Word counts them for references: each row's cells in order, whatever columns a cell spans, and a
     /// cell continuing a vertical merge standing for the merge's first cell (the cell above it in the same grid column).
     /// </summary>
-    private Cell?[][] Grid(Table table)
+    private TableCells Grid(Table table)
     {
-        if (grids.TryGetValue(table, out Cell?[][]? cached))
+        if (grids.TryGetValue(table, out TableCells? cached))
         {
             return cached;
         }
@@ -1064,8 +1053,36 @@ internal sealed class FormulaEvaluator
             (above, columns) = (columns, above);
         }
 
-        grids[table] = grid;
-        return grid;
+        return grids[table] = new TableCells(grid);
+    }
+
+    /// <summary>A table's cells by row and column as references count them, and where each cell is.</summary>
+    internal sealed class TableCells(Cell?[][] grid)
+    {
+        private Dictionary<Cell, (int Row, int Column)>? positions;
+
+        public Cell?[][] Grid { get; } = grid;
+
+        /// <summary>The first place of <paramref name="target"/>, reading row by row; the first cell when it has none.</summary>
+        public (int Row, int Column) Find(Cell target)
+        {
+            if (positions is null)
+            {
+                positions = [];
+                for (int r = 0; r < Grid.Length; r++)
+                {
+                    for (int c = 0; c < Grid[r].Length; c++)
+                    {
+                        if (Grid[r][c] is { } found)
+                        {
+                            positions.TryAdd(found, (r, c));
+                        }
+                    }
+                }
+            }
+
+            return positions.GetValueOrDefault(target);
+        }
     }
 
     /// <summary>A cell's visible text, its paragraphs joined by spaces.</summary>
