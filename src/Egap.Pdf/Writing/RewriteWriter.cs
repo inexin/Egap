@@ -22,7 +22,7 @@ internal sealed class RewriteWriter
     private readonly Dictionary<(int, int), PdfReference> numbers = [];
     private readonly List<(PdfReference Old, PdfReference New)> order = [];
     private Security.StandardSecurityHandler? security;
-    private HashSet<int> taken = [];
+    private HashSet<int>? taken;
     private int highest;
     private int lowest = 1;
 
@@ -113,8 +113,10 @@ internal sealed class RewriteWriter
     /// <summary>The direct dictionaries made into objects take the numbers after every other object's, once merging has set those.</summary>
     private void NumberMadeObjects()
     {
-        taken = [.. order.Select(o => o.New.ObjectNumber)];
-        highest = taken.Count == 0 ? 0 : taken.Max();
+        foreach ((_, PdfReference renumbered) in order)
+        {
+            highest = Math.Max(highest, renumbered.ObjectNumber);
+        }
         foreach (string key in madeIndirect.Keys.ToArray())
         {
             madeIndirect[key] = (new PdfReference(NewNumber(), 0), madeIndirect[key].Value);
@@ -126,10 +128,10 @@ internal sealed class RewriteWriter
     {
         if (highest < int.MaxValue)
         {
-            taken.Add(++highest);
-            return highest;
+            return ++highest;
         }
 
+        taken ??= [.. order.Select(o => o.New.ObjectNumber), .. madeIndirect.Values.Select(m => m.Reference.ObjectNumber)];
         while (!taken.Add(lowest))
         {
             lowest++;

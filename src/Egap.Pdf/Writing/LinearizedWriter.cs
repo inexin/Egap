@@ -336,19 +336,15 @@ internal sealed class LinearizedWriter
                 PdfDictionary plain => plain,
                 _ => null,
             };
-            if (dictionary?["Parent"] is not PdfReference parent)
+            if (dictionary?["Parent"] is not PdfReference parent || placed.Contains((parent.ObjectNumber, parent.Generation)))
             {
                 continue;
             }
 
-            foreach (Item item in Reach(new PdfArray([parent]), null, [], [.. placed], stopAtPageTree: false))
-            {
-                if (placed.Add(item.Key))
-                {
-                    part9.Add(item);
-                    withParents.Add(item);
-                }
-            }
+            // Everything found is new: the walk neither enters nor returns what is placed already.
+            List<Item> parents = Reach(new PdfArray([parent]), null, [], placed, stopAtPageTree: false);
+            part9.AddRange(parents);
+            withParents.AddRange(parents);
         }
 
         // Numbers: the second half (parts 7 to 9) from 1, then the linearization dictionary, part 4, the hint stream and part 6.

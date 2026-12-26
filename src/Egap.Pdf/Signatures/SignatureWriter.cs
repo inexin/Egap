@@ -281,7 +281,7 @@ internal static class SignatureWriter
         try
         {
             PdfReference added = document.Objects.Add(signature);
-                undo.Add(() => document.Objects.Remove(added));
+            undo.Add(() => document.Objects.Remove(added));
             SignatureFields.Attach(document, fieldName, added, undo, appearance, drawAppearance);
             afterAdd?.Invoke(added, undo);
             (byte[] update, long baseLength) = document.BuildUpdate(save) ?? throw new InvalidOperationException("Adding a signature changed nothing.");

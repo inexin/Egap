@@ -215,7 +215,7 @@ internal abstract class PdfTree<TKey>
     /// <summary>What reading the whole tree found, kept until a node's object changes; reads it when there is nothing to go on.</summary>
     private Check Checked()
     {
-        if (Checks.TryGetValue(Root, out Check? check) && check.Owners.All(o => o.ChangedAt <= check.At))
+        if (Checks.TryGetValue(Root, out Check? check) && StillHolds(check))
         {
             return check;
         }
@@ -233,9 +233,27 @@ internal abstract class PdfTree<TKey>
         return check;
     }
 
-    private static void Watch(HashSet<IndirectEntry> owners, PdfDictionary node)
+    private bool StillHolds(Check check)
     {
-        foreach (PdfObject? part in (ReadOnlySpan<PdfObject?>)[node, node.Get<PdfArray>(Kids), node.Get<PdfArray>("Names") ?? node.Get<PdfArray>("Nums")])
+        if (check.At == objects.ChangeCount)
+        {
+            return true;
+        }
+
+        foreach (IndirectEntry owner in check.Owners)
+        {
+            if (owner.ChangedAt > check.At)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void Watch(HashSet<IndirectEntry> owners, PdfDictionary node)
+    {
+        foreach (PdfObject? part in (ReadOnlySpan<PdfObject?>)[node, node.Get<PdfArray>(Kids), node.Get<PdfArray>(EntriesKey)])
         {
             if (part is not null && PdfObjectTable.OwnerOf(part) is { } owner)
             {
@@ -245,9 +263,9 @@ internal abstract class PdfTree<TKey>
     }
 
     /// <summary>After an edit of its own, what was checked still holds, with any node the edit made watched too.</summary>
-    private void Keep(Check check, IEnumerable<PdfDictionary> path)
+    private void Keep(Check check, List<(PdfDictionary Node, int Index)> path)
     {
-        foreach (PdfDictionary node in path)
+        foreach ((PdfDictionary node, _) in path)
         {
             Watch(check.Owners, node);
         }
@@ -338,7 +356,7 @@ internal abstract class PdfTree<TKey>
         if (index >= 0)
         {
             leaf[(index * 2) + 1] = value;
-            Keep(check, path.Select(p => p.Node));
+            Keep(check, path);
             Forget();
             return;
         }
@@ -351,7 +369,7 @@ internal abstract class PdfTree<TKey>
         FixLimits(path);
         SplitUp(path, check);
         FixLimits(path);
-        Keep(check, path.Select(p => p.Node));
+        Keep(check, path);
         Forget();
     }
 
@@ -385,7 +403,7 @@ internal abstract class PdfTree<TKey>
         }
 
         FixLimits(path);
-        Keep(check, path.Select(p => p.Node));
+        Keep(check, path);
         Forget();
         return true;
     }
