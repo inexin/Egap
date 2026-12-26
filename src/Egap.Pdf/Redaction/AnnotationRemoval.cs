@@ -110,11 +110,12 @@ internal static class AnnotationRemoval
     /// <summary>Removes a parent's value when every field below it has its own.</summary>
     private static void ClearUninherited(PdfDictionary parent)
     {
-        for (PdfDictionary? node = parent; node is not null; node = node.Get<PdfDictionary>("Parent"))
+        HashSet<PdfDictionary> above = new(ReferenceEqualityComparer.Instance);
+        for (PdfDictionary? node = parent; node is not null && above.Add(node); node = node.Get<PdfDictionary>("Parent"))
         {
             foreach (string key in (string[])["V", "DV", "RV"])
             {
-                if (node.ContainsKey(key) && !Inherits(node, key, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance)))
+                if (node.ContainsKey(key) && !Inherits(node, key))
                 {
                     node.Remove(key);
                 }
@@ -128,19 +129,32 @@ internal static class AnnotationRemoval
         }
     }
 
-    /// <summary>Whether some kid of the node shows the node's value, having none of its own.</summary>
-    private static bool Inherits(PdfDictionary node, string key, HashSet<PdfDictionary> seen)
+    /// <summary>
+    /// Whether some kid of the node shows the node's value, having none of its own; past 10,000 kids the answer is that one
+    /// may.
+    /// </summary>
+    private static bool Inherits(PdfDictionary node, string key)
     {
-        if (node.Get<PdfArray>("Kids") is not PdfArray kids)
+        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+        Stack<PdfDictionary> pending = new([node]);
+        while (pending.TryPop(out PdfDictionary? next))
         {
-            return true;
-        }
-
-        for (int i = 0; i < kids.Count; i++)
-        {
-            if (kids.Get(i) is PdfDictionary kid && seen.Add(kid) && !kid.ContainsKey(key) && (seen.Count > 10_000 || Inherits(kid, key, seen)))
+            if (next.Get<PdfArray>("Kids") is not PdfArray kids)
             {
                 return true;
+            }
+
+            for (int i = 0; i < kids.Count; i++)
+            {
+                if (kids.Get(i) is PdfDictionary kid && seen.Add(kid) && !kid.ContainsKey(key))
+                {
+                    if (seen.Count > 10_000)
+                    {
+                        return true;
+                    }
+
+                    pending.Push(kid);
+                }
             }
         }
 
