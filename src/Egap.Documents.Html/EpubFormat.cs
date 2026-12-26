@@ -292,8 +292,13 @@ public static class EpubFormat
     public static IReadOnlyList<ConversionWarning> Save(Document document, string path, EpubSaveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        using FileStream stream = File.Create(path);
-        return Save(document, stream, options);
+
+        // Made before the file is opened, so that a save that fails leaves what was there.
+        using MemoryStream book = new();
+        IReadOnlyList<ConversionWarning> warnings = Save(document, book, options);
+        using FileStream file = File.Create(path);
+        book.WriteTo(file);
+        return warnings;
     }
 
     /// <summary>Writes the document as an EPUB 3.3 book to a stream, which is left open, returning what EPUB could not hold.</summary>

@@ -45,7 +45,13 @@ internal static class LayoutDocument
                     case LayoutBlock { Role: LayoutRole.PageHeader or LayoutRole.PageFooter or LayoutRole.PageNumber }:
                         break;
                     case LayoutBlock { ContinuesPrevious: true } block when last is not null:
-                        last.AddRun(" " + block.Text);
+                        bool code = block.Role == LayoutRole.Code;
+                        if (code)
+                        {
+                            last.AddBreak(BreakKind.Line);
+                        }
+
+                        AddText(last, code ? block.Text : " " + block.Text, code);
                         break;
                     case LayoutBlock block:
                         Paragraph paragraph = section.Body.AddParagraph();
@@ -77,7 +83,7 @@ internal static class LayoutDocument
                             lists.Break();
                         }
 
-                        paragraph.AddRun(text);
+                        AddText(paragraph, text, block.Role == LayoutRole.Code);
                         last = paragraph;
                         break;
                     case LayoutTable table:
@@ -112,6 +118,40 @@ internal static class LayoutDocument
         }
 
         return document;
+    }
+
+    /// <summary>Adds text with its line feeds as line breaks, code in a fixed-pitch font.</summary>
+    private static void AddText(Paragraph paragraph, string text, bool code)
+    {
+        // Most text is one line, and is added as the string it is.
+        if (!text.AsSpan().ContainsAny('\r', '\n'))
+        {
+            AddLine(paragraph, text, code);
+            return;
+        }
+
+        string[] lines = text.ReplaceLineEndings("\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                paragraph.AddBreak(BreakKind.Line);
+            }
+
+            if (lines[i].Length > 0)
+            {
+                AddLine(paragraph, lines[i], code);
+            }
+        }
+    }
+
+    private static void AddLine(Paragraph paragraph, string line, bool code)
+    {
+        Run run = paragraph.AddRun(line);
+        if (code)
+        {
+            run.Format.FontAscii = run.Format.FontHighAnsi = "Courier New";
+        }
     }
 
     /// <summary>A list item's marker, a single letter read as the one that follows <paramref name="previous"/>.</summary>
@@ -173,7 +213,8 @@ internal static class LayoutDocument
         {
             bool header = block.Role == LayoutRole.PageHeader || (block.Role == LayoutRole.PageNumber && block.Bounds.Y < page.Height / 2);
             HeaderFooter part = section.HeadersFooters.GetOrAdd(header ? HeaderFooterKind.HeaderPrimary : HeaderFooterKind.FooterPrimary);
-            Paragraph paragraph = part.AddParagraph(block.Text);
+            Paragraph paragraph = part.AddParagraph();
+            AddText(paragraph, block.Text, code: false);
             paragraph.Style = (ParagraphStyle)document.Styles.AddBuiltIn(header ? BuiltInStyle.Header : BuiltInStyle.Footer);
         }
     }
@@ -219,7 +260,7 @@ internal static class LayoutDocument
 
                 if (cell is not null && cell.Row == r && cell.Text.Length > 0)
                 {
-                    target.Paragraphs.First().AddRun(cell.Text);
+                    AddText(target.Paragraphs.First(), cell.Text, code: false);
                 }
 
                 c += span;

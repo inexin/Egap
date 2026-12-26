@@ -176,19 +176,25 @@ left out.
 | --- | --- | --- |
 | `ImageWriter` | None | Stores a picture and returns the URL the page uses for it, such as a file beside the page |
 | `EmbedImages` | `true` | Embeds pictures no writer stored as `data:` URLs |
-| `WritePageSetup` | `true` | Writes the page size, margins and simple headers and footers as `@page` rules |
+| `WritePageSetup` | `true` | Writes the page size, margins and simple headers and footers as `@page` rules (first and even pages' own as `@page :first` and `:left`) |
 | `RevisionView` | `Final` | How tracked changes are written: `Final` as if accepted (with a `ChangesAccepted` warning), `Markup` as a redline, `Original` as if rejected |
 
 A page colour (`Document.PageColor`) is written as the body's `background-color`. A numbered list keeps its numbers
 (`start` and `value`), right-to-left paragraphs and lists get `dir="rtl"`, and a paragraph with leading or repeated spaces
-is written with `white-space: pre-wrap`.
+is written with `white-space: pre-wrap`. A table that runs right to left is
+written with `dir="rtl"`.
+
+The page rule comes from the first section: a later section with another page setup or its own headers and footers gives a
+`PageLayoutDropped` warning. A cropped picture is written cut to the part it shows (as PNG, or JPEG for a JPEG). A cropped
+picture written by its address (`ImageWriter` or a linked picture) is the file as it is; a linked one gives a warning.
 
 A link whose address runs script (`javascript:`, `vbscript:`, or `data:` of HTML or XML, SVG included) keeps its text and
 is written without the address, with a warning, in HTML, MHTML and EPUB.
 
 In `Markup`, inserted text is in `<ins>` and deleted text in `<del>`, each with `data-author` and `datetime` and a class
 `egap-author-1`, `egap-author-2` and so on that colours it per author, in the colours of PDF markup. A deleted paragraph is
-a `<p>` holding a `<del>`. Text whose formatting changed is in a `<span class="egap-format-change">` whose `title` names
+a `<p>` holding a `<del>`. A deleted or inserted table row is a `<tr>` with the class `egap-row-deleted` or
+`egap-row-inserted`; `Final` leaves deleted rows out. Text whose formatting changed is in a `<span class="egap-format-change">` whose `title` names
 the formatting before, such as "Formatted. Was: not bold, 12 pt". MHTML and EPUB (`EpubSaveOptions.RevisionView`) write
 the same.
 

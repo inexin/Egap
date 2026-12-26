@@ -116,12 +116,12 @@ internal sealed partial class HtmlReader
                 AddAuthorSheet(CssStyleSheet.Parse(string.Concat(element.Children.OfType<HtmlText>().Select(t => t.Data))), options.BaseUri, 0);
             }
             else if (element.IsHtml("link") && element.GetAttribute("rel", null) is { } rel
-                && rel.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("stylesheet", StringComparer.OrdinalIgnoreCase)
+                && IsStyleSheetInUse(rel.Split([' ', '\t', '\n', '\r', '\f'], StringSplitOptions.RemoveEmptyEntries))
                 && MediaApplies(element.GetAttribute("media", null), options.Media) && element.GetAttribute("href", null) is { } href)
             {
                 if (Fetch(options, href, options.BaseUri, out Uri? address) is { } bytes)
                 {
-                    AddAuthorSheet(CssStyleSheet.Parse(Encoding.UTF8.GetString(bytes)), address, 0);
+                    AddAuthorSheet(CssStyleSheet.Parse(DecodeStyleSheet(bytes)), address, 0);
                 }
                 else
                 {
@@ -149,7 +149,7 @@ internal sealed partial class HtmlReader
                 {
                     if (target is null || (imported ??= []).Add(target))
                     {
-                        AddAuthorSheet(CssStyleSheet.Parse(Encoding.UTF8.GetString(bytes)), target, depth + 1);
+                        AddAuthorSheet(CssStyleSheet.Parse(DecodeStyleSheet(bytes)), target, depth + 1);
                     }
                 }
                 else
@@ -181,6 +181,19 @@ internal sealed partial class HtmlReader
         warnings = [.. reader.warnings.Select(w => new ConversionWarning(w.Key, w.Value.Message, w.Value.Count))];
         return reader.document;
     }
+
+    // An alternate style sheet is off until a reader picks it (HTML Standard 4.6.7.11).
+    private static bool IsStyleSheetInUse(string[] rel) =>
+        rel.Contains("stylesheet", StringComparer.OrdinalIgnoreCase) && !rel.Contains("alternate", StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A style sheet file's text: decoded as its byte order mark says, else as UTF-8 (CSS Syntax 3.2).</summary>
+    internal static string DecodeStyleSheet(byte[] bytes) => bytes switch
+    {
+        [0xEF, 0xBB, 0xBF, ..] => Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3),
+        [0xFF, 0xFE, ..] => Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2),
+        [0xFE, 0xFF, ..] => Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2),
+        _ => Encoding.UTF8.GetString(bytes),
+    };
 
     private static bool MediaApplies(string? media, string target)
     {
@@ -371,7 +384,7 @@ internal sealed partial class HtmlReader
         {
             if (Attribute("border") is { } border)
             {
-                int width = int.TryParse(border, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : 1;
+                int width = BorderWidth(border);
                 if (width > 0)
                 {
                     css.Append("border:").Append(width).Append("px outset gray;");
@@ -391,7 +404,7 @@ internal sealed partial class HtmlReader
 
         if (element.LocalName is "td" or "th" && element.Ancestors().OfType<HtmlElement>().FirstOrDefault(e => e.IsHtml("table")) is { } table)
         {
-            if (table.GetAttribute("border", null) is { } border && (!int.TryParse(border, NumberStyles.Integer, CultureInfo.InvariantCulture, out int width) || width > 0))
+            if (table.GetAttribute("border", null) is { } border && BorderWidth(border) > 0)
             {
                 css.Append("border:1px inset gray;");
             }
@@ -448,6 +461,27 @@ internal sealed partial class HtmlReader
         }
 
         return css.Length == 0 ? null : [.. CssDeclaration.ParseList(css.ToString())];
+    }
+
+    /// <summary>
+    /// A table's border attribute as HTML reads a non-negative integer: its leading digits, so "0px" is 0; 1 when there are
+    /// none (HTML Standard 15.3.9).
+    /// </summary>
+    private static int BorderWidth(string value)
+    {
+        ReadOnlySpan<char> text = value.AsSpan().TrimStart(" \t\n\r\f");
+        if (text is ['+', ..])
+        {
+            text = text[1..];
+        }
+
+        int width = 0, digits = 0;
+        while (digits < text.Length && char.IsAsciiDigit(text[digits]))
+        {
+            width = Math.Min((width * 10) + (text[digits++] - '0'), 1000);
+        }
+
+        return digits == 0 ? 1 : width;
     }
 
     private static string LegacyColor(string value)

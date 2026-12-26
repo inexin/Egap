@@ -64,6 +64,22 @@ internal static class HtmlNestingGuard
         ["rtc"] = (["rb", "rt", "rp", "rtc"], ["ruby"]),
     };
 
+    // Start tags that end SVG or MathML content and go on as HTML (WHATWG 13.2.6.5), as font does with color, face or size.
+    private static readonly HashSet<string> Breakout = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4",
+        "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small",
+        "span", "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var",
+    };
+
+    /// <summary>What the content of an element is read as.</summary>
+    private enum Content
+    {
+        Html,
+        Svg,
+        MathML,
+    }
+
     // An end tag looks this far down the open elements, and so does an implied one.
     private const int Window = 64;
 
@@ -74,11 +90,35 @@ internal static class HtmlNestingGuard
     }
 
     /// <summary>
-    /// Bytes in any encoding whose tags are ASCII (UTF-8 and the single-byte ones), as <see cref="Limit(string)"/> treats text:
-    /// each byte read as the Latin-1 character of the same value, so the bytes come back unchanged apart from tags left out.
+    /// The bytes of a page, as <see cref="Limit(string)"/> treats text: UTF-16 (by its byte order mark, or as
+    /// <paramref name="fallback"/> says) decoded to be read; else each byte read as the Latin-1 character of the same value,
+    /// which serves every encoding whose tags are ASCII. The bytes come back unchanged apart from tags left out.
     /// </summary>
-    public static byte[] Limit(ReadOnlySpan<byte> html)
+    public static byte[] Limit(ReadOnlySpan<byte> html, Encoding? fallback = null)
     {
+        Encoding? wide = html is [0xFF, 0xFE, ..] ? Encoding.Unicode : html is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode : null;
+        int mark = wide is null ? 0 : 2;
+        if (wide is null && fallback?.CodePage is 1200 or 1201)
+        {
+            wide = fallback;
+        }
+
+        if (wide is not null)
+        {
+            string decoded = wide.GetString(html[mark..]);
+            string left = Limit(decoded);
+            if (!ReferenceEquals(left, decoded))
+            {
+                return [.. html[..mark], .. wide.GetBytes(left)];
+            }
+
+            // Without a mark the page may yet say it is something else.
+            if (mark > 0)
+            {
+                return html.ToArray();
+            }
+        }
+
         string text = Encoding.Latin1.GetString(html);
         string limited = Limit(text);
         return ReferenceEquals(limited, text) ? html.ToArray() : Encoding.Latin1.GetBytes(limited);
@@ -94,14 +134,13 @@ internal static class HtmlNestingGuard
     /// <summary>Whether the page passes a limit; with <paramref name="rewrite"/>, the page is written there without the tags past it.</summary>
     private static bool Scan(string html, StringBuilder? rewrite)
     {
-        List<(string Name, bool Kept)> open = [];
+        List<(string Name, bool Kept, Content Holds)> open = [];
         int kept = 0;
         bool over = false;
 
         // The formatting elements not yet closed by an end tag of their own, as the tree builder lists them; a null name
         // marks where a cell or the like began.
         List<(string? Name, int Start, int Length, bool Kept)> formatting = [];
-        int foreign = 0;
         int copied = 0;
         int i = 0;
         while (i < html.Length)
@@ -114,9 +153,16 @@ internal static class HtmlNestingGuard
 
             i = lt + 1;
             char next = html[i];
+            Content current = open.Count > 0 ? open[^1].Holds : Content.Html;
             if (next == '!' && string.CompareOrdinal(html, i, "!--", 0, 3) == 0)
             {
-                int end = html.IndexOf("-->", i + 3, StringComparison.Ordinal);
+                i = CommentEnd(html, i + 3);
+                continue;
+            }
+
+            if (current != Content.Html && string.CompareOrdinal(html, i, "![CDATA[", 0, 8) == 0)
+            {
+                int end = html.IndexOf("]]>", i + 8, StringComparison.Ordinal);
                 i = end < 0 ? html.Length : end + 3;
                 continue;
             }
@@ -142,20 +188,10 @@ internal static class HtmlNestingGuard
             }
 
             string name = html[nameStart..nameEnd];
-            int tagEnd = TagEnd(html, nameEnd);
-            bool slashed = tagEnd > 1 && html[tagEnd - 2] == '/';
-            bool root = name.Equals("svg", StringComparison.OrdinalIgnoreCase) || name.Equals("math", StringComparison.OrdinalIgnoreCase);
-
-            // HTML ignores the slash of <div/>; SVG and MathML close the element with it.
-            bool selfClosing = slashed && (foreign > 0 || root);
-            bool keep = true;
+            int tagEnd = TagEnd(html, nameEnd, out bool slashed);
+            bool keep = true, foreign = false;
             if (closing)
             {
-                if (root && foreign > 0)
-                {
-                    foreign--;
-                }
-
                 // Only near the top: an end tag for nothing open must not cost the whole stack.
                 int at = LastOpen(name);
                 if (at >= 0)
@@ -175,64 +211,79 @@ internal static class HtmlNestingGuard
                     }
                 }
             }
-            else if (!selfClosing && !Void.Contains(name))
+            else
             {
-                if (root)
+                if (current != Content.Html && BreaksOut(name, html.AsSpan(nameEnd, tagEnd - nameEnd)))
                 {
-                    foreign++;
+                    int above = open.Count;
+                    while (above > 0 && open[above - 1].Holds != Content.Html)
+                    {
+                        above--;
+                    }
+
+                    Close(above);
+                    current = Content.Html;
                 }
 
-                if (Implied.TryGetValue(name, out (string[] Closes, string[] Within) implied))
+                Content element = name.Equals("svg", StringComparison.OrdinalIgnoreCase) ? Content.Svg
+                    : name.Equals("math", StringComparison.OrdinalIgnoreCase) ? Content.MathML : current;
+                foreign = element != Content.Html;
+
+                // HTML ignores the slash of <div/>; SVG and MathML close the element with it.
+                if (foreign ? !slashed : !Void.Contains(name))
                 {
-                    int lowest = -1;
-                    for (int k = open.Count - 1; k >= 0 && k >= open.Count - Window; k--)
+                    if (!foreign && Implied.TryGetValue(name, out (string[] Closes, string[] Within) implied))
                     {
-                        if (Contains(implied.Within, open[k].Name))
+                        int lowest = -1;
+                        for (int k = open.Count - 1; k >= 0 && k >= open.Count - Window; k--)
                         {
-                            break;
+                            if (Contains(implied.Within, open[k].Name))
+                            {
+                                break;
+                            }
+
+                            if (Contains(implied.Closes, open[k].Name))
+                            {
+                                lowest = k;
+                            }
                         }
 
-                        if (Contains(implied.Closes, open[k].Name))
+                        if (lowest >= 0)
                         {
-                            lowest = k;
+                            Close(lowest);
                         }
                     }
 
-                    if (lowest >= 0)
+                    // A link or a nobr in another of its kind closes that one.
+                    if (!foreign && (name.Equals("a", StringComparison.OrdinalIgnoreCase) || name.Equals("nobr", StringComparison.OrdinalIgnoreCase)))
                     {
-                        Close(lowest);
-                    }
-                }
+                        int same = LastOpen(name);
+                        if (same >= 0)
+                        {
+                            kept -= open[same].Kept ? 1 : 0;
+                            open.RemoveAt(same);
+                        }
 
-                // A link or a nobr in another of its kind closes that one.
-                if (name.Equals("a", StringComparison.OrdinalIgnoreCase) || name.Equals("nobr", StringComparison.OrdinalIgnoreCase))
-                {
-                    int same = LastOpen(name);
-                    if (same >= 0)
+                        int listed = LastListed(name);
+                        if (listed >= 0)
+                        {
+                            formatting.RemoveAt(listed);
+                        }
+                    }
+
+                    keep = kept < MaxDepth;
+                    if (!foreign && Formatting.Contains(name))
                     {
-                        kept -= open[same].Kept ? 1 : 0;
-                        open.RemoveAt(same);
+                        keep = ListFormatting(name, lt, tagEnd - lt) && keep;
                     }
 
-                    int listed = LastListed(name);
-                    if (listed >= 0)
+                    over |= !keep;
+                    open.Add((name, keep, foreign && !HoldsHtml(element, name, html.AsSpan(nameEnd, tagEnd - nameEnd)) ? element : Content.Html));
+                    kept += keep ? 1 : 0;
+                    if (!foreign && Markers.Contains(name))
                     {
-                        formatting.RemoveAt(listed);
+                        formatting.Add((null, 0, 0, true));
                     }
-                }
-
-                keep = kept < MaxDepth;
-                if (Formatting.Contains(name) && foreign == 0)
-                {
-                    keep = ListFormatting(name, lt, tagEnd - lt) && keep;
-                }
-
-                over |= !keep;
-                open.Add((name, keep));
-                kept += keep ? 1 : 0;
-                if (Markers.Contains(name))
-                {
-                    formatting.Add((null, 0, 0, true));
                 }
             }
 
@@ -243,11 +294,10 @@ internal static class HtmlNestingGuard
             }
 
             i = tagEnd;
-            if (!closing && keep && RawText.Contains(name))
+            if (!closing && !foreign && keep && RawText.Contains(name))
             {
-                // Raw text runs to its end tag: no tags inside it count.
-                int end = html.IndexOf("</" + name, i, StringComparison.OrdinalIgnoreCase);
-                i = end < 0 ? html.Length : end;
+                // Raw text runs to its end tag: no tags inside it count. Nothing ends plain text.
+                i = name.Equals("plaintext", StringComparison.OrdinalIgnoreCase) ? html.Length : RawEnd(html, name, i);
             }
         }
 
@@ -344,32 +394,129 @@ internal static class HtmlNestingGuard
         }
     }
 
-    /// <summary>Where a tag ends: past its '>', skipping attribute values quoted right after their '='.</summary>
-    private static int TagEnd(string html, int from)
+    private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
+
+    /// <summary>Where a comment ends: at once for <c>&lt;!--&gt;</c> and <c>&lt;!---&gt;</c>, else at <c>--&gt;</c> or <c>--!&gt;</c>.</summary>
+    private static int CommentEnd(string html, int from)
     {
-        char quote = '\0';
-        char previous = ' ';
-        for (int i = from; i < html.Length; i++)
+        if (from < html.Length && html[from] == '>')
         {
-            char c = html[i];
-            if (quote != '\0')
+            return from + 1;
+        }
+
+        if (from + 1 < html.Length && html[from] == '-' && html[from + 1] == '>')
+        {
+            return from + 2;
+        }
+
+        for (int at = html.IndexOf("--", from, StringComparison.Ordinal); at >= 0; at = html.IndexOf("--", at + 1, StringComparison.Ordinal))
+        {
+            if (at + 2 < html.Length && html[at + 2] == '>')
             {
-                quote = c == quote ? '\0' : quote;
+                return at + 3;
+            }
+
+            if (at + 3 < html.Length && html[at + 2] == '!' && html[at + 3] == '>')
+            {
+                return at + 4;
+            }
+        }
+
+        return html.Length;
+    }
+
+    /// <summary>Where raw text ends: the end tag of its own name.</summary>
+    private static int RawEnd(string html, string name, int from)
+    {
+        string close = "</" + name;
+        for (int at = html.IndexOf(close, from, StringComparison.OrdinalIgnoreCase); at >= 0; at = html.IndexOf(close, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int after = at + close.Length;
+            if (after < html.Length && (IsSpace(html[after]) || html[after] is '/' or '>'))
+            {
+                return at;
+            }
+        }
+
+        return html.Length;
+    }
+
+    private static bool BreaksOut(string name, ReadOnlySpan<char> attributes) => Breakout.Contains(name)
+        || (name.Equals("font", StringComparison.OrdinalIgnoreCase) && (attributes.Contains("color", StringComparison.OrdinalIgnoreCase)
+            || attributes.Contains("face", StringComparison.OrdinalIgnoreCase) || attributes.Contains("size", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Whether an SVG or MathML element's content is read as HTML again (an integration point, WHATWG 13.2.6).</summary>
+    private static bool HoldsHtml(Content element, string name, ReadOnlySpan<char> attributes) => element == Content.Svg
+        ? name.ToLowerInvariant() is "foreignobject" or "desc" or "title"
+        : name.ToLowerInvariant() is "mi" or "mo" or "mn" or "ms" or "mtext"
+            || (name.Equals("annotation-xml", StringComparison.OrdinalIgnoreCase)
+                && (attributes.Contains("text/html", StringComparison.OrdinalIgnoreCase) || attributes.Contains("application/xhtml+xml", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// Where a tag ends: past its '>', its attributes read as the tokenizer reads them (WHATWG 13.2.5), so that a quote opens
+    /// a value only where one starts. <paramref name="slashed"/> is whether it ends in "/>".
+    /// </summary>
+    private static int TagEnd(string html, int from, out bool slashed)
+    {
+        slashed = false;
+        int i = from;
+        while (i < html.Length)
+        {
+            char c = html[i++];
+            if (c == '>')
+            {
+                return i;
+            }
+
+            if (c == '/')
+            {
+                if (i < html.Length && html[i] == '>')
+                {
+                    slashed = true;
+                    return i + 1;
+                }
+
                 continue;
             }
 
-            if (c is '"' or '\'' && previous == '=')
+            if (IsSpace(c))
             {
-                quote = c;
-            }
-            else if (c == '>')
-            {
-                return i + 1;
+                continue;
             }
 
-            if (!char.IsWhiteSpace(c))
+            // An attribute's name (which may begin with '='), then its value if an '=' follows.
+            while (i < html.Length && html[i] is not ('/' or '>' or '=') && !IsSpace(html[i]))
             {
-                previous = c;
+                i++;
+            }
+
+            while (i < html.Length && IsSpace(html[i]))
+            {
+                i++;
+            }
+
+            if (i >= html.Length || html[i] != '=')
+            {
+                continue;
+            }
+
+            i++;
+            while (i < html.Length && IsSpace(html[i]))
+            {
+                i++;
+            }
+
+            if (i < html.Length && html[i] is '"' or '\'')
+            {
+                int close = html.IndexOf(html[i], i + 1);
+                i = close < 0 ? html.Length : close + 1;
+            }
+            else
+            {
+                while (i < html.Length && html[i] != '>' && !IsSpace(html[i]))
+                {
+                    i++;
+                }
             }
         }
 
