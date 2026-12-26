@@ -34,6 +34,18 @@ public sealed class EpubLimitTests
     });
 
     [Fact]
+    public void DeepXmlInMetadataAndContentsLabelsIsRead() => ChildProcess.Run(typeof(EpubLimitTests), nameof(DeepXmlInMetadataAndContentsLabelsIsRead), () =>
+    {
+        const int Depth = 100_000;
+        string open = string.Concat(Enumerable.Repeat("<x>", Depth)), close = string.Concat(Enumerable.Repeat("</x>", Depth));
+        Document document = EpubFormat.Load(new MemoryStream(Book(
+            $"<dc:title>{open}Deep title{close}</dc:title>", "<itemref idref=\"c\"/>", "<p id=\"a\">Target</p>",
+            $"<li><a href=\"c.xhtml#a\">{open}A{close}</a></li>")));
+        Assert.Equal("Deep title", document.Properties.Title);
+        Assert.Equal(0, document.Descendants().OfType<Paragraph>().Single(p => p.GetText() == "Target").Format.OutlineLevel);
+    });
+
+    [Fact]
     public void ChapterTheSpineListsAgainIsReadOnce()
     {
         byte[] book = Book("", string.Concat(Enumerable.Repeat("<itemref idref=\"c\"/>", 50)), "<p>Only once.</p>");

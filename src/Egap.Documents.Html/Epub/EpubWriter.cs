@@ -572,7 +572,7 @@ internal sealed class EpubWriter
                 changed = true;
             }
 
-            if (element.Name.LocalName == "style" && element.Value.Contains("@import", StringComparison.OrdinalIgnoreCase))
+            if (element.Name.LocalName == "style" && EpubContainer.Text(element).Contains("@import", StringComparison.OrdinalIgnoreCase))
             {
                 element.Remove();
                 changed = true;

@@ -82,20 +82,20 @@ internal sealed class EpubPackage
         string version = (string?)root.Attribute("version") ?? "2.0";
         string uniqueId = (string?)root.Attribute("unique-identifier") ?? "";
         XElement? spine = root.Element(ns + "spine");
-        string? layout = metadata.Elements(ns + "meta").FirstOrDefault(m => (string?)m.Attribute("property") == "rendition:layout")?.Value.Trim();
+        string? layout = TrimmedText(metadata.Elements(ns + "meta").FirstOrDefault(m => (string?)m.Attribute("property") == "rendition:layout"));
         EpubPackage package = new()
         {
             Name = name,
             Version = version,
             Metadata = metadata,
-            UniqueIdentifier = metadata.Elements(Dc + "identifier").FirstOrDefault(i => (string?)i.Attribute("id") == uniqueId)?.Value.Trim()
-                ?? metadata.Elements(Dc + "identifier").FirstOrDefault()?.Value.Trim() ?? "",
+            UniqueIdentifier = TrimmedText(metadata.Elements(Dc + "identifier").FirstOrDefault(i => (string?)i.Attribute("id") == uniqueId))
+                ?? TrimmedText(metadata.Elements(Dc + "identifier").FirstOrDefault()) ?? "",
             Toc = (string?)spine?.Attribute("toc"),
             Direction = (string?)spine?.Attribute("page-progression-direction"),
             FixedLayout = layout == "pre-paginated",
         };
 
-        package.Identifiers.AddRange(metadata.Elements(Dc + "identifier").Select(i => i.Value.Trim()));
+        package.Identifiers.AddRange(metadata.Elements(Dc + "identifier").Select(i => EpubContainer.Text(i).Trim()));
         foreach (XElement item in root.Element(ns + "manifest")?.Elements(ns + "item") ?? [])
         {
             if ((string?)item.Attribute("id") is not { } id || (string?)item.Attribute("href") is not { } href
@@ -130,13 +130,13 @@ internal sealed class EpubPackage
 
     /// <summary>The Dublin Core values of an element (dc:title, dc:creator…), in order, trimmed and non-empty.</summary>
     public IEnumerable<string> Values(string element) =>
-        Metadata.Elements(Dc + element).Select(e => e.Value.Trim()).Where(v => v.Length > 0);
+        Metadata.Elements(Dc + element).Select(e => EpubContainer.Text(e).Trim()).Where(v => v.Length > 0);
 
     /// <summary>An EPUB 3 meta property's value, or EPUB 2's named meta's content, or null.</summary>
     public string? Meta(string property)
     {
         XNamespace ns = Metadata.Name.Namespace;
-        return Metadata.Elements(ns + "meta").FirstOrDefault(m => (string?)m.Attribute("property") == property && m.Attribute("refines") is null)?.Value.Trim()
+        return TrimmedText(Metadata.Elements(ns + "meta").FirstOrDefault(m => (string?)m.Attribute("property") == property && m.Attribute("refines") is null))
             ?? (string?)Metadata.Elements(ns + "meta").FirstOrDefault(m => (string?)m.Attribute("name") == property)?.Attribute("content");
     }
 
@@ -198,7 +198,7 @@ internal sealed class EpubPackage
             XElement? label = li.Elements().FirstOrDefault(e => e.Name.LocalName is "a" or "span");
             if (label is not null)
             {
-                string title = Collapse(label.Value);
+                string title = Collapse(EpubContainer.Text(label));
                 string? target = null, fragment = null;
                 if (label.Name.LocalName == "a" && (string?)label.Attribute("href") is { } href)
                 {
@@ -224,7 +224,7 @@ internal sealed class EpubPackage
 
         foreach (XElement point in parent.Elements(ns + "navPoint"))
         {
-            string title = Collapse(point.Element(ns + "navLabel")?.Element(ns + "text")?.Value ?? "");
+            string title = Collapse(point.Element(ns + "navLabel")?.Element(ns + "text") is { } text ? EpubContainer.Text(text) : "");
             string? fragment = null;
             string? target = (string?)point.Element(ns + "content")?.Attribute("src") is { } src ? EpubContainer.Resolve(from, src, out fragment) : null;
             if (title.Length > 0)
@@ -235,6 +235,8 @@ internal sealed class EpubPackage
             NavPoints(point, ns, from, level + 1, entries, maxDepth);
         }
     }
+
+    private static string? TrimmedText(XElement? element) => element is null ? null : EpubContainer.Text(element).Trim();
 
     internal static string Collapse(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
