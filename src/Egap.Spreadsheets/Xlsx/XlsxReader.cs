@@ -654,6 +654,13 @@ internal static class SheetDataReader
         }
 
         record.Extra = extra?.ToArray();
+
+        // Where rows without a record are hidden, a visible row keeps a record of its own.
+        if (!record.Hidden && XlsxNames.Bool((string?)sheet.Source?.SheetFormat?.Attribute("zeroHeight"), false))
+        {
+            record.Extra ??= [];
+        }
+
         if (!record.IsDefault && !past)
         {
             sheet.RowRecords[row] = record;

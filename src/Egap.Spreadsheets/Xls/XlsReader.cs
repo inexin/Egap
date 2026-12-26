@@ -679,7 +679,12 @@ internal static class XlsReader
         private readonly List<(RangeAddress Range, byte[] Tokens, byte[] Extra)> sharedFormulas = [];
         private long searches;
         private double? standardWidth;
+        private double? defaultSpanWidth;
         private int beforeDefaultWidth;
+
+        // The last FORMULA cell read, and the shared formulas by the FORMULA cell each follows.
+        private (int Row, int Column) lastFormula = (-1, -1);
+        private readonly Dictionary<(int, int), int> sharedByFormula = [];
         private readonly Dictionary<(int, int), List<int>> sharedByFirstCell = [];
         private readonly Dictionary<(int, int), (RangeAddress Range, byte[] Tokens, byte[] Extra)> arrays = [];
         private readonly List<Pending> pending = [];
@@ -862,6 +867,7 @@ internal static class XlsReader
                             }
 
                             list.Add(sharedFormulas.Count);
+                            sharedByFormula.TryAdd(lastFormula, sharedFormulas.Count);
                             sharedFormulas.Add((new RangeAddress(firstRow, firstColumn, lastRow, lastColumn), tokens, record.Rest().ToArray()));
                         }
 
@@ -1013,6 +1019,8 @@ internal static class XlsReader
                 return;
             }
 
+            lastFormula = (row, column);
+
             if (tokens.Length == 5 && tokens[0] == 0x01)
             {
                 pending.Add(new Pending
@@ -1061,6 +1069,12 @@ internal static class XlsReader
             if (sheet.DefaultColumnWidth is null && baseWidth != 8)
             {
                 sheet.DefaultColumnWidth = state.DefaultColumnWidth(baseWidth);
+            }
+
+            // A plain span to the last column gives the default width, whatever the sheet's standard width record says.
+            if (defaultSpanWidth is { } spanWidth)
+            {
+                sheet.DefaultColumnWidth = spanWidth;
             }
 
             // The columns before a span that set the default width, and have no span of their own, keep the sheet's width.
@@ -1115,8 +1129,8 @@ internal static class XlsReader
 
         /// <summary>
         /// The shared formula of a cell whose PtgExp names <paramref name="anchor"/>: the first cell that uses it, which its
-        /// SHRFMLA record's range holds, though that range may start before it ([MS-XLS] 2.4.260). When several ranges start
-        /// there, the first one that holds the cell is it, as in Excel.
+        /// SHRFMLA record follows and its range holds, though that range may start before it ([MS-XLS] 2.4.260). When several
+        /// ranges start there, the first one that holds the cell is it, as in Excel.
         /// </summary>
         private (RangeAddress Range, byte[] Tokens, byte[] Extra)? SharedFormula((int Row, int Column) anchor, int row, int column)
         {
@@ -1142,6 +1156,11 @@ internal static class XlsReader
                 }
 
                 return sharedFormulas[list[0]];
+            }
+
+            if (sharedByFormula.TryGetValue(anchor, out int followed) && sharedFormulas[followed].Range.Contains(cell))
+            {
+                return sharedFormulas[followed];
             }
 
             CellAddress first = new(anchor.Row, anchor.Column);
@@ -1193,6 +1212,12 @@ internal static class XlsReader
                 record.Style = state.Styles.Index(state.Book, xf);
             }
 
+            // Where rows without a record are hidden, a visible row keeps a record of its own.
+            if (!record.Hidden && sheet.ConvertedFormat is not null)
+            {
+                record.Extra = [];
+            }
+
             if (!record.IsDefault || !double.IsNaN(record.FittedHeight))
             {
                 sheet.RowRecords[row] = record;
@@ -1217,7 +1242,7 @@ internal static class XlsReader
             {
                 // A plain span to the sheet's last column is the default width, as Excel saves it to XLSX; the columns before it
                 // keep the sheet's own.
-                sheet.DefaultColumnWidth = state.ColumnWidth(width);
+                defaultSpanWidth = state.ColumnWidth(width);
                 beforeDefaultWidth = first;
                 return;
             }

@@ -32,6 +32,10 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
     private (int Spin, string? Algorithm, byte[] Hash, byte[] Salt)? strongPassword;
     private string? strongRange;
     private long searches;
+
+    // The last formula cell read, and the shared formulas by the formula cell each follows.
+    private (int Row, int Column) lastFormula = (-1, -1);
+    private readonly Dictionary<(int, int), int> sharedByFormula = [];
     private string? vmlId;
     private string? drawingId;
 
@@ -179,6 +183,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
                         }
 
                         list.Add(sharedFormulas.Count);
+                        sharedByFormula.TryAdd(lastFormula, sharedFormulas.Count);
                         sharedFormulas.Add((new RangeAddress(r1, c1, r2, c2), tokens, extra));
                     }
 
@@ -461,6 +466,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             return;
         }
 
+        lastFormula = (row, column);
         if (XlsbFormula.Anchor(tokens, extra) is { } anchor)
         {
             pending.Add(new Pending { Row = row, Column = column, Style = style, Anchor = anchor, Result = result, Dynamic = dynamic });
@@ -521,7 +527,8 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
 
     /// <summary>
     /// The shared formula of a cell whose PtgExp names <paramref name="anchor"/>: the first cell that uses it, where its
-    /// BrtShrFmla range starts. When several ranges start there, the first one that holds the cell is it.
+    /// BrtShrFmla range starts or whose record it follows. When several ranges start there, the first one that holds the cell
+    /// is it.
     /// </summary>
     private (RangeAddress Range, byte[] Tokens, byte[] Extra)? SharedFormula((int Row, int Column) anchor, int r, int c)
     {
@@ -547,6 +554,11 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             }
 
             return sharedFormulas[list[0]];
+        }
+
+        if (sharedByFormula.TryGetValue(anchor, out int followed) && sharedFormulas[followed].Range.Contains(cell))
+        {
+            return sharedFormulas[followed];
         }
 
         CellAddress first = new(anchor.Row, anchor.Column);
@@ -608,6 +620,12 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         if ((flags & 0x40) != 0 && xf > 0 && xf < book.Styles.Count)
         {
             made.Style = xf;
+        }
+
+        // Where rows without a record are hidden, a visible row keeps a record of its own.
+        if (!made.Hidden && sheet.ConvertedFormat is not null)
+        {
+            made.Extra ??= [];
         }
 
         if (!made.IsDefault || !double.IsNaN(made.FittedHeight))

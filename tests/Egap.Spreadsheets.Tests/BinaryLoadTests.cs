@@ -248,6 +248,76 @@ public sealed class BinaryLoadTests
         Assert.Equal("c\u0007d", Assert.Single(Workbook.Load(saved).Names).Comment);
     }
 
+    [Fact]
+    public void KeepsTheDefaultWidthOfASpanToTheLastColumnOverTheStandardWidth()
+    {
+        // Columns F to IV are 20 wide, and the standard width, which comes after them, is 12.
+        Worksheet sheet = new XlsBuilder().Sheet("Sheet1")
+            .Cell(0x007D, XlsBuilder.U16(5), XlsBuilder.U16(255), XlsBuilder.U16(20 * 256), XlsBuilder.U16(15), XlsBuilder.U16(0), [0, 0])
+            .Cell(0x0099, XlsBuilder.U16(12 * 256))
+            .Load().Worksheets[0];
+
+        Assert.Equal(20, sheet.DefaultColumnWidth!.Value, 0.2);
+        Assert.Equal(12, sheet.Columns["A"].Width!.Value, 0.2);
+        Assert.Null(sheet.Columns["F"].Width);
+    }
+
+    [Fact]
+    public void ReadsSharedFormulasNamedByTheCellTheyFollow()
+    {
+        // Each range starts one row above the first cell that uses it, so no range starts where the cells point.
+        const int Formulas = 5_000, Cells = 10;
+        XlsBuilder builder = new XlsBuilder().Sheet("Sheet1");
+        for (int i = 0; i < Formulas; i++)
+        {
+            int anchor = (i * Cells) + 1;
+            byte[] pointer = [0x01, .. XlsBuilder.U16(anchor), .. XlsBuilder.U16(0)];
+            byte[] range = [.. XlsBuilder.U16(anchor - 1), .. XlsBuilder.U16(anchor + Cells - 1), 0, 0, .. XlsBuilder.U16(1), .. XlsBuilder.U16(3), 0x1E, .. XlsBuilder.U16(1)];
+            builder.Cell(0x0006, XlsBuilder.Formula(anchor, 0, 1, pointer)).Cell(0x04BC, range);
+            for (int row = anchor + 1; row < anchor + Cells; row++)
+            {
+                builder.Cell(0x0006, XlsBuilder.Formula(row, 0, 1, pointer));
+            }
+        }
+
+        Worksheet sheet = builder.Load().Worksheets[0];
+
+        Assert.Equal("1", sheet[$"A{(Formulas * Cells) + 1}"].Formula);
+    }
+
+    [Fact]
+    public void KeepsVisibleBlankRowsOfAnXlsSheetThatHidesTheRest()
+    {
+        // DEFAULTROWHEIGHT with fDyZero, and a ROW record of the default height for the blank row 3.
+        byte[] row = [.. XlsBuilder.U16(2), .. XlsBuilder.U16(0), .. XlsBuilder.U16(1), .. XlsBuilder.U16(255), .. XlsBuilder.U32(0), .. XlsBuilder.U16(0x100), .. XlsBuilder.U16(15)];
+        Workbook book = new XlsBuilder().Sheet("Sheet1")
+            .Cell(0x0225, XlsBuilder.U16(2), XlsBuilder.U16(255))
+            .Cell(0x0208, row)
+            .Load();
+
+        Assert.Equal("3", (string?)Saved(book, "xl/worksheets/sheet1.xml").Descendants(Ns + "row").Single().Attribute("r"));
+    }
+
+    [Fact]
+    public void KeepsVisibleBlankRowsOfAnXlsbSheetThatHidesTheRest()
+    {
+        // BrtWsFmtInfo with fDyZero before the sheet data.
+        MemoryStream file = XlsbFile(data: Record(0, 2, 0, (ushort)255, (byte)0, (byte)0, (byte)0, 0),
+            before: Record(485, -1, (ushort)8, (ushort)255, (ushort)2, (byte)0, (byte)0));
+
+        XElement saved = Saved(Workbook.Load(file), "xl/worksheets/sheet1.xml");
+
+        Assert.Equal("3", (string?)saved.Descendants(Ns + "row").Single().Attribute("r"));
+    }
+
+    [Fact]
+    public void KeepsVisibleBlankRowsOfAnXlsxSheetThatHidesTheRest()
+    {
+        Workbook book = Workbook.Load(XlsxFile("<row r=\"3\"/>", before: "<sheetFormatPr defaultRowHeight=\"15\" zeroHeight=\"1\"/>"));
+
+        Assert.Equal("3", (string?)Saved(book, "xl/worksheets/sheet1.xml").Descendants(Ns + "row").Single().Attribute("r"));
+    }
+
     // An AutoFilter of A1:A3 with one column of the listed values.
     private static byte[] Filter(byte[] values) =>
         Join(Record(161, 0, 2, 0, 0), Record(163, 0, (ushort)0), Record(165, 0, 0), values, Record(166), Record(164), Record(162));
