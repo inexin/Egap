@@ -58,13 +58,32 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
         return Place(sheets.Count, name);
     }
 
-    private Worksheet Place(int index, string name)
+    /// <summary>
+    /// As <see cref="AddRead(string?)"/>, for a reader that adds its sheets before their cells and holds in
+    /// <paramref name="taken"/> the names they have, so that a workbook of many sheets loads in linear time.
+    /// </summary>
+    internal Worksheet AddRead(string? name, HashSet<string> taken)
+    {
+        if (string.IsNullOrEmpty(name) || !taken.Add(name))
+        {
+            int n = sheets.Count + 1;
+            while (!taken.Add(name = "Sheet" + n.ToString(CultureInfo.InvariantCulture)))
+            {
+                n++;
+            }
+        }
+
+        CheckName(name, null, others: false, unique: true);
+        return Place(sheets.Count, name, reading: true);
+    }
+
+    private Worksheet Place(int index, string name, bool reading = false)
     {
         Worksheet sheet = new(workbook, name);
         sheets.Insert(index, sheet);
 
         // A sheet may come into a 3-D reference's span, or bear a name a formula was waiting for.
-        if (sheets.Any(s => s.Formulas.Count > 0))
+        if (!reading && sheets.Any(s => s.Formulas.Count > 0))
         {
             workbook.Recompile();
         }
@@ -146,7 +165,7 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
     /// Checks that a sheet may take a name: 1 to 31 characters, none of <c>: \ / ? * [ ]</c> or those a file cannot hold, no
     /// apostrophe at either end, and not another sheet's, a chart sheet's among them unless <paramref name="others"/> is false.
     /// </summary>
-    internal void CheckName(string name, Worksheet? renamed, bool others = true)
+    internal void CheckName(string name, Worksheet? renamed, bool others = true, bool unique = false)
     {
         ArgumentNullException.ThrowIfNull(name);
         if (name.Length is 0 or > 31 || name.AsSpan().IndexOfAny(ForbiddenInNames) >= 0 || name[0] == '\'' || name[^1] == '\''
@@ -157,7 +176,7 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
                 nameof(name));
         }
 
-        if (TryGet(name, out Worksheet? other) && other != renamed)
+        if (!unique && TryGet(name, out Worksheet? other) && other != renamed)
         {
             throw new ArgumentException($"The workbook already has a sheet named '{other.Name}'.", nameof(name));
         }

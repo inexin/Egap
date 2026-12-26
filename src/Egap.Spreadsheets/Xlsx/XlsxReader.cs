@@ -168,7 +168,8 @@ internal static class XlsxReader
     private static void ReadName(Workbook book, XElement element, List<(Worksheet? Sheet, int Kept)> positions)
     {
         string? name = (string?)element.Attribute("name");
-        string formula = element.Value;
+        // A name's formula and comment escape what XML cannot hold as _xHHHH_, as a cell's formula does.
+        string formula = XlsxNames.Decode(element.Value);
         if (string.IsNullOrEmpty(name) || formula.Length == 0)
         {
             return;
@@ -191,7 +192,7 @@ internal static class XlsxReader
         book.Names.AddRead(new DefinedName(name, formula, sheet)
         {
             Hidden = XlsxNames.Bool((string?)element.Attribute("hidden"), false),
-            Comment = (string?)element.Attribute("comment"),
+            Comment = (string?)element.Attribute("comment") is { } comment ? XlsxNames.Decode(comment) : null,
             Extra = extra.Length == 0 ? null : extra,
             KeptScope = kept,
         });

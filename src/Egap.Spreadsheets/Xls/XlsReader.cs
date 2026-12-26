@@ -161,9 +161,8 @@ internal static class XlsReader
         /// <summary>A chart sheet's substream: its chart, placed after the worksheet before it.</summary>
         private void ReadChartSheet(string name, int visibility, Worksheet? after)
         {
-            if (!biff.Read() || biff.Type != BiffType.Bof || string.IsNullOrEmpty(name)
-                || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                || book.ChartSheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            name = XmlChars.Clean(name);
+            if (!biff.Read() || biff.Type != BiffType.Bof || string.IsNullOrEmpty(name) || taken.Contains(name))
             {
                 return;
             }
@@ -194,6 +193,7 @@ internal static class XlsReader
                     2 => SheetVisibility.VeryHidden,
                     _ => SheetVisibility.Visible,
                 };
+                taken.Add(name);
                 book.ChartSheetList.Add(new ChartSheet(book, name, state, chart, after));
             }
         }
@@ -233,13 +233,15 @@ internal static class XlsReader
         /// <summary>What the shapes of all sheets have unpacked of their newer XML.</summary>
         public XlsDrawing.MetroParts Metro { get; } = new(limits);
 
+        /// <summary>The names of the sheets and chart sheets added so far.</summary>
+        private readonly HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);
+
         private Worksheet AddSheet(string name)
         {
             try
             {
                 // A binary file can give a name characters no XML file holds; they are left out.
-                name = XmlChars.Clean(name);
-                return book.Worksheets.AddRead(string.IsNullOrEmpty(name) || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null : name);
+                return book.Worksheets.AddRead(XmlChars.Clean(name), taken);
             }
             catch (ArgumentException e)
             {
@@ -443,7 +445,7 @@ internal static class XlsReader
 
             record.UInt16();
             record.UInt32();
-            links.Books[^1].Names.Add(record.ShortUnicodeString());
+            links.Books[^1].Names.Add(XmlChars.Clean(record.ShortUnicodeString()));
         }
 
         private void ReadName(RecordReader record)
@@ -461,13 +463,17 @@ internal static class XlsReader
             {
                 name = BuiltInName(name[0]);
             }
+            else if ((name = XmlChars.Clean(name)).Length == 0)
+            {
+                // Nothing is left of a name of characters no XML file holds; it is not added below.
+            }
             else if (name.Length > 0 && char.IsAsciiDigit(name[0]))
             {
                 // A name may not start with a digit in XLSX; Excel saves such a name with "_1_" in front.
                 name = "_1_" + name;
             }
 
-            links.Names.Add(name);
+            links.Names.Add(name.Length > 0 ? name : "#NAME?");
             links.NameSheets.Add(sheet - 1);
             byte[] tokens = size > 0 && size <= record.SegmentRemaining ? record.Bytes(size).ToArray() : [];
             byte[] extra = record.SegmentRemaining > 0 ? record.Rest().ToArray() : [];
@@ -584,7 +590,7 @@ internal static class XlsReader
         {
             foreach ((string name, int sheetIndex, byte[] tokens, byte[] extra, bool builtIn, bool hidden) in names)
             {
-                if (tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
+                if (name.Length == 0 || tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
                 {
                     continue;
                 }
@@ -596,7 +602,7 @@ internal static class XlsReader
                 }
 
                 string full = builtIn ? "_xlnm." + name : name;
-                if (book.Names.Any(n => n.Name.Equals(full, StringComparison.OrdinalIgnoreCase) && n.Sheet == sheet))
+                if (book.Names.TryGet(full, sheet, out _))
                 {
                     continue;
                 }

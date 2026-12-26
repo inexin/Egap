@@ -200,6 +200,54 @@ public sealed class BinaryLoadTests
         Assert.Equal(7, book.Worksheets[0][$"A{Times}"].Value.Number);
     }
 
+    [Fact]
+    public void SavesAnXlsWorkbookWhoseNamesHoldCharactersXmlCannot()
+    {
+        // A chart sheet and a defined name with a control character, and a name whose formula is a string with one.
+        static byte[] Name(string name, byte[] tokens) => [.. XlsBuilder.U16(0), 0, (byte)name.Length, .. XlsBuilder.U16(tokens.Length), .. XlsBuilder.U16(0), .. XlsBuilder.U16(0), .. XlsBuilder.U32(0), .. XlsBuilder.Characters(name), .. tokens];
+        byte[] bell = [0x17, 3, 0, (byte)'a', 7, (byte)'b'];
+        byte[] one = [0x1E, 1, 0];
+        XlsBuilder builder = new XlsBuilder()
+            .Global(0x0018, Name("My\u0001Name", one))
+            .Global(0x0018, Name("Bell", bell))
+            .Sheet("Sheet1")
+            .Sheet("Chart\u00011", type: 2)
+            .Cell(0x1001, [0, 0])
+            .Cell(0x1002, new byte[16])
+            .Cell(0x1033)
+            .Cell(0x1041, [0, 0], new byte[16])
+            .Cell(0x1033)
+            .Cell(0x1014, new byte[20])
+            .Cell(0x1033)
+            .Cell(0x1017, new byte[6])
+            .Cell(0x1034)
+            .Cell(0x1034)
+            .Cell(0x1034)
+            .Cell(0x1034);
+
+        Workbook book = builder.Load();
+
+        Assert.Equal("Chart1", Assert.Single(book.ChartSheets).Name);
+        Assert.Equal(["MyName", "Bell"], book.Names.Select(n => n.Name));
+        Assert.Equal("\"a\u0007b\"", book.Names["Bell"].Formula);
+        Assert.Equal("\"a_x0007_b\"", Saved(book, "xl/workbook.xml").Descendants(Ns + "definedName").Last().Value);
+    }
+
+    [Fact]
+    public void SavesAnXlsbWorkbookWhoseNamesAndCommentsHoldCharactersXmlCannot()
+    {
+        byte[] name = Record(39, 0, (byte)0, -1, "My\u0001Name", Formula(Join((byte)0x1E, (ushort)1)), "c\u0007d");
+
+        Workbook book = Workbook.Load(XlsbFile(workbook: name));
+
+        DefinedName read = Assert.Single(book.Names);
+        Assert.Equal("MyName", read.Name);
+        using MemoryStream saved = new();
+        book.Save(saved);
+        saved.Position = 0;
+        Assert.Equal("c\u0007d", Assert.Single(Workbook.Load(saved).Names).Comment);
+    }
+
     // An AutoFilter of A1:A3 with one column of the listed values.
     private static byte[] Filter(byte[] values) =>
         Join(Record(161, 0, 2, 0, 0), Record(163, 0, (ushort)0), Record(165, 0, 0), values, Record(166), Record(164), Record(162));

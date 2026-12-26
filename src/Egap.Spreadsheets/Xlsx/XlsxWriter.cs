@@ -557,7 +557,7 @@ internal static class XlsxWriter
 
             if (name.Comment is not null)
             {
-                element.Add(new XAttribute("comment", name.Comment));
+                element.Add(new XAttribute("comment", XlsxNames.Encode(name.Comment)));
             }
 
             if (name.Extra is not null)
@@ -565,7 +565,7 @@ internal static class XlsxWriter
                 element.Add(name.Extra);
             }
 
-            element.Add(new XText(name.Typed ? FormulaPrinter.StoredForm(name.Formula, default, dynamic: true, book) : name.Formula));
+            element.Add(new XText(XlsxNames.Encode(name.Typed ? FormulaPrinter.StoredForm(name.Formula, default, dynamic: true, book) : name.Formula)));
             names.Add(element);
         }
 

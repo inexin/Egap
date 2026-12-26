@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
@@ -374,6 +375,31 @@ public sealed class XlsLimitTests
         _ = book.Worksheets[0].PivotTables.Count;
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed}.");
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ReadsManyNamesAndSheetsInLinearTime()
+    {
+        XlsBuilder builder = new();
+        for (int i = 0; i < 60_000; i++)
+        {
+            string name = "N" + i.ToString(CultureInfo.InvariantCulture) + "_";
+            builder.Global(0x0018, U16(0), [0, (byte)name.Length], U16(3), U16(0), U16(0), U32(0), Characters(name), [0x1E], U16(1));
+        }
+
+        for (int i = 0; i < 40_000; i++)
+        {
+            builder.Sheet("S" + i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        byte[] file = builder.Build();
+
+        Stopwatch watch = Stopwatch.StartNew();
+        Workbook book = Load(file);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), $"Took {watch.Elapsed}.");
+        Assert.Equal((40_000, 60_000), (book.Worksheets.Count, book.Names.Count));
     }
 
     /// <summary>A workbook with a pivot table of <paramref name="fields"/> fields over its first sheet.</summary>

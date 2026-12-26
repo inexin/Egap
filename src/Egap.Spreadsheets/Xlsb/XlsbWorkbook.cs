@@ -180,13 +180,15 @@ internal static class XlsbWorkbook
             _ => SheetVisibility.Visible,
         };
 
+        /// <summary>The names of the sheets and chart sheets added so far.</summary>
+        private readonly HashSet<string> taken = new(StringComparer.OrdinalIgnoreCase);
+
         private Worksheet AddSheet(string name)
         {
             try
             {
                 // A binary file can give a name characters no XML file holds; they are left out.
-                name = XmlChars.Clean(name);
-                return book.Worksheets.AddRead(string.IsNullOrEmpty(name) || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null : name);
+                return book.Worksheets.AddRead(XmlChars.Clean(name), taken);
             }
             catch (ArgumentException e)
             {
@@ -291,10 +293,11 @@ internal static class XlsbWorkbook
             uint flags = record.UInt32();
             record.Byte();
             uint sheet = record.UInt32();
-            string name = record.WideString();
+            // A binary file can give a name characters no XML file holds; they are left out.
+            string name = XmlChars.Clean(record.WideString());
             (byte[] tokens, byte[] extra) = record.Formula();
             string? comment = record.Remaining >= 4 ? record.NullableWideString() : null;
-            Links.Names.Add(Cut(name, MaxNameLength));
+            Links.Names.Add(name.Length > 0 ? Cut(name, MaxNameLength) : "#NAME?");
             Links.NameSheets.Add(sheet == uint.MaxValue ? -1 : (int)Math.Min(sheet, int.MaxValue));
             names.Add((name, sheet, tokens, extra, (flags & 0x01) != 0, comment));
         }
@@ -305,7 +308,7 @@ internal static class XlsbWorkbook
             {
                 // Excel's newer functions are names of an older file's sort, which an XLSX file does not list.
                 if (name.StartsWith("_xlfn.", StringComparison.OrdinalIgnoreCase) || name.StartsWith("_xleta.", StringComparison.OrdinalIgnoreCase)
-                    || tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
+                    || name.Length == 0 || tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
                 {
                     continue;
                 }
@@ -790,8 +793,8 @@ internal static class XlsbWorkbook
         /// <summary>A chart sheet's part: its drawing's chart, placed after the worksheet before it.</summary>
         private void ReadChartSheet(string name, int visibility, OpcPart part, Worksheet? after)
         {
-            if (string.IsNullOrEmpty(name) || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                || book.ChartSheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            name = XmlChars.Clean(name);
+            if (string.IsNullOrEmpty(name) || taken.Contains(name))
             {
                 return;
             }
@@ -809,6 +812,7 @@ internal static class XlsbWorkbook
 
             if (Target(part, drawingId) is { } drawing && XlsbDrawings.FirstChart(drawing, package, Reads) is { } chart)
             {
+                taken.Add(name);
                 book.ChartSheetList.Add(new ChartSheet(book, name, Visibility(visibility), chart, after));
             }
         }
