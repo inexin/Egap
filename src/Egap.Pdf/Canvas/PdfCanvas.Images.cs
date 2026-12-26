@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Security.Cryptography;
 
 using Egami;
@@ -141,8 +142,8 @@ public sealed partial class PdfCanvas
     /// </summary>
     private void Fallback(Action<Canvas> draw, string what, float scale)
     {
-        FallbackImage? image = RasterizeFallback(draw, scale);
-        float dpi = scale * 72;
+        FallbackImage? image = pdfClip is RectF area ? FallbackSurface.Rasterize(area, Matrix, draw, scale) : RasterizeFallback(draw, scale);
+        float dpi = scale * UnitsPerInch;
         Warn(PdfWarningCode.RasterFallback, string.Create(CultureInfo.InvariantCulture, $"PDF cannot express {what}; it was drawn as an image at {dpi:0.#} dpi."));
         if (image is null)
         {
@@ -186,6 +187,39 @@ public sealed partial class PdfCanvas
         }
 
         PlaceDeviceImage(part, device);
+    }
+
+    /// <summary>
+    /// A canvas that stands over an area not starting at the origin, only to rasterize a fallback over it as Egami does, with
+    /// the area moved to where a canvas's clip starts.
+    /// </summary>
+    private sealed class FallbackSurface(float width, float height) : Canvas(width, height)
+    {
+        public static FallbackImage? Rasterize(RectF area, Matrix3x2 matrix, Action<Canvas> draw, float scale)
+        {
+            if (area.IsEmpty)
+            {
+                return null;
+            }
+
+            using FallbackSurface surface = new(area.Width, area.Height);
+            surface.SetMatrix(matrix * Matrix3x2.CreateTranslation(-area.X, -area.Y));
+            return surface.RasterizeFallback(draw, scale) is { } image
+                ? new FallbackImage(image.Image, new RectF(image.DeviceBounds.X + area.X, image.DeviceBounds.Y + area.Y, image.DeviceBounds.Width, image.DeviceBounds.Height))
+                : null;
+        }
+
+        protected override void OnClipPath(Egami.Drawing.Path path, ClipOp op, bool antialias)
+        {
+        }
+
+        protected override void OnDrawPath(Egami.Drawing.Path path, Stroke? stroke, Paint paint)
+        {
+        }
+
+        protected override void OnDrawImage(Raster image, RectF source, RectF destination, SamplingOptions sampling, Paint? paint)
+        {
+        }
     }
 
     /// <summary>The smallest rectangle holding every pixel with any alpha, or <see langword="null"/> when nothing was drawn.</summary>

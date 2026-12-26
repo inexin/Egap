@@ -55,7 +55,7 @@ public sealed partial class PdfCanvas
     /// Paints other than a solid colour: a gradient's shadings, painted by <see cref="Finish"/>, or an image pattern as the
     /// fill colour, in a <c>q</c> of the call's own; <see langword="false"/> to fall back.
     /// </summary>
-    private bool BeginShaded(Paint paint, Stroke? stroke)
+    private bool BeginShaded(Paint paint, Stroke? stroke, bool outline = false)
     {
         GraphicsGroup g = OpenGroup();
         List<ShadingPiece>? pieces = null;
@@ -121,7 +121,12 @@ public sealed partial class PdfCanvas
 
         if (pattern is not null)
         {
-            content.ColorSpace("Pattern").Color([], AddResource("Pattern", pattern));
+            PdfName name = AddResource("Pattern", pattern);
+            content.ColorSpace("Pattern").Color([], name);
+            if (outline)
+            {
+                content.ColorSpace("Pattern", stroke: true).Color([], name, stroke: true);
+            }
         }
 
         pendingShadings = pieces;
@@ -177,7 +182,7 @@ public sealed partial class PdfCanvas
             return null;
         }
 
-        RectF area = Map(DeviceClipBounds, toPaint);
+        RectF area = Map(ClipArea, toPaint);
         PdfGradientInk? ink = GradientInk is { } given && given.Stops.Length == gradient.Stops.Count ? given : null;
         Ramp ramp = ink is null ? Ramp.For(gradient) : Ramp.Of(gradient, ink);
         PdfDocument document = Page.Document;
@@ -195,7 +200,7 @@ public sealed partial class PdfCanvas
         }
 
         List<ShadingPiece> gray = Pieces(document, gradient, ramp, area, local, alpha: true, overlap: true)!;
-        RectF bounds = Map(DeviceClipBounds, toLocal);
+        RectF bounds = Map(ClipArea, toLocal);
         PdfStream mask = new(new PdfDictionary
         {
             ["Type"] = PdfName.Get("XObject"),
@@ -373,7 +378,7 @@ public sealed partial class PdfCanvas
             return null;
         }
 
-        return Periods(gradient, Map(DeviceClipBounds, toPaint)) is (int first, int end) ? end - first : null;
+        return Periods(gradient, Map(ClipArea, toPaint)) is (int first, int end) ? end - first : null;
     }
 
     /// <summary>
@@ -428,7 +433,9 @@ public sealed partial class PdfCanvas
 
             // The parameter at each end, taken from inside this arc so a seam between periods falls between patches.
             double t0 = Within(sweep, (a0 - start) / span, middle), t1 = Within(sweep, (a1 - start) / span, middle);
-            RgbaF32 c0 = ramp.At(t0), c1 = ramp.At(t1);
+            // Where two stops share an arc's end, the arc takes the colour on its own side of the edge.
+            double tm = Within(sweep, middle, middle);
+            RgbaF32 c0 = ramp.At(t0, fromBelow: t0 > tm || (t0 == tm && middle < 0)), c1 = ramp.At(t1, fromBelow: t1 > tm || (t1 == tm && middle < 0));
             Vector2 p30 = Polar(center, radius, a0), p33 = Polar(center, radius, a1);
             double k = 4.0 / 3 * Math.Tan((a1 - a0) * Math.PI / 180 / 4);
             Vector2 p31 = p30 + ((float)(k * radius) * Tangent(a0)), p32 = p33 - ((float)(k * radius) * Tangent(a1));
@@ -543,7 +550,7 @@ public sealed partial class PdfCanvas
 
         Raster image = paint.Image;
         float w = image.Width, h = image.Height;
-        RectF area = Map(DeviceClipBounds, toPaint);
+        RectF area = Map(ClipArea, toPaint);
         PdfReference xObject = TileXObject(paint);
         bool mirrorX = paint.TileX == TileMode.Mirror, mirrorY = paint.TileY == TileMode.Mirror;
         float stepX = mirrorX ? 2 * w : w, stepY = mirrorY ? 2 * h : h;
@@ -656,7 +663,7 @@ public sealed partial class PdfCanvas
 
         Raster image = paint.Image;
         int w = image.Width, h = image.Height;
-        RectF area = Map(DeviceClipBounds, toPaint);
+        RectF area = Map(ClipArea, toPaint);
         PdfMatrix local = Pdf(paint.LocalMatrix);
         bool clampX = paint.TileX == TileMode.Clamp, clampY = paint.TileY == TileMode.Clamp;
         float left = MathF.Min(area.Left, 0) - 1, right = MathF.Max(area.Right, w) + 1;
@@ -795,15 +802,31 @@ public sealed partial class PdfCanvas
         }
 
         /// <summary>The colour at a parameter in [0, 1], straight between the knots around it.</summary>
-        public RgbaF32 At(double t)
+        public RgbaF32 At(double t, bool fromBelow = false)
         {
             int i = Array.BinarySearch(Offsets, t);
+            if (i < 0)
+            {
+                // A parameter computed back from an angle may miss its knot by a rounding error.
+                int next = ~i;
+                if (next < Offsets.Length && Offsets[next] - t < 1e-9)
+                {
+                    i = next;
+                }
+                else if (next > 0 && t - Offsets[next - 1] < 1e-9)
+                {
+                    i = next - 1;
+                }
+            }
+
             if (i >= 0)
             {
-                // At a knot shared by two stops, the later one's colour, as a hard edge reads past it.
-                while (i + 1 < Offsets.Length && Offsets[i + 1] == t)
+                // At a knot shared by two stops, the later one's colour, as a hard edge reads past it, or from below the first's.
+                double knot = Offsets[i];
+                int step = fromBelow ? -1 : 1;
+                while (i + step >= 0 && i + step < Offsets.Length && Offsets[i + step] == knot)
                 {
-                    i++;
+                    i += step;
                 }
 
                 return Colors[i];
