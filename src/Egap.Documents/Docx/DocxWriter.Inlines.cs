@@ -137,7 +137,7 @@ internal sealed partial class DocxWriter
     private void WriteInline(Inline inline, XElement target)
     {
         DocxExtension? kept = Kept(inline);
-        if (kept is { Hoisted: true } && kept.Original?.Annotation<HoistedMark>() is { } mark && mark.Mark == inline && mark.InPlace)
+        if (kept is not null && WrittenBetween(inline, kept))
         {
             // Written from between the blocks, where the reader found it.
             if (inline is BookmarkStart hoisted && kept.Original is { } element && DocxUnits.Int(element.W("id")) is int hoistedId)

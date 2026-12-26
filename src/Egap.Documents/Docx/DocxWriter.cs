@@ -48,6 +48,7 @@ internal sealed partial class DocxWriter
 
     // The marks from between blocks, rows and cells already written, by part.
     private HashSet<(XElement, string?)>? writtenMarks;
+    private (Dictionary<(XElement, Story?), Inline> Placed, HashSet<(XElement, Story?)> Carried)? marks;
 
     // The fields open where the story is being written, outermost first: true while one is still in its code.
     private List<bool>? openFields;
@@ -704,6 +705,19 @@ internal sealed partial class DocxWriter
             return false;
         }
 
+        // A mark read from between blocks is not in the paragraph's markup: where it is no longer written between them, the
+        // paragraph is written from the model, with the mark in it.
+        if (data!.HasHoistedMarks)
+        {
+            foreach (Inline inline in paragraph.Inlines)
+            {
+                if (inline.HasExtensions && Kept(inline) is { Hoisted: true } mark && !WrittenBetween(inline, mark))
+                {
+                    return false;
+                }
+            }
+        }
+
         // Text boxes are written inside their paragraph: their stories must be unchanged too.
         foreach (Shape shape in paragraph.Descendants<Shape>())
         {
@@ -816,7 +830,7 @@ internal sealed partial class DocxWriter
             // Asked first: an iterator for each block that has no markup around it is memory for nothing.
             if (kept?.Before is { } before)
             {
-                foreach (XElement element in Between(before, kept.PartName))
+                foreach (XElement element in Between(before, block, kept.PartName))
                 {
                     yield return element;
                 }
@@ -825,7 +839,7 @@ internal sealed partial class DocxWriter
             yield return kept?.Wrapper is { } wrapper && BlockUnchanged(block) ? new XElement(wrapper) : WriteBlock(block);
             if (kept?.After is { } after)
             {
-                foreach (XElement element in Between(after, kept.PartName))
+                foreach (XElement element in Between(after, block, kept.PartName))
                 {
                     yield return element;
                 }
@@ -842,7 +856,7 @@ internal sealed partial class DocxWriter
     /// The markup kept between blocks, rows or cells. A mark that was removed or moved since is left out, and one that was
     /// changed is written as it is now.
     /// </summary>
-    private IEnumerable<XElement> Between(List<XElement>? raw, string? partName)
+    private IEnumerable<XElement> Between(List<XElement>? raw, Node carrier, string? partName)
     {
         foreach (XElement element in raw ?? [])
         {
@@ -852,21 +866,71 @@ internal sealed partial class DocxWriter
                 continue;
             }
 
-            // A copy of a block or row brings the mark's element again: it is written once.
-            if (!hoisted.InPlace || !(writtenMarks ??= []).Add((element, currentPart)))
+            // A mark no paragraph took is not in the model to be removed or moved. A copy of a block or row brings the mark's
+            // element again: it is written once.
+            Inline? mark = null;
+            if ((hoisted.Home is not null && !Marks.Placed.TryGetValue((element, StoryOf(carrier)), out mark))
+                || !(writtenMarks ??= []).Add((element, currentPart)))
             {
                 continue;
             }
 
             XElement written = Rebase(element, partName);
-            if (!MarkUnchanged(element, hoisted.Mark))
+            if (mark is not null && !MarkUnchanged(element, mark))
             {
-                UpdateMark(written, hoisted.Mark);
+                UpdateMark(written, mark);
             }
 
             yield return written;
         }
     }
+
+    /// <summary>The story whose marks a node's are: all the sections' bodies are one.</summary>
+    private static Story? StoryOf(Node node) => node.OwnerStory is Body ? null : node.OwnerStory;
+
+    /// <summary>
+    /// Of the marks read from between blocks, rows or cells: those still in their paragraph, and the elements a block, row
+    /// or cell still carries, each by the story it is in. Found when first asked for.
+    /// </summary>
+    private (Dictionary<(XElement, Story?), Inline> Placed, HashSet<(XElement, Story?)> Carried) Marks => marks ??= FindMarks();
+
+    private (Dictionary<(XElement, Story?), Inline>, HashSet<(XElement, Story?)>) FindMarks()
+    {
+        Dictionary<(XElement, Story?), Inline> placed = [];
+        HashSet<(XElement, Story?)> carried = [];
+        foreach (Node node in document.Descendants())
+        {
+            if (!node.HasExtensions || Kept(node) is not { } kept)
+            {
+                continue;
+            }
+
+            if (node is Inline inline && kept is { Hoisted: true, Original: { } original })
+            {
+                if (original.Annotation<HoistedMark>() is { } hoisted && hoisted.IsHome(inline))
+                {
+                    placed.TryAdd((original, StoryOf(node)), inline);
+                }
+
+                continue;
+            }
+
+            foreach (XElement element in (kept.Before ?? []).Concat(kept.After ?? []))
+            {
+                carried.Add((element, StoryOf(node)));
+            }
+        }
+
+        return (placed, carried);
+    }
+
+    /// <summary>
+    /// Whether a mark read from between blocks is written there: it is still in its paragraph, and the block, row or cell
+    /// that carries its element is still in its story. Else it is written where it is now.
+    /// </summary>
+    private bool WrittenBetween(Inline inline, DocxExtension kept) =>
+        kept is { Hoisted: true, Original: { } original } && original.Annotation<HoistedMark>() is { Home: not null } hoisted
+        && hoisted.IsHome(inline) && Marks.Carried.Contains((original, StoryOf(inline)));
 
     private bool MarkUnchanged(XElement element, Inline mark)
     {
@@ -905,13 +969,14 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>Whether the marks kept around a block, row or cell are all still as they were read.</summary>
-    private bool MarksUnchanged(DocxExtension? kept)
+    private bool MarksUnchanged(Node carrier, DocxExtension? kept)
     {
         return kept is null || (Unchanged(kept.Before) && Unchanged(kept.After));
 
         bool Unchanged(List<XElement>? raw)
         {
-            return raw is null || raw.TrueForAll(e => e.Annotation<HoistedMark>() is not { } hoisted || (hoisted.InPlace && MarkUnchanged(e, hoisted.Mark)));
+            return raw is null || raw.TrueForAll(e => e.Annotation<HoistedMark>() is not { Home: not null }
+                || (Marks.Placed.TryGetValue((e, StoryOf(carrier)), out Inline? mark) && MarkUnchanged(e, mark)));
         }
     }
 
@@ -1056,7 +1121,7 @@ internal sealed partial class DocxWriter
     /// <summary>Whether a block is as it was read, with everything in it, so it can be written as read.</summary>
     private bool BlockUnchanged(Block block)
     {
-        return MarksUnchanged(Kept(block)) && block switch
+        return MarksUnchanged(block, Kept(block)) && block switch
         {
             Paragraph paragraph => ParagraphUnchanged(paragraph, currentPart),
             Table table => Kept(table) is { } kept && TableUnchanged(table, kept),
@@ -1081,14 +1146,14 @@ internal sealed partial class DocxWriter
 
         foreach (Row row in table.Rows)
         {
-            if (!MarksUnchanged(Kept(row)))
+            if (!MarksUnchanged(row, Kept(row)))
             {
                 return false;
             }
 
             foreach (Cell cell in row.Cells)
             {
-                if (Kept(cell) is not { } cellKept || !MarksUnchanged(cellKept) || cellKept.Snapshot is not Node[] blocks || !blocks.SequenceEqual(cell.Blocks) || !cell.Blocks.All(BlockUnchanged))
+                if (Kept(cell) is not { } cellKept || !MarksUnchanged(cell, cellKept) || cellKept.Snapshot is not Node[] blocks || !blocks.SequenceEqual(cell.Blocks) || !cell.Blocks.All(BlockUnchanged))
                 {
                     return false;
                 }
@@ -1117,7 +1182,7 @@ internal sealed partial class DocxWriter
             : new XElement(Ns.W + "tblGrid", (table.Grid ?? (kept is null ? GuessGrid(table) : [])).Select(w => new XElement(Ns.W + "gridCol", new XAttribute(Ns.W + "w", DocxUnits.Twips(w)))),
                 kept?.UnknownProperties?.GetValueOrDefault("tblGrid")?.Select(e => new XElement(e)));
         tbl.Add(grid);
-        List<(XElement Element, DocxExtension? Kept)> rows = [];
+        List<(XElement Element, Node Carrier, DocxExtension? Kept)> rows = [];
         foreach (Row row in table.Rows)
         {
             DocxExtension? rowKept = Kept(row);
@@ -1141,7 +1206,7 @@ internal sealed partial class DocxWriter
                 tr.Add(trPr);
             }
 
-            List<(XElement Element, DocxExtension? Kept)> cells = [];
+            List<(XElement Element, Node Carrier, DocxExtension? Kept)> cells = [];
             foreach (Cell cell in row.Cells)
             {
                 DocxExtension? cellKept = Kept(cell);
@@ -1167,12 +1232,12 @@ internal sealed partial class DocxWriter
                 }
 
                 tc.Add(content);
-                cells.Add((tc, cellKept));
+                cells.Add((tc, cell, cellKept));
             }
 
             tr.Add(InControls(cells));
             AddBetween(cells);
-            rows.Add((tr, rowKept));
+            rows.Add((tr, row, rowKept));
         }
 
         tbl.Add(InControls(rows));
@@ -1181,18 +1246,18 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>Puts the marks kept between rows or cells back around the ones written.</summary>
-    private void AddBetween(List<(XElement Element, DocxExtension? Kept)> items)
+    private void AddBetween(List<(XElement Element, Node Carrier, DocxExtension? Kept)> items)
     {
-        foreach ((XElement element, DocxExtension? kept) in items)
+        foreach ((XElement element, Node carrier, DocxExtension? kept) in items)
         {
             if (kept?.Before is { } before)
             {
-                element.AddBeforeSelf(Between(before, kept.PartName));
+                element.AddBeforeSelf(Between(before, carrier, kept.PartName));
             }
 
             if (kept?.After is { } after)
             {
-                element.AddAfterSelf(Between(after, kept.PartName));
+                element.AddAfterSelf(Between(after, carrier, kept.PartName));
             }
         }
     }
@@ -1213,12 +1278,12 @@ internal sealed partial class DocxWriter
     /// Rows or cells back inside the content controls (and w:customXml) they were read from: neighbours that shared one share
     /// it again.
     /// </summary>
-    private static List<XElement> InControls(List<(XElement Element, DocxExtension? Kept)> items)
+    private static List<XElement> InControls(List<(XElement Element, Node Carrier, DocxExtension? Kept)> items)
     {
         List<XElement> result = [];
         List<(XElement Source, XElement Content, HashSet<XElement> Held)> open = [];
         HashSet<XElement> written = [];
-        foreach ((XElement element, DocxExtension? kept) in items)
+        foreach ((XElement element, _, DocxExtension? kept) in items)
         {
             XElement[] controls = (kept as DocxWrappedExtension)?.Controls ?? [];
             XElement? original = kept?.Original;

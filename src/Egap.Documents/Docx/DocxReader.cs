@@ -420,7 +420,7 @@ internal sealed partial class DocxReader
                 paragraph.Inlines.AddTrusted(mark);
                 if (DocxExtension.Of(mark).Original?.Annotation<HoistedMark>() is { } hoisted)
                 {
-                    hoisted.Home = paragraph;
+                    hoisted.Home = element;
                 }
             }
 
@@ -603,7 +603,7 @@ internal sealed partial class DocxReader
             {
                 ReadRows(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), table, controls);
             }
-            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && Hoist(element))
+            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" or "permStart" or "permEnd" && Hoist(element))
             {
                 pendingTableRaw.Add(element);
             }
@@ -621,7 +621,13 @@ internal sealed partial class DocxReader
             return false;
         }
 
-        element.AddAnnotation(new HoistedMark(mark));
+        // An element read for several places (a header of two sections) is annotated once.
+        if (element.Annotation<HoistedMark>() is null)
+        {
+            element.AddAnnotation(new HoistedMark());
+        }
+
+        data.HasHoistedMarks = true;
         DocxExtension extension = DocxExtension.Of(mark);
         extension.Original = element;
         extension.Hoisted = true;
@@ -710,7 +716,7 @@ internal sealed partial class DocxReader
             {
                 ReadCells(new XElement("choice", MarkupCompatibility.Choose(element, Ns.Understood)), row, controls);
             }
-            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" && Hoist(element))
+            else if (element.Name.LocalName is "bookmarkStart" or "bookmarkEnd" or "commentRangeStart" or "commentRangeEnd" or "permStart" or "permEnd" && Hoist(element))
             {
                 pendingTableRaw.Add(element);
             }
@@ -1486,6 +1492,10 @@ internal sealed partial class DocxReader
             foreach (Inline mark in pendingMarks)
             {
                 lastParagraph.Inlines.AddTrusted(mark);
+                if (DocxExtension.Of(mark).Original?.Annotation<HoistedMark>() is { } hoisted)
+                {
+                    hoisted.Home = DocxExtension.Of(lastParagraph).Original;
+                }
             }
         }
 

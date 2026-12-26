@@ -145,33 +145,19 @@ internal static class DocxUnits
     }
 }
 
-/// <summary>The bookmark, comment range or permission range mark whose element sat between blocks, rows or cells.</summary>
-internal sealed class HoistedMark(Inline mark)
+/// <summary>
+/// On the element of a bookmark, comment range or permission range mark that sat between blocks, rows or cells: where the
+/// reader put the mark. It holds no node, since copies of the document share the element and each has marks of its own.
+/// </summary>
+internal sealed class HoistedMark
 {
-    public Inline Mark { get; } = mark;
+    /// <summary>The w:p of the paragraph that took the mark; null when none did.</summary>
+    public XElement? Home { get; set; }
 
-    /// <summary>The paragraph the reader put the mark in; null when none followed it.</summary>
-    public Paragraph? Home { get; set; }
-
-    /// <summary>Whether the mark is still where the reader put it: not removed, nor moved to another paragraph.</summary>
-    public bool InPlace
-    {
-        get
-        {
-            if (Home is null)
-            {
-                return true;
-            }
-
-            Node root = Home;
-            while (root.Parent is { } parent)
-            {
-                root = parent;
-            }
-
-            return Mark.Parent == Home && root is not (Block or Row or Cell or Section or Inline);
-        }
-    }
+    /// <summary>Whether <paramref name="mark"/> is still in the paragraph the reader put it in.</summary>
+    public bool IsHome(Inline mark) =>
+        mark.Parent is Paragraph { HasExtensions: true } paragraph
+        && paragraph.Extensions.Get<DocxExtension>(DocxExtension.Format)?.Original == Home;
 }
 
 /// <summary>
@@ -284,6 +270,9 @@ internal sealed class DocxWrappedExtension : DocxExtension
 internal sealed class DocxPackageData
 {
     public required OpcPackage Package { get; init; }
+
+    /// <summary>Whether marks that sat between blocks, rows or cells were moved into paragraphs.</summary>
+    public bool HasHoistedMarks { get; set; }
 
     public required string MainPartName { get; init; }
 
