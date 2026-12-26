@@ -89,6 +89,101 @@ public class XlsKeptContentTests
     }
 
     [Fact]
+    public void ReadsThePrintSettings()
+    {
+        // SETUP: A3, pages 1 wide and 2 high numbered from 3, over then down, landscape.
+        byte[] setup = [.. U16(8), .. U16(100), .. U16(3), .. U16(1), .. U16(2), .. U16(0x81), .. U32(0), .. Double(0.25), .. Double(0.125), .. U16(1)];
+        // HeaderFooter: an even footer and a first header, not scaled with the sheet.
+        byte[] extra = [.. U16(0x089C), .. new byte[26], .. U16(0x0B), .. U16(0), .. U16(6), .. U16(7), .. U16(0), .. String("&CEven"), .. String("&CCover")];
+        XlsBuilder builder = new XlsBuilder().Sheet("Sheet1")
+            .Cell(0x002A, U16(1)).Cell(0x002B, U16(1)).Cell(0x0081, U16(0x05C1)).Cell(0x001B, U16(1), U16(9), U16(0), U16(255))
+            .Cell(0x001A, U16(1), U16(4), U16(0), U16(65535))
+            .Cell(0x0014, String("&CReport")).Cell(0x0015, String("&R&P"))
+            .Cell(0x0083, U16(1)).Cell(0x0084, U16(1))
+            .Cell(0x0026, Double(0.5)).Cell(0x0027, Double(0.25)).Cell(0x0028, Double(1.25)).Cell(0x0029, Double(1))
+            .Cell(0x00A1, setup).Cell(0x089C, extra)
+            // A custom view's own settings, which are not the sheet's.
+            .Cell(0x01AA, new byte[64]).Cell(0x0014, String("&CView")).Cell(0x0026, Double(3)).Cell(0x01AB, U16(1));
+
+        Workbook book = builder.Load();
+
+        PageSetup page = book.Worksheets[0].PageSetup;
+        Assert.Equal((8, PrintOrientation.Landscape, PrintPageOrder.OverThenDown, 3), (page.PaperSize, page.Orientation, page.PageOrder, page.FirstPageNumber));
+        Assert.Equal((true, 1, 2, (int?)null), (page.FitToPage, page.FitToWidth, page.FitToHeight, page.Scale));
+        Assert.Equal((0.5, 0.25, 1.25, 1.0, 0.25, 0.125), (page.LeftMargin, page.RightMargin, page.TopMargin, page.BottomMargin, page.HeaderMargin, page.FooterMargin));
+        Assert.Equal((true, true, true, true), (page.CenterHorizontally, page.CenterVertically, page.PrintGridLines, page.PrintHeadings));
+        Assert.Equal(("&CReport", "&R&P"), (page.Header, page.Footer));
+        Assert.Equal([9], page.RowBreaks);
+        Assert.Equal([4], page.ColumnBreaks);
+        XElement headerFooter = Part(Save(book), "xl/worksheets/sheet1.xml").Element(Main + "headerFooter")!;
+        Assert.Equal(("1", "1", "0"), ((string?)headerFooter.Attribute("differentOddEven"), (string?)headerFooter.Attribute("differentFirst"), (string?)headerFooter.Attribute("scaleWithDoc")));
+        Assert.Equal(["&CReport", "&R&P", "&CEven", "&CCover"], headerFooter.Elements().Select(e => e.Value));
+    }
+
+    [Fact]
+    public void LeavesThePaperOfAPrinterThatWasNotSetUp()
+    {
+        // fNoPls: the paper size, the scale and the orientation mean nothing.
+        byte[] setup = [.. U16(5), .. U16(300), .. U16(1), .. U16(1), .. U16(1), .. U16(0x04), .. U32(0), .. Double(0.3), .. Double(0.3), .. U16(1)];
+        PageSetup page = new XlsBuilder().Sheet("Sheet1").Cell(0x00A1, setup).Load().Worksheets[0].PageSetup;
+
+        Assert.Equal(((int?)null, (int?)null, PrintOrientation.Default), (page.PaperSize, page.Scale, page.Orientation));
+    }
+
+    [Fact]
+    public void ReadsTheViewAndFrozenPanes()
+    {
+        // WINDOW2: frozen, selected, right to left, no gridlines; SCL 4/5; PANE with one column and two rows.
+        SheetView view = new XlsBuilder().Sheet("Sheet1")
+            .Cell(0x023E, U16(0x02DC), U16(0), U16(0), U16(64), U16(0), U16(0), U16(0), U32(0))
+            .Cell(0x00A0, U16(4), U16(5))
+            .Cell(0x0041, U16(1), U16(2), U16(2), U16(1), [0, 0])
+            .Load().Worksheets[0].View;
+
+        Assert.Equal((2, 1, 80), (view.FrozenRows, view.FrozenColumns, view.ZoomScale));
+        Assert.Equal((false, true, true, true, true), (view.ShowGridLines, view.ShowHeadings, view.ShowZeros, view.RightToLeft, view.Selected));
+    }
+
+    [Fact]
+    public void ReadsAnAutoFilter()
+    {
+        // The hidden _FilterDatabase name gives the range, A1:D7.
+        byte[] name = [.. U16(0x21), 0, 1, .. U16(11), .. U16(0), .. U16(1), .. U32(0), .. Characters("\u000D"), 0x3B, .. U16(0), .. U16(0), .. U16(6), .. U16(0), .. U16(3)];
+        static byte[] Number(int sign, double value) => [4, (byte)sign, .. Double(value)];
+        static byte[] Words(int length) => [6, 2, 0, 0, 0, 0, (byte)length, 0, 0, 0];
+        byte[] none = new byte[10];
+        // AutoFilter12: a list of values, in ContinueFrt12 records.
+        byte[] header = [.. U16(0x087E), .. U16(1), .. U16(0), .. U16(6), .. U16(0), .. U16(3)];
+        byte[] list = [.. header, .. U16(3), .. U32(0), .. U32(0), .. U32(0), .. U32(2), .. U32(0), .. U16(8), .. U32(0), .. U32(uint.MaxValue), .. new byte[16]];
+        static byte[] Listed(string value) => [.. U16(0x087F), .. new byte[10], 6, 2, (byte)value.Length, 1, 0, 0, 0, 0, 0, 0, .. Characters(value)];
+        Workbook book = new XlsBuilder()
+            .Global(0x01AE, U16(1), U16(0x0401))
+            .Global(0x0017, U16(1), U16(0), U16(0), U16(0))
+            .Global(0x0018, name)
+            .Sheet("Sheet1")
+            .Cell(0x009B)
+            .Cell(0x009D, U16(4))
+            // Column A is one of two texts, B between 1 and 6, C the top 3, D a list.
+            .Cell(0x009E, U16(0), U16(0x0D), Words(1), Words(1), Characters("x"), Characters("y"))
+            .Cell(0x009E, U16(1), U16(0), Number(4, 1), Number(1, 6))
+            .Cell(0x009E, U16(2), U16(0x30 | (3 << 7)), Number(6, 4), none)
+            .Cell(0x087E, list)
+            .Cell(0x087F, Listed("a"))
+            .Cell(0x087F, Listed("b"))
+            .Load();
+
+        Worksheet sheet = book.Worksheets[0];
+        Assert.NotNull(sheet.AutoFilter);
+        Assert.True(sheet.AutoFilter.HasCriteria);
+        XElement filter = Part(Save(book), "xl/worksheets/sheet1.xml").Element(Main + "autoFilter")!;
+        Assert.Equal("A1:D7", (string?)filter.Attribute("ref"));
+        Assert.Equal(
+            "0 filters x y|1 customFilters greaterThan 1 lessThan 6|2 top10 3 4|3 filters a b",
+            string.Join('|', filter.Elements().Select(c => (string)c.Attribute("colId")! + " " + c.Elements().Single().Name.LocalName + " "
+                + string.Join(' ', c.Elements().Single().DescendantsAndSelf().SelectMany(e => e.Attributes()).Where(a => a.Name.LocalName is "val" or "operator" or "filterVal").Select(a => a.Value)))));
+    }
+
+    [Fact]
     public void LooksThroughManySharedFormulasOnlySoFar()
     {
         // Thousands of shared formulas, and as many cells whose first cell starts none of them.

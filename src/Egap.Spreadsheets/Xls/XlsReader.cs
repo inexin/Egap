@@ -74,6 +74,13 @@ internal static class XlsReader
         }
     }
 
+    /// <summary>An RK number ([MS-XLS] 2.5.217): a 30-bit integer or the top of a double, maybe divided by 100.</summary>
+    internal static double Rk(uint rk)
+    {
+        double value = (rk & 0x02) != 0 ? (int)rk >> 2 : BitConverter.Int64BitsToDouble((long)(rk & 0xFFFFFFFC) << 32);
+        return (rk & 0x01) != 0 ? value / 100 : value;
+    }
+
     private sealed class State(Workbook book, BiffStream biff, DocumentLimits limits)
     {
         private readonly XlsStyles styles = new();
@@ -675,6 +682,7 @@ internal static class XlsReader
         private int baseWidth = 8;
         private bool drawingGoesOn;
         private readonly XlsObjects objects = new(sheet);
+        private readonly XlsSheetSettings settings = new(sheet);
 
         private sealed class Pending
         {
@@ -728,6 +736,7 @@ internal static class XlsReader
             }
 
             Resolve();
+            settings.Finish();
             objects.Finish();
             XlsDrawing.Add(sheet, objects, state.Blips, state.Digit, state.Styles, state.Metro);
         }
@@ -739,6 +748,11 @@ internal static class XlsReader
             bool drawing = drawingGoesOn;
             drawingGoesOn = biff.Type is BiffType.MsoDrawing or BiffType.Obj or BiffType.Txo || (biff.Type == BiffType.Continue && drawing);
             ReadOnlySpan<byte> body = biff.Body;
+            if (settings.Read(biff))
+            {
+                return;
+            }
+
             if (XlsPivots.IsViewRecord(biff.Type))
             {
                 // SxIvd, SXLI and SXPI go on in CONTINUE records, whose data simply follows.
@@ -935,13 +949,6 @@ internal static class XlsReader
         /// <summary>A number as Excel holds it: a denormal one is 0, and one that is no number is #NUM!.</summary>
         internal static CellValue Number(double value) =>
             double.IsFinite(value) ? CellValue.FromNumber(double.IsSubnormal(value) ? 0 : value) : CellValue.FromError(CellError.Number);
-
-        /// <summary>An RK number ([MS-XLS] 2.5.217): a 30-bit integer or the top of a double, maybe divided by 100.</summary>
-        private static double Rk(uint rk)
-        {
-            double value = (rk & 0x02) != 0 ? (int)rk >> 2 : BitConverter.Int64BitsToDouble((long)(rk & 0xFFFFFFFC) << 32);
-            return (rk & 0x01) != 0 ? value / 100 : value;
-        }
 
         private void Set(ReadOnlySpan<byte> body, CellValue value) =>
             Set(BinaryPrimitives.ReadUInt16LittleEndian(body), BinaryPrimitives.ReadUInt16LittleEndian(body[2..]), BinaryPrimitives.ReadUInt16LittleEndian(body[4..]), value);

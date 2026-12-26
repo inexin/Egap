@@ -79,9 +79,10 @@ book.Save("salaries-2007.xlsx", new WorkbookSaveOptions { Password = "secret", E
 formula is read from the tokens Excel keeps it as and written in Excel's syntax, the way Excel shows it, shared and array
 formulas included, with the result Excel last calculated. Cell values, shared strings, cell styles and number formats, the
 palette, merged cells, column widths, row heights, hidden and grouped rows and columns, hidden sheets, named ranges, print
-ranges and links to other files with the values the workbook keeps for them are read too, and so are notes, hyperlinks
-with their tooltips, pictures, shapes and groups, embedded charts, chart sheets and pivot tables. A workbook read from
-XLS saves as XLSX, objects included; Egap does not write XLS.
+ranges and links to other files with the values the workbook keeps for them are read too, and so are print settings with
+headers and footers, margins and page breaks, each sheet's view with its zoom and frozen panes, AutoFilters (not filters by
+color), notes, hyperlinks with their tooltips, pictures, shapes and groups with their flips and rotation, embedded charts,
+chart sheets and pivot tables. A workbook read from XLS saves as XLSX, objects included; Egap does not write XLS.
 
 ```csharp
 using Egap.Spreadsheets;

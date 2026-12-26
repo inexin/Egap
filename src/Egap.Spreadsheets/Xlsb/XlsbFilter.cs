@@ -14,14 +14,14 @@ internal sealed class XlsbFilter
 
     private static readonly string[] CustomOperators = ["", "lessThan", "equal", "lessThanOrEqual", "greaterThan", "notEqual", "greaterThanOrEqual"];
 
-    private static readonly string[] DynamicTypes =
+    internal static readonly string[] DynamicTypes =
     [
         "null", "aboveAverage", "belowAverage", "", "", "", "", "", "tomorrow", "today", "yesterday", "nextWeek", "thisWeek",
         "lastWeek", "nextMonth", "thisMonth", "lastMonth", "nextQuarter", "thisQuarter", "lastQuarter", "nextYear", "thisYear",
         "lastYear", "yearToDate", "Q1", "Q2", "Q3", "Q4", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12",
     ];
 
-    private static readonly string[] Groupings = ["year", "month", "day", "hour", "minute", "second"];
+    internal static readonly string[] Groupings = ["year", "month", "day", "hour", "minute", "second"];
 
     private XElement? column;
     private XElement? criteria;
