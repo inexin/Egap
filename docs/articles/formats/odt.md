@@ -40,7 +40,7 @@ The reader follows the OpenDocument 1.3 specification and what LibreOffice write
 - Fields as Word's fields: page numbers and counts, dates and times, document information, file names, chapters,
   sequences, references to bookmarks, sequences and notes, custom properties and mail merge columns. The number of the
   next or previous page, or one counted on from the page's own, is a formula field such as `{ = { PAGE } + 1 }`, which
-  the layout shows with its stored number, with a warning. A table of contents
+  the layout works out on every page, showing nothing where that page does not exist. A table of contents
   or other index is a `TOC` field holding its entries. Fields Word has nothing like, such as variables, keep their text.
 - Tracked insertions and deletions with their authors and dates, a deletion that spans paragraphs too, and inserted and
   deleted table rows as LibreOffice marks them. Tracked formatting changes are read as accepted, with a warning.
