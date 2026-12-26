@@ -39,6 +39,61 @@ public sealed class ContentEditingTests
     }
 
     [Fact]
+    public void ReplacePutsManyMatchesAcrossRunsAndLineBreaksInPlace()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape box = slide.Shapes.AddTextBox(Box, "x");
+        XElement paragraph = box.TextBody!.Element.Element(A + "p")!;
+        paragraph.ReplaceNodes(Run("one two o", bold: true), Run("ne", bold: false), new XElement(A + "br"), Run("one", bold: false));
+        box.TextBody.Refresh();
+
+        Assert.Equal(3, deck.Replace("one", "1"));
+        Assert.Equal("1 two 1\v1", box.TextBody.Text);
+        Assert.Equal(1, deck.Replace(new Regex("\\v1"), "!"));
+
+        // A match that starts at the line break gets a run of its own.
+        Assert.Equal(["1 two 1", "!"], box.TextBody.Element.Descendants(A + "t").Select(t => t.Value));
+        Assert.Empty(box.TextBody.Element.Descendants(A + "br"));
+    }
+
+    [Fact]
+    public void ReplacingManyMatchesInOneRunCopiesItOnce()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape box = slide.Shapes.AddTextBox(Box, new string('a', 20_000));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(20_000, deck.Replace("a", "b"));
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 40_000_000);
+        Assert.Equal(new string('b', 20_000), box.TextBody!.Text);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void FindAndReplaceTakeTimeInProportionToTheText()
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        AutoShape many = slide.Shapes.AddTextBox(Box, "x");
+        many.TextBody!.Element.Element(A + "p")!.Remove();
+        many.TextBody.Element.Add(Enumerable.Range(0, 60_000).Select(_ => new XElement(A + "p", Run("a", bold: false))));
+        many.TextBody.Refresh();
+        AutoShape longOne = slide.Shapes.AddTextBox(Box, "x");
+        longOne.TextBody!.Element.Element(A + "p")!.ReplaceNodes(Enumerable.Range(0, 60_000).Select(_ => Run("q", bold: false)));
+        longOne.TextBody.Refresh();
+
+        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Empty(deck.Find("zzz"));
+        Assert.Equal(60_000, deck.Replace("q", ""));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), clock.Elapsed.ToString());
+        Assert.Equal("", longOne.TextBody.Text);
+    }
+
+    [Fact]
     public void FindReachesNotesTablesAndGroupsAndHonoursItsOptions()
     {
         Presentation deck = Presentation.Create();

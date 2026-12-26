@@ -118,10 +118,9 @@ public abstract partial class SlideBase
     {
         ArgumentNullException.ThrowIfNull(regex);
         List<SlideTextMatch> found = [];
-        foreach ((SlideShape shape, TextBody? body, XElement paragraph, _, _) in TextParagraphs(withDrawings: false))
+        foreach ((SlideShape shape, _, TextParagraph? model, XElement paragraph, _, _) in TextParagraphs(withDrawings: false))
         {
             (string text, _) = TextOf(paragraph);
-            TextParagraph? model = body?.Paragraphs.FirstOrDefault(p => p.Element == paragraph);
             foreach (Match match in FindReplace.MatchesIn(regex, text))
             {
                 if (match.Length > 0 && match.Value.IndexOf(FieldMark, StringComparison.Ordinal) < 0)
@@ -163,7 +162,7 @@ public abstract partial class SlideBase
         int count = 0;
         HashSet<TextBody> touched = [];
         HashSet<XmlPart> parts = [];
-        foreach ((SlideShape shape, TextBody? body, XElement paragraph, XmlPart part, bool counted) in TextParagraphs(withDrawings: true).ToList())
+        foreach ((_, TextBody? body, _, XElement paragraph, XmlPart part, bool counted) in TextParagraphs(withDrawings: true).ToList())
         {
             (string text, List<(XElement Node, int Start, int Length)> pieces) = TextOf(paragraph);
             if (text.Length == 0)
@@ -177,11 +176,15 @@ public abstract partial class SlideBase
                 continue;
             }
 
-            // From the last match back, so earlier offsets stay right while later text changes.
+            // Asked from the last match back, then put in place in the order of the text.
+            List<(int Start, int Length, string Replacement)> edits = new(matches.Count);
             for (int i = matches.Count - 1; i >= 0; i--)
             {
-                Apply(pieces, matches[i].Index, matches[i].Length, evaluator(matches[i]));
+                edits.Add((matches[i].Index, matches[i].Length, evaluator(matches[i])));
             }
+
+            edits.Sort((a, b) => a.Start.CompareTo(b.Start));
+            Apply(paragraph, pieces, edits);
 
             if (counted)
             {
@@ -213,11 +216,11 @@ public abstract partial class SlideBase
     /// Every paragraph of text on the page: of its shapes, in groups too, its tables' cells, and its SmartArt diagrams' data
     /// (and, <paramref name="withDrawings"/>, the drawings PowerPoint lays them out as, whose matches are not counted twice).
     /// </summary>
-    private IEnumerable<(SlideShape Shape, TextBody? Body, XElement Paragraph, XmlPart Part, bool Counted)> TextParagraphs(bool withDrawings)
+    private IEnumerable<(SlideShape Shape, TextBody? Body, TextParagraph? Model, XElement Paragraph, XmlPart Part, bool Counted)> TextParagraphs(bool withDrawings)
     {
         return Walk(Shapes);
 
-        IEnumerable<(SlideShape, TextBody?, XElement, XmlPart, bool)> Walk(SlideShapeCollection shapes)
+        IEnumerable<(SlideShape, TextBody?, TextParagraph?, XElement, XmlPart, bool)> Walk(SlideShapeCollection shapes)
         {
             foreach (SlideShape shape in shapes.ToList())
             {
@@ -226,7 +229,7 @@ public abstract partial class SlideBase
                     case AutoShape { TextBody: { } body }:
                         foreach (TextParagraph paragraph in body.Paragraphs)
                         {
-                            yield return (shape, body, paragraph.Element, Xml, true);
+                            yield return (shape, body, paragraph, paragraph.Element, Xml, true);
                         }
 
                         break;
@@ -250,7 +253,7 @@ public abstract partial class SlideBase
                                 TextBody body = cell.TextBody;
                                 foreach (TextParagraph paragraph in body.Paragraphs)
                                 {
-                                    yield return (shape, body, paragraph.Element, Xml, true);
+                                    yield return (shape, body, paragraph, paragraph.Element, Xml, true);
                                 }
                             }
                         }
@@ -268,7 +271,7 @@ public abstract partial class SlideBase
         }
     }
 
-    private IEnumerable<(SlideShape, TextBody?, XElement, XmlPart, bool)> DiagramParagraphs(GraphicFrame frame, bool withDrawings)
+    private IEnumerable<(SlideShape, TextBody?, TextParagraph?, XElement, XmlPart, bool)> DiagramParagraphs(GraphicFrame frame, bool withDrawings)
     {
         PptxPackage package = Presentation.Package;
         XElement? relIds = frame.Element.Element(PptxNames.A + "graphic")?.Element(PptxNames.A + "graphicData")?.Element(Dgm + "relIds");
@@ -289,7 +292,7 @@ public abstract partial class SlideBase
 
         foreach (XElement paragraph in data.Root.Descendants(Dgm + "t").SelectMany(t => t.Elements(PptxNames.A + "p")).ToList())
         {
-            yield return (frame, null, paragraph, data, true);
+            yield return (frame, null, null, paragraph, data, true);
         }
 
         if (!withDrawings)
@@ -314,7 +317,7 @@ public abstract partial class SlideBase
 
         foreach (XElement paragraph in drawing?.Root.Descendants(Dsp + "txBody").SelectMany(b => b.Elements(PptxNames.A + "p")).ToList() ?? [])
         {
-            yield return (frame, null, paragraph, drawing!, false);
+            yield return (frame, null, null, paragraph, drawing!, false);
         }
     }
 
@@ -342,62 +345,111 @@ public abstract partial class SlideBase
         return (text.ToString(), pieces);
     }
 
-    /// <summary>Puts <paramref name="replacement"/> where the match was: in the first run it touches, taking the text out of the rest.</summary>
-    private static void Apply(List<(XElement Node, int Start, int Length)> pieces, int start, int length, string replacement)
+    /// <summary>
+    /// Puts each replacement where its match was: in the first run the match touches, taking the text out of the rest. The
+    /// edits are in the order of the text and do not overlap; each run is rewritten and the paragraph put together once,
+    /// however many there are.
+    /// </summary>
+    private static void Apply(XElement paragraph, List<(XElement Node, int Start, int Length)> pieces, List<(int Start, int Length, string Replacement)> edits)
     {
-        int end = start + length;
-        XElement? first = null;
-        foreach ((XElement node, int pieceStart, int pieceLength) in pieces)
+        Dictionary<int, List<(int From, int To, string Insert)>> runs = [];
+        Dictionary<XNode, XElement> added = [];
+        HashSet<XNode> gone = [];
+        int piece = 0;
+        foreach ((int start, int length, string replacement) in edits)
         {
-            int pieceEnd = pieceStart + pieceLength;
-            if (pieceEnd <= start || pieceStart >= end || node.Parent is null)
+            int end = start + length;
+            while (piece < pieces.Count && pieces[piece].Start + pieces[piece].Length <= start)
             {
-                continue;
+                piece++;
             }
 
-            int from = Math.Max(start, pieceStart) - pieceStart;
-            int to = Math.Min(end, pieceEnd) - pieceStart;
-            if (node.Name.LocalName == "r")
+            bool placed = false;
+            for (int i = piece; i < pieces.Count && pieces[i].Start < end; i++)
             {
-                XElement t = node.Element(PptxNames.A + "t") ?? new XElement(PptxNames.A + "t");
-                if (t.Parent is null)
+                (XElement node, int pieceStart, int pieceLength) = pieces[i];
+                int pieceEnd = pieceStart + pieceLength;
+                if (pieceEnd <= start)
                 {
-                    node.Add(t);
+                    continue;
                 }
 
-                string value = t.Value;
-                if (first is null)
+                if (node.Name.LocalName == "r")
                 {
-                    first = node;
-                    t.Value = string.Concat(value.AsSpan(0, from), replacement, value.AsSpan(to));
+                    if (!runs.TryGetValue(i, out List<(int, int, string)>? changes))
+                    {
+                        runs[i] = changes = [];
+                    }
+
+                    changes.Add((Math.Max(start, pieceStart) - pieceStart, Math.Min(end, pieceEnd) - pieceStart, placed ? "" : replacement));
                 }
                 else
                 {
-                    t.Value = value.Remove(from, to - from);
-                }
-
-                if (t.Value.Length == 0 && pieces.Count > 1)
-                {
-                    node.Remove();
-                }
-            }
-            else
-            {
-                // A line break in the match: the replacement goes in a run with the formatting of the run before it.
-                if (first is null)
-                {
-                    XElement? before = node.ElementsBeforeSelf(PptxNames.A + "r").LastOrDefault();
-                    first = new XElement(PptxNames.A + "r", new XElement(before?.Element(PptxNames.A + "rPr") ?? new XElement(PptxNames.A + "rPr", new XAttribute("lang", "en-US"))),
-                        new XElement(PptxNames.A + "t", replacement));
-                    node.AddBeforeSelf(first);
-                    if (replacement.Length == 0)
+                    // A line break in the match: the replacement goes in a run with the formatting of the run before it.
+                    if (!placed && replacement.Length > 0)
                     {
-                        first.Remove();
+                        XElement? before = null;
+                        for (int j = i - 1; j >= 0 && before is null; j--)
+                        {
+                            before = pieces[j].Node.Name.LocalName == "r" ? pieces[j].Node : null;
+                        }
+
+                        added[node] = new XElement(PptxNames.A + "r", new XElement(before?.Element(PptxNames.A + "rPr") ?? new XElement(PptxNames.A + "rPr", new XAttribute("lang", "en-US"))),
+                            new XElement(PptxNames.A + "t", replacement));
                     }
+
+                    gone.Add(node);
                 }
 
-                node.Remove();
+                placed = true;
             }
         }
+
+        foreach ((int i, List<(int From, int To, string Insert)> changes) in runs)
+        {
+            XElement node = pieces[i].Node;
+            XElement t = node.Element(PptxNames.A + "t") ?? new XElement(PptxNames.A + "t");
+            if (t.Parent is null)
+            {
+                node.Add(t);
+            }
+
+            string value = t.Value;
+            StringBuilder text = new(value.Length);
+            int kept = 0;
+            foreach ((int from, int to, string insert) in changes)
+            {
+                text.Append(value, kept, from - kept).Append(insert);
+                kept = to;
+            }
+
+            text.Append(value, kept, value.Length - kept);
+            t.Value = text.ToString();
+            if (text.Length == 0 && pieces.Count > 1)
+            {
+                gone.Add(node);
+            }
+        }
+
+        if (gone.Count == 0)
+        {
+            return;
+        }
+
+        List<XNode> nodes = [];
+        foreach (XNode node in paragraph.Nodes())
+        {
+            if (added.TryGetValue(node, out XElement? run))
+            {
+                nodes.Add(run);
+            }
+
+            if (!gone.Contains(node))
+            {
+                nodes.Add(node);
+            }
+        }
+
+        paragraph.ReplaceNodes(nodes);
     }
 }
