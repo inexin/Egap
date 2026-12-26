@@ -70,6 +70,12 @@ A document's comments and tracked changes print to PDF as Word prints markup: ch
 beside the page, comments in the same pane or as PDF annotations. See
 [Print markup as Word does](../guides/pdf-export-and-conversion.md#print-markup-as-word-does).
 
+`Document.Revisions` lists inserted, deleted and moved content, rows and paragraph marks, and changes of run and paragraph
+formatting. Changes of a table's, row's, cell's or section's properties, of column widths, of a paragraph mark's formatting,
+and cells inserted, deleted or merged are not listed: they are kept in the file, and loading warns with
+`ConversionWarningKind.TrackedChangesKept`. `Revisions.AcceptAll()` accepts them too: cells tracked as deleted go, and the
+rest of their markup is left out when the document is saved as DOCX. `RejectAll()` leaves them as they are.
+
 ## Passwords
 
 A Word file saved with a password to open it is encrypted: its package sits, encrypted, in a compound file.

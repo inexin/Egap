@@ -98,7 +98,8 @@ public sealed class SectionBreakCompareTests
             Assert.Single(accepted.Sections);
             Assert.Equal(2, rejected.Sections.Count);
             Assert.Equal(RoundTrip.Stories(WriterRoundTripTests.Through(revised, format)), RoundTrip.Stories(accepted));
-            Assert.Equal(RoundTrip.Stories(WriterRoundTripTests.Through(original, format)), RoundTrip.Stories(rejected));
+            // The second section showed the first one's header; rejecting leaves it that header as its own.
+            Assert.Equal([.. RoundTrip.Stories(WriterRoundTripTests.Through(original, format)), "1:HeaderPrimary|Head of part one\r"], RoundTrip.Stories(rejected));
             WriterRoundTripTests.Check(original, revised, comparison.Document, format);
         }
     }

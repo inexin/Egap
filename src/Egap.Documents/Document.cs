@@ -113,6 +113,9 @@ public sealed partial class Document : Node
     /// </summary>
     internal Dictionary<Node, string>? StructureRoles { get; set; }
 
+    /// <summary>Whether all revisions were accepted, so that DOCX is written without the tracked changes it does not list.</summary>
+    internal bool UnlistedChangesAccepted { get; set; }
+
     /// <summary>
     /// Whether lines take a font's height from its typographic ascender and descender (OS/2), as XSL-FO formatters do with
     /// a font's ascender and descender, rather than from the line metrics Word and browsers use: set by the XSL-FO reader.
@@ -345,6 +348,9 @@ public sealed partial class Document : Node
         copy.MathSettings = MathSettings;
         copy.Outline = Outline;
         copy.DiscardsSpaceAtBreaks = DiscardsSpaceAtBreaks;
+        copy.TypographicLineMetrics = TypographicLineMetrics;
+        copy.UnlistedChangesAccepted = UnlistedChangesAccepted;
+        copy.defaultLayoutOptions = defaultLayoutOptions;
         copy.pageColor = pageColor;
         copy.PageFill = PageFill;
 
@@ -376,6 +382,59 @@ public sealed partial class Document : Node
             context.Finish();
         }
 
+        return copy;
+    }
+
+    /// <summary>
+    /// A copy to set conversion options on and export: <see cref="Clone"/>, with what a reader noted for layout and export
+    /// (roles, markers, the outline, layout defaults) carried to the copy's nodes.
+    /// </summary>
+    internal Document CloneForExport()
+    {
+        Document copy = Clone();
+        copy.DefaultLayoutOptions = DefaultLayoutOptions;
+        copy.Outline = Outline;
+        copy.TypographicLineMetrics = TypographicLineMetrics;
+        if (PageMarkers is null && RetainedBorders is null && LeaderContents is null && StructureRoles is null && SpaceShrinks is null
+            && ChangeBars is null && Clears is null)
+        {
+            return copy;
+        }
+
+        // A deep copy has its nodes in the same order.
+        Dictionary<Node, Node> copies = new(ReferenceEqualityComparer.Instance);
+        foreach ((Node from, Node to) in Descendants().Zip(copy.Descendants()))
+        {
+            copies[from] = to;
+        }
+
+        Dictionary<TKey, TValue>? Carried<TKey, TValue>(Dictionary<TKey, TValue>? noted)
+            where TKey : Node
+        {
+            if (noted is null)
+            {
+                return null;
+            }
+
+            Dictionary<TKey, TValue> carried = new(ReferenceEqualityComparer.Instance);
+            foreach ((TKey node, TValue value) in noted)
+            {
+                if (copies.TryGetValue(node, out Node? to))
+                {
+                    carried[(TKey)to] = value;
+                }
+            }
+
+            return carried;
+        }
+
+        copy.PageMarkers = Carried(PageMarkers);
+        copy.RetainedBorders = Carried(RetainedBorders);
+        copy.LeaderContents = Carried(LeaderContents);
+        copy.StructureRoles = Carried(StructureRoles);
+        copy.SpaceShrinks = Carried(SpaceShrinks);
+        copy.ChangeBars = Carried(ChangeBars);
+        copy.Clears = Carried(Clears);
         return copy;
     }
 

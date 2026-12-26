@@ -43,6 +43,9 @@ public sealed class DocumentProtection
 
     private const string DefaultAlgorithm = "SHA-512";
 
+    /// <summary>The name a hash keeps when its file names no algorithm.</summary>
+    private const string UnknownAlgorithm = "unknown";
+
     private static readonly ushort[] InitialCode =
     [
         0xE1F0, 0x1D0F, 0xCC9C, 0x84C0, 0x110C, 0x0E10, 0xF1CE, 0x313E, 0x1872, 0xE139, 0xD40F, 0x84F9, 0x280C, 0xA96A, 0x4EC3,
@@ -172,21 +175,24 @@ public sealed class DocumentProtection
         }
     }
 
-    /// <summary>Sets what a reader found; a hash is kept only when its algorithm, hash and salt are all there.</summary>
+    /// <summary>
+    /// Sets what a reader found. A hash is kept whenever there is one, so the password is not lost: one whose algorithm is
+    /// not named or not .NET's cannot be checked (<see cref="Verify"/> says so), and a missing salt is an empty one.
+    /// </summary>
     internal void Set(ProtectionKind kind, bool enforced, string? algorithm, byte[]? hash, byte[]? salt, int spinCount, bool modern = false)
     {
         this.kind = Enum.IsDefined(kind) ? kind : ProtectionKind.None;
         isEnforced = enforced && this.kind != ProtectionKind.None;
         ModernAttributes = modern;
-        if (algorithm is null || hash is not { Length: > 0 } || salt is null)
+        if (hash is not { Length: > 0 })
         {
             ClearHash();
         }
         else
         {
-            hashAlgorithm = algorithm;
+            hashAlgorithm = algorithm ?? UnknownAlgorithm;
             this.hash = hash;
-            this.salt = salt;
+            this.salt = salt ?? [];
             this.spinCount = Math.Max(spinCount, 0);
         }
 
@@ -286,13 +292,22 @@ public sealed class DocumentProtection
         return current;
     }
 
-    /// <summary>The ECMA-376 name of Word's cryptAlgorithmSid, or null for one .NET does not have (MD2, MD4, RIPEMD).</summary>
+    /// <summary>
+    /// The ECMA-376 name of Word's cryptAlgorithmSid, or null for a number it does not define; .NET has no MD2, MD4, MAC,
+    /// RIPEMD or HMAC, so a hash of those is kept and cannot be checked.
+    /// </summary>
     internal static string? AlgorithmFromSid(int sid)
     {
         return sid switch
         {
+            1 => "MD2",
+            2 => "MD4",
             3 => "MD5",
             4 => "SHA-1",
+            5 => "MAC",
+            6 => "RIPEMD",
+            7 => "RIPEMD-160",
+            9 => "HMAC",
             12 => "SHA-256",
             13 => "SHA-384",
             14 => "SHA-512",
@@ -305,8 +320,14 @@ public sealed class DocumentProtection
     {
         return algorithm.ToUpperInvariant() switch
         {
+            "MD2" => 1,
+            "MD4" => 2,
             "MD5" => 3,
             "SHA-1" or "SHA1" => 4,
+            "MAC" => 5,
+            "RIPEMD" => 6,
+            "RIPEMD-160" => 7,
+            "HMAC" => 9,
             "SHA-256" or "SHA256" => 12,
             "SHA-384" or "SHA384" => 13,
             "SHA-512" or "SHA512" => 14,

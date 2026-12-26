@@ -10,8 +10,8 @@ namespace Egap.Documents.Pdf;
 
 /// <summary>
 /// Form controls made PDF form fields on export: each control's laid-out text gives the widget's rectangle (on the page
-/// where the control starts), the text is redacted out of the page content, and a field of the matching kind is added there
-/// with the control's value. Check boxes sharing a radio group become one radio group field.
+/// where the control starts), the text is redacted out of the page content on every page it is on, and a field of the matching
+/// kind is added there with the control's value. Check boxes sharing a radio group become one radio group field.
 /// </summary>
 internal static class FormFieldExport
 {
@@ -32,7 +32,8 @@ internal static class FormFieldExport
                 continue;
             }
 
-            if (Place(layout, node) is not (PageLayout page, LayoutRect bounds, var lines))
+            string value = Value(node, properties);
+            if (Place(layout, node, value.Contains('\n', StringComparison.Ordinal)) is not (PageLayout page, LayoutRect bounds, var covered, bool wraps))
             {
                 continue;
             }
@@ -43,17 +44,16 @@ internal static class FormFieldExport
                 continue;
             }
 
-            List<PdfRectangle>? text = null;
-            if (lines is not null)
+            List<(int, PdfRectangle)> text = new(covered.Count);
+            foreach ((PageLayout on, LayoutRect rect) in covered)
             {
-                text = new(lines.Count);
-                foreach (LayoutRect line in lines)
+                if (pageOf.TryGetValue(on, out PdfPage? written))
                 {
-                    text.Add(Upward(line, page));
+                    text.Add((pdf.Pages.IndexOf(written), Upward(rect, on)));
                 }
             }
 
-            controls.Add(new Control(node, properties, pdf.Pages.IndexOf(pdfPage), Upward(bounds, page), text, Value(node, properties), FontSize(node)));
+            controls.Add(new Control(node, properties, pdf.Pages.IndexOf(pdfPage), Upward(bounds, page), text, value, wraps, FontSize(node)));
         }
 
         if (controls.Count == 0)
@@ -64,15 +64,9 @@ internal static class FormFieldExport
         // The controls' own text goes, so only the fields show their values.
         foreach (Control control in controls)
         {
-            if (control.Text is null)
+            foreach ((int page, PdfRectangle rectangle) in control.Text)
             {
-                pdf.Pages[control.Page].Annotations.Add(new PdfRedactAnnotation(control.Rectangle));
-                continue;
-            }
-
-            foreach (PdfRectangle line in control.Text)
-            {
-                pdf.Pages[control.Page].Annotations.Add(new PdfRedactAnnotation(line));
+                pdf.Pages[page].Annotations.Add(new PdfRedactAnnotation(rectangle));
             }
         }
 
@@ -149,7 +143,7 @@ internal static class FormFieldExport
                     pdf.Form.AddTextField(name, control.Page, control.Rectangle, new PdfTextFieldOptions
                     {
                         Value = control.Value.Length > 0 ? control.Value : null,
-                        Multiline = p.Kind == ContentControlKind.RichText,
+                        Multiline = p.Kind == ContentControlKind.RichText || control.Wraps || control.Value.Contains('\n', StringComparison.Ordinal),
                         Tooltip = text.Tooltip,
                         FontSize = text.FontSize,
                         TextColor = text.TextColor,
@@ -160,15 +154,16 @@ internal static class FormFieldExport
     }
 
     /// <summary>
-    /// Where a control is laid out on the first page it is on: the widget's place, which is also where its text is taken out,
-    /// except for text that wraps in its paragraph. That is taken out line by line (<c>Lines</c>), so that the text beside it
-    /// stays, and the widget goes on the widest line.
+    /// Where a control is laid out: the widget's place on the first page it is on (<c>Bounds</c>), the rectangles its text is
+    /// taken out of on every page (<c>Text</c>, one a line for a control inside a paragraph, so that the text beside it stays),
+    /// and whether a block control's text runs over more than one line (<c>Wraps</c>). The widget of text that wraps in its
+    /// paragraph goes on the widest line, or, for a value with line breaks, over all its lines.
     /// </summary>
-    private static (PageLayout Page, LayoutRect Bounds, List<LayoutRect>? Lines)? Place(DocumentLayout layout, Node node)
+    private static (PageLayout Page, LayoutRect Bounds, List<(PageLayout Page, LayoutRect Rect)> Text, bool Wraps)? Place(DocumentLayout layout, Node node, bool broken)
     {
         List<(PageLayout Page, LayoutRect Bounds)> rects = node is Inline inline
             ? [.. layout.GetTextRects(inline).Select(r => (r.Page, r.Bounds))]
-            : [.. layout.FindBoxes(node).Select(b => (b.Page, b.Box.Bounds))];
+            : [.. node.Descendants().Where(n => n is Block).Prepend(node).SelectMany(layout.FindBoxes).Select(b => (b.Page, b.Box.Bounds)).OrderBy(b => b.Page.Index)];
         rects.RemoveAll(r => !(r.Bounds.Width > 0 && r.Bounds.Height > 0));
         if (rects.Count == 0)
         {
@@ -177,19 +172,50 @@ internal static class FormFieldExport
 
         PageLayout first = rects[0].Page;
         List<LayoutRect> on = [.. rects.Where(r => r.Page == first).Select(r => r.Bounds)];
-        if (node is Inline && on.Any(r => Math.Abs(r.Y - on[0].Y) >= 0.5))
+        if (node is Inline)
         {
-            return (first, on.MaxBy(r => r.Width), on);
+            List<(PageLayout Page, LayoutRect Rect)> lines = [];
+            foreach (var line in rects.GroupBy(r => (r.Page, Math.Round(r.Bounds.Y))))
+            {
+                lines.Add((line.Key.Page, Union([.. line.Select(r => r.Bounds)])));
+            }
+
+            if (lines.Count(l => l.Page == first) > 1)
+            {
+                List<LayoutRect> own = [.. lines.Where(l => l.Page == first).Select(l => l.Rect)];
+                LayoutRect widest = own.MaxBy(r => r.Width);
+                if (!broken)
+                {
+                    return (first, widest, lines, false);
+                }
+
+                // From the first line's start, so that text before it stays clear, unless a later line is too wide for that.
+                LayoutRect all = Union(own);
+                double left = Math.Min(own[0].X, all.Right - widest.Width);
+                return (first, new LayoutRect(left, all.Y, all.Right - left, all.Height), lines, false);
+            }
+
+            return (first, Union(on), lines, false);
         }
 
-        double x = on.Min(r => r.X), y = on.Min(r => r.Y), right = on.Max(r => r.Right), bottom = on.Max(r => r.Bottom);
-        return (first, new LayoutRect(x, y, right - x, bottom - y), null);
+        List<(PageLayout Page, LayoutRect Rect)> boxes = [.. rects.GroupBy(r => r.Page).Select(g => (g.Key, Union([.. g.Select(r => r.Bounds)])))];
+        bool wraps = boxes.Count > 1 || node.Descendants().OfType<Run>().SelectMany(layout.GetTextRects).Select(r => Math.Round(r.Bounds.Y)).Distinct().Skip(1).Any();
+        return (first, Union(on), boxes, wraps);
+    }
+
+    private static LayoutRect Union(List<LayoutRect> rects)
+    {
+        double x = rects.Min(r => r.X), y = rects.Min(r => r.Y);
+        return new LayoutRect(x, y, rects.Max(r => r.Right) - x, rects.Max(r => r.Bottom) - y);
     }
 
     /// <summary>A layout rectangle in the page's PDF coordinates, which count up from its foot.</summary>
     private static PdfRectangle Upward(LayoutRect r, PageLayout page) => new(r.X, page.Height - r.Bottom, r.Right, page.Height - r.Y);
 
-    /// <summary>The control's value: its text with no-break padding taken off; nothing while it shows its placeholder.</summary>
+    /// <summary>
+    /// The control's value: its text as the export shows it with tracked changes accepted, line breaks and paragraphs kept
+    /// (made spaces in a list), no-break padding taken off; nothing while it shows its placeholder.
+    /// </summary>
     private static string Value(Node node, ContentControlProperties properties)
     {
         if (properties.ShowingPlaceholder || properties.Kind == ContentControlKind.CheckBox)
@@ -198,35 +224,67 @@ internal static class FormFieldExport
         }
 
         StringBuilder text = new();
+        bool joins = false;
         foreach (Node inner in node.Descendants())
         {
+            if (Removed(inner, node))
+            {
+                continue;
+            }
+
             switch (inner)
             {
                 case Run run:
                     text.Append(run.Text);
                     break;
-                case Break when properties.Kind == ContentControlKind.RichText:
+                case Break:
                     text.Append('\n');
                     break;
-                case Paragraph when text.Length > 0 && properties.Kind == ContentControlKind.RichText:
-                    text.Append('\n');
+                case Paragraph paragraph:
+                    // A paragraph whose mark is deleted runs on into the next.
+                    if (text.Length > 0 && !joins)
+                    {
+                        text.Append('\n');
+                    }
+
+                    joins = paragraph.MarkRevision is { Removes: true };
                     break;
             }
         }
 
-        string[] lines = text.ToString().Split('\n').Select(l => l.Trim(' ', ' ', ' ')).ToArray();
-        return string.Join('\n', lines).Trim('\n');
+        string[] lines = text.ToString().Split('\n').Select(l => l.Trim(' ', '\u00a0', '\u2002')).ToArray();
+        string joined = string.Join('\n', lines).Trim('\n');
+        return properties.Kind is ContentControlKind.DropDownList or ContentControlKind.ComboBox ? joined.Replace('\n', ' ') : joined;
+    }
+
+    /// <summary>Whether a tracked deletion or move takes <paramref name="node"/>, or what holds it inside <paramref name="control"/>, away.</summary>
+    private static bool Removed(Node node, Node control)
+    {
+        for (Node? n = node; n is not null && n != control; n = n.Parent)
+        {
+            if (n is Inline { Revision.Removes: true } or Row { Revision.Removes: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static Run? FirstRun(Node control)
+    {
+        return control.Descendants().OfType<Run>().FirstOrDefault(r => !Removed(r, control));
     }
 
     private static double FontSize(Node node)
     {
-        return node.Descendants().OfType<Run>().FirstOrDefault()?.Format.Size is double size and > 0 ? size : 0;
+        return FirstRun(node)?.Format.Size is double size and > 0 ? size : 0;
     }
 
     private static PdfFieldOptions Options(Control control)
     {
         Rgba8 black = new(0, 0, 0, 255);
-        Rgba8 color = control.Node.Descendants().OfType<Run>().FirstOrDefault()?.Format.Color is DocumentColor c ? c.Resolve(null, black) : black;
+        Rgba8 color = FirstRun(control.Node)?.Format.Color is DocumentColor c ? c.Resolve(null, black) : black;
         return new PdfFieldOptions { Tooltip = control.Properties.Title, FontSize = control.FontSize, TextColor = color };
     }
 
@@ -238,5 +296,6 @@ internal static class FormFieldExport
         return new PdfRectangle(x, y, x + side, y + side);
     }
 
-    private sealed record Control(Node Node, ContentControlProperties Properties, int Page, PdfRectangle Rectangle, List<PdfRectangle>? Text, string Value, double FontSize);
+    private sealed record Control(Node Node, ContentControlProperties Properties, int Page, PdfRectangle Rectangle, List<(int Page, PdfRectangle Rectangle)> Text, string Value, bool Wraps,
+        double FontSize);
 }

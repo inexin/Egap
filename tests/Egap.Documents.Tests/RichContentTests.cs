@@ -43,7 +43,7 @@ public class RichContentTests
 
         Assert.Equal(FieldKind.Toc, toc.Kind);
         Assert.Equal(" TOC \\o ", toc.Code);
-        Assert.Equal("Chapter 1\t 3\rChapter 2\t4", toc.Result.Replace("PAGEREF _Toc1", "", StringComparison.Ordinal).Replace("  ", " ", StringComparison.Ordinal));
+        Assert.Equal("Chapter 1\t3\rChapter 2\t4", toc.Result);
         Assert.Equal(FieldKind.PageRef, doc.GetFields().ElementAt(1).Kind);
         Assert.Null(new FieldStart(doc).GetField());
     }

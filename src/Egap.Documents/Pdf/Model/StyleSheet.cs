@@ -80,7 +80,16 @@ internal sealed class StyleSheet
         {
             List<BlockDraft> members = [.. group];
             GlyphStyle font = group.Key == "Text" ? body : RunWriter.Dominant(members.SelectMany(b => b.Lines));
-            Look look = new(Mode(members.Select(b => looks[b].Alignment)) ?? ParagraphAlignment.Left, Mode(members.Select(b => looks[b].Left)) ?? 0,
+            // A single line that starts at its frame's left says nothing by itself; when such lines are at least as many as the
+            // centred or right-aligned blocks, those do not make the style theirs.
+            ParagraphAlignment? common = Mode(members.Select(b => looks[b].Alignment));
+            if (common is ParagraphAlignment.Center or ParagraphAlignment.Right
+                && members.Count(b => looks[b].Alignment is null) >= members.Count(b => looks[b].Alignment == common))
+            {
+                common = ParagraphAlignment.Left;
+            }
+
+            Look look = new(common ?? ParagraphAlignment.Left, Mode(members.Select(b => looks[b].Left)) ?? 0,
                 Mode(members.Select(b => looks[b].FirstLine)) ?? 0, Mode(members.Select(b => looks[b].Spacing)) ?? 1);
             ParagraphStyle style = Make(group.Key, members[0]);
             font.ApplyTo(style.RunFormat);
@@ -137,6 +146,10 @@ internal sealed class StyleSheet
         if (look.Alignment is ParagraphAlignment alignment && alignment != entry.Look.Alignment)
         {
             format.Alignment = alignment;
+        }
+        else if (look.Alignment is null && entry.Look.Alignment is ParagraphAlignment.Center or ParagraphAlignment.Right && block.Lines.Count(l => l.IsHorizontal) == 1)
+        {
+            format.Alignment = ParagraphAlignment.Left;
         }
 
         if (!list && look.Left is double left && Math.Abs(left - (entry.Look.Left ?? 0)) > 1.5)

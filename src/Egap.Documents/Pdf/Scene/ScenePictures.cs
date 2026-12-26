@@ -18,7 +18,7 @@ internal static class ScenePictures
     public static ImageData Of(PdfDocument pdf, FigureDraft figure, PageDraft page, double dpi)
     {
         if (figure.Images.Count == 1 && figure.Paths.Count == 0 && figure.Lines.Count == 0 && Upright(figure.Images[0]) && !figure.Images[0].Changed
-            && figure.Images[0].Bounds.Width >= figure.Box.Width - 1 && figure.Images[0].Bounds.Height >= figure.Box.Height - 1
+            && Fills(figure.Images[0].Bounds, figure.Box)
             && Stored(PdfLayoutAnalyzer.Match(figure.Images[0], PdfLayoutAnalyzer.Placed(pdf.Pages[page.Content.Index]), page.Content)) is ImageData stored)
         {
             return stored;
@@ -113,7 +113,8 @@ internal static class ScenePictures
                 return null;
             }
 
-            if (image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" })
+            if (image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" }
+                && DefaultDecode(image.Parameters.Get("Decode")?.Resolve()))
             {
                 return new ImageData(image.GetRawBytes(), "image/jpeg");
             }
@@ -125,6 +126,32 @@ internal static class ScenePictures
         {
             return null;
         }
+    }
+
+    /// <summary>Whether an image's box is the box to fill, give or take a point on every side.</summary>
+    internal static bool Fills(PageBox image, PageBox box)
+    {
+        return Math.Abs(image.Left - box.Left) <= 1 && Math.Abs(image.Top - box.Top) <= 1
+            && Math.Abs(image.Right - box.Right) <= 1 && Math.Abs(image.Bottom - box.Bottom) <= 1;
+    }
+
+    /// <summary>Whether a <c>/Decode</c> array leaves samples as they are: none, or 0 to 1 for every component.</summary>
+    private static bool DefaultDecode(PdfObject? decode)
+    {
+        if (decode is not PdfArray array)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < array.Count; i++)
+        {
+            if (array.GetNumber(i) != i % 2)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     internal static ImageData Png(Raster raster)

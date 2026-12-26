@@ -633,14 +633,10 @@ public sealed partial class Worksheet
     /// <summary>Moves the ranges in what the sheet's part held that the model does not, such as its filter and sort.</summary>
     private void MoveKept(SheetEdit edit)
     {
-        if (Source is not { } source)
+        List<(double Rank, XElement Element)> held = Kept;
+        for (int i = held.Count - 1; i >= 0; i--)
         {
-            return;
-        }
-
-        for (int i = source.Kept.Count - 1; i >= 0; i--)
-        {
-            XElement kept = source.Kept[i].Element;
+            XElement kept = held[i].Element;
 
             // A filter's columns are counted from its first column, so they move before its range does.
             foreach (XElement filter in kept.DescendantsAndSelf().Where(e => e.Name.LocalName == "autoFilter"))
@@ -654,7 +650,7 @@ public sealed partial class Worksheet
                 {
                     if (sort == kept)
                     {
-                        source.Kept.RemoveAt(i);
+                        held.RemoveAt(i);
                     }
                     else
                     {
@@ -663,7 +659,7 @@ public sealed partial class Worksheet
                 }
             }
 
-            if (i >= source.Kept.Count || source.Kept[i].Element != kept)
+            if (i >= held.Count || held[i].Element != kept)
             {
                 continue;
             }
@@ -678,7 +674,7 @@ public sealed partial class Worksheet
                     }
                     else if (element == kept)
                     {
-                        source.Kept.RemoveAt(i);
+                        held.RemoveAt(i);
                     }
                     else
                     {

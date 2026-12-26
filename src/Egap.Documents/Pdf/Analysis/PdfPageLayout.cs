@@ -310,6 +310,9 @@ public sealed class LayoutFigure : LayoutElement
     /// <summary>For a figure read from JSON, the image the JSON carried as a data URI, with its size in pixels.</summary>
     internal (Egap.Documents.ImageData Image, int Width, int Height)? Embedded { get; init; }
 
+    /// <summary>Whether paths are drawn as part of the figure, which its images' stored bytes do not hold.</summary>
+    internal bool HasDrawings { get; init; }
+
     /// <summary>The text inside or just beside the figure: axis labels, callouts, a legend.</summary>
     public IReadOnlyList<LayoutLine> Labels { get; }
 
@@ -362,7 +365,9 @@ public sealed class LayoutFigure : LayoutElement
             return null;
         }
 
-        if (Images is [LayoutImage { Image: PdfImage stored } only] && Labels.Count == 0 && !only.Changed && only.Bounds.Width >= Bounds.Width - 1 && only.Bounds.Height >= Bounds.Height - 1
+        if (Images is [LayoutImage { Image: PdfImage stored } only] && Labels.Count == 0 && !HasDrawings && !only.Changed
+            && Math.Abs(only.Bounds.Left - Bounds.Left) <= 1 && Math.Abs(only.Bounds.Top - Bounds.Top) <= 1
+            && Math.Abs(only.Bounds.Right - Bounds.Right) <= 1 && Math.Abs(only.Bounds.Bottom - Bounds.Bottom) <= 1
             && only.Corners is [var a, var b, _, var d] && Math.Abs(a.Y - b.Y) < 0.5 && Math.Abs(a.X - d.X) < 0.5 && a.X < b.X && a.Y < d.Y
             && ScenePictures.Stored(stored) is Egap.Documents.ImageData kept)
         {

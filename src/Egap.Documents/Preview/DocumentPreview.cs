@@ -36,7 +36,10 @@ public static class DocumentPreview
     /// <summary>The port the tool listens on unless told otherwise.</summary>
     public const int DefaultPort = 12501;
 
-    private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(5) };
+    // The tool is on this machine: the request goes straight to it, through no proxy and to no other address.
+    internal static readonly SocketsHttpHandler Handler = new() { UseProxy = false, AllowAutoRedirect = false };
+
+    private static readonly HttpClient Client = new(Handler) { Timeout = TimeSpan.FromSeconds(5) };
 
     /// <summary>
     /// Lays the document out, draws its pages with Egap's own renderer and sends them to the egap-preview tool on this

@@ -346,9 +346,9 @@ internal static class XlsxReader
                     sheet.DefaultRowFollowsFont = !XlsxNames.Bool((string?)element.Attribute("customHeight"), false);
                 }
 
-                if (XlsxNames.TryNumber((string?)element.Attribute("defaultColWidth"), out double width) && width is >= 0 and <= 255)
+                if (XlsxNames.TryNumber((string?)element.Attribute("defaultColWidth"), out double width) && width is >= 0 and <= 256)
                 {
-                    sheet.DefaultColumnWidth = width;
+                    sheet.DefaultColumnWidth = Math.Min(width, 255);
                 }
 
                 return true;
@@ -480,7 +480,7 @@ internal static class XlsxReader
         {
             First = first - 1,
             Last = last - 1,
-            Width = XlsxNames.TryNumber((string?)col.Attribute("width"), out double width) && width is >= 0 and <= 255 ? width : double.NaN,
+            Width = XlsxNames.TryNumber((string?)col.Attribute("width"), out double width) && width is >= 0 and <= 256 ? width : double.NaN,
             Hidden = XlsxNames.Bool((string?)col.Attribute("hidden"), false),
             OutlineLevel = Math.Clamp(outline, 0, 7),
             Collapsed = XlsxNames.Bool((string?)col.Attribute("collapsed"), false),
@@ -802,6 +802,12 @@ internal static class SheetDataReader
             record = new CellRecord { Style = record.Style };
         }
 
+        if (entry is null && record.IsVacant)
+        {
+            // An empty cell of the file in the default style inside a formatted row or column is a cell of its own.
+            record.Stated = record.Kind == CellKind.Empty && sheet.FormattedUnder(row, column);
+        }
+
         if (entry is null && record.IsVacant && extra is null)
         {
             return column;
@@ -853,16 +859,41 @@ internal static class SheetDataReader
 
                 return CellValue.Empty;
             case "d":
-                if (value is not null && DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.RoundtripKind, out DateTime date))
-                {
-                    double serial = (date - (book.Date1904 ? Epoch1904 : Epoch1900)).TotalDays;
-                    return Number(serial, ref record);
-                }
-
-                return CellValue.Empty;
+                return value is not null && DateSerial(value, book.Date1904) is { } serial ? Number(serial, ref record) : CellValue.Empty;
             default:
                 return XlsxNames.TryNumber(value, out double number) ? Number(number, ref record) : CellValue.Empty;
         }
+    }
+
+    /// <summary>
+    /// The serial number of an ISO 8601 date, date and time, or time alone, taken as written: a time zone is left off, so
+    /// the value is the same on every computer.
+    /// </summary>
+    private static double? DateSerial(string text, bool date1904)
+    {
+        text = text.Trim();
+        int colon = text.IndexOf(':', StringComparison.Ordinal);
+        int zone = colon < 0 ? -1 : text.AsSpan(colon).IndexOfAny("Zz+-");
+        if (zone >= 0)
+        {
+            text = text[..(colon + zone)];
+        }
+
+        if (!DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.NoCurrentDateDefault, out DateTime date))
+        {
+            return null;
+        }
+
+        // A time alone is a fraction of a day.
+        if (date.Date == DateTime.MinValue && !text.Contains('-', StringComparison.Ordinal))
+        {
+            return date.TimeOfDay.TotalDays;
+        }
+
+        double serial = (date - (date1904 ? Epoch1904 : Epoch1900)).TotalDays;
+
+        // The 1900 system counts a 29 February 1900, so a day before it is one lower than the days since 30 December 1899.
+        return !date1904 && serial is >= 1 and < 61 ? serial - 1 : serial;
     }
 
     private static CellValue Number(double number, ref CellRecord record)

@@ -6,7 +6,8 @@ namespace Egap.Documents;
 /// <summary>The Egami context Egap decodes pictures with.</summary>
 internal static class Imaging
 {
-    private static (EgamiContext Default, EgamiContext Context)? cached;
+    // One reference to both, so that a reader on another thread never sees one without the other.
+    private static volatile Cache? cached;
 
     /// <summary>
     /// <see cref="EgamiContext.Default"/> with Egami.Metafiles' format registered, so that an EPS picture whose only preview
@@ -17,13 +18,15 @@ internal static class Imaging
         get
         {
             EgamiContext current = EgamiContext.Default;
-            if (cached is not { } known || !ReferenceEquals(known.Default, current))
+            Cache? known = cached;
+            if (known is null || !ReferenceEquals(known.Default, current))
             {
-                known = (current, current.WithFormat(MetafileFormat.Info));
-                cached = known;
+                cached = known = new Cache(current, current.WithFormat(MetafileFormat.Info));
             }
 
             return known.Context;
         }
     }
+
+    private sealed record Cache(EgamiContext Default, EgamiContext Context);
 }

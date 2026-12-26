@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 
 using Egap.Documents;
@@ -350,19 +351,43 @@ internal static class XlsbWorkbook
             List<string> sheetNames = [];
             List<string> names = [];
             List<int> nameSheets = [];
+            Dictionary<int, string> references = [];
             List<(int Sheet, int Row, int Column, CellValue Value)> cells = [];
             int sheet = -1, row = -1;
             bool isBook = false;
+            XElement? data = null, items = null, item = null;
             XlsbRecords records = new(part.Data);
             while (records.Next())
             {
                 XlsbReader record = records.Reader;
                 switch (records.Type)
                 {
-                    case 360: // BrtBeginSupBook
-                        isBook = record.UInt16() == 0;
-                        file = part.GetRelationship(record.WideString()) is { External: true } path ? path.Target : null;
-                        break;
+                    case 360: // BrtBeginSupBook: a workbook, a DDE server and topic, or an OLE file and the class that made it.
+                        {
+                            int sbt = record.UInt16();
+                            isBook = sbt == 0;
+                            string first = record.WideString();
+                            string? target = sbt == 1 ? null : part.GetRelationship(first) is { External: true } path ? path.Target : null;
+                            XNamespace ns = XlsxNames.Main;
+                            if (isBook)
+                            {
+                                file = target;
+                            }
+                            else if (sbt == 1)
+                            {
+                                items = new XElement(ns + "ddeItems");
+                                data = new XElement(ns + "ddeLink", new XAttribute("ddeService", XlsbSheet.Cap(first)),
+                                    new XAttribute("ddeTopic", XlsbSheet.Cap(record.WideString())), items);
+                            }
+                            else if (sbt == 2 && target is not null)
+                            {
+                                file = target;
+                                items = new XElement(ns + "oleItems");
+                                data = new XElement(ns + "oleLink", new XAttribute("progId", XlsbSheet.Cap(record.WideString())), items);
+                            }
+
+                            break;
+                        }
                     case 359: // BrtSupTabs
                         {
                             uint count = record.UInt32();
@@ -377,7 +402,52 @@ internal static class XlsbWorkbook
                     case 577: // BrtSupNameStart: a name the linked file defines, which formulas call by number.
                         names.Add(XlsbSheet.Cap(record.WideString()));
                         nameSheets.Add(-1);
+                        if (items is not null)
+                        {
+                            string element = data!.Name.LocalName == "ddeLink" ? "ddeItem" : "oleItem";
+                            items.Add(item = new XElement(items.Name.Namespace + element, new XAttribute("name", names[^1])));
+                        }
+
                         break;
+                    case 586 when item is not null: // BrtSupNameBits of a DDE or OLE item.
+                        {
+                            int bits = record.UInt16();
+                            if ((bits & 0x02) != 0)
+                            {
+                                item.SetAttributeValue("advise", "1");
+                            }
+
+                            if ((bits & 0x04) != 0)
+                            {
+                                item.SetAttributeValue("preferPic", "1");
+                            }
+
+                            break;
+                        }
+
+                    case 578 when item?.Name.LocalName == "ddeItem" && record.Remaining >= 8: // BrtSupNameValueStart: the values kept for a DDE item.
+                        {
+                            uint rows = record.UInt32(), columns = record.UInt32();
+                            item.Add(new XElement(item.Name.Namespace + "values",
+                                rows > 1 ? new XAttribute("rows", rows.ToString(CultureInfo.InvariantCulture)) : null,
+                                columns > 1 ? new XAttribute("cols", columns.ToString(CultureInfo.InvariantCulture)) : null));
+                            break;
+                        }
+
+                    case >= 580 and <= 584 when item?.Elements().LastOrDefault() is { } values: // BrtSupNameNum, Err, St, Nil, Bool
+                        {
+                            (string? type, string text) = records.Type switch
+                            {
+                                580 => ((string?)null, XlsxNames.Number(record.Double())),
+                                581 => ("e", CellValue.FromError(XlsFormula.ErrorValue(record.Byte())).ToString()),
+                                582 => ("str", XlsbSheet.Cap(record.WideString())),
+                                584 => ("b", record.Byte() != 0 ? "1" : "0"),
+                                _ => ("nil", ""),
+                            };
+                            values.Add(new XElement(values.Name.Namespace + "value", type is null ? null : new XAttribute("t", type),
+                                new XElement(values.Name.Namespace + "val", text)));
+                            break;
+                        }
                     case 586 when nameSheets.Count > 0 && record.Remaining >= 6: // BrtSupNameBits: the name's sheet, from 1; 0 for the workbook.
                         {
                             record.UInt16();
@@ -386,6 +456,13 @@ internal static class XlsbWorkbook
                             break;
                         }
 
+                    case 585 when names.Count > 0 && record.Remaining >= 4: // BrtSupNameFmla: what the name refers to.
+                        if (ExternalReference(ref record, sheetNames) is { } reference)
+                        {
+                            references[names.Count - 1] = reference;
+                        }
+
+                        break;
                     case 363: // BrtExternTableStart
                         sheet = (int)Math.Min(record.UInt32(), int.MaxValue);
                         break;
@@ -412,14 +489,27 @@ internal static class XlsbWorkbook
                 }
             }
 
-            // Formulas number the linked parts in order, a DDE or OLE link's among them, as [1], [2] and so on.
+            // Formulas number the links that are kept, in order, as [1], [2] and so on.
             supBook = isBook ? new XlsSupBook { Kind = XlsSupBookKind.External, File = file ?? string.Empty } : supBook;
-            supBook.Number = ++linkCount;
+            if (isBook || data is not null)
+            {
+                supBook.Number = ++linkCount;
+                supBook.DataLink = data is null ? null : XlsbXml.Safe(data);
+                if (data is not null && !isBook)
+                {
+                    pendingFiles[supBook] = file;
+                }
+            }
             supBook.Names.AddRange(names);
             supBook.NameSheets.AddRange(nameSheets);
             if (isBook)
             {
                 supBook.Sheets.AddRange(sheetNames);
+                foreach ((int index, string reference) in references)
+                {
+                    supBook.NameReferences[index] = reference;
+                }
+
                 pendingCells[supBook] = cells;
             }
 
@@ -427,15 +517,74 @@ internal static class XlsbWorkbook
             externalParts.Add((supBook, part));
         }
 
+        /// <summary>
+        /// What BrtSupNameFmla ([MS-XLSB] 2.4.818) says a linked file's name refers to, as an XLSX file writes it: an ExtPtg of
+        /// one cell, a range or an error, or null.
+        /// </summary>
+        private static string? ExternalReference(ref XlsbReader record, List<string> sheets)
+        {
+            int size = (int)Math.Min(record.UInt32(), int.MaxValue);
+            if (size < 2 || size > record.Remaining)
+            {
+                return null;
+            }
+
+            int kind = record.Byte();
+            if (kind == 0x1C)
+            {
+                return "#REF!";
+            }
+
+            if (kind is not (0x3A or 0x3B or 0x3C or 0x3D) || size < 9)
+            {
+                return null;
+            }
+
+            int first = record.Int16(), last = record.Int16();
+            if (kind is 0x3C or 0x3D || (uint)first >= (uint)sheets.Count || (uint)last >= (uint)sheets.Count)
+            {
+                return "#REF!";
+            }
+
+            string sheet = sheets[first] + (last == first ? "" : ":" + sheets[last]);
+            string prefix = "'" + sheet.Replace("'", "''", StringComparison.Ordinal) + "'!";
+            if (kind == 0x3A)
+            {
+                int row = record.UInt16();
+                return prefix + Absolute(row, record.UInt16());
+            }
+
+            if (size < 13)
+            {
+                return null;
+            }
+
+            int rowFirst = record.UInt16(), rowLast = record.UInt16();
+            int columnFirst = record.UInt16(), columnLast = record.UInt16();
+            return prefix + Absolute(rowFirst, columnFirst) + ":" + Absolute(rowLast, columnLast);
+
+            // A ColRelShort: the column, then whether it and the row are relative.
+            static string Absolute(int row, int column) =>
+                ((column & 0x4000) == 0 ? "$" : "") + CellAddress.ColumnName(column & 0x3FFF)
+                + ((column & 0x8000) == 0 ? "$" : "") + (row + 1).ToString(CultureInfo.InvariantCulture);
+        }
+
         private readonly Dictionary<XlsSupBook, List<(int Sheet, int Row, int Column, CellValue Value)>> pendingCells = [];
 
         private int linkCount;
+
+        private readonly Dictionary<XlsSupBook, string?> pendingFiles = [];
 
         /// <summary>Numbers the linked files as Excel's formula text does and adds them to the workbook with their kept values.</summary>
         private void FinishLinks()
         {
             foreach (XlsSupBook supBook in Links.Books)
             {
+                if (supBook.DataLink is { } link)
+                {
+                    book.ExternalBooks.Add(new ExternalBook(book, link, pendingFiles.GetValueOrDefault(supBook)));
+                }
+
                 if (supBook.Kind != XlsSupBookKind.External)
                 {
                     continue;
@@ -446,6 +595,12 @@ internal static class XlsbWorkbook
                 foreach (string sheet in supBook.Sheets)
                 {
                     external.MakeSheet(book, sheet);
+                }
+
+                for (int i = 0; i < supBook.Names.Count; i++)
+                {
+                    int scope = i < supBook.NameSheets.Count ? supBook.NameSheets[i] : -1;
+                    external.AddName(supBook.Names[i], supBook.NameReferences.GetValueOrDefault(i), (uint)scope < (uint)supBook.Sheets.Count ? scope : null);
                 }
 
                 foreach ((int sheet, int row, int column, CellValue value) in pendingCells.GetValueOrDefault(supBook) ?? [])
@@ -599,13 +754,24 @@ internal static class XlsbWorkbook
                     ShowFirstColumn = table.FirstColumn,
                     ShowLastColumn = table.LastColumn,
                 };
+                // A formula is decoded as in the column's first cell of data.
+                int first = table.Range.First.Row + (table.HeaderRows != 0 ? 1 : 0);
                 foreach (XlsbTable.Column column in table.Columns)
                 {
+                    int at = table.Range.First.Column + made.ColumnList.Count;
                     made.ColumnList.Add(new SheetTableColumn(column.Name)
                     {
                         TotalsRowFunction = column.Function,
                         TotalsRowLabel = column.Label,
+                        CalculatedFormula = column.Calculated is { } calculated ? Decode(calculated.Tokens, calculated.Extra, first, at) : null,
+                        TotalsRowFormula = column.Totals is { } totals ? Decode(totals.Tokens, totals.Extra, table.Range.Last.Row, at) : null,
                     });
+                }
+
+                if (table.Filter is { } filter)
+                {
+                    XNamespace ns = XlsxNames.Main;
+                    made.Source = ("", XlsbXml.Safe(new XElement(ns + "table", filter.Element)), []);
                 }
 
                 sheet.Tables.AddRead(made);
@@ -639,7 +805,7 @@ internal static class XlsbWorkbook
         }
 
         /// <summary>The comments part of a sheet ([MS-XLSB] 2.1.7.8): its notes, as the sheet's comments.</summary>
-        public void ReadComments(Worksheet sheet, OpcPart sheetPart, HashSet<CellAddress> visible)
+        public void ReadComments(Worksheet sheet, OpcPart sheetPart, Dictionary<CellAddress, XElement> shapes)
         {
             if (Related(sheetPart, CommentsRelationship) is not { } part)
             {
@@ -682,7 +848,8 @@ internal static class XlsbWorkbook
                             }
 
                             CellComment comment = sheet.Comments.Add(cell, text, (uint)note.Author < (uint)authors.Count ? authors[note.Author] : "");
-                            comment.Visible = visible.Contains(cell);
+                            comment.Shape = shapes.GetValueOrDefault(cell);
+                            comment.Visible = comment.Shape is not null && SheetObjectReader.IsShown(comment.Shape);
                             comment.RichText = rich;
                             break;
                         }

@@ -146,7 +146,7 @@ public sealed class Cell : IEquatable<Cell>
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            sheet.SetStyleIndex(Row, Column, sheet.Workbook.Styles.Add(value));
+            sheet.SetStyleIndex(Row, Column, sheet.Workbook.Styles.Add(value, sheet.GetStyleIndex(Row, Column)));
         }
     }
 
