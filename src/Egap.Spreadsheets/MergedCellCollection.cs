@@ -84,7 +84,10 @@ public sealed class MergedCellCollection : IReadOnlyCollection<RangeAddress>
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    /// <summary>Adds a range read from a file, skipping one that is a single cell or overlaps one read before, as Excel would repair it.</summary>
+    /// <summary>
+    /// Adds a range read from a file or taken from a table, skipping one that is a single cell or overlaps one added before,
+    /// as Excel would repair it.
+    /// </summary>
     internal void AddRead(RangeAddress range)
     {
         if (range.First != range.Last && !Overlaps(range))

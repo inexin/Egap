@@ -102,7 +102,8 @@ internal static class TableImporter
         int rowIndex = 0;
         foreach (Row row in table.Rows)
         {
-            int column = 0;
+            // A row may start some grid columns in (w:gridBefore).
+            int column = Math.Clamp(row.Format.GridBefore ?? 0, 0, CellAddress.MaxColumns);
             foreach (DocumentCell cell in row.Cells)
             {
                 int span = Math.Max(cell.Format.GridSpan ?? 1, 1);
@@ -233,10 +234,8 @@ internal static class TableImporter
             int lastRow = (int)Math.Min((long)source.Row + Math.Max(source.RowSpan, 1) - 1, CellAddress.MaxRows - 1);
             int lastColumn = (int)Math.Min((long)source.Column + Math.Max(source.ColumnSpan, 1) - 1, CellAddress.MaxColumns - 1);
             RangeAddress range = new(source.Row, source.Column, lastRow, lastColumn);
-            if (range.First != range.Last && !sheet.MergedCells.Any(merged => merged.Intersects(range)))
-            {
-                sheet.MergedCells.Add(range);
-            }
+            // Skips one cell and what overlaps a range already merged, through the collection's index.
+            sheet.MergedCells.AddRead(range);
         }
 
         foreach ((int column, int longest) in widths)
