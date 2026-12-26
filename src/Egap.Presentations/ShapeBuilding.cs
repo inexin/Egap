@@ -145,11 +145,46 @@ public sealed partial class SlideShapeCollection
         }
 
         XElement element = shape.Element;
-        XElement? alternate = element.Ancestors().FirstOrDefault(MarkupCompatibility.IsAlternateContent);
         owner.RemoveAnimationsOf(element);
-        (alternate ?? element).Remove();
+
+        // A shape written two ways that is all its branch holds goes with the mc:AlternateContent around it; a shape beside
+        // others, or in a group, goes alone, with what stands for it in the other branches.
+        if (element.Parent is { Parent: { } alternate } branch && MarkupCompatibility.IsAlternateContent(alternate) && branch.Elements().Count() == 1)
+        {
+            alternate.Remove();
+        }
+        else
+        {
+            RemoveOtherWays(element);
+            element.Remove();
+        }
+
         owner.Xml.MarkChanged();
         return true;
+    }
+
+    /// <summary>Takes out of the other branches around <paramref name="element"/> the shapes with its id.</summary>
+    private static void RemoveOtherWays(XElement element)
+    {
+        if (ShapeId(element) is not { } id)
+        {
+            return;
+        }
+
+        foreach (XElement branch in element.AncestorsAndSelf().Where(e => e.Parent is { } parent && MarkupCompatibility.IsAlternateContent(parent)))
+        {
+            foreach (XElement twin in branch.Parent!.Elements().Where(b => b != branch).Descendants()
+                .Where(e => e.Name.LocalName is "sp" or "pic" or "grpSp" or "cxnSp" or "graphicFrame" or "contentPart" && ShapeId(e) == id).ToList())
+            {
+                if (twin.Parent is not null)
+                {
+                    twin.Remove();
+                }
+            }
+        }
+
+        static string? ShapeId(XElement shape) =>
+            (string?)shape.Elements().Elements().FirstOrDefault(e => e.Name.LocalName == "cNvPr")?.Attribute("id");
     }
 
     /// <summary>Adds a ready-made shape element at the end of the tree, the front of the slide.</summary>

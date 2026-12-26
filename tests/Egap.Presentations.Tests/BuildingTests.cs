@@ -11,6 +11,31 @@ public sealed class BuildingTests
 {
     private static readonly byte[] Png = Convert.FromBase64String(PptxBuilder.PngBase64);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemovingOneShapeOfSeveralWrittenTwoWaysKeepsTheOthers(bool grouped)
+    {
+        const string mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+        string shapes = PptxBuilder.Rectangle(5, "Five", 0, 0, 100, 100, "5") + PptxBuilder.Rectangle(6, "Six", 200, 0, 100, 100, "6");
+        if (grouped)
+        {
+            shapes = "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"4\" name=\"Group\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" + shapes + "</p:grpSp>";
+        }
+
+        PptxBuilder builder = new();
+        builder.Slides.Add($"<mc:AlternateContent xmlns:mc=\"{mc}\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><mc:Choice Requires=\"a14\">{shapes}</mc:Choice><mc:Fallback>{shapes}</mc:Fallback></mc:AlternateContent>");
+        Presentation presentation = Presentation.Load(new MemoryStream(builder.Build()));
+        SlideShapeCollection collection = grouped ? Assert.IsType<GroupShape>(presentation.Slides[0].Shapes[0]).Shapes : presentation.Slides[0].Shapes;
+
+        Assert.True(collection.Remove(collection[0]));
+        Presentation reloaded = Reload(presentation);
+
+        SlideShapeCollection left = grouped ? Assert.IsType<GroupShape>(reloaded.Slides[0].Shapes[0]).Shapes : reloaded.Slides[0].Shapes;
+        Assert.Equal("Six", Assert.Single(left).Name);
+        Assert.DoesNotContain(reloaded.Slides[0].Xml.Root.Descendants(), e => e.Name.LocalName == "cNvPr" && (string?)e.Attribute("id") == "5");
+    }
+
     [Fact]
     public void RemovingASlideRemovesTheLinksToIt()
     {
