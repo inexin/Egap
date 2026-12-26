@@ -304,6 +304,18 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// The text operation without its covered glyphs: one <c>TJ</c> whose displacements stand where the removed glyphs were,
     /// so every kept glyph stays where it was. <c>'</c> and <c>"</c> keep their line move and spacing as operations of their own.
     /// </summary>
+    /// <summary>How far showing a glyph moves the text position (9.4.4), in the thousandths of the font size TJ counts in.</summary>
+    internal static double Advance(PdfGraphicsState state, PdfFont metrics, PdfGlyph glyph)
+    {
+        double spacing = state.CharacterSpacing + (glyph.IsWordSpace ? state.WordSpacing : 0);
+        if (metrics.GetVerticalMetrics(glyph.Code) is { } vertical)
+        {
+            return state.FontSize == 0 ? 0 : ((vertical.Advance / 1000 * state.FontSize) + spacing) / state.FontSize * 1000;
+        }
+
+        return state.FontSize == 0 ? glyph.Width : glyph.Width + (spacing / state.FontSize * 1000);
+    }
+
     private static List<PdfOperation> RewriteText(PdfOperation operation, List<GlyphHit> glyphs)
     {
         List<PdfOperation> result = [];
@@ -644,7 +656,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             PdfDictionary? font = state.Font;
             PdfFont metrics = font is null ? PdfFont.FromDictionary([]) : PdfFont.FromDictionary(font);
             PdfRectangle box;
-            double advance;
+            double advance = ContentRedactor.Advance(state, metrics, glyph);
             if (metrics.GetVerticalMetrics(glyph.Code) is { } vertical)
             {
                 // A vertical glyph hangs below its vertical origin, half its width either side (9.7.4.3). The matrix has the
@@ -652,16 +664,11 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 double half = glyph.Width / 2000;
                 double top = vertical.OriginY / 1000, x = vertical.OriginX / 1000;
                 box = glyph.Matrix.Transform(new PdfRectangle(x - half, top + (vertical.Advance / 1000), x + half, top));
-                double spacing = state.CharacterSpacing + (glyph.IsWordSpace ? state.WordSpacing : 0);
-                double move = (vertical.Advance / 1000 * state.FontSize) + spacing;
-                advance = state.FontSize == 0 ? 0 : move / state.FontSize * 1000;
             }
             else
             {
                 (double ascent, double descent) = Extent(metrics, glyph.Code);
                 box = glyph.Matrix.Transform(new PdfRectangle(0, descent, glyph.Width / 1000, ascent));
-                double spacing = state.CharacterSpacing + (glyph.IsWordSpace ? state.WordSpacing : 0);
-                advance = state.FontSize == 0 ? glyph.Width : glyph.Width + (spacing / state.FontSize * 1000);
             }
 
             bool covered = areas.Any(a => Covers(a, box, options.GlyphOverlap)) || InHidden();

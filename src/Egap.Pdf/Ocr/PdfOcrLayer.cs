@@ -136,7 +136,8 @@ public static class PdfOcrLayer
         }
 
         // The page's own resources take the font, so inherited, shared or indirect dictionaries are never changed in place.
-        string name = Pages.PageDrawing.AddResource(page, PdfName.Get("Font"), Ocr.GlyphlessFont.For(page.Document)).Value;
+        Ocr.GlyphlessFont font = Ocr.GlyphlessFont.For(page.Document);
+        string name = Pages.PageDrawing.AddResource(page, PdfName.Get("Font"), font.Reference).Value;
         StringBuilder text = new();
         int count = 0;
         foreach (IReadOnlyList<PlacedWord> words in lines)
@@ -152,7 +153,7 @@ public static class PdfOcrLayer
                 PlacedWord word = words[i];
                 string shown = i + 1 < words.Count ? word.Text + " " : word.Text;
                 float width = word.Along.Length(), size = word.Up.Length();
-                double natural = word.Text.Length * Advance / 1000.0 * size;
+                double natural = Ocr.GlyphlessFont.CountCodes(word.Text) * Advance / 1000.0 * size;
                 double scale = natural > 0 ? width / natural * 100 : 100;
                 Vector2 x = word.Along / width, y = word.Up / size;
                 if (word.Language is { Length: > 0 } language)
@@ -161,10 +162,7 @@ public static class PdfOcrLayer
                 }
 
                 text.Append(CultureInfo.InvariantCulture, $"/{name} {Number(size)} Tf {Number(scale)} Tz {Number(x.X)} {Number(x.Y)} {Number(y.X)} {Number(y.Y)} {Number(word.Origin.X)} {Number(word.Origin.Y)} Tm <");
-                foreach (char c in shown)
-                {
-                    text.Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-                }
+                font.AppendCodes(text, shown);
 
                 text.Append("> Tj");
                 text.Append(word.Language is { Length: > 0 } ? " EMC\n" : "\n");
@@ -176,11 +174,29 @@ public static class PdfOcrLayer
 
         if (count > 0)
         {
-            // The layer goes after the page's content, wrapped so its state does not leak into anything drawn later.
+            font.Save();
+
+            // The layer goes after the page's content, wrapped so its state does not leak into anything drawn later. Every
+            // state the content leaves saved is restored, and one q more is saved for each Q it has too many.
             PdfContent content = page.GetContent();
             PdfContent layer = PdfContent.Parse(Encoding.ASCII.GetBytes("q\n" + text + "Q\n"));
-            content.Insert(0, new PdfOperation("q"));
-            content.Add(new PdfOperation("Q"));
+            (int depth, int lowest) = (0, 0);
+            foreach (PdfOperation operation in content)
+            {
+                depth += operation.Operator switch { "q" => 1, "Q" => -1, _ => 0 };
+                lowest = Math.Min(lowest, depth);
+            }
+
+            for (int i = lowest; i <= 0; i++)
+            {
+                content.Insert(0, new PdfOperation("q"));
+            }
+
+            for (int i = lowest; i <= depth; i++)
+            {
+                content.Add(new PdfOperation("Q"));
+            }
+
             foreach (PdfOperation operation in layer)
             {
                 content.Add(operation);
@@ -200,8 +216,9 @@ public static class PdfOcrLayer
     /// </summary>
     /// <param name="text">The content stream text to append to; the caller wraps it in <c>BT 3 Tr</c> and <c>ET</c>.</param>
     /// <param name="font">The glyphless font's resource name.</param>
+    /// <param name="glyphs">The glyphless font, which gives each character its code; save it after the last line.</param>
     /// <param name="lines">Each line's words: their text and their boxes (left, bottom, width, height) in user space.</param>
-    internal static int WriteLevelLines(StringBuilder text, string font, IEnumerable<IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)>> lines)
+    internal static int WriteLevelLines(StringBuilder text, string font, Ocr.GlyphlessFont glyphs, IEnumerable<IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)>> lines)
     {
         int count = 0;
         foreach (IReadOnlyList<(string Text, double Left, double Bottom, double Width, double Height)> line in lines)
@@ -228,7 +245,8 @@ public static class PdfOcrLayer
             {
                 (string word, double x, _, double width, _) = line[i];
                 string shown = i + 1 < line.Count ? word + " " : word;
-                double natural = word.Length * Advance / 1000.0 * size;
+                int codes = Ocr.GlyphlessFont.CountCodes(word);
+                double natural = codes * Advance / 1000.0 * size;
                 double scale = Math.Round(natural > 0 ? width / natural * 100 : 100, 2);
                 if (!(scale > 0))
                 {
@@ -244,13 +262,10 @@ public static class PdfOcrLayer
                 }
 
                 text.Append('<');
-                foreach (char c in shown)
-                {
-                    text.Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-                }
+                glyphs.AppendCodes(text, shown);
 
                 text.Append(">]TJ\n");
-                pen += (-move / 1000 * size * th) + (shown.Length * Advance / 1000.0 * size * th);
+                pen += (-move / 1000 * size * th) + ((codes + shown.Length - word.Length) * Advance / 1000.0 * size * th);
                 count++;
             }
         }
