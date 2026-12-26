@@ -10,7 +10,7 @@ internal static class SourceLook
     /// Readies <paramref name="source"/>, which is read for this copy and thrown away after it, to be copied into
     /// <paramref name="target"/> through <paramref name="context"/>: where the two have other document defaults, the text takes
     /// the values it has in the source as direct formatting; a source style that differs from the target's style of the same id
-    /// is copied under an id of its own.
+    /// is copied under an id of its own, and where the two have other default styles, the text that names none names the source's.
     /// </summary>
     public static void Keep(Document source, Document target, CloneContext context)
     {
@@ -20,9 +20,10 @@ internal static class SourceLook
         }
 
         List<(Style Source, Style Copy)> copies = [];
+        Dictionary<Style, bool> verdicts = [];
         foreach (Style style in source.Styles)
         {
-            if (target.Styles[style.Id] is { } there && there.Type == style.Type && !Same(style, there))
+            if (target.Styles[style.Id] is { } there && there.Type == style.Type && !Same(style, there, verdicts))
             {
                 Style copy = style.CopyTo(context, target.Styles.UniqueId(style.Id));
                 copy.Name = style.Name + " (" + copy.Id + ")";
@@ -32,12 +33,7 @@ internal static class SourceLook
             }
         }
 
-        if (copies.Count == 0)
-        {
-            return;
-        }
-
-        UseDefaultStylesByName(source, context);
+        UseDefaultStylesByName(source, target, context);
         foreach ((Style style, Style copy) in copies)
         {
             context.Link(style, copy);
@@ -46,12 +42,19 @@ internal static class SourceLook
 
     /// <summary>
     /// A paragraph or table that names no style takes its document's default one; after the copy that would be the target's,
-    /// so one whose default is copied names it.
+    /// so where that is another style, or the source's is copied, it names the source's.
     /// </summary>
-    private static void UseDefaultStylesByName(Document source, CloneContext context)
+    private static void UseDefaultStylesByName(Document source, Document target, CloneContext context)
     {
-        ParagraphStyle? paragraphStyle = source.Styles.DefaultParagraphStyle is { } p && context.Imported.ContainsKey(p) ? p : null;
-        TableStyle? tableStyle = source.Styles.DefaultTableStyle is { } t && context.Imported.ContainsKey(t) ? t : null;
+        ParagraphStyle? paragraphStyle = source.Styles.DefaultParagraphStyle is { } p
+            && (context.Imported.ContainsKey(p) || target.Styles.DefaultParagraphStyle?.Id != p.Id) ? p : null;
+        TableStyle? tableStyle = source.Styles.DefaultTableStyle is { } t
+            && (context.Imported.ContainsKey(t) || target.Styles.DefaultTableStyle?.Id != t.Id) ? t : null;
+        if (paragraphStyle is null && tableStyle is null)
+        {
+            return;
+        }
+
         foreach (Section section in source.Sections)
         {
             if (paragraphStyle is not null)
@@ -119,14 +122,49 @@ internal static class SourceLook
         }
     }
 
-    /// <summary>Whether two styles of one type say the same, so that one can stand for the other.</summary>
-    private static bool Same(Style a, Style b)
+    /// <summary>
+    /// Whether two styles of one type say the same, so that one can stand for the other: they and each style they are based
+    /// on. <paramref name="verdicts"/> keeps what was found for each source style, so a long chain is walked once.
+    /// </summary>
+    private static bool Same(Style style, Style there, Dictionary<Style, bool> verdicts)
     {
-        if (a.BasedOn?.Id != b.BasedOn?.Id)
+        List<Style> walked = [];
+        bool same = true;
+        for (Style? a = style, b = there; a is not null || b is not null; a = a!.BasedOn, b = b!.BasedOn)
         {
-            return false;
+            if (a is null || b is null || a.Id != b.Id || a.Type != b.Type)
+            {
+                same = false;
+                break;
+            }
+
+            if (verdicts.TryGetValue(a, out bool known))
+            {
+                same = known;
+                break;
+            }
+
+            // Taken as the same while its chain is walked, which ends a chain that leads back to itself.
+            verdicts.Add(a, true);
+            walked.Add(a);
+            if (!SameOwn(a, b))
+            {
+                same = false;
+                break;
+            }
         }
 
+        foreach (Style each in walked)
+        {
+            verdicts[each] = same;
+        }
+
+        return same;
+    }
+
+    /// <summary>Whether two styles of one type say the same themselves, whatever they are based on.</summary>
+    private static bool SameOwn(Style a, Style b)
+    {
         return (a, b) switch
         {
             (ParagraphStyle x, ParagraphStyle y) => x.ParagraphFormat.RawEquals(y.ParagraphFormat) && x.RunFormat.RawEquals(y.RunFormat),
