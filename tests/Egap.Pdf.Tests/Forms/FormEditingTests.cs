@@ -278,4 +278,22 @@ public sealed class FormEditingTests
         Assert.Null(pdf.Form.Xfa!.GetDataValue("list[\u0661]"));
         Assert.False(pdf.Form.Xfa!.SetDataValue("list[\u0661]", "x"));
     }
+
+    [Fact]
+    public void FieldsAreAddedWhereTheFormHoldsItsFontsDirectly()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank(new PdfRectangle(0, 0, 200, 200));
+        static PdfDictionary Font(string name) => new() { ["Type"] = PdfName.Get("Font"), ["Subtype"] = PdfName.Get("Type1"), ["BaseFont"] = PdfName.Get(name) };
+        pdf.Catalog["AcroForm"] = new PdfDictionary
+        {
+            ["Fields"] = new PdfArray(),
+            ["DR"] = new PdfDictionary { ["Font"] = new PdfDictionary { ["Helv"] = Font("Helvetica"), ["ZaDb"] = Font("ZapfDingbats") } },
+        };
+
+        pdf.Form.AddPushButton("go", 0, new PdfRectangle(10, 10, 60, 30), "Go");
+        pdf.Form.AddCheckBox("check", 0, new PdfRectangle(10, 40, 30, 60));
+
+        Assert.Equal(2, pdf.Form.GetTerminalFields().Count);
+    }
 }

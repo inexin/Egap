@@ -595,14 +595,17 @@ public sealed partial class PdfForm
         draw(content);
         PdfDictionary fonts = [];
         PdfDictionary formFonts = EnsureForm().Get<PdfDictionary>("DR")!.Get<PdfDictionary>("Font")!;
+
+        // A font written directly in the form's resources is copied: a dictionary has one place.
+        PdfObject Named(string name) => formFonts[name] is PdfDictionary direct ? direct.Clone() : formFonts[name]!;
         if (dingbats)
         {
-            fonts["ZaDb"] = formFonts["ZaDb"]!;
+            fonts["ZaDb"] = Named("ZaDb");
         }
 
         if (helvetica)
         {
-            fonts["Helv"] = formFonts["Helv"]!;
+            fonts["Helv"] = Named("Helv");
         }
 
         PdfStream stream = new(new PdfDictionary
