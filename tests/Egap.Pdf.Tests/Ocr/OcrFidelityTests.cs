@@ -11,6 +11,40 @@ public sealed class OcrFidelityTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    /// <summary>
+    /// A 200 by 400 point page (400 by 400 when <paramref name="pageWidth"/> says so) turned by /Rotate, and an OCR page of
+    /// one word, 40 to 80 across and 20 to 40 down: where its baseline starts and ends in user space.
+    /// </summary>
+    [Theory]
+    [InlineData(90, 200, 400, 200, 40, 40, 40, 80)] // as shown
+    [InlineData(90, 200, 200, 400, 40, 360, 80, 360)] // as stored
+    [InlineData(270, 200, 400, 200, 160, 360, 160, 320)]
+    [InlineData(270, 200, 200, 400, 40, 360, 80, 360)]
+    [InlineData(180, 200, 200, 400, 160, 40, 120, 40)]
+    [InlineData(90, 400, 400, 400, 40, 40, 40, 80)] // a square page counts as shown
+    [InlineData(90, 200, 300, 300, 26.667, 53.333, 26.667, 106.667)] // and so does a square OCR page
+    [InlineData(0, 200, 200, 400, 40, 360, 80, 360)]
+    public void OcrFileWordsLandWhereTheTurnedPageShowsThem(int rotate, int pageWidth, int width, int height, double x0, double y0, double x1, double y1)
+    {
+        string hocr = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<html><body><div class='ocr_page' title='bbox 0 0 {width} {height}'><span class='ocr_line' title='bbox 40 20 80 40'><span class='ocrx_word' title='bbox 40 20 80 40'>Word</span></span></div></body></html>");
+        string alto = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<alto><Layout><Page WIDTH='{width}' HEIGHT='{height}'><PrintSpace><TextBlock><TextLine><String CONTENT='Word' HPOS='40' VPOS='20' WIDTH='40' HEIGHT='20'/></TextLine></TextBlock></PrintSpace></Page></Layout></alto>");
+        foreach ((string file, bool isAlto) in new[] { (hocr, false), (alto, true) })
+        {
+            using PdfDocument pdf = PdfDocument.Create();
+            PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, pageWidth, 400));
+            page.Rotate = rotate;
+            using MemoryStream input = new(Encoding.UTF8.GetBytes(file));
+
+            Assert.Equal(1, isAlto ? PdfOcrLayer.AddAlto(page, input) : PdfOcrLayer.AddHocr(page, input));
+
+            IReadOnlyList<PdfTextGlyph> glyphs = page.GetText().Glyphs;
+            Assert.Equal(x0, glyphs[0].Origin.X, 0.01);
+            Assert.Equal(y0, glyphs[0].Origin.Y, 0.01);
+            Assert.Equal(x1, glyphs[^1].End.X, 0.01);
+            Assert.Equal(y1, glyphs[^1].End.Y, 0.01);
+        }
+    }
+
     private sealed class FailingEngine : IOcrEngine
     {
         public OcrEngineInfo Info { get; } = new("failing");

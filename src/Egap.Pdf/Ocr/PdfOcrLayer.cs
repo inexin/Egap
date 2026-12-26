@@ -39,34 +39,74 @@ public static class PdfOcrLayer
     /// <summary>The glyphless font's advance for every code, in thousandths of the font size.</summary>
     private const int Advance = 500;
 
-    /// <summary>Adds the words of an hOCR file's first page (its <c>ocr_page</c> box mapped onto the page's crop box).</summary>
+    /// <summary>
+    /// Adds the words of an hOCR file's first page, its <c>ocr_page</c> box mapped onto the page's crop box as the page shows
+    /// it. On a page turned by <see cref="PdfPage.Rotate"/> 90 or 270 the file may describe the page as shown or as stored:
+    /// whichever has the shape nearer the <c>ocr_page</c> box's is taken, as shown when neither is nearer (a square page or
+    /// box). On a page turned by 180 the file is taken to describe the page as shown. The words run the way the file's
+    /// picture does. Returns how many words were added.
+    /// </summary>
     public static int AddHocr(PdfPage page, Stream hocr)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(hocr);
-        return AddLines(page, Ocr.HocrReader.Read(hocr, page.CropBox));
+        Matrix3x2 toPage = Matrix3x2.Identity;
+        List<PdfOcrLine> lines = Ocr.HocrReader.Read(hocr, (width, height) => Placement(page, width, height, out toPage));
+        return AddLines(page, lines, toPage);
     }
 
-    /// <summary>Adds the words of an ALTO file's first page (its page size mapped onto the page's crop box).</summary>
+    /// <summary>
+    /// Adds the words of an ALTO file's first page, its page size mapped onto the page's crop box as the page shows it, on
+    /// turned pages as <see cref="AddHocr"/> does. Returns how many words were added.
+    /// </summary>
     public static int AddAlto(PdfPage page, Stream alto)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(alto);
-        return AddLines(page, Ocr.AltoReader.Read(alto, page.CropBox));
+        Matrix3x2 toPage = Matrix3x2.Identity;
+        List<PdfOcrLine> lines = Ocr.AltoReader.Read(alto, (width, height) => Placement(page, width, height, out toPage));
+        return AddLines(page, lines, toPage);
+    }
+
+    /// <summary>
+    /// The box an OCR page of <paramref name="width"/> by <paramref name="height"/> is mapped onto, and the matrix from that
+    /// box to the page's user space: the crop box itself, or the page as <c>/Rotate</c> shows it, turned back.
+    /// </summary>
+    private static PdfRectangle Placement(PdfPage page, double width, double height, out Matrix3x2 toPage)
+    {
+        PdfRectangle crop = page.CropBox.Normalize();
+        int rotate = page.Rotate;
+        toPage = Matrix3x2.Identity;
+
+        // Shapes are compared as ratios' logarithms, so a shape and its turn are equally far from a square.
+        if (rotate == 0 || (rotate != 180 && Math.Abs(Math.Log(width / height * crop.Height / crop.Width)) < Math.Abs(Math.Log(width / height * crop.Width / crop.Height)) - 1e-9))
+        {
+            return crop;
+        }
+
+        float left = (float)crop.Left, bottom = (float)crop.Bottom, right = (float)crop.Right, top = (float)crop.Top;
+        toPage = rotate switch
+        {
+            // Shown x runs up the stored page and shown y towards its left.
+            90 => new Matrix3x2(0, 1, -1, 0, left + (float)crop.Width, bottom),
+            180 => new Matrix3x2(-1, 0, 0, -1, right, top),
+            _ => new Matrix3x2(0, -1, 1, 0, left, top),
+        };
+        return rotate == 180 ? new PdfRectangle(0, 0, crop.Width, crop.Height) : new PdfRectangle(0, 0, crop.Height, crop.Width);
     }
 
     /// <summary>Reads the lines of an hOCR file's first page, mapped onto <paramref name="pageBox"/>.</summary>
     public static IReadOnlyList<PdfOcrLine> ReadHocr(Stream hocr, PdfRectangle pageBox)
     {
         ArgumentNullException.ThrowIfNull(hocr);
-        return Ocr.HocrReader.Read(hocr, pageBox);
+        return Ocr.HocrReader.Read(hocr, (_, _) => pageBox);
     }
 
     /// <summary>Reads the lines of an ALTO file's first page, mapped onto <paramref name="pageBox"/>.</summary>
     public static IReadOnlyList<PdfOcrLine> ReadAlto(Stream alto, PdfRectangle pageBox)
     {
         ArgumentNullException.ThrowIfNull(alto);
-        return Ocr.AltoReader.Read(alto, pageBox);
+        return Ocr.AltoReader.Read(alto, (_, _) => pageBox);
     }
 
     /// <summary>
@@ -77,10 +117,18 @@ public static class PdfOcrLayer
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(lines);
+        return AddLines(page, lines, Matrix3x2.Identity);
+    }
+
+    /// <summary>Adds lines whose boxes <paramref name="toPage"/> takes to the page's user space.</summary>
+    private static int AddLines(PdfPage page, IEnumerable<PdfOcrLine> lines, Matrix3x2 toPage)
+    {
         bool tagged = page.Document.Structure.Exists;
         return Write(page, lines.Select(line => line.Words
             .Where(w => !string.IsNullOrWhiteSpace(w.Text) && w.Box.Width > 0 && w.Box.Height > 0)
-            .Select(w => new PlacedWord(w.Text.Trim(), new Vector2((float)w.Box.Left, (float)w.Box.Bottom), new Vector2((float)w.Box.Width, 0), new Vector2(0, (float)w.Box.Height), tagged && IsLanguageTag(w.Language) ? w.Language : null))
+            .Select(w => new PlacedWord(w.Text.Trim(), Vector2.Transform(new Vector2((float)w.Box.Left, (float)w.Box.Bottom), toPage),
+                Vector2.TransformNormal(new Vector2((float)w.Box.Width, 0), toPage), Vector2.TransformNormal(new Vector2(0, (float)w.Box.Height), toPage),
+                tagged && IsLanguageTag(w.Language) ? w.Language : null))
             .ToList()));
     }
 
