@@ -23,7 +23,8 @@ report.SaveAsDocx("report.docx");
 ```
 
 A file's graphics (`fo:external-graphic`) are read from the file's own folder and the folders below it, and from
-`data:` addresses; nothing outside that folder and nothing on the network is read. `XslFoLoadOptions` changes that: give
+`data:` addresses; nothing outside that folder and nothing on the network is read. That holds for `XslFoFormat.Load` of a
+path with options that give no resolver too. A graphic named more than once is read once. `XslFoLoadOptions` changes that: give
 `BaseUri` to resolve relative addresses against another place and `ResourceResolver` to fetch the bytes yourself.
 `SourceResolution` is the resolution, in pixels per inch, of `px` lengths and of bitmaps that do not give their own (72,
 as most FO processors take it, unless you set it); `Limits` bounds the input's size and nesting depth and carries a
@@ -47,6 +48,7 @@ A file is also held to fixed limits, far above what documents use. Past one of t
 
 - brackets and functions in property expressions nest at most 128 deep, counting the expressions of ancestors that a
   property function such as `from-parent()` computes on the way;
+- the graphics, each counted once, come to at most `Limits.MaxTotalSize`;
 - a table has at most 2,000 columns;
 - the cells that cells spanning rows continue into, and each table's columns past its first 64, come to at most 250,000
   in the whole file.
@@ -121,7 +123,8 @@ Other `fox:` elements and properties are reported as warnings and left out.
 The reader follows XSL 1.1. Its property engine handles inheritance, shorthands (`margin`, `padding`, `border`, `font`,
 `background` and the others), lengths in every unit, percentages of the right reference area, the expression language
 with its functions (`proportional-column-width`, `body-start`, `label-end`, `from-parent`, `inherited-property-value`,
-`from-nearest-specified-value`, `rgb`, `rgb-icc` and the others), named and hex colours, font-family lists and the
+`from-nearest-specified-value`, `from-table-column`, `rgb`, `rgb-icc` and the others), named and hex colours,
+font-family lists (the first family, with the second and the generic family taken where it is not there) and the
 corresponding absolute and relative properties for left-to-right and right-to-left writing. It reads:
 
 - Page masters: `fo:simple-page-master` with its page size and margins, `fo:region-body` with its margins and columns,
@@ -130,7 +133,9 @@ corresponding absolute and relative properties for left-to-right and right-to-le
   (`initial-page-number`, `format`). The last page's master gives the sequence's last page its own header and footer
   (`HeaderFooterKind.HeaderLast` and `FooterLast`), the layout finding which page that is; `force-page-count` becomes
   `PageSetup.ForcePageCount`, the blank page it adds taking the blank pages' master (`HeaderBlank` and `FooterBlank`). A
-  master for a sequence's only page is used for its last page. A master's `reference-orientation` lays its pages out
+  master for a sequence's only page is used for its last page where none is named for that. Of single masters referred to
+  one after another, the first takes the first page and the last repeating one the pages after it. More than one `fo:flow`
+  in a sequence is read one after another into the body. A master's `reference-orientation` lays its pages out
   turned, the page's margins turned with them, and shows them turned back (the PDF page's `/Rotate`).
 - `fo:static-content` for the regions before and after as headers and footers, for the first, odd and even pages; for the
   regions at the start and end as boxes down the page's sides at their extent, with `display-align`. Regions before and
@@ -152,10 +157,12 @@ corresponding absolute and relative properties for left-to-right and right-to-le
 - `fo:table` with its columns (lengths, percentages and proportional widths), fixed and automatic layout, header and
   footer rows (repeated on each page unless `table-omit-header-at-break` or `table-omit-footer-at-break` says not), cells
   spanning rows and columns, cells that start and end rows
-  themselves, and the collapsing and separate border models; `fo:table-and-caption`.
+  themselves, and the collapsing and separate border models; `fo:table-and-caption`. In the collapsing model a row's, a
+  group's and a column's borders are drawn where the cells have none of their own; a cell's height is its row's least.
 - `fo:footnote`, whose citation becomes the note's mark; `fo:float` at the start or end of the column, which text wraps
   around.
-- `fo:leader`: one that fills the line, as tables of contents use, becomes a tab to the end of the line with dots or a
+- `fo:leader`: one that fills the line (a length of 100%, or a justified last line where `leader-length.maximum` is
+  longer than the optimum), as tables of contents use, becomes a tab to the end of the line with dots or a
   rule in front of it, which the layout draws as Word draws tab leaders; `leader-pattern="use-content"` repeats the
   leader's own content instead.
 - `fo:external-graphic` (bitmaps, SVG and PDF) and `fo:instream-foreign-object` holding SVG, as pictures sized by

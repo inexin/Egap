@@ -108,12 +108,16 @@ internal sealed partial class EmailReader
         // What the HTML links to is shown, not attached; a related part it does not link to is an attachment, as mail readers
         // list it.
         List<EmailAttachment> resources = [];
-        foreach (MimePart resource in related)
+        if (email.HtmlBody is { } html && related.Count > 0)
         {
-            if (email.HtmlBody is { } html && Linked(html, resource))
+            bool[] linked = LinkedParts.Find(html, [.. related.Select(p => (MimeInput.ContentId(p), MimeInput.ContentLocation(p)))], limits.Cancellation);
+            for (int i = 0; i < related.Count; i++)
             {
-                resources.Add(Attachment(resource));
-                shown.Add(resource);
+                if (linked[i])
+                {
+                    resources.Add(Attachment(related[i]));
+                    shown.Add(related[i]);
+                }
             }
         }
 
@@ -290,14 +294,14 @@ internal sealed partial class EmailReader
     /// The part a mail reader shows for <paramref name="entity"/>; it and the alternatives passed over go into
     /// <paramref name="shown"/>, and the parts of a multipart/related it is the root of into <paramref name="related"/>.
     /// </summary>
-    private static Body Choose(MimeEntity? entity, HashSet<MimeEntity> shown, List<MimePart> related)
+    private static Body Choose(MimeEntity? entity, HashSet<MimeEntity> shown, List<MimePart> related, bool alternative = false)
     {
         switch (entity)
         {
             case null:
                 return default;
 
-            case MultipartAlternative alternative:
+            case MultipartAlternative choices:
                 {
                     // The last alternative of the richest kind (RFC 2046 5.1.4: the parts go from plainest to richest).
                     Body best = default;
@@ -305,11 +309,12 @@ internal sealed partial class EmailReader
                     List<MimePart> bestRelated = [];
                     HashSet<MimeEntity> passed = [];
                     List<(HashSet<MimeEntity> Shown, List<MimePart> Related)> branches = [];
-                    foreach (MimeEntity part in alternative)
+                    bool bestNamed = false;
+                    foreach (MimeEntity part in choices)
                     {
                         HashSet<MimeEntity> partShown = [];
                         List<MimePart> partRelated = [];
-                        Body body = Choose(part, partShown, partRelated);
+                        Body body = Choose(part, partShown, partRelated, alternative: true);
                         if (body.Kind == BodyKind.None)
                         {
                             // A calendar or other alternative no reader here shows: neither the body nor an attachment.
@@ -324,8 +329,11 @@ internal sealed partial class EmailReader
                             plain = body.Part;
                         }
 
-                        if (body.Kind >= best.Kind)
+                        // Of two of a kind, one that names no file is the body before one that does.
+                        bool named = body.Part?.FileName is not null;
+                        if (body.Kind > best.Kind || (body.Kind == best.Kind && (!named || bestNamed)))
                         {
+                            bestNamed = named;
                             best = body;
                             bestRelated = partRelated;
                         }
@@ -342,7 +350,12 @@ internal sealed partial class EmailReader
                         }
                     }
 
-                    shown.UnionWith(passed);
+                    // With no body among them, the parts are what the message has to show, so each is listed as an attachment.
+                    if (best.Kind != BodyKind.None)
+                    {
+                        shown.UnionWith(passed);
+                    }
+
                     related.AddRange(bestRelated);
                     return best with { Plain = best.Kind == BodyKind.Text ? null : plain ?? best.Plain };
                 }
@@ -350,7 +363,7 @@ internal sealed partial class EmailReader
             case MultipartRelated multipartRelated:
                 {
                     MimeEntity? root = multipartRelated.Root ?? (multipartRelated.Count > 0 ? multipartRelated[0] : null);
-                    Body body = Choose(root, shown, related);
+                    Body body = Choose(root, shown, related, alternative);
                     foreach (MimeEntity part in MimeInput.Leaves(multipartRelated))
                     {
                         if (part is MimePart leaf && !shown.Contains(leaf))
@@ -380,7 +393,7 @@ internal sealed partial class EmailReader
                     return default;
                 }
 
-            case MimePart part when IsBodyText(part):
+            case MimePart part when IsBodyText(part, alternative):
                 shown.Add(part);
                 return new Body(part, MimeInput.MediaType(part) switch
                 {
@@ -394,12 +407,15 @@ internal sealed partial class EmailReader
         }
     }
 
-    /// <summary>Whether a part is text a mail reader shows as the body rather than a file attached as text.</summary>
-    private static bool IsBodyText(MimeEntity entity) =>
+    /// <summary>
+    /// Whether a part is text a mail reader shows as the body rather than a file attached as text. A file name makes it a file,
+    /// except inside multipart/alternative, whose parts are renderings of the body however a mailer names them.
+    /// </summary>
+    private static bool IsBodyText(MimeEntity entity, bool alternative = false) =>
         entity is MimePart part
         && MimeInput.MediaType(part) is "text/html" or "application/xhtml+xml" or "text/plain" or "text/enriched" or "text/richtext"
         && part.ContentDisposition?.Disposition?.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) != true
-        && part.FileName is null;
+        && (alternative || part.FileName is null);
 
     /// <summary>What a mail reader neither shows nor lists of an alternative it has no use for: its text and calendar parts.</summary>
     private static void AddUnshown(MimeEntity entity, HashSet<MimeEntity> set)
@@ -415,12 +431,6 @@ internal sealed partial class EmailReader
 
     private static bool IsAttachment(MimeEntity entity) =>
         entity.ContentDisposition?.Disposition?.Equals(ContentDisposition.Attachment, StringComparison.OrdinalIgnoreCase) == true;
-
-    /// <summary>Whether the HTML links to a part by cid: URL (RFC 2392) or by its Content-Location (RFC 2557).</summary>
-    internal static bool Linked(string html, MimePart part) =>
-        (MimeInput.ContentId(part) is { } id && (html.Contains("cid:" + id, StringComparison.OrdinalIgnoreCase)
-            || html.Contains("cid:" + Uri.EscapeDataString(id), StringComparison.OrdinalIgnoreCase)))
-        || (MimeInput.ContentLocation(part) is { } location && html.Contains(location, StringComparison.OrdinalIgnoreCase));
 
     private EmailAttachment Attachment(MimeEntity entity)
     {
@@ -451,6 +461,7 @@ internal sealed partial class EmailReader
             ContentId = MimeInput.ContentId(entity),
             ContentLocation = MimeInput.ContentLocation(entity),
             IsInline = inline,
+            Charset = (entity as MimePart)?.ContentType.Charset,
         };
     }
 
