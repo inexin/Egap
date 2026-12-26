@@ -529,7 +529,7 @@ public sealed class Shape : Inline
 
     private protected override Node CloneShallow(CloneContext context)
     {
-        return CopyInline(new Shape(context.Target, kind, width, height)
+        Node copy = CopyInline(new Shape(context.Target, kind, width, height)
         {
             fill = fill,
             outline = outline,
@@ -544,6 +544,8 @@ public sealed class Shape : Inline
             textAlignment = textAlignment,
             TextOrientation = TextOrientation,
         });
+        Docx.DocxDrawings.CopyTo(this, copy);
+        return copy;
     }
 
     private protected override void CloneChildren(Node copy, CloneContext context, Stack<(Node Source, Node Copy)> pending)

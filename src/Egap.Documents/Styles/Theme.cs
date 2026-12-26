@@ -189,6 +189,9 @@ public sealed class Theme
         minorEastAsia = source.minorEastAsia;
         majorComplexScript = source.majorComplexScript;
         minorComplexScript = source.minorComplexScript;
+        // Both are only read once set, so the copy shares them.
+        FormatScheme = source.FormatScheme;
+        SchemeMap = source.SchemeMap;
     }
 
     private void Set(ref string field, string value, [System.Runtime.CompilerServices.CallerMemberName] string property = "")

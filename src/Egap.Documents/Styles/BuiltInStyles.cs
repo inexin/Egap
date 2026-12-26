@@ -248,20 +248,30 @@ internal static class BuiltInStyles
         }
 
         string id = Id(style), name = Name(style);
-        if (styles[id] is { } existing)
+        StyleType type = TypeOf(style);
+        Style? existing = styles[id];
+        if (existing?.Type == type)
         {
-            StyleType type = TypeOf(style);
-            if (existing.Type == type)
-            {
-                return existing;
-            }
+            return existing;
+        }
 
-            // A file may give the id to a style of another kind: the built-in then goes under a numbered id, found again by name.
-            if (styles.FirstOrDefault(s => s.Type == type && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) is { } named)
+        // Word in another language gives its own ids, and a file may give the id to a style of another kind: the name tells.
+        foreach (Style named in styles)
+        {
+            if (named.Type == type && string.Equals(named.Name, name, StringComparison.OrdinalIgnoreCase))
             {
                 return named;
             }
+        }
 
+        // The styles every text starts from are the file's defaults of their kind, whatever it calls them.
+        if (style is BuiltInStyle.Normal or BuiltInStyle.DefaultParagraphFont or BuiltInStyle.TableNormal && styles.GetDefault(type) is { } fallback)
+        {
+            return fallback;
+        }
+
+        if (existing is not null)
+        {
             id = styles.UniqueId(id);
         }
 
@@ -304,6 +314,7 @@ internal static class BuiltInStyles
                     s.IsPrimary = true;
                     s.ParagraphFormat.SpaceAfter = 0;
                     s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
                     s.ParagraphFormat.ContextualSpacing = true;
                     MajorFonts(s.RunFormat);
                     s.RunFormat.Spacing = -0.5;
@@ -349,6 +360,7 @@ internal static class BuiltInStyles
                     ParagraphStyle s = Paragraph(styles, id, name);
                     s.ParagraphFormat.SpaceAfter = 10;
                     s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
                     s.RunFormat.Italic = true;
                     s.RunFormat.Color = DocumentColor.FromTheme(ThemeColor.Dark2);
                     s.RunFormat.Size = 9;
@@ -362,6 +374,7 @@ internal static class BuiltInStyles
                     s.IsPrimary = true;
                     s.ParagraphFormat.SpaceAfter = 0;
                     s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
                     return s;
                 }
 
@@ -371,6 +384,7 @@ internal static class BuiltInStyles
                     s.ParagraphFormat.TabStops = [new TabStop(234, TabAlignment.Center), new TabStop(468, TabAlignment.Right)];
                     s.ParagraphFormat.SpaceAfter = 0;
                     s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
                     return s;
                 }
 
@@ -379,6 +393,7 @@ internal static class BuiltInStyles
                     ParagraphStyle s = Paragraph(styles, id, name);
                     s.ParagraphFormat.SpaceAfter = 0;
                     s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
                     s.RunFormat.Size = 10;
                     s.RunFormat.SizeComplexScript = 10;
                     return s;
@@ -439,6 +454,7 @@ internal static class BuiltInStyles
                     ParagraphStyle s = Paragraph(styles, id, name);
                     s.ParagraphFormat.SpaceAfter = 0;
                     s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
                     s.RunFormat.FontName = "Consolas";
                     s.RunFormat.Size = 10;
                     s.RunFormat.SizeComplexScript = 10;
@@ -452,6 +468,7 @@ internal static class BuiltInStyles
                     s.Priority = 39;
                     s.ParagraphFormat.SpaceAfter = 0;
                     s.ParagraphFormat.LineSpacing = 1;
+                    s.ParagraphFormat.LineSpacingRule = LineSpacingRule.Multiple;
                     Border line = new(BorderStyle.Single, 0.5);
                     s.TableFormat.BorderTop = line;
                     s.TableFormat.BorderLeft = line;

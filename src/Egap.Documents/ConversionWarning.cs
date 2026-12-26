@@ -62,6 +62,9 @@ public enum ConversionWarningKind
 
     /// <summary>Content encrypted for its recipients, such as an S/MIME encrypted e-mail message, which Egap does not decrypt.</summary>
     EncryptedContentDropped,
+
+    /// <summary>An encrypted file that holds no integrity record, read without checking its content against one.</summary>
+    IntegrityNotChecked,
 }
 
 /// <summary>One kind of thing a writer left out, with how many times it happened.</summary>

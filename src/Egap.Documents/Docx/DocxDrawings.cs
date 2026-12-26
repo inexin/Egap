@@ -33,6 +33,20 @@ internal static class DocxDrawings
         }
     }
 
+    /// <summary>Gives a copy of a shape or island what is kept beside the original for drawing it.</summary>
+    public static void CopyTo(Node source, Node copy)
+    {
+        if (Images.TryGetValue(source, out Dictionary<string, ImageData>? images))
+        {
+            Images.AddOrUpdate(copy, images);
+        }
+
+        if (source is Island island && copy is Island islandCopy && Diagrams.TryGetValue(island, out XElement? drawing))
+        {
+            Diagrams.AddOrUpdate(islandCopy, drawing);
+        }
+    }
+
     /// <summary>The <c>wps:wsp</c> a shape was read from, while its settings are unchanged; null otherwise.</summary>
     public static XElement? ShapeMarkup(Shape shape)
     {

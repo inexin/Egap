@@ -83,6 +83,10 @@ included) and Word 2007's (standard encryption, AES with SHA-1), which LibreOffi
 encrypts the file as Word 2013 and later do: AES-256 with SHA-512 and 100,000 key spins. Files protected with rights
 management (IRM), which needs a rights server, or encrypted for a certificate are refused with an error that says so.
 
+An agile-encrypted file may hold no integrity record. It opens, and the load warnings hold
+`ConversionWarningKind.IntegrityNotChecked`: refuse the file when its content has to be checked. A record that is there is
+always checked, and loading fails when the content does not match it. Standard encryption (Word 2007) has no such record.
+
 ```csharp
 using Egap.Documents;
 
@@ -237,7 +241,15 @@ compat.ResetToModeDefaults();                  // forget the file's values too
 DOCX to DOCX is lossless: parts and paragraphs you did not edit are written as they were read. Saving to a path takes the
 kind from the extension, so `report.dotx` is a template; saving to a stream keeps the kind the document was read as (a new
 document is a `.docx`). `DocxSaveOptions.Kind` overrides both. A kind that holds no macros drops the macros a `.docm` or
-`.dotm` had.
+`.dotm` had. Saving to a path (DOCX, ODT and RTF) writes a new file beside the old one and replaces it once it is whole,
+so a save that fails leaves the old file as it was.
+
+What you remove from a loaded document leaves the saved file: a picture, chart, embedded object, link or header that
+nothing shows any more goes with its part.
+
+A number format the model does not have (a custom one, or an East Asian count) reads as 1, 2, 3 with a warning, and stays
+as it was in the saved file. Footnotes and endnotes that start again in each section, or have a format or first number per
+section, are numbered that way; numbering that starts again on each page runs on through the document, with a warning.
 
 A document read from another format saves as DOCX with what Word can hold. Some things the model has Word does not:
 

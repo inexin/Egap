@@ -101,10 +101,16 @@ public sealed class Section : Node
         return "PageSetup.";
     }
 
+    internal NoteRules? FootnoteRules { get; set; }
+
+    internal NoteRules? EndnoteRules { get; set; }
+
     private protected override Node CloneShallow(CloneContext context)
     {
         Section copy = new(context.Target) { MarkerScope = MarkerScope, PageTurn = PageTurn, NoteSeparator = NoteSeparator is null ? null : (NoteStory)NoteSeparator.CloneInto(context, deep: true) };
         copy.PageSetup.CopyRaw(PageSetup);
+        copy.FootnoteRules = FootnoteRules;
+        copy.EndnoteRules = EndnoteRules;
         return copy;
     }
 

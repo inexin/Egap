@@ -301,7 +301,8 @@ internal sealed partial class DocxWriter
         }
 
         properties ??= Set(root, new XElement(Ns.W + name));
-        properties.Element(Ns.W + "numFmt")?.Remove();
+        XElement? read = properties.Element(Ns.W + "numFmt");
+        read?.Remove();
         properties.Element(Ns.W + "numStart")?.Remove();
         List<XElement> notes = [.. properties.Elements(Ns.W + "footnote").Concat(properties.Elements(Ns.W + "endnote"))];
         foreach (XElement note in notes)
@@ -311,7 +312,9 @@ internal sealed partial class DocxWriter
 
         // CT_FtnDocProps: pos, numFmt, numStart, numRestart, then the separator notes.
         XElement? position = properties.Element(Ns.W + "pos");
-        XElement format = DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(style));
+        XElement format = read is not null && DocxProperties.NumberFormat(read.Val()) == style
+            ? read
+            : DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(style));
         if (position is not null)
         {
             position.AddAfterSelf(format);
@@ -614,51 +617,130 @@ internal sealed partial class DocxWriter
         writtenParts.Add(partName);
     }
 
-    /// <summary>A new document's embedded fonts go into a font table, obfuscated as ECMA-376 Part 1 section 17.8.1 says.</summary>
+    /// <summary>
+    /// Embedded fonts go into a font table, obfuscated as ECMA-376 Part 1 section 17.8.1 says. A font table that was read is
+    /// kept, and only the faces added or removed since change in it.
+    /// </summary>
     private void WriteFonts()
     {
-        if (OriginalPart(OpcRelationshipTypes.FontTable) is not null || document.EmbeddedFonts.Count == 0)
+        OpcPart? original = OriginalPart(OpcRelationshipTypes.FontTable);
+        EmbeddedFont[] read = original is null ? [] : data!.EmbeddedFonts;
+        if (original is null ? document.EmbeddedFonts.Count == 0 : read.SequenceEqual(document.EmbeddedFonts))
         {
             return;
         }
 
         string name = PartFor(OpcRelationshipTypes.FontTable, "/word/fontTable.xml");
-        XElement root = new(Ns.W + "fonts", new XAttribute(XNamespace.Xmlns + "w", Ns.W.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", Ns.R.NamespaceName));
-        // Faces with the same data, as fonts that named one part were read, share a part and its key.
-        Dictionary<ReadOnlyMemory<byte>, (string Id, string Key)> written = [];
-        foreach (IGrouping<string, EmbeddedFont> family in document.EmbeddedFonts.GroupBy(f => f.Family, StringComparer.Ordinal))
+        XElement root = original?.LoadXml().Root
+            ?? new XElement(Ns.W + "fonts", new XAttribute(XNamespace.Xmlns + "w", Ns.W.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", Ns.R.NamespaceName));
+        Dictionary<string, XElement> fonts = new(StringComparer.Ordinal);
+        foreach (XElement font in root.Elements(Ns.W + "font"))
         {
-            XElement font = new(Ns.W + "font", new XAttribute(Ns.W + "name", family.Key));
-            foreach (EmbeddedFont face in family)
-            {
-                if (!written.TryGetValue(face.Data, out (string Id, string Key) part))
-                {
-                    part.Key = Guid.NewGuid().ToString("B").ToUpperInvariant();
-                    byte[] bytes = face.Data.ToArray();
-                    DocxReader.Deobfuscate(bytes, part.Key);
-                    string partName = UniquePartName("/word/fonts/font", ".odttf");
-                    package.AddPart(partName, "application/vnd.openxmlformats-officedocument.obfuscatedFont", bytes);
-                    writtenParts.Add(partName);
-                    part.Id = package.NextRelationshipId(name);
-                    package.AddRelationship(name, part.Id, OpcRelationshipTypes.Font, RelationshipTarget(name, partName));
-                    written[face.Data] = part;
-                }
-
-                string element = (face.Bold, face.Italic) switch
-                {
-                    (true, true) => "embedBoldItalic",
-                    (true, false) => "embedBold",
-                    (false, true) => "embedItalic",
-                    _ => "embedRegular",
-                };
-                font.Add(new XElement(Ns.W + element, new XAttribute(Ns.R + "id", part.Id), new XAttribute(Ns.W + "fontKey", part.Key)));
-            }
-
-            root.Add(font);
+            fonts.TryAdd(font.W("name") ?? "", font);
         }
 
-        package.AddXmlPart(name, WordType + "fontTable+xml", Xml(root));
+        HashSet<EmbeddedFont> present = new(document.EmbeddedFonts, ReferenceEqualityComparer.Instance);
+        HashSet<EmbeddedFont> before = new(read, ReferenceEqualityComparer.Instance);
+        RemoveFonts(name, fonts, read.Where(f => !present.Contains(f)));
+
+        // Faces with the same data, as fonts that named one part were read, share a part and its key.
+        Dictionary<ReadOnlyMemory<byte>, (string Id, string Key)> written = [];
+        foreach (EmbeddedFont face in document.EmbeddedFonts.Where(f => !before.Contains(f)))
+        {
+            if (!fonts.TryGetValue(face.Family, out XElement? font))
+            {
+                font = new XElement(Ns.W + "font", new XAttribute(Ns.W + "name", face.Family));
+                fonts.Add(face.Family, font);
+                root.Add(font);
+            }
+
+            int rank = FaceRank(face);
+            XName element = Ns.W + FaceElements[rank];
+            if (font.Element(element) is { } taken)
+            {
+                if (read.Any(f => present.Contains(f) && f.Family == face.Family && FaceRank(f) == rank) || taken.Annotation<EmbeddedFont>() is not null)
+                {
+                    warnings.Add(ConversionWarningKind.FormattingDropped, "A family embeds one font for each face; a second one was left out.");
+                    continue;
+                }
+
+                taken.Remove();
+            }
+
+            if (!written.TryGetValue(face.Data, out (string Id, string Key) part))
+            {
+                part.Key = Guid.NewGuid().ToString("B").ToUpperInvariant();
+                byte[] bytes = face.Data.ToArray();
+                DocxReader.Deobfuscate(bytes, part.Key);
+                string partName = UniquePartName("/word/fonts/font", ".odttf");
+                package.AddPart(partName, "application/vnd.openxmlformats-officedocument.obfuscatedFont", bytes);
+                writtenParts.Add(partName);
+                part.Id = package.NextRelationshipId(name);
+                package.AddRelationship(name, part.Id, OpcRelationshipTypes.Font, RelationshipTarget(name, partName));
+                written[face.Data] = part;
+            }
+
+            XElement embed = new(element, new XAttribute(Ns.R + "id", part.Id), new XAttribute(Ns.W + "fontKey", part.Key));
+            embed.AddAnnotation(face);
+
+            // CT_Font is a sequence (17.8.3.10): the face goes before those that follow it.
+            if (font.Elements().FirstOrDefault(e => e.Name.Namespace == Ns.W && Array.IndexOf(FaceElements, e.Name.LocalName) > rank) is { } later)
+            {
+                later.AddBeforeSelf(embed);
+            }
+            else
+            {
+                font.Add(embed);
+            }
+        }
+
+        package.AddXmlPart(name, original?.ContentType ?? WordType + "fontTable+xml", Xml(root));
         writtenParts.Add(name);
+    }
+
+    private static readonly string[] FaceElements = ["embedRegular", "embedBold", "embedItalic", "embedBoldItalic"];
+
+    private static int FaceRank(EmbeddedFont face) => (face.Bold ? 1 : 0) + (face.Italic ? 2 : 0);
+
+    /// <summary>Takes removed faces out of a font table that was read, with the parts only they used.</summary>
+    private void RemoveFonts(string name, Dictionary<string, XElement> fonts, IEnumerable<EmbeddedFont> removed)
+    {
+        HashSet<string> ids = new(StringComparer.Ordinal);
+        foreach (EmbeddedFont face in removed)
+        {
+            if (fonts.GetValueOrDefault(face.Family)?.Element(Ns.W + FaceElements[FaceRank(face)]) is { } embed)
+            {
+                if ((string?)embed.Attribute(Ns.R + "id") is { } id)
+                {
+                    ids.Add(id);
+                }
+
+                embed.Remove();
+            }
+        }
+
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        foreach (XElement font in fonts.Values)
+        {
+            foreach (XElement element in font.Elements())
+            {
+                ids.Remove((string?)element.Attribute(Ns.R + "id") ?? "");
+            }
+        }
+
+        foreach (OpcRelationship relationship in package.RelationshipsOf(name))
+        {
+            if (ids.Contains(relationship.Id))
+            {
+                Note(name, relationship);
+            }
+        }
+
+        package.RemoveRelationships(name, r => ids.Contains(r.Id));
     }
 
     private const string DefaultTheme = """

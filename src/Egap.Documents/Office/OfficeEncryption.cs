@@ -15,6 +15,9 @@ namespace Egap.Documents.Office;
 /// </summary>
 internal static class OfficeEncryption
 {
+    /// <summary>What <see cref="ConversionWarningKind.IntegrityNotChecked"/> says.</summary>
+    public const string NotCheckedMessage = "The encrypted file holds no integrity record, so its content was not checked.";
+
     /// <summary>The password Word takes at most, in UTF-16 code units.</summary>
     public const int MaxPasswordLength = 255;
 
@@ -76,6 +79,15 @@ internal static class OfficeEncryption
     /// <exception cref="DocumentLimitException">The package is larger than <see cref="DocumentLimits.MaxPartSize"/>.</exception>
     public static byte[] Decrypt(CompoundFile file, string? password, Func<int, string?>? callback, DocumentLimits limits)
     {
+        return Decrypt(file, password, callback, limits, out _);
+    }
+
+    /// <summary>
+    /// Decrypts the package as <see cref="Decrypt(CompoundFile, string?, Func{int, string?}?, DocumentLimits)"/> does, and says
+    /// whether agile encryption lacked its integrity record, so the content was not checked. Standard encryption has none.
+    /// </summary>
+    public static byte[] Decrypt(CompoundFile file, string? password, Func<int, string?>? callback, DocumentLimits limits, out bool notChecked)
+    {
         if (file.Find("\u0009DRMContent") is not null || file.Find("\u0006DataSpaces/TransformInfo/DRMEncryptedTransform") is not null)
         {
             throw new DocumentException("The file is protected with rights management (IRM), which needs a rights server; Egap does not open it.");
@@ -84,7 +96,8 @@ internal static class OfficeEncryption
         byte[] info = file.ReadStream("EncryptionInfo") ?? throw new DocumentException("The encrypted file has no EncryptionInfo stream.");
         IKeyMaker maker = ReadInfo(info);
         CompoundFileEntry packageEntry = file.Find("EncryptedPackage") ?? throw new DocumentException("The encrypted file has no EncryptedPackage stream.");
-        if (packageEntry.Size > limits.MaxPartSize + SegmentLength + 8)
+        // Taken from the size, not added to the limit, which may be long.MaxValue.
+        if (packageEntry.Size - SegmentLength - 8 > limits.MaxPartSize)
         {
             throw new DocumentLimitException($"The encrypted package is {packageEntry.Size} bytes, more than the limit of {limits.MaxPartSize}.");
         }
@@ -132,7 +145,7 @@ internal static class OfficeEncryption
             throw new DocumentException("The encrypted package is damaged: it is shorter than its size field says.");
         }
 
-        maker.CheckIntegrity(key, encrypted);
+        notChecked = !maker.CheckIntegrity(key, encrypted);
         return maker.Decrypt(key, encrypted, (int)size);
     }
 
@@ -440,7 +453,8 @@ internal static class OfficeEncryption
         byte[]? KeyFor(string password);
 
         /// <summary>Throws when the package's HMAC does not match.</summary>
-        void CheckIntegrity(byte[] key, byte[] encryptedPackage);
+        /// <returns>False when the file lacks the HMAC its kind of encryption has.</returns>
+        bool CheckIntegrity(byte[] key, byte[] encryptedPackage);
 
         /// <summary>The package's first <paramref name="size"/> bytes, decrypted.</summary>
         byte[] Decrypt(byte[] key, byte[] encryptedPackage, int size);
@@ -480,8 +494,9 @@ internal static class OfficeEncryption
                     }
                     else if (reader.LocalName == "dataIntegrity" && reader.NamespaceURI == EncryptionNamespace)
                     {
-                        maker.hmacKey = Base64(reader, "encryptedHmacKey");
-                        maker.hmacValue = Base64(reader, "encryptedHmacValue");
+                        // The element may be left out; one that is there holds both values.
+                        maker.hmacKey = Base64(reader, "encryptedHmacKey") ?? throw new DocumentException("The encrypted file's data integrity has no HMAC key.");
+                        maker.hmacValue = Base64(reader, "encryptedHmacValue") ?? throw new DocumentException("The encrypted file's data integrity has no HMAC value.");
                     }
                     else if (reader.LocalName == "encryptedKey" && reader.NamespaceURI == PasswordNamespace && !sawPassword)
                     {
@@ -537,11 +552,11 @@ internal static class OfficeEncryption
             return key.Length >= keyData.KeyBytes ? key[..keyData.KeyBytes] : throw new DocumentException("The encrypted file's key is shorter than its key size.");
         }
 
-        public void CheckIntegrity(byte[] key, byte[] encryptedPackage)
+        public bool CheckIntegrity(byte[] key, byte[] encryptedPackage)
         {
             if (hmacKey is null || hmacValue is null)
             {
-                return;
+                return false;
             }
 
             using Aes aes = Aes.Create();
@@ -554,6 +569,8 @@ internal static class OfficeEncryption
             {
                 throw new DocumentException("The encrypted package fails its integrity check: the file is damaged or was changed.");
             }
+
+            return true;
         }
 
         public byte[] Decrypt(byte[] key, byte[] encryptedPackage, int size)
@@ -717,9 +734,10 @@ internal static class OfficeEncryption
             return x[..keyBytes];
         }
 
-        public void CheckIntegrity(byte[] key, byte[] encryptedPackage)
+        public bool CheckIntegrity(byte[] key, byte[] encryptedPackage)
         {
             // Standard encryption has no integrity check.
+            return true;
         }
 
         public byte[] Decrypt(byte[] key, byte[] encryptedPackage, int size)

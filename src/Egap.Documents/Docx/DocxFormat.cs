@@ -239,10 +239,11 @@ public static partial class DocxFormat
         }
 
         // A compound file is an encrypted package (or a binary .doc, which the package reader sends to Document.Load).
+        bool notChecked = false;
         if (source.CanSeek && Office.OfficeEncryption.IsEncryptedPackage(source))
         {
             Office.CompoundFile file = Office.CompoundFile.Read(source, options.Limits);
-            byte[] decrypted = Office.OfficeEncryption.Decrypt(file, options.Password, options.PasswordCallback, options.Limits);
+            byte[] decrypted = Office.OfficeEncryption.Decrypt(file, options.Password, options.PasswordCallback, options.Limits, out notChecked);
             source = new MemoryStream(decrypted, writable: false);
         }
 
@@ -250,12 +251,19 @@ public static partial class DocxFormat
 
         // What the model does not name is kept as extension data, not lost; what is reported is an embedded part (an RTF
         // altChunk) that could not be read in.
-        return DocxReader.Read(package, options.Limits, out warnings);
+        Document document = DocxReader.Read(package, options.Limits, out warnings);
+        if (notChecked)
+        {
+            warnings = [.. warnings, new ConversionWarning(ConversionWarningKind.IntegrityNotChecked, Office.OfficeEncryption.NotCheckedMessage, 1)];
+        }
+
+        return document;
     }
 
     /// <summary>
     /// Writes <paramref name="document"/> as DOCX to <paramref name="path"/>. A document read from DOCX keeps what the model
-    /// does not name; parts and paragraphs that were not edited are written as they were read.
+    /// does not name; parts and paragraphs that were not edited are written as they were read. A file at the path is replaced
+    /// once the new one is written whole, so a save that fails leaves it.
     /// </summary>
     /// <returns>What DOCX could not hold: margin boxes in the corners and at the sides of the page.</returns>
     public static IReadOnlyList<ConversionWarning> Save(Document document, string path, DocxSaveOptions? options = null)
@@ -270,8 +278,8 @@ public static partial class DocxFormat
             ".DOCX" => DocxKind.Document,
             _ => null,
         };
-        using FileStream stream = File.Create(path);
-        return Save(document, stream, new DocxSaveOptions { Kind = kind, Password = options?.Password });
+        DocxSaveOptions settled = new() { Kind = kind, Password = options?.Password };
+        return FileSave.To(path, stream => Save(document, stream, settled));
     }
 
     /// <summary>The kind <paramref name="document"/> was read as, or null for a document not read from DOCX.</summary>
