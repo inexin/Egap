@@ -2,6 +2,9 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
+using Egami;
+using Egami.Pixels;
+
 using Egap.Documents.Charts;
 using Egap.Presentations.Pptx;
 
@@ -82,6 +85,26 @@ public sealed class ContentEditingTests
         Presentation again = Presentation.Load(new MemoryStream(saved.ToArray()));
         Chart written = ((GraphicFrame)again.Slides[0].Shapes[0]).Chart!;
         Assert.Equal([1, 2, 3], written.Series[0].Values.Numbers);
+    }
+
+    [Theory]
+    [InlineData("3000000000")]
+    [InlineData("2147483647")]
+    public void ASpanPastTheTableEndsAtItsEdge(string span)
+    {
+        Presentation deck = Presentation.Create();
+        Slide slide = deck.Slides.Add(deck.SlideMasters[0].GetLayout(SlideLayoutType.Blank)!);
+        SlideTable table = slide.Shapes.AddTable(3, 2, Box).Table!;
+        XElement first = slide.Xml.Root.Descendants(A + "tc").First();
+        first.SetAttributeValue("rowSpan", span);
+        first.SetAttributeValue("gridSpan", span);
+
+        Assert.Equal((3, 2), (table.Cell(0, 0).RowSpan, table.Cell(0, 0).ColumnSpan));
+        using Raster<Rgba8> drawn = slide.Render(new SlideRenderOptions { Width = 320 });
+        using MemoryStream pdf = new();
+        deck.SaveAsPdf(pdf);
+        table.Split(table.Cell(0, 0));
+        Assert.Equal((1, 1), (table.Cell(0, 0).RowSpan, table.Cell(0, 0).ColumnSpan));
     }
 
     [Fact]

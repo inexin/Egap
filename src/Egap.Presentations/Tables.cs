@@ -562,11 +562,16 @@ public sealed class SlideTableCell
     /// <summary>The cell's grid column, from 0 at the left.</summary>
     public int ColumnIndex { get; }
 
-    /// <summary>The number of rows the cell spans (<c>rowSpan</c>): 1 unless it starts a vertical merge.</summary>
-    public int RowSpan => (int)Math.Max(1, PptxNames.Long(Element, "rowSpan") ?? 1);
+    /// <summary>The number of rows the cell spans (<c>rowSpan</c>): 1 unless it starts a vertical merge, and at most the rows from its own down.</summary>
+    public int RowSpan => Span("rowSpan", Row.Table.Rows.Count - RowIndex);
 
-    /// <summary>The number of grid columns the cell spans (<c>gridSpan</c>): 1 unless it starts a horizontal merge.</summary>
-    public int ColumnSpan => (int)Math.Max(1, PptxNames.Long(Element, "gridSpan") ?? 1);
+    /// <summary>
+    /// The number of grid columns the cell spans (<c>gridSpan</c>): 1 unless it starts a horizontal merge, and at most the
+    /// columns from its own to the right.
+    /// </summary>
+    public int ColumnSpan => Span("gridSpan", Row.Table.Columns.Count - ColumnIndex);
+
+    private int Span(string name, int room) => (int)Math.Clamp(PptxNames.Long(Element, name) ?? 1, 1, Math.Max(1, room));
 
     /// <summary>Whether a merge from a cell to the left covers this one (<c>hMerge</c>).</summary>
     public bool IsCoveredHorizontally => PptxNames.Bool(Element, "hMerge");
