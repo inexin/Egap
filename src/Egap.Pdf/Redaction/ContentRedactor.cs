@@ -207,6 +207,17 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         return result;
     }
 
+    /// <summary>
+    /// For each operation of the content that shows text, the operations that move as far and show none: a <c>TJ</c> of
+    /// displacements, so text after it stays where it was.
+    /// </summary>
+    public static Dictionary<int, List<PdfOperation>> WithoutText(PdfDocument document, PdfContent content, PdfDictionary? resources)
+    {
+        Recorder recorder = new([], PdfRedactionOptions.Default, null);
+        recorder.Walk(content, resources, new PdfGraphicsState(PdfMatrix.Identity), document.Options);
+        return recorder.Glyphs.GroupBy(g => g.Operation).ToDictionary(g => g.Key, g => RewriteText(content[g.Key], [.. g.Select(h => h with { Covered = true })]));
+    }
+
     /// <summary>The box the state's clips leave, or null when none bounds it.</summary>
     private static PdfRectangle? ClipBounds(PdfGraphicsState state)
     {
