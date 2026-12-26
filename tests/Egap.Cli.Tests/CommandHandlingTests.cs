@@ -62,10 +62,10 @@ public sealed class CommandHandlingTests : IDisposable
     [Fact]
     public void ConvertFromPdfKeepsToTheLimitGiven()
     {
-        _tool.Write("long.md", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("A line of text to read.\n\n", 40))));
+        _tool.Write("long.md", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("A line of text to read.\n\n", 400))));
         Assert.Equal(ExitCodes.Success, _tool.Run("convert", "long.md", "-o", "long.pdf").Code);
 
-        ToolRun run = _tool.Run("convert", "long.pdf", "-o", "long.docx", "--limit", "decoded=200");
+        ToolRun run = _tool.Run("convert", "long.pdf", "-o", "long.docx", "--limit", "decoded=4KB");
 
         Assert.Equal(ExitCodes.Limit, run.Code);
         Assert.False(File.Exists(_tool.PathOf("long.docx")));
@@ -272,7 +272,7 @@ public sealed class CommandHandlingTests : IDisposable
 
     [Theory]
     [InlineData("calc", "books", "-r", "-o", "out/")]
-    [InlineData("cells", "books", "--recursive")]
+    [InlineData("cells", "books", "--recursive", "--range", "One!A1")]
     [InlineData("convert", "books", "-r", "--to", "csv", "-o", "out/")]
     public void RecursiveTakesWorkbooks(params string[] command)
     {
@@ -289,6 +289,7 @@ public sealed class CommandHandlingTests : IDisposable
         ToolRun run = _tool.Run(command);
 
         Assert.True(run.Code == ExitCodes.Success, run.Error);
+        Assert.Contains("cell", command[0] == "cells" ? run.Text : string.Concat(Directory.GetFiles(_tool.PathOf("out")).Select(f => f.EndsWith(".csv", StringComparison.Ordinal) ? File.ReadAllText(f) : "cell")), StringComparison.Ordinal);
     }
 
     [Fact]
