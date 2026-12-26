@@ -372,3 +372,34 @@ internal sealed record ControlState(ContentControlKind Kind, string? Tag, string
         return now with { Children = Children } == this && Children.SequenceEqual(now.Children);
     }
 }
+
+/// <summary>The tracked changes Word records that the document model does not list: DOCX keeps their markup.</summary>
+internal static class UnlistedChanges
+{
+    /// <summary>What an element of this name tracks a change of, or null for another element.</summary>
+    public static string? What(string localName) => localName switch
+    {
+        "tblPrChange" => "a table's properties",
+        "tblPrExChange" => "a row's table properties",
+        "tblGridChange" => "a table's column widths",
+        "trPrChange" => "a row's properties",
+        "tcPrChange" => "a cell's properties",
+        "cellIns" or "cellDel" or "cellMerge" => "cells inserted, deleted or merged",
+        "sectPrChange" => "a section's properties",
+        "rPrChange" => "a paragraph mark's formatting",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Takes the markup of the changes out of a part's XML, as accepting them leaves it; a run's own formatting change is
+    /// one the model lists, so only a paragraph mark's goes.
+    /// </summary>
+    /// <returns>Whether there was any.</returns>
+    public static bool Accept(XElement root)
+    {
+        List<XElement> changes = [.. root.Descendants().Where(e => e.Name.Namespace == Ns.W && What(e.Name.LocalName) is not null
+            && (e.Name.LocalName != "rPrChange" || e.Parent?.Parent?.Name == Ns.W + "pPr"))];
+        changes.ForEach(e => e.Remove());
+        return changes.Count > 0;
+    }
+}

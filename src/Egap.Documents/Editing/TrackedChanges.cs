@@ -1,5 +1,7 @@
 using System.Collections;
 
+using Egap.Documents.Docx;
+
 namespace Egap.Documents;
 
 /// <summary>What part of a node a <see cref="TrackedChange"/> is about.</summary>
@@ -215,14 +217,25 @@ public sealed class TrackedChangeCollection : IEnumerable<TrackedChange>
     /// <summary>How many tracked changes the document has.</summary>
     public int Count => Find().Count();
 
-    /// <summary>Accepts every change.</summary>
-    /// <returns>How many changes were accepted.</returns>
+    /// <summary>
+    /// Accepts every change. A document read from DOCX can hold tracked changes these do not list, such as a table's or a
+    /// section's properties, inserted or deleted cells and a paragraph mark's formatting (loading warns of them): those are
+    /// accepted too, the cells tracked as deleted going at once and the rest of their markup when the document is saved as
+    /// DOCX. They are not counted.
+    /// </summary>
+    /// <returns>How many of the listed changes were accepted.</returns>
     public int AcceptAll()
     {
-        return ApplyAll(accept: true);
+        int accepted = ApplyAll(accept: true);
+        document.UnlistedChangesAccepted = true;
+        RemoveDeletedCells();
+        return accepted;
     }
 
-    /// <summary>Rejects every change.</summary>
+    /// <summary>
+    /// Rejects every change. Tracked changes of DOCX that these do not list stay as they are: the old properties of a
+    /// table, row, cell or section are not restored.
+    /// </summary>
     /// <returns>How many changes were rejected.</returns>
     public int RejectAll()
     {
@@ -263,6 +276,31 @@ public sealed class TrackedChangeCollection : IEnumerable<TrackedChange>
         }
 
         return changes.Count;
+    }
+
+    private void RemoveDeletedCells()
+    {
+        List<Cell> deleted = [.. document.Descendants<Cell>().Where(cell =>
+            cell.Extensions.Get<DocxExtension>(DocxExtension.Format)?.UnknownProperties?.GetValueOrDefault("tcPr") is { } kept
+            && kept.Exists(e => e.Name == Ns.W + "cellDel"))];
+        foreach (Cell cell in deleted)
+        {
+            if (cell.Parent is not Row row)
+            {
+                continue;
+            }
+
+            Table? table = row.Table;
+            cell.Remove();
+            if (row.Cells.Count == 0)
+            {
+                row.Remove();
+                if (table is { Rows.Count: 0 })
+                {
+                    table.Remove();
+                }
+            }
+        }
     }
 
     private static void Do(TrackedChange change, bool accept)

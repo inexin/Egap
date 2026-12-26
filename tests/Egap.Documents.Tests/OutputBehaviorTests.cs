@@ -121,6 +121,50 @@ public sealed class OutputBehaviorTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AReportPageShowsOnlyTheHeaderAndFooterItDeclares(bool letterhead)
+    {
+        PdfLetterhead? paper = null;
+        if (letterhead)
+        {
+            MemoryStream pdf = new();
+            Document page = new();
+            page.AddSection().Body.AddParagraph("x");
+            page.SaveAsPdf(pdf);
+            paper = PdfLetterhead.From(pdf.ToArray());
+        }
+
+        Document document = Report.Create(r =>
+        {
+            r.Page(p =>
+            {
+                p.Header().Text("Only here");
+                p.Footer().Text("Foot");
+                p.Content().Text("One");
+            });
+            r.Page(p =>
+            {
+                if (paper is not null)
+                {
+                    p.Letterhead(paper);
+                }
+
+                p.Content().Text("Two");
+            });
+        });
+
+        Section second = document.Sections[1];
+        foreach (HeaderFooterKind kind in (HeaderFooterKind[])[HeaderFooterKind.HeaderPrimary, HeaderFooterKind.FooterPrimary])
+        {
+            HeaderFooter? story = second.HeadersFooters[kind];
+            Assert.NotNull(story);
+            Assert.DoesNotContain("Only here", story.GetText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Foot", story.GetText(), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData(3)]
     [InlineData(12)]
     public void APictureInACellFitsBesideThePadding(int padding)

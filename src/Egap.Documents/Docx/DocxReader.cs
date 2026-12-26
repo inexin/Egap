@@ -213,6 +213,11 @@ internal sealed partial class DocxReader
         DocxExtension extension = DocxExtension.Of(section);
         extension.Original = sectPr;
         DocxProperties.ReadSection(sectPr, section.PageSetup, e => extension.AddUnknownProperty("sectPr", e));
+        if (sectPr.Element(Ns.W + "sectPrChange") is { } sectionChange)
+        {
+            NoteUnlisted(sectionChange);
+        }
+
         if (sectPr.Element(Ns.W + "pgNumType")?.W("fmt") is { } pageFormat)
         {
             ReadNumberFormat(pageFormat);
@@ -469,14 +474,10 @@ internal sealed partial class DocxReader
                 {
                     paragraph.MarkRevision = Within(paragraph.MarkRevision, RevisionOf(e));
                 }
-                else if (e.Name == Ns.W + "rPrChange")
-                {
-                    // The mark's own formatting change is kept only as markup.
-                    extension.AddUnknownProperty("pPr/rPr", e);
-                }
                 else
                 {
-                    extension.AddUnknownProperty("pPr/rPr", e);
+                    // The mark's own formatting change, among others, is kept only as markup.
+                    Keep(extension, "pPr/rPr", e);
                 }
             });
         }
@@ -501,6 +502,22 @@ internal sealed partial class DocxReader
         if (pPr.Element(Ns.W + "sectPr") is { } sectPr)
         {
             pendingSectPr = sectPr;
+        }
+    }
+
+    /// <summary>Keeps a property the model does not map, and tells of it when it is a tracked change.</summary>
+    private void Keep(DocxExtension extension, string container, XElement element)
+    {
+        extension.AddUnknownProperty(container, element);
+        NoteUnlisted(element);
+    }
+
+    private void NoteUnlisted(XElement element)
+    {
+        if (element.Name.Namespace == Ns.W && UnlistedChanges.What(element.Name.LocalName) is { } what)
+        {
+            Warn(ConversionWarningKind.TrackedChangesKept,
+                $"A tracked change of {what} is not among the document's revisions: accepting all of those removes it when the document is saved as DOCX, rejecting them leaves it.");
         }
     }
 
@@ -535,7 +552,7 @@ internal sealed partial class DocxReader
                 table.Style = style;
             }
 
-            DocxProperties.ReadTable(tblPr, table.Format, e => extension.AddUnknownProperty("tblPr", e));
+            DocxProperties.ReadTable(tblPr, table.Format, e => Keep(extension, "tblPr", e));
         }
 
         if (element.Element(Ns.W + "tblGrid") is { } grid)
@@ -548,7 +565,7 @@ internal sealed partial class DocxReader
 
             if (grid.Element(Ns.W + "tblGridChange") is { } gridChange)
             {
-                extension.AddUnknownProperty("tblGrid", gridChange);
+                Keep(extension, "tblGrid", gridChange);
             }
         }
 
@@ -632,11 +649,15 @@ internal sealed partial class DocxReader
         if (element.Element(Ns.W + "tblPrEx") is { } exceptions)
         {
             extension.AddUnknownProperty("tr", exceptions);
+            if (exceptions.Element(Ns.W + "tblPrExChange") is { } exceptionChange)
+            {
+                NoteUnlisted(exceptionChange);
+            }
         }
 
         if (element.Element(Ns.W + "trPr") is { } trPr)
         {
-            DocxProperties.ReadRow(trPr, row.Format, e => extension.AddUnknownProperty("trPr", e));
+            DocxProperties.ReadRow(trPr, row.Format, e => Keep(extension, "trPr", e));
             foreach (XElement revision in trPr.Elements().Where(e => e.Name.Namespace == Ns.W && e.Name.LocalName is "ins" or "del"))
             {
                 row.Revision = Within(row.Revision, RevisionOf(revision));
@@ -675,7 +696,7 @@ internal sealed partial class DocxReader
 
                 if (element.Element(Ns.W + "tcPr") is { } tcPr)
                 {
-                    DocxProperties.ReadCell(tcPr, cell.Format, e => extension.AddUnknownProperty("tcPr", e));
+                    DocxProperties.ReadCell(tcPr, cell.Format, e => Keep(extension, "tcPr", e));
                 }
 
                 ReadBlocks(element, cell.Blocks);
