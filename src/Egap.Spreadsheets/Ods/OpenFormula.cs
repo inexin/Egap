@@ -22,7 +22,22 @@ internal static class OpenFormula
         ["FDIST"] = "F.DIST",
         ["FINV"] = "F.INV",
         ["SKEWP"] = "SKEW.P",
+        ["CHISQDIST"] = "CHISQ.DIST",
+        ["CHISQINV"] = "CHISQ.INV",
     };
+
+    /// <summary>
+    /// The functions whose last argument, cumulative, ODF lets a formula leave out and Excel does not, by the arguments they
+    /// have without it.
+    /// </summary>
+    private static readonly Dictionary<string, int> CumulativeLeftOut = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CHISQDIST"] = 2,
+        ["FDIST"] = 3,
+    };
+
+    /// <summary>An open parenthesis: the ODF function it is the argument list of, and where the current argument starts.</summary>
+    private record struct Frame(bool Function, string? Name, int ArgumentStart, int Arguments, bool Union);
 
     /// <summary>
     /// Excel's text for a formula an ODS cell or name holds: with the <c>of:</c> namespace, no namespace, or Excel's own
@@ -73,6 +88,22 @@ internal static class OpenFormula
         StringBuilder output = new(text.Length);
         int arrayDepth = 0;
         int i = 0;
+
+        // The parentheses are followed only for a formula that may need it: with a union, or a function above.
+        Stack<Frame>? parens = text.Contains('~') || text.Contains("DIST", StringComparison.OrdinalIgnoreCase) ? new() : null;
+        List<(int At, char Parenthesis)>? wraps = null;
+        string? function = null;
+
+        // A union that is one argument of a function takes parentheses, as its commas would else part arguments.
+        void EndArgument(Frame frame)
+        {
+            if (frame.Union)
+            {
+                (wraps ??= []).Add((frame.ArgumentStart, '('));
+                wraps.Add((output.Length, ')'));
+            }
+        }
+
         while (i < text.Length)
         {
             char c = text[i];
@@ -122,13 +153,50 @@ internal static class OpenFormula
                     arrayDepth = Math.Max(0, arrayDepth - 1);
                     output.Append(c);
                     break;
+                case '(' when parens is not null:
+                    int before = output.Length - 1;
+                    while (before >= 0 && output[before] == ' ')
+                    {
+                        before--;
+                    }
+
+                    bool call = before >= 0 && (char.IsLetterOrDigit(output[before]) || output[before] is '_' or '.' or ')' or ']');
+                    output.Append(c);
+                    parens.Push(new Frame(call, function, output.Length, 1, false));
+                    function = null;
+                    break;
+                case ')' when parens is not null:
+                    if (parens.TryPop(out Frame closed) && closed.Function)
+                    {
+                        EndArgument(closed);
+                        if (closed.Name is not null && CumulativeLeftOut.TryGetValue(closed.Name, out int without) && closed.Arguments == without)
+                        {
+                            output.Append(",TRUE");
+                        }
+                    }
+
+                    output.Append(c);
+                    break;
                 case ';':
-                    output.Append(arrayDepth > 0 ? ',' : ',');
+                    if (arrayDepth == 0 && parens is not null && parens.TryPeek(out Frame argument) && argument.Function)
+                    {
+                        EndArgument(argument);
+                        parens.Pop();
+                        parens.Push(argument with { ArgumentStart = output.Length + 1, Arguments = argument.Arguments + 1, Union = false });
+                    }
+
+                    output.Append(',');
                     break;
                 case '|':
                     output.Append(arrayDepth > 0 ? ';' : '|');
                     break;
                 case '~':
+                    if (parens is not null && parens.TryPeek(out Frame united) && united.Function)
+                    {
+                        parens.Pop();
+                        parens.Push(united with { Union = true });
+                    }
+
                     output.Append(',');
                     break;
                 case '!':
@@ -158,6 +226,20 @@ internal static class OpenFormula
                     }
 
                 default:
+                    if (c == '$' && i + 1 < text.Length && text[i + 1] == '$')
+                    {
+                        // $$ marks a named expression (ODF 1.3 Part 4, 5.11), which Excel writes as the name alone.
+                        i = NamedExpression(text, i, output, ref exact);
+                        continue;
+                    }
+
+                    // The $ before a sheet's name, as in $'My sheet'.Rate, has no place in Excel's.
+                    if (c == '$' && sheets is not null && i + 1 < text.Length && text[i + 1] == '\'' && QuotedSheetName(text, i + 1, sheets) is not null)
+                    {
+                        i++;
+                        continue;
+                    }
+
                     if (char.IsLetter(c) || c == '_' || c == '$')
                     {
                         int end = i;
@@ -183,6 +265,7 @@ internal static class OpenFormula
                                 continue;
                             }
 
+                            function = parens is null ? null : word;
                             output.Append(FutureFunctions.StoredName(name));
                             i = end;
                             continue;
@@ -190,9 +273,17 @@ internal static class OpenFormula
 
                         // A name local to a sheet: Sheet.Name in OpenFormula, Sheet!Name in Excel.
                         int dot = word.IndexOf('.');
-                        if (dot > 0 && dot < word.Length - 1 && sheets is not null && sheets.Contains(word[..dot]))
+                        int start = word is ['$', ..] ? 1 : 0;
+                        if (dot > start && dot < word.Length - 1 && sheets is not null && sheets.Contains(word[start..dot]))
                         {
-                            output.Append(SheetNames.Quoted(Named(word[..dot], renamed))).Append('!').Append(word, dot + 1, word.Length - dot - 1);
+                            output.Append(SheetNames.Quoted(Named(word[start..dot], renamed))).Append('!');
+                            if (word.AsSpan(dot + 1).StartsWith("$$"))
+                            {
+                                i = NamedExpression(text, i + dot + 1, output, ref exact);
+                                continue;
+                            }
+
+                            output.Append(word, dot + 1, word.Length - dot - 1);
                         }
                         else
                         {
@@ -221,7 +312,14 @@ internal static class OpenFormula
 
                     if (c == '\'' && sheets is not null && QuotedSheetName(text, i, sheets) is ({ } sheet, int nameStart, int nameEnd))
                     {
-                        output.Append(SheetNames.Quoted(Named(sheet, renamed))).Append('!').Append(text[nameStart..nameEnd]);
+                        output.Append(SheetNames.Quoted(Named(sheet, renamed))).Append('!');
+                        if (text[nameStart..].StartsWith("$$"))
+                        {
+                            i = NamedExpression(text, nameStart, output, ref exact);
+                            continue;
+                        }
+
+                        output.Append(text[nameStart..nameEnd]);
                         i = nameEnd;
                         continue;
                     }
@@ -258,7 +356,61 @@ internal static class OpenFormula
             i++;
         }
 
-        return output.ToString();
+        if (wraps is null)
+        {
+            return output.ToString();
+        }
+
+        wraps.Sort((a, b) => a.At.CompareTo(b.At));
+        StringBuilder wrapped = new(output.Length + wraps.Count);
+        int copied = 0;
+        foreach ((int at, char parenthesis) in wraps)
+        {
+            wrapped.Append(output, copied, at - copied).Append(parenthesis);
+            copied = at;
+        }
+
+        return wrapped.Append(output, copied, output.Length - copied).ToString();
+    }
+
+    /// <summary>
+    /// The named expression whose <c>$$</c> is at <paramref name="at"/>, written as Excel writes it, and the index after it.
+    /// A quoted name that Excel could not hold becomes <c>#NAME?</c>.
+    /// </summary>
+    private static int NamedExpression(ReadOnlySpan<char> text, int at, StringBuilder output, ref bool exact)
+    {
+        int start = at + 2;
+        if (start >= text.Length || text[start] != '\'')
+        {
+            int end = start;
+            while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] is '_' or '.'))
+            {
+                end++;
+            }
+
+            output.Append(text[start..end]);
+            return end;
+        }
+
+        int close = QuoteEnd(text, start);
+        ReadOnlySpan<char> name = text[(start + 1)..Math.Min(close, text.Length)];
+        bool valid = name.Length > 0 && (char.IsLetter(name[0]) || name[0] == '_');
+        foreach (char ch in name)
+        {
+            valid &= char.IsLetterOrDigit(ch) || ch is '_' or '.' or '\\';
+        }
+
+        if (valid)
+        {
+            output.Append(name);
+        }
+        else
+        {
+            output.Append("#NAME?");
+            exact = false;
+        }
+
+        return Math.Min(close + 1, text.Length);
     }
 
     /// <summary>
@@ -330,12 +482,13 @@ internal static class OpenFormula
         }
 
         int start = i + 2;
-        if (i + 1 >= text.Length || text[i + 1] != '.' || start >= text.Length || !(char.IsLetter(text[start]) || text[start] == '_'))
+        if (i + 1 >= text.Length || text[i + 1] != '.' || start >= text.Length
+            || !(char.IsLetter(text[start]) || text[start] == '_' || text[start..].StartsWith("$$")))
         {
             return null;
         }
 
-        int end = start;
+        int end = text[start..].StartsWith("$$") ? start + 2 : start;
         while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] is '_' or '.'))
         {
             end++;
