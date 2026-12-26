@@ -308,6 +308,7 @@ internal sealed class EpubWriter
         HtmlSaveOptions html = new()
         {
             EmbedImages = false,
+            CutsPictures = true,
             WritePageSetup = false,
             RevisionView = options.RevisionView,
             ImageWriter = picture =>
@@ -319,7 +320,8 @@ internal sealed class EpubWriter
 
                 pictures = true;
                 picturesWithoutText |= string.IsNullOrWhiteSpace(picture.Description);
-                return Image(picture.Image, null, picture)?.Name;
+                ImageData image = PictureCrop.Cuts(picture) ? PictureCrop.Cut(picture.Image, picture) ?? picture.Image : picture.Image;
+                return Image(image, null, picture)?.Name;
             },
         };
 
@@ -484,14 +486,14 @@ internal sealed class EpubWriter
     /// A picture in a format EPUB does not hold as PNG: an EMF or WMF played back at twice the size it is shown (at most 4096
     /// pixels a side), anything else decoded by Egami; null when neither can.
     /// </summary>
-    internal static byte[]? Png(ImageData image, Picture? picture)
+    internal static byte[]? Png(ImageData image, Picture? picture, (double Width, double Height)? size = null)
     {
         try
         {
             using MemoryStream png = new();
             if (Layout.PictureDrawers.For(image.ContentType.ToLowerInvariant()) is { } drawer)
             {
-                double width = picture is { Width: > 0 } ? picture.Width : 300, height = picture is { Height: > 0 } ? picture.Height : 300;
+                double width = size?.Width ?? (picture is { Width: > 0 } ? picture.Width : 300), height = size?.Height ?? (picture is { Height: > 0 } ? picture.Height : 300);
                 double scale = Math.Min(2 * 96 / 72.0, 4096 / Math.Max(width, height));
                 using Egami.Raster<Egami.Pixels.Rgba8> raster = Egami.Raster.Create(Math.Max(1, (int)Math.Ceiling(width * scale)), Math.Max(1, (int)Math.Ceiling(height * scale)), new Egami.Pixels.Rgba8(0, 0, 0, 0));
                 using (Egami.Drawing.RasterCanvas<Egami.Pixels.Rgba8> canvas = new(raster))

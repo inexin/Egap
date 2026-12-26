@@ -149,6 +149,7 @@ internal static class MhtmlWriter
         HtmlSaveOptions inner = new()
         {
             EmbedImages = false,
+            CutsPictures = true,
             WritePageSetup = options.WritePageSetup,
             RevisionView = options.RevisionView,
             ImageWriter = picture =>
@@ -163,11 +164,13 @@ internal static class MhtmlWriter
                     return null;
                 }
 
-                // The media type too: it says which page of a PDF picture is shown.
-                string hash = Convert.ToHexString(SHA256.HashData(picture.Image.Bytes.Span)) + picture.Image.ContentType;
+                // The media type too: it says which page of a PDF picture is shown; and the crop, which part.
+                string hash = Convert.ToHexString(SHA256.HashData(picture.Image.Bytes.Span)) + picture.Image.ContentType
+                    + (PictureCrop.Cuts(picture) ? picture.Crop.ToString() : "");
                 if (!written.TryGetValue(hash, out string? name))
                 {
                     ImageData image = Shown(picture);
+                    image = PictureCrop.Cuts(picture) ? PictureCrop.Cut(image, picture) ?? image : image;
                     name = "image" + (resources.Count + 1).ToString(CultureInfo.InvariantCulture) + ImageExtension(image.ContentType);
                     written[hash] = name;
                     resources.Add((Root + name, image.ContentType, image.Bytes));
