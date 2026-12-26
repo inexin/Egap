@@ -148,6 +148,30 @@ public sealed class StructureEditingTests
     }
 
     [Fact]
+    public void ManyElementsOfOneIdAreRenamedWithoutTryingEachNumberAgain()
+    {
+        const int count = 3000;
+        using PdfDocument source = PdfDocument.Create();
+        PdfPage page = Page(source, "/P <</MCID 0>> BDC EMC");
+        PdfStructureElement document = source.Structure.Add(PdfStructureType.Document);
+        for (int i = 0; i < count; i++)
+        {
+            PdfStructureElement element = document.Add(PdfStructureType.P);
+            element.Dictionary["ID"] = PdfString.FromText("a");
+            element.AddMarkedContent(page, 0);
+        }
+
+        using PdfDocument target = PdfDocument.Create();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        target.Pages.Import(source, [0]);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Trying every number from 2 for each element takes 4.5 million look-ups.
+        Assert.True(allocated < 100_000_000, $"{allocated:N0} bytes were allocated.");
+        Assert.Equal(count, target.Structure.Descendants().Select(e => e.Dictionary.GetText("ID")).OfType<string>().Distinct().Count());
+    }
+
+    [Fact]
     public void ImportLeavesOutReferencesToElementsItDoesNotBring()
     {
         using PdfDocument source = Table();

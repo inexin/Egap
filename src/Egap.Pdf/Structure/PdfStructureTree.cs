@@ -29,6 +29,9 @@ public sealed class PdfStructureTree
     private readonly ConditionalWeakTable<PdfDictionary, StrongBox<int>> nextMcid = [];
     private Dictionary<PdfDictionary, int>? listedMcid;
 
+    /// <summary>For an <c>/ID</c> that imports have had to rename, the number the next one of it is tried with.</summary>
+    private readonly Dictionary<PdfString, int> nextSuffix = [];
+
     internal PdfStructureTree(PdfDocument document)
     {
         this.document = document;
@@ -812,9 +815,17 @@ public sealed class PdfStructureTree
             }
 
             PdfString name = id;
-            for (int n = 2; ids.TryGet(name, out _); n++)
+            if (ids.TryGet(name, out _))
             {
-                name = PdfString.FromBytes([.. id.Bytes, .. Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"-{n}"))]);
+                // Counted on from the last one given, so that many elements with one id are not each tried from 2.
+                int n = nextSuffix.GetValueOrDefault(id, 2);
+                do
+                {
+                    name = PdfString.FromBytes([.. id.Bytes, .. Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"-{n++}"))]);
+                }
+                while (ids.TryGet(name, out _));
+
+                nextSuffix[id] = n;
             }
 
             ((PdfDictionary)document.Objects[copy])["ID"] = name;

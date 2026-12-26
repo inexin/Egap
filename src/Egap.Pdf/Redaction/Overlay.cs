@@ -96,6 +96,7 @@ internal static partial class Overlay
                 break;
             }
 
+            int before = repeats;
             for (float x = rect.X; x < rect.X + rect.Width && repeats > 0; x += advance + (fontSize / 3))
             {
                 repeats--;
@@ -104,6 +105,13 @@ internal static partial class Overlay
                 {
                     break;
                 }
+            }
+
+            // Far from the page a row can be too narrow or too thin for the precision of the numbers: it has no room for text,
+            // or the next row is where this one is.
+            if (repeats == before || y + line == y)
+            {
+                break;
             }
         }
 

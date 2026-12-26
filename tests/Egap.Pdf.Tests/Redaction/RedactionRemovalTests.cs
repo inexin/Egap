@@ -377,6 +377,20 @@ public sealed class RedactionRemovalTests
     }
 
     [Theory]
+    [Trait("Category", "Timing")]
+    [InlineData(1_000_000_000)]
+    [InlineData(20_000_000)]
+    public void RepeatedOverlayTextFarFromThePageEnds(double at)
+    {
+        // Numbers this large leave a row no room for text, or no next row.
+        using PdfDocument pdf = Page("0 0 1 1 re f");
+        PdfRedactAnnotation mark = pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(at, at, at + 1, at + 1)) { OverlayText = "X" });
+        mark.Dictionary["Repeat"] = PdfBoolean.True;
+
+        Ends(() => pdf.ApplyRedactions());
+    }
+
+    [Theory]
     [InlineData("/Helv 1.2.3 Tf")]
     [InlineData("0.5.1 g")]
     [InlineData(". . . rg")]
