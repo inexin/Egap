@@ -352,9 +352,10 @@ public abstract partial class SlideBase
     /// </summary>
     private static void Apply(XElement paragraph, List<(XElement Node, int Start, int Length)> pieces, List<(int Start, int Length, string Replacement)> edits)
     {
-        Dictionary<int, List<(int From, int To, string Insert)>> runs = [];
-        Dictionary<XNode, XElement> added = [];
-        HashSet<XNode> gone = [];
+        // What changes in which run, in the order of the text; the two below are only for matches over breaks and whole runs.
+        List<(int Piece, int From, int To, string Insert)> changes = new(edits.Count);
+        Dictionary<XNode, XElement>? added = null;
+        HashSet<XNode>? gone = null;
         int piece = 0;
         foreach ((int start, int length, string replacement) in edits)
         {
@@ -376,12 +377,7 @@ public abstract partial class SlideBase
 
                 if (node.Name.LocalName == "r")
                 {
-                    if (!runs.TryGetValue(i, out List<(int, int, string)>? changes))
-                    {
-                        runs[i] = changes = [];
-                    }
-
-                    changes.Add((Math.Max(start, pieceStart) - pieceStart, Math.Min(end, pieceEnd) - pieceStart, placed ? "" : replacement));
+                    changes.Add((i, Math.Max(start, pieceStart) - pieceStart, Math.Min(end, pieceEnd) - pieceStart, placed ? "" : replacement));
                 }
                 else
                 {
@@ -394,19 +390,20 @@ public abstract partial class SlideBase
                             before = pieces[j].Node.Name.LocalName == "r" ? pieces[j].Node : null;
                         }
 
-                        added[node] = new XElement(PptxNames.A + "r", new XElement(before?.Element(PptxNames.A + "rPr") ?? new XElement(PptxNames.A + "rPr", new XAttribute("lang", "en-US"))),
+                        (added ??= [])[node] = new XElement(PptxNames.A + "r", new XElement(before?.Element(PptxNames.A + "rPr") ?? new XElement(PptxNames.A + "rPr", new XAttribute("lang", "en-US"))),
                             new XElement(PptxNames.A + "t", replacement));
                     }
 
-                    gone.Add(node);
+                    (gone ??= []).Add(node);
                 }
 
                 placed = true;
             }
         }
 
-        foreach ((int i, List<(int From, int To, string Insert)> changes) in runs)
+        for (int c = 0; c < changes.Count;)
         {
+            (int i, int from, int to, string insert) = changes[c++];
             XElement node = pieces[i].Node;
             XElement t = node.Element(PptxNames.A + "t") ?? new XElement(PptxNames.A + "t");
             if (t.Parent is null)
@@ -415,23 +412,32 @@ public abstract partial class SlideBase
             }
 
             string value = t.Value;
-            StringBuilder text = new(value.Length);
-            int kept = 0;
-            foreach ((int from, int to, string insert) in changes)
+            string result;
+            if (c == changes.Count || changes[c].Piece != i)
             {
-                text.Append(value, kept, from - kept).Append(insert);
-                kept = to;
+                result = string.Concat(value.AsSpan(0, from), insert, value.AsSpan(to));
+            }
+            else
+            {
+                StringBuilder text = new StringBuilder(value.Length).Append(value, 0, from).Append(insert);
+                int kept = to;
+                for (; c < changes.Count && changes[c].Piece == i; c++)
+                {
+                    text.Append(value, kept, changes[c].From - kept).Append(changes[c].Insert);
+                    kept = changes[c].To;
+                }
+
+                result = text.Append(value, kept, value.Length - kept).ToString();
             }
 
-            text.Append(value, kept, value.Length - kept);
-            t.Value = text.ToString();
-            if (text.Length == 0 && pieces.Count > 1)
+            t.Value = result;
+            if (result.Length == 0 && pieces.Count > 1)
             {
-                gone.Add(node);
+                (gone ??= []).Add(node);
             }
         }
 
-        if (gone.Count == 0)
+        if (gone is null)
         {
             return;
         }
@@ -439,7 +445,7 @@ public abstract partial class SlideBase
         List<XNode> nodes = [];
         foreach (XNode node in paragraph.Nodes())
         {
-            if (added.TryGetValue(node, out XElement? run))
+            if (added is not null && added.TryGetValue(node, out XElement? run))
             {
                 nodes.Add(run);
             }

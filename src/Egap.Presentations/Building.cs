@@ -52,10 +52,12 @@ public sealed partial class Presentation
     /// </summary>
     private void RemoveLinksTo(Slide slide)
     {
+        // The slide's own notes page goes out with it, so it is not read.
+        string? notes = Package.Related(slide.PartName, PptxNames.NotesSlideRelationship)?.Name;
         foreach ((string source, string id) in Package.RelationshipsTo(slide.PartName, PptxNames.SlideRelationship))
         {
             // The presentation's own entry is the slide list's, taken out already.
-            if (source == main.Part.Name || source == slide.PartName || Package.GetPart(source) is not { } part)
+            if (source == main.Part.Name || source == slide.PartName || source == notes || Package.GetPart(source) is not { } part)
             {
                 continue;
             }

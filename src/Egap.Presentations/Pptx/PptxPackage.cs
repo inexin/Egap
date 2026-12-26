@@ -292,13 +292,17 @@ internal sealed class PptxPackage
     public List<(string Source, string Id)> RelationshipsTo(string name, string type)
     {
         List<(string, string)> found = [];
-        foreach (PackagePart rels in order.ToList())
+        foreach (PackagePart rels in order)
         {
             if (SourceOf(rels.Name) is { } source)
             {
-                found.AddRange(Relationships(source)
-                    .Where(r => !r.External && OpcRelationshipTypes.Same(r.Type, type) && string.Equals(r.TargetName, name, StringComparison.OrdinalIgnoreCase))
-                    .Select(r => (source, r.Id)));
+                foreach (OpcRelationship r in Relationships(source))
+                {
+                    if (!r.External && string.Equals(r.TargetName, name, StringComparison.OrdinalIgnoreCase) && OpcRelationshipTypes.Same(r.Type, type))
+                    {
+                        found.Add((source, r.Id));
+                    }
+                }
             }
         }
 
