@@ -243,6 +243,15 @@ public sealed class OdpWritingDetailTests
     [InlineData("#,##0.0,,\"M\"")]
     [InlineData("$#,##0")]
     [InlineData("\"kr \"0.00")]
+    [InlineData("0.00E+00")]
+    [InlineData("##0.0E+0")]
+    [InlineData("0E-00")]
+    [InlineData("# ?/?")]
+    [InlineData("# ??/??")]
+    [InlineData("?/8")]
+    [InlineData("000-0000")]
+    [InlineData("General\" kg\"")]
+    [InlineData("\"$\"General")]
     public void AnAxisKeepsItsNumberFormat(string code)
     {
         Chart chart = Chart.Create(ChartType.Column);
@@ -253,6 +262,19 @@ public sealed class OdpWritingDetailTests
 
         // Quotes around a single sign may go; the parts stay.
         Assert.Equal(code.Replace("\"", "", StringComparison.Ordinal), back?.Replace("\"", "", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("0 %")]
+    [InlineData("(0%)")]
+    [InlineData("0%\" share\"")]
+    public void APercentSignAmongTextStillShowsPercentages(string code)
+    {
+        Chart chart = Chart.Create(ChartType.Column);
+        chart.Plots[0].Series.Add([0.25, 0.5], ["a", "b"], "One");
+        chart.Axes.Single(a => a.Kind == ChartAxisKind.Value).NumberFormat = code;
+
+        Assert.Equal(code, Charted(Reload(Deck(chart))).Axes.Single(a => a.Kind == ChartAxisKind.Value).NumberFormat);
     }
 
     [Fact]

@@ -828,26 +828,36 @@ internal sealed class OdpChartWriter
         return new XElement(ChartNs + "grid", new XAttribute(ChartNs + "class", kind), new XAttribute(ChartNs + "style-name", styles.Style("chart", graphic)));
     }
 
+    /// <summary>Excel's longest number format code.</summary>
+    private const int MaxFormatLength = 255;
+
     /// <summary>
     /// An ODF data style for an Excel number format code: a percentage, a date or time, or a number with its decimals,
-    /// grouping, scale and the text around it; null for a code it does not read.
+    /// grouping, scale, exponent or fraction and the text around and within it; null for a code it does not read.
     /// </summary>
     internal static XElement? DataStyle(string code)
     {
+        if (code.Length > MaxFormatLength)
+        {
+            return null;
+        }
+
         List<(char Char, bool Literal)> parts = Parts(code);
         string plain = new([.. parts.Where(p => !p.Literal).Select(p => p.Char)]);
-        if (parts.Count == 0 || plain.Contains('@', StringComparison.Ordinal) || plain.Equals("General", StringComparison.OrdinalIgnoreCase))
+        if (parts.Count == 0 || plain.Contains('@', StringComparison.Ordinal) || (parts.Count == 7 && plain.Equals("General", StringComparison.OrdinalIgnoreCase)))
         {
             return null;
         }
 
         // General among text shows the number.
+        bool general = false;
         for (int i = 0; i + 7 <= parts.Count; i++)
         {
             if (parts.Skip(i).Take(7).All(p => !p.Literal) && new string([.. parts.Skip(i).Take(7).Select(p => p.Char)]).Equals("General", StringComparison.OrdinalIgnoreCase))
             {
                 parts.RemoveRange(i, 7);
                 parts.Insert(i, ('0', false));
+                general = true;
             }
         }
 
@@ -889,52 +899,45 @@ internal sealed class OdpChartWriter
             text.Append(parts[i].Char);
         }
 
-        if (first >= 0)
+        int exponent = -1, slash = -1;
+        for (int i = 1; i + 1 < parts.Count; i++)
         {
-            int point = first;
-            while (point <= last && !Is(point, '.'))
+            (char next, bool literal) = parts[i + 1];
+            if ((Is(i, 'E') || Is(i, 'e')) && !literal && next is '+' or '-' && first >= 0 && first < i)
             {
-                point++;
+                exponent = i;
+                break;
             }
 
-            int decimals = 0;
-            while (point + 1 + decimals <= last && Digit(point + 1 + decimals))
+            if (Is(i, '/') && Digit(i - 1) && !literal && (next is '#' or '?' || char.IsAsciiDigit(next)))
             {
-                decimals++;
+                slash = i;
+                break;
             }
+        }
 
-            bool grouping = false;
-            int commas = 0;
-            for (int i = first; i < Math.Min(point, last + 1); i++)
+        if (first >= 0 || slash >= 0)
+        {
+            XElement? number;
+            int after;
+            if (exponent >= 0 || slash >= 0)
             {
-                if (Is(i, ','))
+                // ODF has these in number styles alone.
+                number = percentage ? null : exponent >= 0 ? Scientific(parts, first, exponent) : Fraction(parts, first, slash);
+                if (number is null)
                 {
-                    commas++;
+                    return null;
                 }
-                else if (Digit(i) && commas > 0)
-                {
-                    grouping = true;
-                    commas = 0;
-                }
-            }
 
-            int after = last + 1;
-            while (after < parts.Count && Is(after, ','))
-            {
-                commas++;
-                after++;
+                after = exponent >= 0 ? After(exponent + 2, c => c is '0' or '#' or '?') : After(slash + 1, c => c is '#' or '?' || char.IsAsciiDigit(c));
             }
-
-            XElement number = new(NumberNs + "number", new XAttribute(NumberNs + "decimal-places", decimals.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute(NumberNs + "min-integer-digits", "1"));
-            if (grouping)
+            else if (Decimal(parts, first, last, general, out after) is { } plainNumber)
             {
-                number.Add(new XAttribute(NumberNs + "grouping", "true"));
+                number = plainNumber;
             }
-
-            if (commas > 0)
+            else
             {
-                number.Add(new XAttribute(NumberNs + "display-factor", Number(Math.Pow(1000, Math.Min(commas, 5)))));
+                return null;
             }
 
             Flush();
@@ -947,6 +950,215 @@ internal sealed class OdpChartWriter
 
         Flush();
         return style;
+
+        // Past the run of characters of a kind that starts at an index.
+        int After(int i, Func<char, bool> of)
+        {
+            while (i < parts.Count && !parts[i].Literal && of(parts[i].Char))
+            {
+                i++;
+            }
+
+            return i;
+        }
+    }
+
+    private static bool IsPlain((char Char, bool Literal) part, char c) => !part.Literal && part.Char == c;
+
+    private static bool IsPlaceholder((char Char, bool Literal) part) => !part.Literal && part.Char is '0' or '#' or '?';
+
+    private static XAttribute Count(string name, int count) => new(NumberNs + name, count.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>A number's digits from <paramref name="first"/> to <paramref name="last"/>, with any text among its whole digits.</summary>
+    private static XElement? Decimal(List<(char Char, bool Literal)> parts, int first, int last, bool general, out int after)
+    {
+        int point = first;
+        while (point <= last && !IsPlain(parts[point], '.'))
+        {
+            point++;
+        }
+
+        int decimals = 0;
+        while (point + 1 + decimals <= last && IsPlaceholder(parts[point + 1 + decimals]))
+        {
+            decimals++;
+        }
+
+        after = last + 1;
+        if (point < last && point + decimals < last)
+        {
+            return null;
+        }
+
+        bool grouping = false;
+        int commas = 0, zeros = 0, digits = 0;
+        List<(int Before, System.Text.StringBuilder Text)> embedded = [];
+        for (int i = first; i < Math.Min(point, last + 1); i++)
+        {
+            if (IsPlain(parts[i], ','))
+            {
+                commas++;
+            }
+            else if (IsPlaceholder(parts[i]))
+            {
+                if (commas > 0)
+                {
+                    grouping = true;
+                    commas = 0;
+                }
+
+                digits++;
+                zeros += parts[i].Char == '0' ? 1 : 0;
+            }
+            else
+            {
+                if (embedded.Count == 0 || embedded[^1].Before != digits)
+                {
+                    embedded.Add((digits, new()));
+                }
+
+                embedded[^1].Text.Append(parts[i].Char);
+            }
+        }
+
+        while (after < parts.Count && IsPlain(parts[after], ','))
+        {
+            commas++;
+            after++;
+        }
+
+        XElement number = new(NumberNs + "number", general ? null : Count("decimal-places", decimals),
+            Count("min-integer-digits", embedded.Count > 0 ? Math.Max(1, zeros) : 1));
+        if (grouping)
+        {
+            number.Add(new XAttribute(NumberNs + "grouping", "true"));
+        }
+
+        if (commas > 0)
+        {
+            number.Add(new XAttribute(NumberNs + "display-factor", Number(Math.Pow(1000, Math.Min(commas, 5)))));
+        }
+
+        // A text's position counts the digits to its right.
+        number.Add(embedded.Select(e => new XElement(NumberNs + "embedded-text", Count("position", digits - e.Before), e.Text.ToString())));
+        return number;
+    }
+
+    /// <summary>A format such as <c>0.00E+00</c>: its digits before <paramref name="exponent"/> and after the sign.</summary>
+    private static XElement? Scientific(List<(char Char, bool Literal)> parts, int first, int exponent)
+    {
+        int places = 0, zeros = 0, decimals = 0, exponentDigits = 0;
+        bool point = false, grouping = false;
+        for (int i = first; i < exponent; i++)
+        {
+            if (IsPlaceholder(parts[i]))
+            {
+                if (point)
+                {
+                    decimals++;
+                }
+                else
+                {
+                    places++;
+                    zeros += parts[i].Char == '0' ? 1 : 0;
+                }
+            }
+            else if (IsPlain(parts[i], '.'))
+            {
+                point = true;
+            }
+            else if (IsPlain(parts[i], ','))
+            {
+                grouping = true;
+            }
+            else if (parts[i].Char != ' ')
+            {
+                return null;
+            }
+        }
+
+        for (int i = exponent + 2; i < parts.Count && IsPlaceholder(parts[i]); i++)
+        {
+            exponentDigits++;
+        }
+
+        XElement number = new(NumberNs + "scientific-number", Count("decimal-places", decimals), Count("min-integer-digits", zeros),
+            Count("min-exponent-digits", Math.Max(1, exponentDigits)),
+            new XAttribute(NumberNs + "forced-exponent-sign", parts[exponent + 1].Char == '+' ? "true" : "false"));
+        if (places > 1)
+        {
+            number.Add(Count("exponent-interval", places));
+        }
+
+        if (grouping)
+        {
+            number.Add(new XAttribute(NumberNs + "grouping", "true"));
+        }
+
+        return number;
+    }
+
+    /// <summary>A format such as <c># ??/??</c> or <c>?/8</c>: the digits around <paramref name="slash"/>.</summary>
+    private static XElement? Fraction(List<(char Char, bool Literal)> parts, int first, int slash)
+    {
+        int numerator = slash;
+        while (numerator > 0 && IsPlaceholder(parts[numerator - 1]))
+        {
+            numerator--;
+        }
+
+        XElement number = new(NumberNs + "fraction", Count("min-numerator-digits", Math.Max(1, parts.Take(slash).Skip(numerator).Count(p => p.Char != '#'))));
+
+        // The whole number's digits, apart from the numerator's by spaces.
+        if (first < numerator)
+        {
+            int zeros = 0;
+            bool space = false;
+            for (int i = first; i < numerator; i++)
+            {
+                if (IsPlaceholder(parts[i]) && !space)
+                {
+                    zeros += parts[i].Char == '0' ? 1 : 0;
+                }
+                else if (parts[i].Char == ' ')
+                {
+                    space = true;
+                }
+                else if (IsPlain(parts[i], ','))
+                {
+                    number.SetAttributeValue(NumberNs + "grouping", "true");
+                }
+                else
+                {
+                    return null;
+                }
+            }
+
+            number.Add(Count("min-integer-digits", zeros));
+        }
+
+        List<char> denominator = [];
+        for (int i = slash + 1; i < parts.Count && !parts[i].Literal && (parts[i].Char is '#' or '?' || char.IsAsciiDigit(parts[i].Char)); i++)
+        {
+            denominator.Add(parts[i].Char);
+        }
+
+        if (denominator.Count > 9)
+        {
+            return null;
+        }
+
+        if (denominator.Any(c => c is >= '1' and <= '9'))
+        {
+            number.Add(new XAttribute(NumberNs + "denominator-value", new string([.. denominator.Where(char.IsAsciiDigit)])));
+        }
+        else
+        {
+            number.Add(Count("min-denominator-digits", Math.Max(1, denominator.Count(c => c != '#'))),
+                Count("max-denominator-value", (int)Math.Pow(10, denominator.Count) - 1));
+        }
+
+        return number;
     }
 
     /// <summary>
