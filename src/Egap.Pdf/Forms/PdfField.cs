@@ -218,21 +218,47 @@ public class PdfField : IEquatable<PdfField>
     /// The field for a widget: the widget itself when it is a field, else the field its <c>/Parent</c> names, else the field
     /// of the form whose widgets include it; null when there is none.
     /// </summary>
-    internal static PdfField? ForWidget(PdfDictionary widget, PdfReference? reference, PdfDocument document)
+    internal static PdfField? ForWidget(PdfDictionary widget, PdfReference? reference, PdfDocument document, Forms.WidgetFields? known = null)
     {
-        (PdfDictionary field, PdfReference? fieldReference) = widget.Get("T") is not null || widget.Get("FT") is not null || widget.Get<PdfDictionary>(ParentKey) is null
+        // A kid without a name is only a widget of its parent, though it may repeat the parent's /FT (as IsField says).
+        (PdfDictionary field, PdfReference? fieldReference) = widget.Get("T") is not null || widget.Get<PdfDictionary>(ParentKey) is null
             ? (widget, reference)
             : (widget.Get<PdfDictionary>(ParentKey)!, widget[ParentKey] as PdfReference);
         PdfField? found = field.Get("T") is null && field.Get("FT") is null && field.Get("Kids") is null
             ? null
-            : Create(field, fieldReference, null, document, [field]);
-        if (found is not null && found.Widgets.Any(w => ReferenceEquals(w.Dictionary, widget)))
+            : known?.Field(field, fieldReference) ?? WithParents(field, fieldReference, document);
+        if (found is not null && (known?.Shows(found, widget) ?? found.Widgets.Any(w => ReferenceEquals(w.Dictionary, widget))))
         {
             return found;
         }
 
         // A widget whose /Parent is missing or wrong is still the widget of the field whose /Kids list it.
-        return document.Form.GetAllFields().FirstOrDefault(f => f.Widgets.Any(w => ReferenceEquals(w.Dictionary, widget))) ?? found;
+        return (known is not null
+            ? known.Owner(widget)
+            : document.Form.GetAllFields().FirstOrDefault(f => f.Widgets.Any(w => ReferenceEquals(w.Dictionary, widget)))) ?? found;
+    }
+
+    /// <summary>
+    /// The view for a field dictionary below the fields its <c>/Parent</c> chain names, stopping at a loop or the depth limit.
+    /// </summary>
+    internal static PdfField WithParents(PdfDictionary dictionary, PdfReference? reference, PdfDocument document)
+    {
+        List<(PdfDictionary Dictionary, PdfReference? Reference)> above = [];
+        HashSet<PdfDictionary> path = new(ReferenceEqualityComparer.Instance) { dictionary };
+        for (PdfDictionary node = dictionary; path.Count < PdfForm.MaxDepth && node.Get<PdfDictionary>(ParentKey) is PdfDictionary next && path.Add(next); node = next)
+        {
+            above.Add((next, node[ParentKey] as PdfReference));
+        }
+
+        PdfField? parent = null;
+        HashSet<PdfDictionary> down = new(ReferenceEqualityComparer.Instance);
+        for (int i = above.Count - 1; i >= 0; i--)
+        {
+            down = new(down, ReferenceEqualityComparer.Instance) { above[i].Dictionary };
+            parent = new PdfField(above[i].Dictionary, above[i].Reference, parent, document, down);
+        }
+
+        return Create(dictionary, reference, parent, document, new(down, ReferenceEqualityComparer.Instance) { dictionary });
     }
 
     internal static PdfTextAlignment AlignmentOf(long? q)

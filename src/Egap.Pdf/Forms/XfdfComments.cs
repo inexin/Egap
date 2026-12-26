@@ -45,7 +45,8 @@ internal static class XfdfComments
 
     public static void Read(XElement annots, PdfFormData data)
     {
-        Dictionary<string, PdfFormComment> named = new(StringComparer.Ordinal);
+        // A name (/NM) is unique on its page only, and a reply is on the page of the comment it replies to.
+        Dictionary<(int Page, string Name), PdfFormComment> named = [];
         List<(PdfFormComment Comment, string Parent)> replies = [];
         int skipped = 0;
         foreach (XElement element in annots.Elements())
@@ -80,7 +81,7 @@ internal static class XfdfComments
             data.Comments.Add(comment);
             if (comment.Annotation.Name is string name)
             {
-                named.TryAdd(name, comment);
+                named.TryAdd((page, name), comment);
             }
 
             if (Attribute(element, "inreplyto") is string parent)
@@ -91,7 +92,7 @@ internal static class XfdfComments
 
         foreach ((PdfFormComment comment, string parent) in replies)
         {
-            if (named.TryGetValue(parent, out PdfFormComment? target) && !ReferenceEquals(target, comment))
+            if (named.TryGetValue((comment.PageIndex, parent), out PdfFormComment? target) && !ReferenceEquals(target, comment))
             {
                 comment.InReplyTo = target;
             }
@@ -107,9 +108,12 @@ internal static class XfdfComments
         }
     }
 
-    public static XElement Write(IList<PdfFormComment> comments, XNamespace ns)
+    /// <summary>
+    /// The comments' names: each one's own, and a new one for a comment without that is replied to, as a reply points at the
+    /// comment by its name.
+    /// </summary>
+    public static Dictionary<PdfFormComment, string> Names(IList<PdfFormComment> comments)
     {
-        // A comment that is replied to needs a name for the reply to point at.
         HashSet<string> used = new(comments.Select(c => c.Annotation.Name).OfType<string>(), StringComparer.Ordinal);
         HashSet<PdfFormComment> parents = new(comments.Select(c => c.InReplyTo).OfType<PdfFormComment>(), ReferenceEqualityComparer.Instance);
         Dictionary<PdfFormComment, string> names = new(ReferenceEqualityComparer.Instance);
@@ -132,6 +136,12 @@ internal static class XfdfComments
             }
         }
 
+        return names;
+    }
+
+    public static XElement Write(IList<PdfFormComment> comments, XNamespace ns)
+    {
+        Dictionary<PdfFormComment, string> names = Names(comments);
         XElement annots = new(ns + "annots");
         HashSet<PdfFormComment> written = new(ReferenceEqualityComparer.Instance);
         foreach (PdfFormComment comment in comments)
@@ -355,6 +365,8 @@ internal static class XfdfComments
             element.Add(new XAttribute("opacity", Format(opacity)));
         }
 
+        // A cloudy border (/BE) takes the style's place: there is one attribute for both.
+        PdfDictionary? effect = dictionary.Get<PdfDictionary>("BE") is PdfDictionary be && be.GetName("S")?.Value == "C" ? be : null;
         if (dictionary.Get<PdfDictionary>("BS") is PdfDictionary border)
         {
             if (border.GetNumber("W") is double width)
@@ -363,7 +375,7 @@ internal static class XfdfComments
             }
 
             string? s = border.GetName("S")?.Value;
-            if (BorderStyles.FirstOrDefault(b => b.Pdf == s).Xfdf is string style)
+            if (effect is null && BorderStyles.FirstOrDefault(b => b.Pdf == s).Xfdf is string style)
             {
                 element.Add(new XAttribute("style", style));
             }
@@ -378,7 +390,7 @@ internal static class XfdfComments
             element.Add(new XAttribute("width", Format(oldWidth)));
         }
 
-        if (dictionary.Get<PdfDictionary>("BE") is PdfDictionary effect && effect.GetName("S")?.Value == "C" && element.Attribute("style") is null)
+        if (effect is not null)
         {
             element.Add(new XAttribute("style", "cloudy"), new XAttribute("intensity", Format(effect.GetNumber("I") ?? 0)));
         }
@@ -463,7 +475,9 @@ internal static class XfdfComments
 
         if (dictionary.GetText("RC") is string rich && RichElements(rich) is List<XElement> body)
         {
-            element.Add(new XElement(name.Namespace + "contents-richtext", body));
+            // The empty text makes the element's content mixed, so the writer indents nothing inside it: white space there
+            // would be read as part of the words.
+            element.Add(new XElement(name.Namespace + "contents-richtext", new XText(""), body));
         }
 
         if (comment.PopupRectangle is PdfRectangle popup)

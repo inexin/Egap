@@ -902,6 +902,9 @@ internal sealed class RedactionCounters
 
     public int Annotations { get; set; }
 
+    /// <summary>The fields of the widgets removed, looked up through one walk of the form.</summary>
+    public Forms.WidgetFields? Fields { get; set; }
+
     /// <summary>The forms walked and the operations in them, against the run's budget.</summary>
     public int FormWalks { get; set; }
 

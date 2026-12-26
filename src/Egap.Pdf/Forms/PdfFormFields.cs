@@ -164,6 +164,12 @@ public sealed partial class PdfForm
         }
 
         PdfDictionary field = NewField(name, "Btn", Flags(options) | PdfFieldFlags.Radio | PdfFieldFlags.NoToggleToOff, options);
+        // Every button is checked before the field is stored, so a refused call adds nothing.
+        foreach ((int pageIndex, PdfRectangle rectangle, string value) in buttons)
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(buttons));
+            CheckWidget(pageIndex, rectangle);
+        }
         field["DA"] = PdfString.FromText(Appearance(options, "ZaDb"));
         field["V"] = PdfName.Get(selected is null ? "Off" : OnName(selected));
         PdfReference reference = Store(name, field);
@@ -285,6 +291,7 @@ public sealed partial class PdfForm
             throw new ArgumentException($"The form has a field named '{name}' already.", nameof(name));
         }
 
+        CheckParents(name);
         PdfDictionary field = new()
         {
             ["FT"] = PdfName.Get(type),
@@ -306,11 +313,48 @@ public sealed partial class PdfForm
     /// <summary>Stores a field merged with its one widget on a page, under its parents, and returns its typed view.</summary>
     private PdfField Register(string name, PdfDictionary field, int page, PdfRectangle rectangle, PdfFieldOptions options, Action<PdfDictionary>? finish = null)
     {
+        CheckWidget(page, rectangle);
         Widget(field, rectangle, options);
         finish?.Invoke(field);
         PdfReference reference = Page(page).Annotations.AddWidget(field);
         Link(name, reference);
         return Field(reference);
+    }
+
+    /// <summary>Refuses a page that does not exist and a rectangle a widget cannot have, before anything is added.</summary>
+    private void CheckWidget(int page, PdfRectangle rectangle)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(page);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(page, document.Pages.Count);
+        PdfRectangle r = rectangle.Normalize();
+        if (!(r.Width > 0 && r.Height > 0))
+        {
+            throw new ArgumentException("The widget's rectangle must have a size.", nameof(rectangle));
+        }
+
+        // Refuses numbers a PDF cannot hold.
+        _ = r.ToArray();
+    }
+
+    /// <summary>Refuses a name below a field that has a value, before anything is added; see <see cref="Link"/>.</summary>
+    private void CheckParents(string name)
+    {
+        string[] parts = name.Split('.');
+        PdfArray? siblings = Dictionary?.Get<PdfArray>("Fields");
+        for (int i = 0; i < parts.Length - 1 && siblings is not null; i++)
+        {
+            PdfDictionary? node = siblings.OfType<PdfReference>().Select(r => r.Resolve()).OfType<PdfDictionary>().FirstOrDefault(d => d.GetText("T") == parts[i]);
+            if (node is null)
+            {
+                return;
+            }
+
+            siblings = node.Get("FT") is null ? node.Get<PdfArray>("Kids") : null;
+            if (siblings is null)
+            {
+                throw new ArgumentException($"'{string.Join('.', parts[..(i + 1)])}' is a field with a value, so it cannot hold '{name}'.", nameof(name));
+            }
+        }
     }
 
     /// <summary>Stores a field without a widget of its own (a radio group) under its parents.</summary>
@@ -363,11 +407,7 @@ public sealed partial class PdfForm
 
     private PdfField Field(PdfReference reference)
     {
-        PdfDictionary dictionary = (PdfDictionary)document.Objects[reference];
-        PdfField? parent = dictionary.Get<PdfDictionary>("Parent") is PdfDictionary p
-            ? GetAllFields().FirstOrDefault(f => ReferenceEquals(f.Dictionary, p))
-            : null;
-        return PdfField.Create(dictionary, reference, parent, document, [dictionary]);
+        return PdfField.WithParents((PdfDictionary)document.Objects[reference], reference, document);
     }
 
     /// <summary>The form dictionary, made with Helvetica and ZapfDingbats in its resources when the document has none.</summary>
@@ -495,7 +535,8 @@ public sealed partial class PdfForm
         (double width, double height) = Size(widget);
         double border = options.BorderColor is null ? 0 : options.BorderWidth;
         Fonts.Standard14Font helvetica = Fonts.Standard14Font.Get("Helvetica")!;
-        byte[] codes = Fonts.WinAnsiEncoding.TryEncode(caption) ?? Fonts.WinAnsiEncoding.TryEncode(new string([.. caption.Select(c => c < 128 ? c : '?')]))!;
+        // Each character WinAnsi has no code for is shown as '?', and a control character, such as a line break, as a space.
+        byte[] codes = [.. caption.EnumerateRunes().Select(r => r.IsBmp && Fonts.WinAnsiEncoding.Encode((char)r.Value) is byte code ? code : (byte)(System.Text.Rune.IsControl(r) ? ' ' : '?'))];
         double size = options.FontSize > 0 ? options.FontSize : Math.Max(4, Math.Min(12, height * 0.6));
         double textWidth = codes.Sum(c => helvetica.Width(c)) / 1000 * size;
         PdfReference form = AppearanceForm(width, height, content =>
