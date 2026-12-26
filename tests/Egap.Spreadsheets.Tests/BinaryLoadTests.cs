@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Text;
 using System.Xml.Linq;
 
 using Egap.Documents;
@@ -110,7 +109,9 @@ public sealed class BinaryLoadTests
     [InlineData("threshold")]
     public void CountsTheFormulasOfValidationsAndConditionalFormatsAgainstTheLimit(string kind)
     {
-        byte[] text = Join((byte)0x17, (ushort)255, Encoding.Unicode.GetBytes(new string('x', 255)));
+        // A defined name of 255 characters, which five bytes of a formula write out.
+        byte[] name = Record(39, 0, (byte)0, -1, new string('x', 255), Formula(Join((byte)0x1E, (ushort)1)), -1);
+        byte[] text = Join((byte)0x23, 1);
         byte[] one = kind switch
         {
             "validation" => Record(64, 0, 1, 0, 0, 0, 0, None, None, None, None, Formula(text), Formula([])),
@@ -126,7 +127,7 @@ public sealed class BinaryLoadTests
         };
         WorkbookLoadOptions options = new() { Limits = new DocumentLimits { MaxTotalSize = 1 << 20 } };
 
-        Assert.Throws<DocumentLimitException>(() => Workbook.Load(XlsbFile(after: after), options));
+        Assert.Throws<DocumentLimitException>(() => Workbook.Load(XlsbFile(after: after, workbook: name), options));
     }
 
     [Fact]
