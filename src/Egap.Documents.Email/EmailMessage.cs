@@ -300,6 +300,9 @@ public sealed class EmailAttachment
     /// <summary>The attached message, read the same way, for a message/rfc822 attachment; null for a file.</summary>
     public EmailMessage? Message { get; internal init; }
 
+    /// <summary>The charset a text attachment's part names, or null.</summary>
+    internal string? Charset { get; init; }
+
     /// <summary>An MSG attachment's icon as the sender's Outlook drew it (PidTagAttachRendering, a Windows metafile), or null.</summary>
     internal byte[]? Rendering { get; init; }
 

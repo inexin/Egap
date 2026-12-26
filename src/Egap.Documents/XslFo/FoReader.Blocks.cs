@@ -20,7 +20,7 @@ internal sealed partial class FoReader
         public BlockContainer Container { get; set; } = container;
 
         /// <summary>The width of the reference area the flow fills, in points, which percentages of widths are of.</summary>
-        public double Width { get; } = width;
+        public double Width { get; set; } = width;
 
         /// <summary>The start-indent at the story's own start edge: paragraph indents are the blocks' start-indents less this.</summary>
         public double Origin { get; init; }
@@ -73,6 +73,9 @@ internal sealed partial class FoReader
 
         /// <summary>Page markers (class and text) waiting for the next paragraph, which starts the block they belong to.</summary>
         public List<(string Class, string Text, int Table)>? PendingMarkers { get; set; }
+
+        /// <summary>Whether the open line holds a leader that fills it.</summary>
+        public bool FilledLine { get; set; }
 
         /// <summary>Whether a collapsible space is dropped here: at a line's start or after a space.</summary>
         public bool AtLineStart { get; set; } = true;
@@ -156,7 +159,7 @@ internal sealed partial class FoReader
     private void MarkEnd(string id, Flow flow)
     {
         string name = LastPagePrefix + id;
-        Paragraph? last = flow.Current ?? flow.Container.Descendants<Paragraph>().LastOrDefault();
+        Paragraph? last = flow.Current ?? LastParagraphOf(flow.Container);
         if (last is null || !bookmarkNames.Add(name))
         {
             return;
@@ -164,6 +167,20 @@ internal sealed partial class FoReader
 
         last.Inlines.Add(new BookmarkStart(document, name));
         last.Inlines.Add(new BookmarkEnd(document, name));
+    }
+
+    /// <summary>The last paragraph under a node in document order, looked for from its end.</summary>
+    private static Paragraph? LastParagraphOf(Node node)
+    {
+        for (int i = node.ChildCount - 1; i >= 0; i--)
+        {
+            if (LastParagraphOf(node.GetChild(i)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return node as Paragraph;
     }
 
     private void ElementContent(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
@@ -618,10 +635,10 @@ internal sealed partial class FoReader
             MarginTop = broke && !KeepsSpaceBefore(style) ? 0 : Math.Max(0, Collapse(flow.PendingSpace, style.Space(FoEdge.Before))),
             MarginLeft = style.RightToLeft ? marginEnd : marginStart,
             MarginRight = style.RightToLeft ? marginStart : marginEnd,
-            PaddingTop = style.Padding(FoEdge.Before),
-            PaddingBottom = style.Padding(FoEdge.After),
-            PaddingLeft = style.Padding(style.RightToLeft ? FoEdge.End : FoEdge.Start),
-            PaddingRight = style.Padding(style.RightToLeft ? FoEdge.Start : FoEdge.End),
+            PaddingTop = style.Padding(FoEdge.Before) + style.UnseenBorderWidth(FoEdge.Before),
+            PaddingBottom = style.Padding(FoEdge.After) + style.UnseenBorderWidth(FoEdge.After),
+            PaddingLeft = style.Padding(style.RightToLeft ? FoEdge.End : FoEdge.Start) + style.UnseenBorderWidth(style.RightToLeft ? FoEdge.End : FoEdge.Start),
+            PaddingRight = style.Padding(style.RightToLeft ? FoEdge.Start : FoEdge.End) + style.UnseenBorderWidth(style.RightToLeft ? FoEdge.Start : FoEdge.End),
             BorderTop = style.Border(FoEdge.Before),
             BorderBottom = style.Border(FoEdge.After),
             BorderLeft = style.RightToLeft ? end : start,
@@ -667,13 +684,7 @@ internal sealed partial class FoReader
             group.Paging = new GroupPaging { KeepTogether = true };
         }
 
-        List<Block> moved = [.. flow.Container.Blocks.Skip(first)];
-        foreach (Block block in moved)
-        {
-            flow.Container.Blocks.Remove(block);
-            group.Blocks.Add(block);
-        }
-
+        MoveFrom(flow.Container.Blocks, first, group.Blocks);
         if (group.Blocks.Count == 0)
         {
             group.Blocks.Add(new Paragraph(document));
@@ -810,14 +821,25 @@ internal sealed partial class FoReader
     {
         ContentControl group = new(document) { Paging = new GroupPaging { KeepTogether = true } };
         group.Properties.Kind = ContentControlKind.Group;
-        List<Block> moved = [.. blocks.Skip(first)];
-        foreach (Block block in moved)
+        MoveFrom(blocks, first, group.Blocks);
+        blocks.Add(group);
+    }
+
+    /// <summary>Moves the blocks from <paramref name="first"/> on to the end of <paramref name="to"/>.</summary>
+    private static void MoveFrom(NodeCollection<Block> from, int first, NodeCollection<Block> to)
+    {
+        // Taken from the end, so that the blocks left behind them are not renumbered each time.
+        Block[] moved = new Block[from.Count - first];
+        for (int i = moved.Length - 1; i >= 0; i--)
         {
-            blocks.Remove(block);
-            group.Blocks.Add(block);
+            moved[i] = from[first + i];
+            from.RemoveAt(first + i);
         }
 
-        blocks.Add(group);
+        foreach (Block block in moved)
+        {
+            to.Add(block);
+        }
     }
 
     /// <summary>The background colour of an object, as shading, or null.</summary>
@@ -947,6 +969,7 @@ internal sealed partial class FoReader
         if (columns != flow.Columns)
         {
             section.PageSetup.SectionStart = SectionStart.NewPage;
+            TakeLaterGeometry(section, flow);
             flow.Columns = columns;
             flow.LaterColumns = null;
         }
@@ -1055,6 +1078,7 @@ internal sealed partial class FoReader
                 // The first page break of a sequence whose later pages have other columns starts a section with them.
                 Section next = NewSection(current, later);
                 next.PageSetup.SectionStart = SectionStart.NewPage;
+                TakeLaterGeometry(next, flow);
                 flow.Section = next;
                 flow.Container = next.Body;
                 flow.Columns = later;
@@ -1093,6 +1117,7 @@ internal sealed partial class FoReader
         flow.TargetLink = null;
         flow.LastRun = null;
         flow.AtLineStart = true;
+        flow.FilledLine = false;
         flow.CurrentFrame = frame;
 
         FoStyle style = frame.Style;
@@ -1320,6 +1345,7 @@ internal sealed partial class FoReader
                         }
 
                         flow.Target!.Add(new Break(document, BreakKind.Line));
+                        flow.FilledLine = false;
                         flow.LastRun = null;
                         flow.AtLineStart = true;
                         continue;
@@ -1468,7 +1494,7 @@ internal sealed partial class FoReader
     // ---- Run formatting ---------------------------------------------------------------------------------------------
 
     /// <summary>The run format for text with these properties: font, size, weight, style, colour, spacing and language.</summary>
-    private static RunFormat RunFormatOf(FoStyle style)
+    private RunFormat RunFormatOf(FoStyle style)
     {
         if (style.RunFormat is { } known)
         {
@@ -1594,32 +1620,100 @@ internal sealed partial class FoReader
         };
     }
 
-    /// <summary>The first family of font-family, read from its text so names with spaces stay whole; the generic families mapped to fonts.</summary>
-    private static string FontFamily(FoStyle style)
+    /// <summary>
+    /// The first family of font-family, read from its text so names with spaces stay whole; the generic families mapped to
+    /// fonts. The rest of a list is kept as the document's hint for a font that is not there.
+    /// </summary>
+    private string FontFamily(FoStyle style)
     {
         for (FoStyle? s = style; s is not null; s = s.Parent)
         {
             if (s.Raw("font-family") is { } raw && raw != "inherit")
             {
-                foreach (string part in raw.Split(','))
+                string? family = null;
+                int at = 0;
+                while (at <= raw.Length && family is null)
                 {
-                    string name = part.Trim().Trim('\'', '"').Trim();
+                    int comma = raw.IndexOf(',', at);
+                    int end = comma < 0 ? raw.Length : comma;
+                    string name = raw[at..end].Trim().Trim('\'', '"').Trim();
+                    at = end + 1;
                     if (name.Length > 0)
                     {
-                        return Generic(name);
+                        family = Generic(name);
                     }
+                }
+
+                if (family is not null)
+                {
+                    if (at < raw.Length)
+                    {
+                        HintFonts(family, raw[at..]);
+                    }
+
+                    return family;
                 }
             }
         }
 
         return SansSerif;
+    }
 
-        static string Generic(string name) => name.ToLowerInvariant() switch
+    private static string Generic(string name) => name.ToLowerInvariant() switch
+    {
+        "serif" or "times" => Serif,
+        "sans-serif" or "sansserif" or "helvetica" or "cursive" or "fantasy" or "system-ui" => SansSerif,
+        "monospace" or "courier" => Monospace,
+        _ => name,
+    };
+
+    /// <summary>
+    /// What the layout takes when <paramref name="family"/> is not there: the list's next font, then a font of the kind its
+    /// generic family names. The model holds one of each.
+    /// </summary>
+    private void HintFonts(string family, string rest)
+    {
+        string? alternate = null, kind = null;
+        bool more = false;
+        foreach (string part in rest.Split(','))
         {
-            "serif" or "times" => Serif,
-            "sans-serif" or "sansserif" or "helvetica" or "cursive" or "fantasy" or "system-ui" => SansSerif,
-            "monospace" or "courier" => Monospace,
-            _ => name,
-        };
+            string name = part.Trim().Trim('\'', '"').Trim();
+            string? generic = name.ToLowerInvariant() switch
+            {
+                "serif" => "roman",
+                "sans-serif" => "swiss",
+                "monospace" => "modern",
+                _ => null,
+            };
+            if (generic is not null)
+            {
+                kind ??= generic;
+                continue;
+            }
+
+            if (name.Length == 0 || string.Equals(name = Generic(name), family, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (alternate is null)
+            {
+                alternate = name;
+            }
+            else if (!string.Equals(name, alternate, StringComparison.OrdinalIgnoreCase))
+            {
+                more = true;
+            }
+        }
+
+        if (more)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "Font family lists past their second font and generic family");
+        }
+
+        if (alternate is not null || kind is not null)
+        {
+            document.FontHints.TryAdd(family, (alternate, kind));
+        }
     }
 }

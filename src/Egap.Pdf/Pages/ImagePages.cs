@@ -90,7 +90,7 @@ public sealed partial class PdfDocument
                 if (image.Span is [0xFF, 0xD8, 0xFF, ..])
                 {
                     EncodedImage encoded = EncodedImage.Load(image);
-                    AddImagePage(pdf, encoded.Width, encoded.Height, JfifResolution(image.Span), null, options, (canvas, box) => canvas.DrawImage(encoded, box));
+                    AddImagePage(pdf, encoded.Width, encoded.Height, JpegResolution(image), null, options, (canvas, box) => canvas.DrawImage(encoded, box));
                     continue;
                 }
 
@@ -176,21 +176,35 @@ public sealed partial class PdfDocument
         return pattern[..start] + number.ToString(format, CultureInfo.InvariantCulture) + pattern[(end + 1)..];
     }
 
-    /// <summary>The density a JPEG's JFIF segment gives, when it gives one in dots per inch or centimetre.</summary>
-    private static Resolution? JfifResolution(ReadOnlySpan<byte> jpeg)
+    /// <summary>The resolution a JPEG's JFIF or else its Exif segment gives, read without decoding its pixels.</summary>
+    private static Resolution? JpegResolution(ReadOnlyMemory<byte> jpeg)
     {
-        if (jpeg is not [0xFF, 0xD8, 0xFF, 0xE0, _, _, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, _, _, var units, var xh, var xl, var yh, var yl, ..])
+        try
         {
+            RasterMetadata metadata = Raster.ReadMetadata(jpeg);
+            if (metadata.Resolution is { Unit: not ResolutionUnit.None } stored)
+            {
+                return stored;
+            }
+
+            if (metadata.Exif is ExifData exif && exif.TryGet(ExifKey.XResolution, out ExifEntry? x) && exif.TryGet(ExifKey.YResolution, out ExifEntry? y))
+            {
+                // ResolutionUnit is 2 (inches) when absent; 3 is centimetres.
+                long unit = exif.TryGet(ExifKey.ResolutionUnit, out ExifEntry? u) ? u.AsInteger(0) : 2;
+                double across = x.AsDouble(0), down = y.AsDouble(0);
+                if (unit is 2 or 3 && across > 0 && down > 0 && double.IsFinite(across) && double.IsFinite(down))
+                {
+                    return new Resolution(across, down, unit == 2 ? ResolutionUnit.PerInch : ResolutionUnit.PerCentimeter);
+                }
+            }
+
             return null;
         }
-
-        double x = (xh << 8) | xl, y = (yh << 8) | yl;
-        return units switch
+        catch (Exception e) when (e is CorruptDataException or LimitExceededException)
         {
-            1 when x > 0 && y > 0 => new Resolution(x, y, ResolutionUnit.PerInch),
-            2 when x > 0 && y > 0 => new Resolution(x, y, ResolutionUnit.PerCentimeter),
-            _ => null,
-        };
+            // The image is embedded as it is stored; its page gets the resolution the options give.
+            return null;
+        }
     }
 
     private static void AddImagePage(PdfDocument pdf, int width, int height, Resolution? resolution, GeoReference? geo, PdfImagePageOptions options, Action<PdfCanvas, RectF> draw)

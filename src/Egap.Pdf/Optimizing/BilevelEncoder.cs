@@ -47,7 +47,7 @@ internal static class BilevelEncoder
         // One component as stored, or 8-bit DeviceRGB that is only black and white, which becomes DeviceGray.
         ImageColorSpace? space = image.IsStencilMask ? null : Space(image);
         bool toGray = space is { Family: ColorFamily.Rgb, Components: 3 } && stream.Dictionary.Get("ColorSpace")?.Resolve() is PdfName { Value: "DeviceRGB" }
-            && stream.Dictionary.Get("Decode") is null;
+            && stream.Dictionary.Get("Decode") is null && surveyed.SoftMask?.Dictionary.ContainsKey("Matte") != true;
         // An 8-bit Indexed image is left alone: its index 255 would be written as the 1-bit index 1, another palette entry.
         if (!image.IsStencilMask && (space?.Components != 1 || (space.Family == ColorFamily.Indexed && image.BitsPerComponent != 1)) && !toGray)
         {

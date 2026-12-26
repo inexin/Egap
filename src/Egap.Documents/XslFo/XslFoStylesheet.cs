@@ -115,7 +115,15 @@ public sealed class XslFoStylesheet
         XsltArgumentList arguments = new();
         foreach ((string name, string value) in parameters ?? new Dictionary<string, string>())
         {
-            arguments.AddParam(name, "", value);
+            try
+            {
+                XmlConvert.VerifyXmlChars(value);
+                arguments.AddParam(name, "", value);
+            }
+            catch (Exception e) when (e is ArgumentException or XmlException)
+            {
+                throw new ArgumentException($"The style sheet parameter '{name}' cannot be passed: {e.Message}", nameof(parameters), e);
+            }
         }
 
         using BoundedStream output = new(limits.MaxPartSize, limits.Cancellation);
@@ -130,7 +138,7 @@ public sealed class XslFoStylesheet
                 transform.Transform(reader, arguments, writer, null);
             }
         }
-        catch (Exception e) when (e is XsltException or XmlException)
+        catch (Exception e) when (e is XsltException or XmlException or ArgumentException or InvalidOperationException)
         {
             throw new DocumentException($"The style sheet could not transform the file: {e.Message}", e);
         }

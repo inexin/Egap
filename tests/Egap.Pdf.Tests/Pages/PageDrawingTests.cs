@@ -19,7 +19,7 @@ public sealed class PageDrawingTests
         Assert.Equal(3, contents.Count);
         Assert.Same(old, contents[1]);
         Assert.Equal("q\n", Decoded(contents[0]));
-        Assert.Equal("\nQ\n0 0 5 5 re f", Decoded(contents[2]));
+        Assert.Equal("\nQ\nQ\n0 0 5 5 re f", Decoded(contents[2]));
 
         // The old content leaves a q and a matrix open; the new drawing is still in default user space.
         Matrices walker = new();

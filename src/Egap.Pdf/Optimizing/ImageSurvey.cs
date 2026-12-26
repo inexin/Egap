@@ -379,6 +379,7 @@ internal static class ImageSurvey
                     PdfMatrix placement = (PdfMatrix.FromArray(stream.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity)
                         * new PdfMatrix(m[0], m[1], m[2], m[3], m[4], m[5]);
                     PdfPage.ImageCollector collector = new(document);
+                    collector.StartIn(placement);
                     collector.Walk(PdfContent.Read(stream), stream.Dictionary.Get<PdfDictionary>("Resources"), placement, document.Options);
                     foreach (PdfPlacedImage placed in collector.Images)
                     {
@@ -410,7 +411,7 @@ internal enum SurveyedImageKind
     Bilevel,
 }
 
-/// <summary>One image of the survey: where it is drawn largest and what it holds.</summary>
+/// <summary>One image of the survey: how large it is drawn and what it holds.</summary>
 internal sealed class SurveyedImage(PdfImage image)
 {
     /// <summary>The image; for an inline image, the first place it was found.</summary>
@@ -434,26 +435,26 @@ internal sealed class SurveyedImage(PdfImage image)
     /// </summary>
     public bool PlacementKnown { get; private set; } = true;
 
-    /// <summary>The largest placement: the image's unit square as drawn, in points (user units applied).</summary>
-    public PdfMatrix? Largest { get; private set; }
+    /// <summary>Whether it is drawn anywhere that is known.</summary>
+    private bool placed;
 
-    /// <summary>The drawn width of the largest placement in points: the length of the image's x axis.</summary>
-    public double PlacedWidth => Largest is PdfMatrix m ? Math.Sqrt((m.A * m.A) + (m.B * m.B)) : 0;
+    /// <summary>The widest the image is drawn, in points (user units applied): the longest its x axis is over all placements.</summary>
+    public double PlacedWidth { get; private set; }
 
-    /// <summary>The drawn height of the largest placement in points: the length of the image's y axis.</summary>
-    public double PlacedHeight => Largest is PdfMatrix m ? Math.Sqrt((m.C * m.C) + (m.D * m.D)) : 0;
+    /// <summary>The tallest the image is drawn, in points: the longest its y axis is over all placements.</summary>
+    public double PlacedHeight { get; private set; }
 
-    /// <summary>Samples per inch along the image's width at its largest placement; infinity for a placement of no size.</summary>
+    /// <summary>Samples per inch along the image's width where it is widest; infinity for a placement of no size.</summary>
     public double ResolutionX => PlacedWidth > 0 ? Image.Width * 72 / PlacedWidth : double.PositiveInfinity;
 
-    /// <summary>Samples per inch along the image's height at its largest placement.</summary>
+    /// <summary>Samples per inch along the image's height where it is tallest.</summary>
     public double ResolutionY => PlacedHeight > 0 ? Image.Height * 72 / PlacedHeight : double.PositiveInfinity;
 
     /// <summary>
-    /// The effective resolution (design Q3): the lower of <see cref="ResolutionX"/> and <see cref="ResolutionY"/> at the
-    /// largest placement, or null when the placement is not known.
+    /// The effective resolution (design Q3): the lower of <see cref="ResolutionX"/> and <see cref="ResolutionY"/>, or null
+    /// when a placement is not known.
     /// </summary>
-    public double? EffectiveResolution => PlacementKnown && Largest is not null ? Math.Min(ResolutionX, ResolutionY) : null;
+    public double? EffectiveResolution => PlacementKnown && placed ? Math.Min(ResolutionX, ResolutionY) : null;
 
     /// <summary>The soft mask image (<c>/SMask</c>), which is resampled with the image.</summary>
     public PdfStream? SoftMask => Image.Parameters.Get("SMask")?.Resolve() as PdfStream;
@@ -483,10 +484,9 @@ internal sealed class SurveyedImage(PdfImage image)
         }
 
         PdfMatrix scaled = unit == 1 ? m : m * PdfMatrix.Scale(unit, unit);
-        if (Largest is not PdfMatrix largest || Math.Abs(scaled.Determinant) > Math.Abs(largest.Determinant))
-        {
-            Largest = scaled;
-        }
+        placed = true;
+        PlacedWidth = Math.Max(PlacedWidth, Math.Sqrt((scaled.A * scaled.A) + (scaled.B * scaled.B)));
+        PlacedHeight = Math.Max(PlacedHeight, Math.Sqrt((scaled.C * scaled.C) + (scaled.D * scaled.D)));
     }
 
     public override string ToString()
