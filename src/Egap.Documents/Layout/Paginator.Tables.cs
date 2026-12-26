@@ -75,7 +75,7 @@ internal sealed partial class Paginator
     /// Where blocks go on after a part of them: the block, and the line of its paragraph or the row of its table, with, for a
     /// row that itself broke, where each of its cells goes on.
     /// </summary>
-    private readonly record struct Cursor(int Block, int Line, Cursor[]? Cells = null)
+    internal readonly record struct Cursor(int Block, int Line, Cursor[]? Cells = null)
     {
         /// <summary>A cursor past every block.</summary>
         public static Cursor End => new(int.MaxValue, 0);
@@ -971,7 +971,7 @@ internal sealed partial class Paginator
                             }
 
                             lineBoxes.Add(new LineBox(paragraph, new LayoutRect(x + line.Indent, lineTop, line.Available, line.Height), lineTop + line.Ascent, line.Line, content));
-                            TakeNotes(content, line.Line.Start, line.Line.End);
+                            TakeNotes(content, line.Line.Start, line.Line.End, lineBottom: lineTop + line.Height, lineHeight: line.Height);
                             lineTop += line.Height;
                         }
 

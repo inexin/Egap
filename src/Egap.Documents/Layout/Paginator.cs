@@ -313,6 +313,8 @@ internal sealed partial class Paginator
         insetRight = 0;
         pages.Clear();
         carriedTables.Clear();
+        carriedNotes.Clear();
+        carriedInto = default;
         page = null;
         section = null;
         pageNumber = 0;
@@ -326,8 +328,8 @@ internal sealed partial class Paginator
             FinishSection(s, breakAfter);
         }
 
-        // A floating table that broke at the end of the text goes on on pages of its own.
-        while (carriedTables.Count > 0)
+        // A floating table or a footnote that broke at the end of the text goes on on pages of its own.
+        while (carriedTables.Count > 0 || carriedNotes.Count > 0)
         {
             NewPage();
         }
@@ -518,6 +520,7 @@ internal sealed partial class Paginator
         }
 
         y = page.ColumnTop(0);
+        PlaceCarriedNotes();
         ResumeBoxes();
         PlaceCarriedTables();
     }
@@ -530,6 +533,7 @@ internal sealed partial class Paginator
             BreakBoxes();
             column++;
             y = page.ColumnTop(column);
+            PlaceCarriedNotes();
             ResumeBoxes();
         }
         else
@@ -544,7 +548,7 @@ internal sealed partial class Paginator
     /// At the top of a column as tall as any to come, so what does not fit here is placed anyway. The columns a continuous
     /// section starts lower on a page are not: the next page's hold more.
     /// </summary>
-    private bool NothingBetter => AtColumnTop && page!.ColumnTop(column) <= page.Geometry.BodyTop + 0.01;
+    private bool NothingBetter => AtColumnTop && page!.ColumnTop(column) <= page.Geometry.BodyTop + 0.01 && carriedInto != (page, column);
 
     private double ColumnBottom => page!.ColumnBottom(column);
 
@@ -1472,10 +1476,18 @@ internal sealed partial class Paginator
         for (int i = start; i < lines.Count; i++)
         {
             // A line with footnote references fits only with its notes at the foot of the page.
-            notes += NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
+            double own = NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
+            notes += own;
             double separator = notes > 0 && page!.NoNotes(column) ? SeparatorHeightOf(page.Section, NoteWidth) : 0;
             if (at + lines[i].Height > bottom - notes - separator + 0.01)
             {
+                // A note too long for any page starts below its line and goes on on the next ones.
+                if (own > 0 && TooTall(own + SeparatorHeightOf(page!.Section, NoteWidth), lines[i].Height)
+                    && at + lines[i].Height <= bottom - (notes - own) - Math.Min(own, LeastNotePart) - separator + 0.01)
+                {
+                    count++;
+                }
+
                 break;
             }
 
@@ -1761,7 +1773,7 @@ internal sealed partial class Paginator
 
             double x = geometry.X + line.Indent + mirror;
             boxes.Add(new LineBox(content.Source, new LayoutRect(x, at, line.Available, line.Height), at + line.Ascent, line.Line, content));
-            TakeNotes(content, line.Line.Start, line.Line.End);
+            TakeNotes(content, line.Line.Start, line.Line.End, lineBottom: at + line.Height, lineHeight: line.Height);
             row = Math.Max(row, line.Height);
         }
 

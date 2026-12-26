@@ -433,9 +433,12 @@ internal sealed partial class Paginator
                 (double height, double ascent) = LineHeight(line, format, content);
                 // A line with footnote references fits only with its notes, and those of the lines not yet placed, at the foot.
                 double notes = 0;
+                bool splitsNote = false;
                 if (content.HasFootnote)
                 {
-                    notes = NotesRoom(content, line.Start, line.End) + part.Sum(l => NotesRoom(content, l.Line.Start, l.Line.End));
+                    double added = NotesRoom(content, line.Start, line.End);
+                    splitsNote = added > 0 && TooTall(added + SeparatorHeightOf(page!.Section, NoteWidth), height);
+                    notes = (splitsNote ? Math.Min(added, LeastNotePart) : added) + part.Sum(l => NotesRoom(content, l.Line.Start, l.Line.End));
                     notes += notes > 0 && page!.NoNotes(column) ? SeparatorHeightOf(page.Section, NoteWidth) : 0;
                 }
 
@@ -472,10 +475,11 @@ internal sealed partial class Paginator
                 rowLines++;
                 rowHeight = Math.Max(rowHeight, height);
                 guess = rowHeight;
-                if (content.TryGetBreak(line.End, out BreakKind kind) && !flow.IsComplete)
+                bool broken = content.TryGetBreak(line.End, out BreakKind kind);
+                if ((broken || splitsNote) && !flow.IsComplete)
                 {
                     Flush();
-                    if (kind == BreakKind.Column)
+                    if (!broken || kind == BreakKind.Column)
                     {
                         NextColumn();
                     }

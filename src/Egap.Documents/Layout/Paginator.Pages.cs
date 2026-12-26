@@ -84,6 +84,9 @@ internal sealed record Geometry(double PageWidth, double PageHeight, double Body
     }
 }
 
+/// <summary>A footnote on a page, or the part of one that goes from <see cref="Start"/> as far as <see cref="Limit"/>.</summary>
+internal readonly record struct NotePart(Footnote Note, Paginator.Cursor Start = default, double? Limit = null);
+
 /// <summary>A page being filled: its geometry, the blocks placed in each column, its header and footer.</summary>
 internal sealed class PageBuilder
 {
@@ -202,15 +205,17 @@ internal sealed class PageBuilder
     /// A stack of footnotes at the foot of the body, under its separator: across the body for a single column, across its
     /// column for one of several. <see cref="Below"/> is the height the stacks of earlier columns take under it.
     /// </summary>
-    private sealed class NoteStack(double x, double width, double below)
+    private sealed class NoteStack(int column, double x, double width, double below)
     {
+        public int Column { get; } = column;
+
         public double X { get; } = x;
 
         public double Width { get; } = width;
 
         public double Below { get; } = below;
 
-        public List<Footnote> Notes { get; } = [];
+        public List<NotePart> Notes { get; } = [];
 
         public double Height { get; set; }
     }
@@ -235,15 +240,15 @@ internal sealed class PageBuilder
     public double NotesWidth(int column) => Columns.Count > 1 ? Columns[column].Width : Geometry.BodyRight - Geometry.BodyLeft;
 
     /// <summary>Puts a footnote at a column's foot, <paramref name="height"/> tall with the separator it brings.</summary>
-    public void AddNote(int column, Footnote note, double height)
+    public void AddNote(int column, Footnote note, double height, NotePart? part = null)
     {
         if (columnNotes[column] is not { } stack)
         {
-            stack = columnNotes[column] = new NoteStack(Columns.Count > 1 ? Columns[column].X : Geometry.BodyLeft, NotesWidth(column), notesBelow);
+            stack = columnNotes[column] = new NoteStack(column, Columns.Count > 1 ? Columns[column].X : Geometry.BodyLeft, NotesWidth(column), notesBelow);
             noteStacks.Add(stack);
         }
 
-        stack.Notes.Add(note);
+        stack.Notes.Add(part ?? new NotePart(note));
         stack.Height += height;
         noted.Add(note);
     }
@@ -260,7 +265,7 @@ internal sealed class PageBuilder
 
         for (int i = stack.Notes.Count - 1; i >= mark.Count; i--)
         {
-            noted.Remove(stack.Notes[i]);
+            noted.Remove(stack.Notes[i].Note);
             stack.Notes.RemoveAt(i);
         }
 
@@ -289,6 +294,7 @@ internal sealed class PageBuilder
             }
         }
 
+        List<PlacedFloat> floating = [];
         foreach (NoteStack stack in noteStacks)
         {
             if (stack.Notes.Count == 0)
@@ -305,9 +311,10 @@ internal sealed class PageBuilder
                 notes.AddRange(paginator.LaySeparator(separator, stack.X, top, stack.Width));
             }
 
-            foreach (Footnote note in stack.Notes)
+            foreach (NotePart note in stack.Notes)
             {
-                (List<LayoutBox> blocks, double height) = paginator.LayNote(note, stack.X, at, stack.Width);
+                // A note's page fields and floating objects are those of the page it is on.
+                (List<LayoutBox> blocks, double height) = paginator.LayNoteOn(this, stack.Column, note, stack.X, at, stack.Width, floating);
                 notes.AddRange(blocks);
                 at += height;
             }
@@ -324,7 +331,7 @@ internal sealed class PageBuilder
 
         // In their stacking order, the header's and footer's below the body's.
         boxes.AddRange(Floats.Take(StoryFloats).OrderBy(f => f.Placement.ZOrder).Select(f => f.Box));
-        boxes.AddRange(Floats.Skip(StoryFloats).OrderBy(f => f.Placement.ZOrder).Select(f => f.Box));
+        boxes.AddRange(Floats.Skip(StoryFloats).Concat(floating).OrderBy(f => f.Placement.ZOrder).Select(f => f.Box));
 
         NumberStyle style = Section.PageSetup.PageNumberStyle ?? NumberStyle.Decimal;
         return new PageLayout(index, Numbering.Format(Number, style), Section, Geometry.PageWidth, Geometry.PageHeight, boxes)
