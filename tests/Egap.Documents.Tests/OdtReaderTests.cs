@@ -6,7 +6,7 @@ using Egap.Documents.Odf;
 namespace Egap.Documents.Tests;
 
 /// <summary>The ODT reader: packages and detection, styles, lists, tables, frames, notes, fields, changes and page styles.</summary>
-public sealed class OdtReaderTests
+public sealed partial class OdtReaderTests
 {
     private const string Namespaces =
         "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" "

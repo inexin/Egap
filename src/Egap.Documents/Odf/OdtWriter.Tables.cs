@@ -78,6 +78,7 @@ internal sealed partial class OdtWriter
 
         // Vertical merges: how many rows each restarting cell spans, by its row and grid column.
         List<List<(Cell Cell, int Column, int Span)>> layout = [.. table.Rows.Select(Positions)];
+        bool filled = false;
         HashSet<Cell> continued = Continued(layout);
         XElement? header = null;
         bool headerDone = false;
@@ -109,6 +110,14 @@ internal sealed partial class OdtWriter
             }
 
             int column = 0;
+            int before = layout[r] is [var leading, ..] ? leading.Column : 0;
+            if (before > 0)
+            {
+                Fill(rowElement, before, row);
+                column = before;
+                filled = true;
+            }
+
             foreach ((Cell cell, int start, int span) in layout[r])
             {
                 Cover(rowElement, start - column);
@@ -123,13 +132,19 @@ internal sealed partial class OdtWriter
                     continue;
                 }
 
-                XElement cellElement = new(TableNs + "table-cell", new XAttribute(TableNs + "style-name", CellStyle(cellFormat, format, r, table.Rows.Count, start, span, grid.Count)),
-                    new XAttribute(OfficeNs + "value-type", "string"));
                 int rows = 1;
                 while (r + rows < layout.Count && layout[r + rows].Any(c => c.Column == start && continued.Contains(c.Cell)))
                 {
                     rows++;
                 }
+
+                // Word takes a merged cell's bottom edge from the last cell of the merge.
+                Border? lastBottom = rows > 1
+                    ? layout[r + rows - 1].First(c => c.Column == start && continued.Contains(c.Cell)).Cell.GetEffectiveFormat().BorderBottom
+                    : null;
+                XElement cellElement = new(TableNs + "table-cell",
+                    new XAttribute(TableNs + "style-name", CellStyle(cellFormat, format, (r, r + rows - 1), table.Rows.Count, start, span, grid.Count, lastBottom)),
+                    new XAttribute(OfficeNs + "value-type", "string"));
 
                 if (rows > 1)
                 {
@@ -157,6 +172,13 @@ internal sealed partial class OdtWriter
                 column = start + span;
             }
 
+            if (rowFormat.GridAfter is > 0 and var after && grid.Count > column)
+            {
+                Fill(rowElement, Math.Min(after, grid.Count - column), row);
+                column += Math.Min(after, grid.Count - column);
+                filled = true;
+            }
+
             Cover(rowElement, grid.Count - column);
 
             if (!rowElement.Elements().Any(e => e.Name.Namespace == TableNs && e.Name.LocalName.EndsWith("cell", StringComparison.Ordinal)))
@@ -180,7 +202,32 @@ internal sealed partial class OdtWriter
             element.Add(rowElement);
         }
 
+        if (filled)
+        {
+            warnings.Add(ConversionWarningKind.TableSimplified, "Table rows that start or end partway across the grid were filled with empty cells.");
+        }
+
         target.Container.Add(element);
+    }
+
+    /// <summary>An empty cell without borders over grid columns a row skips: ODF's rows cover every column.</summary>
+    private void Fill(XElement rowElement, int span, Row row)
+    {
+        XElement props = new(StyleNs + "table-cell-properties", new XAttribute(FoNs + "border", "none"), new XAttribute(FoNs + "padding", "0pt"));
+        XElement cell = new(TableNs + "table-cell", new XAttribute(TableNs + "style-name", Auto("table-cell", null, null, props)));
+        if (span > 1)
+        {
+            cell.Add(new XAttribute(TableNs + "number-columns-spanned", Int(span)));
+        }
+
+        cell.Add(new XElement(TextNs + "p"));
+        if (row.Revision is { } tracked && allowChanges)
+        {
+            MarkEmptyCell(cell, tracked);
+        }
+
+        rowElement.Add(cell);
+        Cover(rowElement, span - 1);
     }
 
     /// <summary>Adds covered cells; a run longer than any table Word makes is written as one element that repeats.</summary>
@@ -228,6 +275,7 @@ internal sealed partial class OdtWriter
         int column = 0;
         NodeCollection<Cell> each = row.Cells;
         int after = each.Count;
+        column = Math.Clamp(row.GetEffectiveFormat().GridBefore ?? 0, 0, Math.Max(0, MaxColumns - after));
         foreach (Cell cell in each)
         {
             // Every cell after this one keeps a column of its own.
@@ -279,7 +327,9 @@ internal sealed partial class OdtWriter
                 warnings.Add(ConversionWarningKind.LayoutApproximated, "Table cells spanning past 1,024 columns were narrowed.");
             }
 
-            columns = Math.Max(columns, written);
+            RowFormat format = row.GetEffectiveFormat();
+            long skipped = Math.Max(0L, format.GridBefore ?? 0) + Math.Max(0, format.GridAfter ?? 0);
+            columns = Math.Max(columns, (int)Math.Min(written + skipped, Math.Max(MaxColumns, written)));
         }
         List<double> grid = table.Grid is { Count: > 0 } g ? [.. g.Take(columns)] : [];
         if (grid.Count < columns)
@@ -309,11 +359,11 @@ internal sealed partial class OdtWriter
     /// A cell's style: its borders, with the table's outer and inside borders for those it does not set, its padding,
     /// vertical alignment and background.
     /// </summary>
-    private string CellStyle(CellFormat cell, TableFormat table, int row, int rows, int column, int span, int columns)
+    private string CellStyle(CellFormat cell, TableFormat table, (int First, int Last) row, int rows, int column, int span, int columns, Border? lastBottom)
     {
         XElement props = new(StyleNs + "table-cell-properties");
-        Border? top = cell.BorderTop ?? (row == 0 ? table.BorderTop : table.BorderInsideHorizontal);
-        Border? bottom = cell.BorderBottom ?? (row == rows - 1 ? table.BorderBottom : table.BorderInsideHorizontal);
+        Border? top = cell.BorderTop ?? (row.First == 0 ? table.BorderTop : table.BorderInsideHorizontal);
+        Border? bottom = lastBottom ?? cell.BorderBottom ?? (row.Last == rows - 1 ? table.BorderBottom : table.BorderInsideHorizontal);
         Border? left = cell.BorderLeft ?? (column == 0 ? table.BorderLeft : table.BorderInsideVertical);
         Border? right = cell.BorderRight ?? (column + span >= columns ? table.BorderRight : table.BorderInsideVertical);
         Borders(props, top ?? Border.None, bottom ?? Border.None, left ?? Border.None, right ?? Border.None, padding: false);
@@ -339,6 +389,11 @@ internal sealed partial class OdtWriter
         if (cell.TextDirection == TextDirection.TopToBottom)
         {
             props.Add(new XAttribute(StyleNs + "writing-mode", "tb-rl"));
+        }
+        else if (cell.TextDirection == TextDirection.BottomToTop)
+        {
+            // ODF 1.3 has no value for bottom to top: LibreOffice's attribute says it.
+            props.Add(new XAttribute(LoExtNs + "writing-mode", "bt-lr"));
         }
 
         return Auto("table-cell", null, null, props);

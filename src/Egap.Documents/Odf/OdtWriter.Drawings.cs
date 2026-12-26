@@ -27,31 +27,75 @@ internal sealed partial class OdtWriter
 
     private void WriteDrawing(Inline inline, ParagraphWriter writer)
     {
+        if (DrawingElement(inline) is { } element)
+        {
+            writer.Add(element, content: true);
+        }
+    }
+
+    /// <summary>The frame or shape a picture, shape or island is written as; null for one left out.</summary>
+    private XElement? DrawingElement(Inline inline)
+    {
         switch (inline)
         {
             case Picture picture:
-                writer.Add(PictureFrame(picture.Image, picture.Fallback, picture.Width, picture.Height, picture.Floating, picture.Title, picture.Description, picture.Crop), content: true);
-                break;
+                return PictureFrame(picture.Image, picture.Fallback, picture.Width, picture.Height,
+                    FromPageTop(picture.Floating, picture, picture.Height), picture.Title, picture.Description, picture.Crop);
             case Shape shape:
-                writer.Add(ShapeElement(shape), content: true);
-                break;
+                return ShapeElement(shape, FromPageTop(shape.Floating, shape, shape.Height));
             case Island island:
                 if (island.Format == OdtExtension.Format && options.KeepUnknownMarkup && Parse(island.Markup) is { } kept)
                 {
-                    writer.Add(Keep(kept), content: true);
-                }
-                else if (island.Fallback is { } fallback)
-                {
-                    warnings.Add(ConversionWarningKind.DrawingDropped, "Equations, charts and objects from another format were written as their pictures.");
-                    writer.Add(PictureFrame(fallback, null, island.Width, island.Height, island.Floating, null, null, default), content: true);
-                }
-                else
-                {
-                    warnings.Add(ConversionWarningKind.DrawingDropped, "Objects from another format without a picture were left out.");
+                    return Keep(kept);
                 }
 
-                break;
+                if (island.Fallback is { } fallback)
+                {
+                    warnings.Add(ConversionWarningKind.DrawingDropped, "Equations, charts and objects from another format were written as their pictures.");
+                    return PictureFrame(fallback, null, island.Width, island.Height, FromPageTop(island.Floating, island, island.Height), null, null, default);
+                }
+
+                warnings.Add(ConversionWarningKind.DrawingDropped, "Objects from another format without a picture were left out.");
+                return null;
+            default:
+                return null;
         }
+    }
+
+    /// <summary>
+    /// ODF places from the page, its text area or the text, not from a margin's area: a place in the top or bottom margin is
+    /// written from the top of the page of the object's section.
+    /// </summary>
+    private FloatingPlacement? FromPageTop(FloatingPlacement? floating, Inline owner, double height)
+    {
+        if (floating?.VerticalAnchor is not (VerticalAnchor.TopMargin or VerticalAnchor.BottomMargin or VerticalAnchor.InsideMargin or VerticalAnchor.OutsideMargin))
+        {
+            return floating;
+        }
+
+        Node? node = owner;
+        while (node is not (null or Section))
+        {
+            node = node.Parent;
+        }
+
+        PageSetup page = (node as Section ?? document.Sections[0]).PageSetup;
+        if (floating.VerticalAnchor is VerticalAnchor.InsideMargin or VerticalAnchor.OutsideMargin)
+        {
+            warnings.Add(ConversionWarningKind.LayoutApproximated, "Objects placed from the inside or outside margin were placed from the top or bottom one.");
+        }
+
+        bool low = floating.VerticalAnchor is VerticalAnchor.BottomMargin or VerticalAnchor.OutsideMargin;
+        double area = Math.Abs((low ? page.MarginBottom : page.MarginTop) ?? 72);
+        double start = low ? (page.PageHeight ?? 792) - area : 0;
+        double y = floating.VerticalAlignment switch
+        {
+            FloatingAlignment.Start or FloatingAlignment.Inside => start,
+            FloatingAlignment.Center => start + ((area - height) / 2),
+            FloatingAlignment.End or FloatingAlignment.Outside => start + area - height,
+            _ => start + floating.VerticalOffset,
+        };
+        return floating with { VerticalAnchor = VerticalAnchor.Page, VerticalAlignment = FloatingAlignment.None, VerticalOffset = y };
     }
 
     private static XElement? Parse(string markup)
@@ -244,15 +288,19 @@ internal sealed partial class OdtWriter
 
     // ---- Shapes ----
 
-    private XElement ShapeElement(Shape shape)
+    private XElement ShapeElement(Shape shape, FloatingPlacement? floating)
     {
         if (shape.TextBox is { } box && shape.Kind is ShapeKind.Rectangle or ShapeKind.RoundedRectangle or ShapeKind.Other && shape.Rotation == 0)
         {
-            return TextFrame(shape, box);
+            return TextFrame(shape, box, floating);
         }
 
         XElement graphic = new(StyleNs + "graphic-properties");
-        Place(graphic, shape.Floating);
+        Place(graphic, floating);
+        if (shape.TextBox is not null && shape.TextInsets is { } insets)
+        {
+            Padding(graphic, insets);
+        }
         if (shape.Fill is { } fill && Color(fill) is { } fillColor)
         {
             graphic.Add(new XAttribute(DrawNs + "fill", "solid"), new XAttribute(DrawNs + "fill-color", fillColor));
@@ -278,7 +326,6 @@ internal sealed partial class OdtWriter
         }
 
         string style = Auto("graphic", null, null, graphic);
-        FloatingPlacement? floating = shape.Floating;
         double x = floating?.HorizontalOffset ?? 0;
         double y = floating?.VerticalOffset ?? 0;
         double w = Math.Max(shape.Width, 0.05);
@@ -347,10 +394,10 @@ internal sealed partial class OdtWriter
     }
 
     /// <summary>A text box as a text frame (ODF 1.3 Part 3, 10.4.3): its background, border and insets in the frame's style.</summary>
-    private XElement TextFrame(Shape shape, TextBoxStory box)
+    private XElement TextFrame(Shape shape, TextBoxStory box, FloatingPlacement? floating)
     {
         XElement graphic = new(StyleNs + "graphic-properties");
-        Place(graphic, shape.Floating);
+        Place(graphic, floating);
         if (shape.Fill is { } fill && Color(fill) is { } color)
         {
             graphic.Add(new XAttribute(FoNs + "background-color", color), new XAttribute(DrawNs + "fill", "solid"), new XAttribute(DrawNs + "fill-color", color));
@@ -361,12 +408,10 @@ internal sealed partial class OdtWriter
         }
 
         graphic.Add(new XAttribute(FoNs + "border", shape.Outline is { IsVisible: true } outline ? BorderValue(outline) : "none"));
-        (double left, double top, double right, double bottom) = shape.TextInsets ?? (7.2, 3.6, 7.2, 3.6);
-        graphic.Add(new XAttribute(FoNs + "padding-top", Pt(top)), new XAttribute(FoNs + "padding-bottom", Pt(bottom)),
-            new XAttribute(FoNs + "padding-left", Pt(left)), new XAttribute(FoNs + "padding-right", Pt(right)));
-        XElement frame = Frame(Auto("graphic", null, null, graphic), "Frame", shape.Width, shape.Height, shape.Floating);
+        Padding(graphic, shape.TextInsets ?? (7.2, 3.6, 7.2, 3.6));
+        XElement frame = Frame(Auto("graphic", null, null, graphic), "Frame", shape.Width, shape.Height, floating);
         XElement text = new(DrawNs + "text-box");
-        if (shape.FitToText && shape.Width <= 0 && shape.Floating is not null)
+        if (shape.FitToText && shape.Width <= 0 && floating is not null)
         {
             // As wide as its text: the frame gives no width, the text box the least it grows from.
             frame.Attribute(SvgNs + "width")!.Remove();
@@ -382,6 +427,12 @@ internal sealed partial class OdtWriter
         frame.Add(text);
         AddTitle(frame, shape.Title, shape.Description);
         return frame;
+    }
+
+    private static void Padding(XElement graphic, (double Left, double Top, double Right, double Bottom) insets)
+    {
+        graphic.Add(new XAttribute(FoNs + "padding-top", Pt(insets.Top)), new XAttribute(FoNs + "padding-bottom", Pt(insets.Bottom)),
+            new XAttribute(FoNs + "padding-left", Pt(insets.Left)), new XAttribute(FoNs + "padding-right", Pt(insets.Right)));
     }
 
     /// <summary>
