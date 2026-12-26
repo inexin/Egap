@@ -38,6 +38,21 @@ public class HtmlWriterTests
     }
 
     [Fact]
+    public void WhiteSpaceKeptInAListItemDoesNotReachTheListNestedInIt()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        List list = document.Lists.AddNumbered();
+        body.AddParagraph("First sentence.  Second sentence.").SetList(list);
+        body.AddParagraph("Nested").SetList(list, 1);
+
+        string html = HtmlFormat.ToHtml(document, out _);
+
+        Assert.Contains("<span style=\"white-space: pre-wrap;\">First sentence.  Second sentence.</span><ol", html.ReplaceLineEndings(""), StringComparison.Ordinal);
+        Assert.Equal("First sentence.  Second sentence.", HtmlFormat.Parse(html).Sections[0].Body.Paragraphs.First().GetText());
+    }
+
+    [Fact]
     public void WritesSemanticHtmlThatReadsBack()
     {
         string html = HtmlFormat.ToHtml(Sample(), out IReadOnlyList<ConversionWarning> warnings);

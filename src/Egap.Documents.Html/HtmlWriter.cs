@@ -757,10 +757,22 @@ internal sealed partial class HtmlWriter
             List<(string, string)> direct = ParagraphCss(item.Format, format.Bidi);
             // The list indents its items itself, from the side they start on.
             direct.RemoveAll(format.Bidi ? d => d.Item1 is "margin-right" or "text-indent" : d => d.Item1 is "margin-left" or "text-indent");
-            KeepSpaces(item, direct);
+            // White space is kept around the item's own text only: on the item it would reach the lists nested in it, and
+            // make lines of the line feeds between their tags.
+            List<(string, string)> spaces = [];
+            KeepSpaces(item, spaces);
             Attributes(item, direct, item.Style ?? document.Styles.GetDefault(StyleType.Paragraph), format.Bidi);
             body.Append('>');
+            if (spaces.Count > 0)
+            {
+                body.Append("<span style=\"").Append(Declarations(spaces).Trim()).Append("\">");
+            }
+
             WriteInlines(item.Inlines);
+            if (spaces.Count > 0)
+            {
+                body.Append("</span>");
+            }
 
             // A text box anchored in the item goes inside it, as it goes after a plain paragraph.
             WritePositioned(depth + 1);
