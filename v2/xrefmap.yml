@@ -7713,6 +7713,12 @@ references:
   commentId: F:Egap.Documents.ConversionWarningKind.FormattingDropped
   fullName: Egap.Documents.ConversionWarningKind.FormattingDropped
   nameWithType: ConversionWarningKind.FormattingDropped
+- uid: Egap.Documents.ConversionWarningKind.IntegrityNotChecked
+  name: IntegrityNotChecked
+  href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_IntegrityNotChecked
+  commentId: F:Egap.Documents.ConversionWarningKind.IntegrityNotChecked
+  fullName: Egap.Documents.ConversionWarningKind.IntegrityNotChecked
+  nameWithType: ConversionWarningKind.IntegrityNotChecked
 - uid: Egap.Documents.ConversionWarningKind.LayoutApproximated
   name: LayoutApproximated
   href: api/Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_LayoutApproximated

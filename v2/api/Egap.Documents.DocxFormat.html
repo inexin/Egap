@@ -160,7 +160,7 @@ with a password to open them are read with <a class="xref" href="Egap.Documents.
 
   <h3 id="Egap_Documents_DocxFormat_KindOf_Egap_Documents_Document_" data-uid="Egap.Documents.DocxFormat.KindOf(Egap.Documents.Document)">
   KindOf(Document)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docx/DocxFormat.cs/#L278"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docx/DocxFormat.cs/#L286"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The kind <code class="paramref">document</code> was read as, or null for a document not read from DOCX.</p>
@@ -777,7 +777,7 @@ calling thread, checking <code class="paramref">cancellationToken</code> before 
 
   <h3 id="Egap_Documents_DocxFormat_Save_Egap_Documents_Document_System_IO_Stream_Egap_Documents_DocxSaveOptions_" data-uid="Egap.Documents.DocxFormat.Save(Egap.Documents.Document,System.IO.Stream,Egap.Documents.DocxSaveOptions)">
   Save(Document, Stream, DocxSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docx/DocxFormat.cs/#L286"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docx/DocxFormat.cs/#L294"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">document</code> as DOCX to <code class="paramref">stream</code>, which is left open.</p>
@@ -819,11 +819,12 @@ calling thread, checking <code class="paramref">cancellationToken</code> before 
 
   <h3 id="Egap_Documents_DocxFormat_Save_Egap_Documents_Document_System_String_Egap_Documents_DocxSaveOptions_" data-uid="Egap.Documents.DocxFormat.Save(Egap.Documents.Document,System.String,Egap.Documents.DocxSaveOptions)">
   Save(Document, string, DocxSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docx/DocxFormat.cs/#L261"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Docx/DocxFormat.cs/#L269"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">document</code> as DOCX to <code class="paramref">path</code>. A document read from DOCX keeps what the model
-does not name; parts and paragraphs that were not edited are written as they were read.</p>
+does not name; parts and paragraphs that were not edited are written as they were read. A file at the path is replaced
+once the new one is written whole, so a save that fails leaves it.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

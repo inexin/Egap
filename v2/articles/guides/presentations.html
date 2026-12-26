@@ -417,6 +417,8 @@ standard encryption (PowerPoint 2007). A missing or wrong password throws <code>
 <code>WrongPassword</code> tells the two apart. <code>PresentationSaveOptions.Password</code> encrypts the file it saves, with agile encryption
 (AES-256 and SHA-512, as PowerPoint writes it); without one, a save writes the file unencrypted, even when it was loaded
 encrypted.</p>
+<p>An agile-encrypted file may hold no integrity record. It opens, and <code>ToDocument</code>'s warnings, and those of <code>Document.Load</code>,
+hold <code>ConversionWarningKind.IntegrityNotChecked</code>. <code>Presentation.Load</code> itself reports no warnings.</p>
 <p>The password to modify is not encryption: PowerPoint opens the file read-only unless you give it. <code>SetModifyPassword</code> sets
 it (a salted SHA-512 hash, as PowerPoint 2013 and later write it) or removes it with null, <code>HasModifyPassword</code> tells whether
 there is one and <code>VerifyModifyPassword</code> checks one.</p>

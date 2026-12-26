@@ -690,7 +690,7 @@ not know are kept as extension data.</p>
 
   <h3 id="Egap_Documents_RtfFormat_Save_Egap_Documents_Document_System_IO_Stream_Egap_Documents_RtfSaveOptions_" data-uid="Egap.Documents.RtfFormat.Save(Egap.Documents.Document,System.IO.Stream,Egap.Documents.RtfSaveOptions)">
   Save(Document, Stream, RtfSaveOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L181"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/Rtf/RtfFormat.cs/#L180"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">document</code> as RTF to <code class="paramref">stream</code>, which is left open.</p>
@@ -736,8 +736,8 @@ not know are kept as extension data.</p>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes <code class="paramref">document</code> as RTF to <code class="paramref">path</code>. Text outside ASCII is written as Unicode escapes,
-pictures as PNG, JPEG, EMF or WMF (other images are converted to PNG), and what the reader kept is written back. A file
-already at the path is replaced only once the document has been written out.</p>
+pictures as PNG, JPEG, EMF or WMF (other images are converted to PNG), and what the reader kept is written back.
+A file at the path is replaced once the new one is written whole, so a save that fails leaves it.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
