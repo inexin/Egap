@@ -364,8 +364,8 @@ internal static class AppearanceBuilder
     }
 
     /// <summary>
-    /// Highlight, underline, squiggly underline or strikeout over each quadrilateral, whose points are upper left, upper
-    /// right, lower left, lower right; the colour defaults to yellow for highlights and black otherwise.
+    /// Highlight, underline, squiggly underline or strikeout over each quadrilateral, its points in either order
+    /// <see cref="Ordered"/> takes; the colour defaults to yellow for highlights and black otherwise.
     /// </summary>
     private static bool TextMarkup(PdfContentWriter content, PdfTextMarkupAnnotation markup)
     {
@@ -378,6 +378,8 @@ internal static class AppearanceBuilder
                 return false;
             }
         }
+
+        points = Ordered(points);
 
         content.Rgb(color.Red, color.Green, color.Blue).Rgb(color.Red, color.Green, color.Blue, stroke: true);
         double squiggleScale = markup is PdfSquigglyAnnotation ? SquiggleScale(points) : 1;
@@ -417,6 +419,35 @@ internal static class AppearanceBuilder
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Each quadrilateral as upper left, upper right, lower left, lower right, as Acrobat writes it. One given round its
+    /// outline instead, as ISO 32000-1 12.5.6.10 describes (lower left, lower right, upper right, upper left), has its second
+    /// edge running against its first: it is put in that order, whichever way round it goes.
+    /// </summary>
+    private static IReadOnlyList<PdfPoint> Ordered(IReadOnlyList<PdfPoint> points)
+    {
+        PdfPoint[]? ordered = null;
+        for (int i = 0; i + 3 < points.Count; i += 4)
+        {
+            PdfPoint p0 = points[i];
+            PdfPoint p1 = points[i + 1];
+            PdfPoint p2 = points[i + 2];
+            PdfPoint p3 = points[i + 3];
+            double dx = p1.X - p0.X;
+            double dy = p1.Y - p0.Y;
+            if ((dx * (p3.X - p2.X)) + (dy * (p3.Y - p2.Y)) >= 0)
+            {
+                continue;
+            }
+
+            ordered ??= [.. points];
+            bool counterclockwise = (dx * (p2.Y - p1.Y)) - (dy * (p2.X - p1.X)) >= 0;
+            (ordered[i], ordered[i + 1], ordered[i + 2], ordered[i + 3]) = counterclockwise ? (p3, p2, p0, p1) : (p0, p1, p3, p2);
+        }
+
+        return ordered ?? points;
     }
 
     /// <summary>How many times too many segments the squiggly lines of all the quadrilaterals would have; 1 when not.</summary>
@@ -560,6 +591,9 @@ internal static class AppearanceBuilder
             return false;
         }
 
+        // A callout's rectangle also holds its line, so the box of the text is inset in it (/RD).
+        PdfRectangle outer = box;
+        box = TextBox(freeText, outer);
         if (freeText.Color is PdfRgbColor background)
         {
             content.Rgb(background.Red, background.Green, background.Blue).Rectangle(box.Left, box.Bottom, box.Width, box.Height).Fill();
@@ -576,6 +610,7 @@ internal static class AppearanceBuilder
             }
 
             content.Rectangle(box.Left + (border / 2), box.Bottom + (border / 2), Math.Max(0, box.Width - border), Math.Max(0, box.Height - border)).Stroke().Dash([]);
+            Callout(content, freeText, appearance.Color, border);
         }
 
         PdfName resource = appearance.Font ?? "Helv";
@@ -584,6 +619,50 @@ internal static class AppearanceBuilder
         double padding = border + 2;
         DrawText(content, font, resource, size, appearance.Color, text, box, padding, freeText.Alignment, top: true);
         return true;
+    }
+
+    /// <summary>The box of a free text annotation's text: its rectangle, less the differences of <c>/RD</c> (left, top, right, bottom).</summary>
+    private static PdfRectangle TextBox(PdfFreeTextAnnotation freeText, PdfRectangle rectangle)
+    {
+        if (freeText.Dictionary.Get<PdfArray>("RD") is { Count: 4 } rd
+            && rd.GetNumber(0) is double left and >= 0 && rd.GetNumber(1) is double top and >= 0
+            && rd.GetNumber(2) is double right and >= 0 && rd.GetNumber(3) is double bottom and >= 0
+            && left + right < rectangle.Width && top + bottom < rectangle.Height)
+        {
+            return new PdfRectangle(rectangle.Left + left, rectangle.Bottom + bottom, rectangle.Right - right, rectangle.Top - top);
+        }
+
+        return rectangle;
+    }
+
+    /// <summary>The callout line's two or three points, or null when the annotation has none to draw.</summary>
+    private static IReadOnlyList<PdfPoint>? CalloutPoints(PdfFreeTextAnnotation freeText)
+    {
+        // /CL means a callout only for that intent; a new annotation given one need not name it.
+        return freeText.Intent is null or "FreeTextCallout" && freeText.Dictionary.Get<PdfArray>("CL") is { Count: 4 or 6 }
+            ? freeText.CalloutLine
+            : null;
+    }
+
+    /// <summary>The callout line, from the point it marks to the box, with its ending at that point, in the border's style.</summary>
+    private static void Callout(PdfContentWriter content, PdfFreeTextAnnotation freeText, double[]? color, double border)
+    {
+        if (CalloutPoints(freeText) is not { Count: >= 2 } points || !points.All(p => InRange(p.X) && InRange(p.Y)))
+        {
+            return;
+        }
+
+        content.LineWidth(border);
+        SetColor(content, color, stroke: true);
+        SetColor(content, color, stroke: false);
+        content.MoveTo(points[0].X, points[0].Y);
+        for (int i = 1; i < points.Count; i++)
+        {
+            content.LineTo(points[i].X, points[i].Y);
+        }
+
+        content.Stroke();
+        Ending(content, freeText.CalloutEnding, points[0], points[1], EndingSize(border), fill: true);
     }
 
     /// <summary>A stamp: a rounded border and the stamp's name in capitals, in red, green or blue as Acrobat colours them.</summary>
@@ -737,6 +816,11 @@ internal static class AppearanceBuilder
     /// </summary>
     private static bool GrowRectangle(PdfAnnotation annotation)
     {
+        if (annotation is PdfFreeTextAnnotation freeText)
+        {
+            return GrowCallout(freeText);
+        }
+
         IEnumerable<PdfPoint>? points = annotation switch
         {
             PdfLineAnnotation line => [line.Start, line.End],
@@ -761,6 +845,49 @@ internal static class AppearanceBuilder
 
         annotation.Dictionary["Rect"] = bounds.ToArray();
         return true;
+    }
+
+    /// <summary>
+    /// Grows a free text annotation's rectangle when its callout line leaves it, keeping the text's box where it is with
+    /// <c>/RD</c>; false, leaving it, when a point is too far off to draw.
+    /// </summary>
+    private static bool GrowCallout(PdfFreeTextAnnotation freeText)
+    {
+        PdfRectangle rectangle = freeText.Rectangle;
+        if (CalloutPoints(freeText) is not { Count: >= 2 } points
+            || points.All(p => p.X >= rectangle.Left && p.X <= rectangle.Right && p.Y >= rectangle.Bottom && p.Y <= rectangle.Top))
+        {
+            return true;
+        }
+
+        PdfRectangle inner = TextBox(freeText, rectangle);
+        double margin = EndingSize(freeText.BorderWidth) + (freeText.BorderWidth / 2) + 1;
+        PdfRectangle bounds = new(
+            Math.Min(inner.Left, points.Min(p => p.X) - margin), Math.Min(inner.Bottom, points.Min(p => p.Y) - margin),
+            Math.Max(inner.Right, points.Max(p => p.X) + margin), Math.Max(inner.Top, points.Max(p => p.Y) + margin));
+        if (!InRange(bounds.Left) || !InRange(bounds.Bottom) || !InRange(bounds.Right) || !InRange(bounds.Top))
+        {
+            return false;
+        }
+
+        freeText.Dictionary["Rect"] = bounds.ToArray();
+        freeText.Dictionary["RD"] = new PdfArray([
+            new PdfReal(inner.Left - bounds.Left), new PdfReal(bounds.Top - inner.Top),
+            new PdfReal(bounds.Right - inner.Right), new PdfReal(inner.Bottom - bounds.Bottom)]);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether an appearance is one <see cref="Stamp"/> draws: its only resources are the label's font and, for opacity, a
+    /// graphics state. A stamp with a picture of its own, such as a signature or a custom stamp, has others.
+    /// </summary>
+    public static bool IsDrawnStamp(PdfStream appearance)
+    {
+        PdfDictionary? resources = appearance.Dictionary.Get<PdfDictionary>("Resources");
+        return resources is not null
+            && resources.Keys.All(k => k.Value is "Font" or "ExtGState")
+            && resources.Get<PdfDictionary>("Font") is { Count: 1 } fonts
+            && fonts.Get<PdfDictionary>("HeBo")?.GetName("BaseFont")?.Value == "Helvetica-Bold";
     }
 
     private static double Distance(PdfPoint a, PdfPoint b)

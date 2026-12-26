@@ -13,7 +13,7 @@ namespace Egap.Pdf.Layers;
 /// Hidden content still sets the graphics state (8.11.3.2), so a marked sequence is dropped whole only when nothing in it
 /// outlives it: every state change sits inside its own <c>q</c> and <c>Q</c>, and it shows no text in an open text object.
 /// Otherwise its painting is taken out and its state changes are kept: paths end with <c>n</c>, images, shadings and
-/// XObjects go, and text is shown in the invisible rendering mode, so the page renders exactly as with the layer hidden.
+/// XObjects go, and text gives way to displacements of the same size, so the page renders as with the layer hidden.
 /// </remarks>
 internal static class LayerContentRemover
 {
@@ -49,7 +49,7 @@ internal static class LayerContentRemover
         foreach (PdfPage page in document.Pages)
         {
             PdfContent content = page.GetContent();
-            int count = Edit(content, page.Resources, visibility);
+            int count = Edit(document, content, page.Resources, visibility);
             if (count > 0)
             {
                 page.SetContent(content);
@@ -70,7 +70,7 @@ internal static class LayerContentRemover
                 continue;
             }
 
-            int count = Edit(content, resources, visibility);
+            int count = Edit(document, content, resources, visibility);
             if (count > 0)
             {
                 stream.SetDecodedBytes(content.ToBytes(), compress: stream.Filters.Count > 0 || stream.EncodedLength == 0);
@@ -90,7 +90,7 @@ internal static class LayerContentRemover
     }
 
     /// <summary>Takes the group's content out of one content stream; returns how many sequences and draws went.</summary>
-    private static int Edit(PdfContent content, PdfDictionary? resources, Visibility visibility)
+    private static int Edit(PdfDocument document, PdfContent content, PdfDictionary? resources, Visibility visibility)
     {
         List<(int Start, int End, bool Closed)> regions = [];
         Stack<(int Start, bool Ours)> open = new();
@@ -137,7 +137,7 @@ internal static class LayerContentRemover
             return 0;
         }
 
-        int[]? renderModes = null;
+        Dictionary<int, List<PdfOperation>>? withoutText = null;
         for (int r = regions.Count - 1; r >= 0; r--)
         {
             (int start, int end, bool closed) = regions[r];
@@ -147,8 +147,9 @@ internal static class LayerContentRemover
                 continue;
             }
 
-            renderModes ??= RenderModes(content, resources);
-            Hide(content, start, end, closed, renderModes, op => Properties(op, resources) is PdfDictionary oc && visibility.Affected(oc));
+            // Read once, before any text is rewritten; the operations before a region keep their places.
+            withoutText ??= ContentRedactor.WithoutText(document, content, resources);
+            Hide(content, start, end, closed, withoutText, resources, op => Properties(op, resources) is PdfDictionary oc && visibility.Affected(oc));
         }
 
         return regions.Count;
@@ -189,9 +190,11 @@ internal static class LayerContentRemover
 
     /// <summary>
     /// Keeps the region's state changes and takes out its painting: its own <c>BDC</c> and <c>EMC</c> go, painted paths end
-    /// with <c>n</c>, images, shadings and XObjects go, and text is shown in rendering mode 3.
+    /// with <c>n</c>, images, shadings and XObjects go, text becomes displacements, and marked content inside no longer
+    /// repeats in words what it held.
     /// </summary>
-    private static void Hide(PdfContent content, int start, int end, bool closed, int[] renderModes, Func<PdfOperation, bool> ours)
+    private static void Hide(
+        PdfContent content, int start, int end, bool closed, Dictionary<int, List<PdfOperation>> withoutText, PdfDictionary? resources, Func<PdfOperation, bool> ours)
     {
         // Marked content of the group nested inside goes too, so nothing of the group is left to remove another time.
         HashSet<int> markers = [];
@@ -241,22 +244,36 @@ internal static class LayerContentRemover
             {
                 content[i] = new PdfOperation("n");
             }
-            else if (TextShowing.Contains(op.Operator) && renderModes[i] != 3)
+            else if (TextShowing.Contains(op.Operator))
             {
-                content.Insert(i + 1, new PdfOperation("Tr", new PdfInteger(renderModes[i])));
-                content.Insert(i, new PdfOperation("Tr", new PdfInteger(3)));
+                content.RemoveAt(i);
+                content.InsertRange(i, withoutText.TryGetValue(i, out List<PdfOperation>? moved) ? moved : LineMove(op));
+            }
+            else if (op.Operator == "BDC" && op.Operands.Count > 1 && Properties(op, resources) is PdfDictionary properties && StructureCleanup.RepeatsContent(properties))
+            {
+                PdfDictionary stripped = properties.Clone();
+                StructureCleanup.Strip(stripped);
+                content[i] = new PdfOperation("BDC", op.Operands[0], stripped);
             }
         }
 
         content.RemoveAt(start);
     }
 
-    /// <summary>The text rendering mode in effect at each operation, from a walk of the content alone.</summary>
-    private static int[] RenderModes(PdfContent content, PdfDictionary? resources)
+    /// <summary>
+    /// What a text operator that showed no glyph does besides: <c>TJ</c> displaces by its numbers, <c>'</c> and <c>"</c> move
+    /// to the next line.
+    /// </summary>
+    private static List<PdfOperation> LineMove(PdfOperation operation)
     {
-        ModeRecorder recorder = new(content.Count);
-        recorder.Walk(content, resources, PdfMatrix.Identity);
-        return recorder.Modes;
+        return operation.Operator switch
+        {
+            "TJ" when operation.Operands is [PdfArray items] && items.Any(i => i is PdfInteger or PdfReal)
+                => [new PdfOperation("TJ", (PdfObject)new PdfArray(items.Where(i => i is PdfInteger or PdfReal)))],
+            "'" => [new PdfOperation("T*")],
+            "\"" when operation.Operands is [var wordSpacing, var characterSpacing, _] => [new PdfOperation("Tw", wordSpacing), new PdfOperation("Tc", characterSpacing), new PdfOperation("T*")],
+            _ => [],
+        };
     }
 
     private static PdfDictionary? Properties(PdfOperation op, PdfDictionary? resources)
@@ -267,32 +284,6 @@ internal static class LayerContentRemover
             PdfName name => resources?.Get<PdfDictionary>("Properties")?.Get<PdfDictionary>(name),
             _ => null,
         } : null;
-    }
-
-    /// <summary>Records the text rendering mode before each top-level operation, without entering forms or glyphs.</summary>
-    private sealed class ModeRecorder(int count) : PdfContentWalker
-    {
-        private int index;
-
-        public int[] Modes { get; } = new int[count];
-
-        protected override void OnOperation(PdfOperation operation)
-        {
-            if (Depth == 0 && index < Modes.Length)
-            {
-                Modes[index++] = State.TextRenderMode;
-            }
-        }
-
-        protected override bool OnBeginForm(PdfStream form, PdfName name)
-        {
-            return false;
-        }
-
-        protected override bool OnBeginType3Glyph(PdfGlyph glyph, PdfStream procedure)
-        {
-            return false;
-        }
     }
 
     /// <summary>

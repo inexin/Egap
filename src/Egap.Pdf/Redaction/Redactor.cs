@@ -12,6 +12,12 @@ internal static class Redactor
     /// <summary>Applies the redaction annotations <paramref name="which"/> chooses, all of them when it is null.</summary>
     public static PdfRedactionResult Apply(PdfDocument document, PdfRedactionOptions options, Func<PdfRedactAnnotation, bool>? which = null)
     {
+        // Refused before anything is changed, as rendering would refuse it part way through.
+        if (options.RasterizeDpi is double resolution && !(resolution > 0 && double.IsFinite(resolution)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), resolution, "The resolution to rasterize at must be a positive number.");
+        }
+
         // Text drawn since the last save needs its font subsets written, so its glyphs' widths are known.
         document.WrittenResources.Finish();
         RedactionCounters counters = new();

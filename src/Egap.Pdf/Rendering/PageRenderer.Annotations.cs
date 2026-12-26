@@ -22,6 +22,7 @@ internal sealed partial class PageRenderer
         }
 
         bool needAppearances = page.Document.Form.NeedAppearances;
+        WidgetFields fields = new(page.Document);
         foreach (PdfAnnotation annotation in page.Annotations)
         {
             if (!Shows(annotation, which))
@@ -31,7 +32,7 @@ internal sealed partial class PageRenderer
 
             try
             {
-                (PdfStream? appearance, PdfRectangle rectangle) = Appearance(annotation, needAppearances);
+                (PdfStream? appearance, PdfRectangle rectangle) = Appearance(annotation, needAppearances, fields);
                 if (appearance is null || rectangle.IsEmpty || Flattener.Placement(appearance, rectangle) is not double[] m)
                 {
                     continue;
@@ -63,12 +64,12 @@ internal sealed partial class PageRenderer
     }
 
     /// <summary>The appearance to draw and the rectangle it goes in: the stored one, or one generated in memory when needed.</summary>
-    private static (PdfStream? Appearance, PdfRectangle Rectangle) Appearance(PdfAnnotation annotation, bool needAppearances)
+    private static (PdfStream? Appearance, PdfRectangle Rectangle) Appearance(PdfAnnotation annotation, bool needAppearances, WidgetFields fields)
     {
         PdfStream? stored = annotation.GetAppearance();
         if (annotation is PdfWidgetAnnotation widget)
         {
-            if ((stored is null || needAppearances) && widget.Field is PdfField field && FieldAppearance.Build(field, widget) is PdfStream fresh)
+            if ((stored is null || needAppearances) && widget.Document is PdfDocument owner && PdfField.ForWidget(widget.Dictionary, widget.Reference, owner, fields) is PdfField field && FieldAppearance.Build(field, widget) is PdfStream fresh)
             {
                 return (fresh, widget.Rectangle);
             }

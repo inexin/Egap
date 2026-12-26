@@ -122,7 +122,7 @@ public sealed partial class PdfDocument
 
             if (comment.PopupRectangle is PdfRectangle popup)
             {
-                annotations.AddPopup(copy, popup, comment.PopupOpen);
+                annotations.StorePopup(copy, popup, comment.PopupOpen);
             }
 
             if (copy.Name is string copyName && names.TryGetValue(comment.PageIndex, out Dictionary<string, PdfMarkupAnnotation>? named))

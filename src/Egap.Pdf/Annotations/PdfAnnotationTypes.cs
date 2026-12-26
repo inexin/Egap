@@ -186,14 +186,22 @@ public sealed class PdfFreeTextAnnotation : PdfMarkupAnnotation
     public IReadOnlyList<PdfPoint> CalloutLine
     {
         get => ReadPoints("CL");
-        set => WritePoints("CL", value);
+        set
+        {
+            WritePoints("CL", value);
+            Changed();
+        }
     }
 
     /// <summary>The ending at the start of the callout line (<c>/LE</c>).</summary>
     public PdfLineEnding CalloutEnding
     {
         get => Ending(Dictionary.GetName("LE"));
-        set => Dictionary["LE"] = PdfName.Get(value.ToString());
+        set
+        {
+            Dictionary["LE"] = PdfName.Get(value.ToString());
+            Changed();
+        }
     }
 }
 
@@ -444,7 +452,7 @@ public abstract class PdfTextMarkupAnnotation : PdfMarkupAnnotation
 
     /// <summary>
     /// The quadrilaterals marked (<c>/QuadPoints</c>), four points each, in the order Acrobat writes them: upper left, upper
-    /// right, lower left, lower right.
+    /// right, lower left, lower right. Setting them also sets <see cref="PdfAnnotation.Rectangle"/> to their bounds.
     /// </summary>
     public IReadOnlyList<PdfPoint> QuadPoints
     {
@@ -452,6 +460,7 @@ public abstract class PdfTextMarkupAnnotation : PdfMarkupAnnotation
         set
         {
             WritePoints("QuadPoints", Quads(value));
+            Dictionary["Rect"] = Bounds(value, 0).ToArray();
             Changed();
         }
     }
@@ -583,7 +592,11 @@ public sealed class PdfStampAnnotation : PdfMarkupAnnotation
         set
         {
             Dictionary["Name"] = PdfName.Get(value);
-            Changed();
+            // The icon is what Egap draws: setting it replaces whatever appearance the stamp had.
+            if (Document is not null)
+            {
+                Annotations.AppearanceBuilder.Update(this, Document);
+            }
         }
     }
 }

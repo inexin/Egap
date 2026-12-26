@@ -39,7 +39,18 @@ internal static class Flattener
             }
 
             PdfName name = Pages.PageDrawing.AddResource(page, "XObject", reference);
+            PdfName? layer = Layer(page, annotation);
+            if (layer is not null)
+            {
+                drawing.BeginMarkedContent("OC", layer);
+            }
+
             drawing.Save().Transform(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]).Draw(name).Restore();
+            if (layer is not null)
+            {
+                drawing.EndMarkedContent();
+            }
+
             drawn++;
         }
 
@@ -92,6 +103,21 @@ internal static class Flattener
         };
     }
 
+    /// <summary>
+    /// The page resource naming the layer or membership the annotation is in (<c>/OC</c>), so that what is drawn stays in
+    /// it; null when it is in none.
+    /// </summary>
+    private static PdfName? Layer(PdfPage page, PdfAnnotation annotation)
+    {
+        if (annotation.Dictionary.Get<PdfDictionary>("OC") is not PdfDictionary layer)
+        {
+            return null;
+        }
+
+        PdfReference reference = annotation.Dictionary["OC"] as PdfReference ?? page.Document.Objects.Add(layer.Clone());
+        return Pages.PageDrawing.AddResource(page, "Properties", reference);
+    }
+
     /// <summary>The reference to the normal appearance stream chosen by the appearance state, or null when it is not indirect.</summary>
     private static PdfReference? AppearanceReference(PdfDictionary appearances, string? state)
     {
@@ -139,6 +165,7 @@ internal static class Flattener
 
         double sx = rectangle.Width / width;
         double sy = rectangle.Height / height;
-        return [sx, 0, 0, sy, rectangle.Left - (xs.Min() * sx), rectangle.Bottom - (ys.Min() * sy)];
+        double[] placement = [sx, 0, 0, sy, rectangle.Left - (xs.Min() * sx), rectangle.Bottom - (ys.Min() * sy)];
+        return placement.All(double.IsFinite) ? placement : null;
     }
 }
