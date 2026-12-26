@@ -586,6 +586,9 @@ internal sealed class PivotItemDefinition(XElement element)
 
     public bool Missing => XlsxNames.Bool((string?)Element.Attribute("m"), false);
 
+    /// <summary>Whether the user collapsed the item, so the table shows nothing of the fields under it.</summary>
+    public bool Collapsed => !XlsxNames.Bool((string?)Element.Attribute("sd"), true);
+
     public bool Calculated => XlsxNames.Bool((string?)Element.Attribute("f"), false);
 
     /// <summary>The caption the user gave the item, or null.</summary>

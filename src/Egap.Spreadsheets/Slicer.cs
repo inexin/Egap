@@ -37,6 +37,9 @@ public sealed class Slicer
     /// <summary>The height of a row of buttons Excel gives a new slicer in the Calibri 11 normal font, in EMUs.</summary>
     internal const long DefaultRowHeight = 257175;
 
+    /// <summary>The part the slicer was read from, or null for one made in memory.</summary>
+    internal Pivots.SlicerModel.SlicerPart? Part { get; init; }
+
     /// <summary>The slicer's name, unique in the workbook, such as <c>Region</c>.</summary>
     public string Name { get; }
 
