@@ -387,6 +387,9 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
 
         public List<PdfPlacedImage> Images { get; } = [];
 
+        /// <summary>The space patterns are painted in until a form opens its own: the matrix the walk starts from (8.7.2).</summary>
+        public void StartIn(PdfMatrix matrix) => spaces.Push(matrix);
+
         protected override void OnPaintPath(PdfPath path, PdfPathPaint paint)
         {
             if ((paint & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0)
@@ -465,6 +468,7 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             try
             {
                 ImageCollector inner = new(document, walks);
+                inner.StartIn(matrix);
                 inner.Walk(PdfContent.Read(pattern), pattern.Dictionary.Get<PdfDictionary>("Resources"), matrix, document.Options);
                 Images.AddRange(inner.Images);
             }

@@ -172,9 +172,16 @@ internal sealed partial class FoReader
         // Space before the table goes after the paragraph before it, as tables have no space of their own.
         double before = broke && !KeepsSpaceBefore(style) ? 0 : Collapse(flow.PendingSpace, style.Space(FoEdge.Before));
         flow.PendingSpace = 0;
-        if (before > 0 && flow.Container.Blocks.Count > 0 && flow.Container.Blocks[^1] is Paragraph previous)
+        if (before > 0 && flow.Container.Blocks.Count > 0)
         {
-            previous.Format.SpaceAfter = Math.Max(previous.Format.SpaceAfter ?? 0, before);
+            if (flow.Container.Blocks[^1] is Paragraph previous)
+            {
+                previous.Format.SpaceAfter = Math.Max(previous.Format.SpaceAfter ?? 0, before);
+            }
+            else
+            {
+                AddSpacer(flow.Container, before, style.Keeps("keep-with-previous"));
+            }
         }
 
         List<string> ids = [.. flow.PendingIds];
@@ -185,6 +192,15 @@ internal sealed partial class FoReader
         }
 
         TableContext context = new(table, style, widths, columnStyles, separate, flow.Static, ids);
+
+        // Markers straight in the table go with its first cell.
+        if (flow.PendingMarkers is { } waiting)
+        {
+            context.Markers.PendingMarkers = waiting;
+            flow.PendingMarkers = null;
+        }
+
+        TableMarkers(element, context);
         if (header is not null)
         {
             RowGroup(header, context, RowKind.Header, depth);
@@ -200,8 +216,10 @@ internal sealed partial class FoReader
             RowGroup(footer, context, RowKind.Footer, depth);
         }
 
+        ColumnBorders(context);
         if (table.Rows.Count == 0)
         {
+            flow.PendingMarkers = context.TakeMarkers();
             if (span)
             {
                 EndSpan(flow);
@@ -240,6 +258,22 @@ internal sealed partial class FoReader
 
         static double? widthValueIsPercent(FoStyle style) =>
             (style.Get("inline-progression-dimension") is [{ IsNumeric: true } a, ..] ? a : style.Get("width") is [{ IsNumeric: true } b, ..] ? b : (FoValue?)null) is { Percent: > 0, Number: 0 } v ? v.Percent : null;
+    }
+
+    /// <summary>
+    /// The space between a table and a table or box before it, which have no space of their own: an empty paragraph of
+    /// that height.
+    /// </summary>
+    private void AddSpacer(BlockContainer container, double height, bool keep)
+    {
+        Paragraph spacer = container.AddParagraph();
+        spacer.Format.LineSpacingRule = LineSpacingRule.Exactly;
+        spacer.Format.LineSpacing = height;
+        spacer.Format.KeepWithNext = keep ? true : null;
+        spacer.MarkFormat.Size = 1;
+
+        // It holds nothing of its own, as a break's paragraph does not: a list label goes after it.
+        breakAnchors.Add(spacer);
     }
 
     /// <summary>
@@ -372,6 +406,23 @@ internal sealed partial class FoReader
 
         public bool Static { get; } = inStatic;
 
+        private Flow? markers;
+
+        /// <summary>Holds the markers that go with the next cell.</summary>
+        public Flow Markers => markers ??= new(new Body(Table.Document), 1) { Static = Static };
+
+        /// <summary>The markers waiting for a cell, which then waits for none.</summary>
+        public List<(string Class, string Text, int Table)>? TakeMarkers()
+        {
+            List<(string Class, string Text, int Table)>? waiting = markers?.PendingMarkers;
+            if (markers is not null)
+            {
+                markers.PendingMarkers = null;
+            }
+
+            return waiting;
+        }
+
         /// <summary>Ids that go at the start of the first cell.</summary>
         public List<string> Ids { get; } = ids;
 
@@ -390,6 +441,17 @@ internal sealed partial class FoReader
         }
     }
 
+    private void TableMarkers(FoElement parent, TableContext context)
+    {
+        foreach (FoElement child in parent.Elements)
+        {
+            if (child.Is("marker"))
+            {
+                Marker(child, context.Markers);
+            }
+        }
+    }
+
     /// <summary>A table-header, table-footer or table-body: its rows, or its cells that start and end rows themselves.</summary>
     private void RowGroup(FoElement group, TableContext context, RowKind kind, int depth)
     {
@@ -399,6 +461,8 @@ internal sealed partial class FoReader
             context.Ids.Add(id);
         }
 
+        TableMarkers(group, context);
+        int firstRow = context.Table.Rows.Count;
         List<FoElement> rows = [.. group.Fo("table-row")];
         if (rows.Count > 0)
         {
@@ -441,6 +505,7 @@ internal sealed partial class FoReader
 
         // Rows a span still reaches past the group's end are cut off there (XSL 1.1, 6.7.10).
         context.Spanning.Clear();
+        GroupBorders(groupStyle, context, firstRow);
     }
 
     private void AddRow(IEnumerable<FoElement> cells, FoStyle rowStyle, FoStyle groupStyle, TableContext context, RowKind kind, int depth)
@@ -493,11 +558,16 @@ internal sealed partial class FoReader
                 column = end;
             }
 
+            cellStyle.TableColumn = column < context.ColumnStyles.Count ? context.ColumnStyles[column] : null;
             int columns = (int)Math.Clamp(cellStyle.Number("number-columns-spanned") ?? 1, 1, 1000);
             int rows = (int)Math.Clamp(cellStyle.Number("number-rows-spanned") ?? 1, 1, 10000);
             CheckColumns(column + columns);
             Cell cell = Cell(cellElement, cellStyle, context, column, columns, depth);
             CellSlot slot = new(cell, column, columns, rows);
+            if (rows == 1)
+            {
+                CellHeight(cellStyle, cell, format);
+            }
             if (rows > 1)
             {
                 cell.Format.VerticalMerge = VerticalMerge.Restart;
@@ -544,14 +614,208 @@ internal sealed partial class FoReader
             context.Spanning[slot.Column] = (slot, slot.Rows - 1);
         }
 
+        // Columns no cell takes (column-number) stay empty: before the first cell in the grid, between cells as a cell.
+        int next = 0;
         foreach (CellSlot slot in slots.OrderBy(s => s.Column))
         {
+            if (slot.Column > next)
+            {
+                if (next == 0)
+                {
+                    format.GridBefore = slot.Column;
+                }
+                else
+                {
+                    Cell filler = new(document);
+                    if (slot.Column - next > 1)
+                    {
+                        filler.Format.GridSpan = slot.Column - next;
+                    }
+
+                    filler.AddParagraph();
+                    row.Cells.Add(filler);
+                }
+            }
+
+            next = Math.Max(next, slot.Column + slot.Columns);
             row.Cells.Add(slot.Cell);
+        }
+
+        if (rowStyle != groupStyle && slots.Count > 0)
+        {
+            RowBorders(rowStyle, context, slots);
         }
 
         if (row.Cells.Count > 0)
         {
             context.Table.Rows.Add(row);
+        }
+    }
+
+    /// <summary>A cell's height (block-progression-dimension or height) is its row's least, when it spans no other row.</summary>
+    private static void CellHeight(FoStyle style, Cell cell, RowFormat row)
+    {
+        if (!style.Has("height") && !style.HasAny("block-progression-dimension"))
+        {
+            return;
+        }
+
+        if ((style.Component("block-progression-dimension", "minimum") is [{ IsNumeric: true } min, ..] ? min.Resolve(0) : style.Length("height")) is > 0 and double height)
+        {
+            height += (cell.Format.MarginTop ?? 0) + (cell.Format.MarginBottom ?? 0);
+            if (height > (row.Height ?? 0))
+            {
+                row.Height = height;
+                row.HeightRule = RowHeightRule.AtLeast;
+            }
+        }
+    }
+
+    // In the collapsing model a row's, a group's and a column's borders stand where the cells have none of their own, the
+    // nearest first; the separate model draws only the cells' and the table's (XSL 1.1, 6.7.10).
+
+    private void RowBorders(FoStyle row, TableContext context, List<CellSlot> slots)
+    {
+        if (!HasBorder(row))
+        {
+            return;
+        }
+
+        if (context.Separate)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "Borders of table rows, groups and columns in the separate border model");
+            return;
+        }
+
+        foreach (CellSlot slot in slots)
+        {
+            TakeBorders(slot, row, context, top: true, bottom: true);
+        }
+    }
+
+    private void GroupBorders(FoStyle group, TableContext context, int firstRow)
+    {
+        NodeCollection<Row> rows = context.Table.Rows;
+        if (firstRow >= rows.Count || !HasBorder(group))
+        {
+            return;
+        }
+
+        if (context.Separate)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "Borders of table rows, groups and columns in the separate border model");
+            return;
+        }
+
+        for (int i = firstRow; i < rows.Count; i++)
+        {
+            int column = rows[i].Format.GridBefore ?? 0;
+            foreach (Cell cell in rows[i].Cells)
+            {
+                int columns = cell.Format.GridSpan ?? 1;
+                TakeBorders(new CellSlot(cell, column, columns, 1), group, context, top: i == firstRow, bottom: i == rows.Count - 1);
+                column += columns;
+            }
+        }
+    }
+
+    private void ColumnBorders(TableContext context)
+    {
+        if (!context.ColumnStyles.Exists(s => s is not null && HasBorder(s)))
+        {
+            return;
+        }
+
+        if (context.Separate)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "Borders of table rows, groups and columns in the separate border model");
+            return;
+        }
+
+        NodeCollection<Row> rows = context.Table.Rows;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int column = rows[i].Format.GridBefore ?? 0;
+            foreach (Cell cell in rows[i].Cells)
+            {
+                int columns = cell.Format.GridSpan ?? 1;
+                bool rtl = context.Style.RightToLeft;
+                if (column < context.ColumnStyles.Count && context.ColumnStyles[column] is { } first)
+                {
+                    Take(cell.Format, rtl ? FoEdge.End : FoEdge.Start, first.Border(FoEdge.Start), rtl);
+                    if (i == 0)
+                    {
+                        Take(cell.Format, FoEdge.Before, first.Border(FoEdge.Before), rtl);
+                    }
+
+                    if (i == rows.Count - 1)
+                    {
+                        Take(cell.Format, FoEdge.After, first.Border(FoEdge.After), rtl);
+                    }
+                }
+
+                if (column + columns - 1 < context.ColumnStyles.Count && context.ColumnStyles[column + columns - 1] is { } last)
+                {
+                    Take(cell.Format, rtl ? FoEdge.Start : FoEdge.End, last.Border(FoEdge.End), rtl);
+                }
+
+                column += columns;
+            }
+        }
+    }
+
+    private static bool HasBorder(FoStyle style) =>
+        style.HasAny("border") && (style.Border(FoEdge.Before) is not null || style.Border(FoEdge.After) is not null
+        || style.Border(FoEdge.Start) is not null || style.Border(FoEdge.End) is not null);
+
+    /// <summary>The borders a row or group gives one of its cells: its sides to the cells at the table's sides.</summary>
+    private static void TakeBorders(CellSlot slot, FoStyle from, TableContext context, bool top, bool bottom)
+    {
+        bool rtl = context.Style.RightToLeft;
+        CellFormat format = slot.Cell.Format;
+        if (top)
+        {
+            Take(format, FoEdge.Before, from.Border(FoEdge.Before), rtl);
+        }
+
+        if (bottom)
+        {
+            Take(format, FoEdge.After, from.Border(FoEdge.After), rtl);
+        }
+
+        if (slot.Column == 0)
+        {
+            Take(format, FoEdge.Start, from.Border(FoEdge.Start), rtl);
+        }
+
+        if (slot.Column + slot.Columns >= context.Widths.Count)
+        {
+            Take(format, FoEdge.End, from.Border(FoEdge.End), rtl);
+        }
+    }
+
+    private static void Take(CellFormat format, FoEdge edge, Border? border, bool rtl)
+    {
+        if (border is null)
+        {
+            return;
+        }
+
+        switch (edge)
+        {
+            case FoEdge.Before:
+                format.BorderTop ??= border;
+                break;
+            case FoEdge.After:
+                format.BorderBottom ??= border;
+                break;
+            case FoEdge.Start when !rtl:
+            case FoEdge.End when rtl:
+                format.BorderLeft ??= border;
+                break;
+            default:
+                format.BorderRight ??= border;
+                break;
         }
     }
 
@@ -609,6 +873,7 @@ internal sealed partial class FoReader
         Flow inside = new(cell, content) { Static = context.Static };
         inside.PendingIds.AddRange(context.Ids);
         context.Ids.Clear();
+        inside.PendingMarkers = context.TakeMarkers();
         AddId(element, inside, false);
         Content(element, style, inside, null, default, depth + 1);
         Finish(inside);
@@ -647,6 +912,11 @@ internal sealed partial class FoReader
         BlockContainer started = flow.Container;
         int firstBlock = flow.Container.Blocks.Count;
         Paragraph? before = firstBlock > 0 ? flow.Container.Blocks[firstBlock - 1] as Paragraph : null;
+        foreach (FoElement marker in element.Fo("marker"))
+        {
+            Marker(marker, flow);
+        }
+
         foreach (FoElement item in element.Fo("list-item"))
         {
             ListItem(item, style, flow, state, depth + 1);
@@ -686,6 +956,11 @@ internal sealed partial class FoReader
         BreakBefore(style, flow);
         flow.PendingSpace = Collapse(flow.PendingSpace, style.Space(FoEdge.Before));
         AddId(item, flow, false);
+        foreach (FoElement marker in item.Fo("marker"))
+        {
+            Marker(marker, flow);
+        }
+
         FoElement? labelElement = item.FirstFo("list-item-label");
         FoElement? bodyElement = item.FirstFo("list-item-body");
 

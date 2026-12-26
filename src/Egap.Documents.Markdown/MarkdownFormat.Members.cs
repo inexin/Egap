@@ -90,8 +90,28 @@ public static partial class MarkdownFormat
         string root = Path.GetFullPath(folder);
         return new MarkdownLoadOptions
         {
-            ImageResolver = link => Uri.TryCreate(link, UriKind.Absolute, out Uri? absolute) && !absolute.IsFile ? null
-                : PdfConvert.ReadInside(root, Uri.UnescapeDataString(absolute?.LocalPath ?? link)) is { } bytes ? new ImageData(bytes, ImageData.GuessContentType(bytes)) : null,
+            ImageResolver = link => ReadImage(root, link) is { } bytes ? new ImageData(bytes, ImageData.GuessContentType(bytes)) : null,
         };
+    }
+
+    /// <summary>
+    /// The file a picture's link names inside <paramref name="root"/>: as written, else without a relative link's query and
+    /// fragment ("a.png?raw=true"), as it is found on a web site.
+    /// </summary>
+    private static byte[]? ReadImage(string root, string link)
+    {
+        bool isAbsolute = Uri.TryCreate(link, UriKind.Absolute, out Uri? absolute);
+        if (isAbsolute && !absolute!.IsFile)
+        {
+            return null;
+        }
+
+        if (PdfConvert.ReadInside(root, Uri.UnescapeDataString(absolute?.LocalPath ?? link)) is { } bytes)
+        {
+            return bytes;
+        }
+
+        int cut = isAbsolute ? -1 : link.AsSpan().IndexOfAny('?', '#');
+        return cut > 0 ? PdfConvert.ReadInside(root, Uri.UnescapeDataString(link[..cut])) : null;
     }
 }

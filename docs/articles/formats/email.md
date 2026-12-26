@@ -60,7 +60,8 @@ foreach (EmailAttachment attachment in mail.Attachments)
 
 The body is the part a mail program shows. Of a `multipart/alternative`, that is the richest alternative it can show, the
 last of HTML, plain text and enriched text; a `multipart/related` part's root, with the pictures it links to by `cid:` URL
-or by `Content-Location`; and the first such body of a `multipart/mixed`, the other parts being attachments. A text part
+or by `Content-Location`; and the first such body of a `multipart/mixed`, the other parts being attachments. A text part of
+a `multipart/alternative` may be the body though it has a file name, unless it says it is an attachment. A text part
 whose charset is missing is read as UTF-8 when it is valid UTF-8, then by an HTML body's own `<meta charset>`, and else as
 Windows-1252. A part that says `iso-8859-1` or `us-ascii` is read as Windows-1252, and a byte order mark wins over the
 charset.
@@ -134,13 +135,14 @@ foreach (ConversionWarning warning in warnings)
 | --- | --- |
 | PDF | Its pages, each the size of the page it fits on; in a PDF as the pages themselves (their text stays text), elsewhere as pictures |
 | Picture (any format Egami reads) | The picture, scaled down to fit the page |
-| Word, ODF text, RTF, HTML, Markdown, plain text | The document's own content |
+| Word, ODF text, RTF, HTML, Markdown, plain text | The document's own content, in its own styles |
 | CSV or tab-separated text | A table |
 | Attached message (EML or MSG) | The message, header block and all, with its own attachments in turn |
 
 An attachment Egap does not read, or one that fails to read, stays in the Attachments row and gets a
-`ConversionWarningKind.AttachmentNotShown` warning. Attached messages are drawn at most eight deep, a PDF attachment's
-pages at most 2,000, and every attachment counts toward `Limits`. An attached message's whole bytes count toward
+`ConversionWarningKind.AttachmentNotShown` warning. Attached messages are drawn at most eight deep, the pages of all PDF
+attachments, attached messages' included, at most 2,000, and every attachment counts toward `Limits`. A text attachment
+is read in the encoding its byte order mark or charset names, else as UTF-8 when it is valid UTF-8, else as Windows-1252. An attached message's whole bytes count toward
 `MaxTotalSize` when the message is read, though `EmailAttachment.Data` writes them only when first asked for.
 
 `EmailAttachmentOptions.Embed` puts each attachment on `Document.Attachments`, which PDF export embeds as file

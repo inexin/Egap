@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 
 using Egami.Barcodes;
 using Egami.Drawing;
@@ -52,6 +53,11 @@ internal static partial class Stamper
                 throw new InvalidOperationException("A PDF/A document needs embedded fonts: give the stamp a Font.");
             }
 
+            if (part == 1 && stamp.Layer is not null)
+            {
+                throw new InvalidOperationException("PDF/A-1 does not allow layers: leave out the stamp's Layer.");
+            }
+
             if (part == 1 && stamp.Opacity < 1)
             {
                 throw new InvalidOperationException("PDF/A-1 does not allow transparency: give the stamp an opacity of 1.");
@@ -85,6 +91,23 @@ internal static partial class Stamper
         string title = document.Metadata.Title ?? string.Empty;
         string file = document.FileName ?? string.Empty;
         DateTimeOffset now = document.Clock.GetLocalNow();
+
+        // Text without a font of the caller's is encoded for every page before any is stamped, so a character that cannot be
+        // written leaves the document, and the Bates sequence, as they were.
+        Queue<byte[]>? encoded = stamp.Kind == PdfStampKind.Text && stamp.Font is null ? [] : null;
+        if (encoded is not null)
+        {
+            long number = stamp.Sequence?.Next ?? 0;
+            for (int index = 0; index < count; index++)
+            {
+                if (chosen is null || chosen.Contains(index + 1))
+                {
+                    encoded.Enqueue(Encode(Fill(stamp.Template!, index, count, document, title, file, now, stamp.Sequence?.Format(number), culture)));
+                    number += stamp.Sequence?.Step ?? 0;
+                }
+            }
+        }
+
         for (int index = 0; index < count; index++)
         {
             if (chosen is not null && !chosen.Contains(index + 1))
@@ -102,8 +125,7 @@ internal static partial class Stamper
             double width, height;
             if (stamp.Kind == PdfStampKind.Text && stamp.Font is null)
             {
-                string text = Fill(stamp.Template!, index, count, document, title, file, now, bates, culture);
-                byte[] codes = WinAnsiEncoding.TryEncode(text) ?? WinAnsiEncoding.TryEncode(new string([.. text.Select(c => WinAnsiEncoding.Encode(c) is null ? '?' : c)]))!;
+                byte[] codes = encoded!.Dequeue();
                 width = Standard14Font.Get("Helvetica")!.Measure(codes, stamp.FontSize);
                 height = (HelveticaAscent + HelveticaDescent) * stamp.FontSize;
                 helvetica ??= Helvetica(document);
@@ -155,7 +177,7 @@ internal static partial class Stamper
 
             if (stamp.Layer is string name)
             {
-                layer ??= Layer(document, name);
+                layer ??= Layer(document, name, part > 1);
             }
 
             PdfContentWriter content = new();
@@ -293,6 +315,19 @@ internal static partial class Stamper
         });
     }
 
+    /// <summary>The text's WinAnsi codes, or an error naming the characters it has none for.</summary>
+    private static byte[] Encode(string text)
+    {
+        if (WinAnsiEncoding.TryEncode(text) is byte[] codes)
+        {
+            return codes;
+        }
+
+        IEnumerable<string> missing = text.EnumerateRunes().Where(r => !r.IsBmp || WinAnsiEncoding.Encode((char)r.Value) is null).Distinct().Take(10)
+            .Select(r => Rune.IsControl(r) ? $"U+{r.Value:X4}" : $"U+{r.Value:X4} ({r})");
+        throw new InvalidOperationException($"Helvetica, which draws a text stamp without a Font, has no {string.Join(", ", missing)}: give the stamp a Font.");
+    }
+
     private static PdfReference Helvetica(PdfDocument document)
     {
         return document.WrittenResources.ForValue(("StampFont", "Helvetica"), () => document.Objects.Add(new PdfDictionary
@@ -378,7 +413,7 @@ internal static partial class Stamper
     }
 
     /// <summary>The optional content group of that name, made and listed (shown, in the viewer's layer list) when there is none.</summary>
-    private static PdfReference Layer(PdfDocument document, string name)
+    private static PdfReference Layer(PdfDocument document, string name, bool nameConfiguration)
     {
         PdfDictionary catalog = document.Catalog;
         if (catalog.Get<PdfDictionary>("OCProperties") is not PdfDictionary properties)
@@ -391,6 +426,17 @@ internal static partial class Stamper
             properties["OCGs"] = groups = [];
         }
 
+        if (properties.Get<PdfDictionary>("D") is not PdfDictionary defaults)
+        {
+            properties["D"] = defaults = [];
+        }
+
+        // PDF/A-2 and later need every optional content configuration named.
+        if (nameConfiguration && defaults.Get("Name") is null)
+        {
+            defaults["Name"] = PdfString.FromText("Default");
+        }
+
         foreach (PdfObject item in groups)
         {
             if (item is PdfReference existing && existing.Resolve() is PdfDictionary group && group.GetText("Name") == name)
@@ -401,11 +447,6 @@ internal static partial class Stamper
 
         PdfReference made = document.Objects.Add(new PdfDictionary { ["Type"] = PdfName.Get("OCG"), ["Name"] = PdfString.FromText(name) });
         groups.Add(made);
-        if (properties.Get<PdfDictionary>("D") is not PdfDictionary defaults)
-        {
-            properties["D"] = defaults = [];
-        }
-
         if (defaults.Get<PdfArray>("Order") is not PdfArray order)
         {
             defaults["Order"] = order = [];

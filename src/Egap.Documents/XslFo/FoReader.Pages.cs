@@ -317,7 +317,8 @@ internal sealed partial class FoReader
             return null;
         }
 
-        PageGeometry? first = null, odd = null, even = null, last = null, blankPage = null;
+        PageGeometry? first = null, odd = null, even = null, last = null, only = null, blankPage = null;
+        List<(PageGeometry Page, bool Repeats)> references = [];
         bool firstPage = true;
         foreach (FoElement part in master.Elements)
         {
@@ -330,17 +331,9 @@ internal sealed partial class FoReader
                         {
                             first = geometry;
                             firstPage = false;
-                            if (part.Is("repeatable-page-master-reference") && part.Attribute("maximum-repeats")?.Trim() != "1")
-                            {
-                                odd ??= geometry;
-                                even ??= geometry;
-                            }
                         }
-                        else
-                        {
-                            odd ??= geometry;
-                            even ??= geometry;
-                        }
+
+                        references.Add((geometry, part.Is("repeatable-page-master-reference") && part.Attribute("maximum-repeats")?.Trim() != "1"));
                     }
 
                     break;
@@ -363,13 +356,14 @@ internal sealed partial class FoReader
                             continue;
                         }
 
-                        if (position is "last" or "only")
+                        if (position == "only")
                         {
-                            if (position == "only")
-                            {
-                                Warn(ConversionWarningKind.LayoutApproximated, "Page masters for a sequence's only page, used for its last page");
-                            }
+                            only ??= alternative;
+                            continue;
+                        }
 
+                        if (position == "last")
+                        {
                             last ??= alternative;
                             continue;
                         }
@@ -400,6 +394,30 @@ internal sealed partial class FoReader
                     break;
             }
 
+        }
+
+        // The masters referred to one after another: the first is the first page's, the last that repeats takes the pages
+        // after it. The model has no page for one between them.
+        if (references.Count > 0)
+        {
+            int repeating = references.FindLastIndex(r => r.Repeats);
+            PageGeometry? rest = repeating >= 0 ? references[repeating].Page : references.Count > 1 ? references[^1].Page : null;
+            if (references.Exists(r => !ReferenceEquals(r.Page, references[0].Page) && !ReferenceEquals(r.Page, rest)))
+            {
+                Warn(ConversionWarningKind.PageLayoutDropped, "Page masters of a sequence past its first and repeating ones, left out");
+            }
+
+            odd ??= rest;
+            even ??= rest;
+        }
+
+        // A master for a sequence's only page stands for the last page only where no other is named for that.
+        if (only is not null)
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, last is null
+                ? "Page masters for a sequence's only page, used for its last page"
+                : "Page masters for a sequence's only page, left out for the one for its last page");
+            last ??= only;
         }
 
         PageGeometry? any = first ?? odd ?? even;
@@ -468,6 +486,8 @@ internal sealed partial class FoReader
         section.PageTurn = page.Turn;
         PageSetup setup = section.PageSetup;
         ApplyGeometry(setup, laterColumns is null ? page : masters.First);
+        setup.HeaderDistance = page.MarginTop;
+        setup.FooterDistance = page.MarginBottom;
         FoStyle style = StyleOf(sequence, parentStyle, page.ColumnWidth);
         switch (sequence.Attribute("initial-page-number")?.Trim())
         {
@@ -531,24 +551,33 @@ internal sealed partial class FoReader
         markersRetrieved = 0;
         sectionGeometry = page;
         currentSection = section;
-        FoElement? flow = sequence.FirstFo("flow");
-        if (flow is not null)
+        List<FoElement> flows = [.. sequence.Fo("flow")];
+        FoElement? flow = flows.Count > 0 ? flows[0] : null;
+        foreach (FoElement each in flows)
         {
-            CollectMarkers(flow, 0);
+            CollectMarkers(each, 0);
+        }
+
+        if (flows.Count > 1)
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "More than one flow in a page sequence, read one after another into the body");
         }
 
         // Static content comes first, so sections the flow starts copy the header and footer distances it sets.
+        List<(HeaderFooter Story, double Distance)> distances = [];
         foreach (FoElement child in sequence.Elements)
         {
             if (child.Is("static-content"))
             {
-                StaticContent(child, style, section, masters);
+                StaticContent(child, style, section, masters, distances);
             }
             else if (!(child.IsFo && child.LocalName is "flow" or "title" or "static-content"))
             {
                 UnknownElement(child);
             }
         }
+
+        PlaceAt(section, distances);
 
         // A sequence without content in a region shows none there, not the region of the sequence before it.
         bool differentFirst = !ReferenceEquals(masters.First, masters.Odd) && (masters.First.BeforeName != page.BeforeName || masters.First.AfterName != page.AfterName
@@ -601,6 +630,14 @@ internal sealed partial class FoReader
             Content(flow, flowStyle, body, null);
             Finish(body);
             MarkIfCited(flow, body);
+            foreach (FoElement next in flows.Skip(1))
+            {
+                AddId(next, body, false);
+                Content(next, StyleOf(next, style, body.Width), body, null);
+                Finish(body);
+                MarkIfCited(next, body);
+            }
+
             MarkIfCited(sequence, body);
         }
         else
@@ -651,6 +688,27 @@ internal sealed partial class FoReader
     /// A page setup from a page master. The body's margins are the page's and the region-body's together, given as exact
     /// (negative) margins so a header or footer taller than its region overlaps the body, as in XSL, instead of pushing it.
     /// </summary>
+    /// <summary>
+    /// The page a section that leaves the first page's columns takes: the size and margins of the master for the odd pages,
+    /// and its column width for the flow.
+    /// </summary>
+    private void TakeLaterGeometry(Section section, Flow flow)
+    {
+        if (sectionGeometry is not { } page)
+        {
+            return;
+        }
+
+        PageSetup setup = section.PageSetup;
+        int? columns = setup.ColumnCount;
+        double? spacing = setup.ColumnSpacing, header = setup.HeaderDistance, footer = setup.FooterDistance;
+        bool? equal = setup.EqualColumnWidths;
+        ApplyGeometry(setup, page);
+        (setup.ColumnCount, setup.ColumnSpacing, setup.EqualColumnWidths) = (columns, spacing, equal);
+        (setup.HeaderDistance, setup.FooterDistance) = (header, footer);
+        flow.Width = page.ColumnWidth;
+    }
+
     private static void ApplyGeometry(PageSetup setup, PageGeometry page)
     {
         setup.PageWidth = page.Width;
@@ -675,7 +733,7 @@ internal sealed partial class FoReader
     /// the footer, for the first, odd and even pages as the masters have them; the regions at the start and end become margin
     /// boxes in the middle of the left and right margins.
     /// </summary>
-    private void StaticContent(FoElement content, FoStyle sequenceStyle, Section section, Masters masters)
+    private void StaticContent(FoElement content, FoStyle sequenceStyle, Section section, Masters masters, List<(HeaderFooter Story, double Distance)> distances)
     {
         string flowName = content.Attribute("flow-name")?.Trim() ?? "";
         if (flowName == "xsl-footnote-separator" && section.NoteSeparator is { } separator)
@@ -760,19 +818,22 @@ internal sealed partial class FoReader
             string? align = header ? page.BeforeAlign : page.AfterAlign;
             double extent = header ? page.BeforeExtent : page.AfterExtent;
             double estimate = EstimateHeight(story);
+            double distance = header ? page.MarginTop : page.MarginBottom;
             if (header && align is "after" or "center" && extent > estimate)
             {
-                section.PageSetup.HeaderDistance = page.MarginTop + ((extent - estimate) * (align == "center" ? 0.5 : 1));
+                distance += (extent - estimate) * (align == "center" ? 0.5 : 1);
             }
             else if (!header && align is not ("after" or "center") && extent > estimate)
             {
                 // The footer's text starts at the top of its region: the model sets footers on their bottom edge.
-                section.PageSetup.FooterDistance = page.MarginBottom + extent - estimate;
+                distance += extent - estimate;
             }
             else if (!header && align == "center" && extent > estimate)
             {
-                section.PageSetup.FooterDistance = page.MarginBottom + ((extent - estimate) / 2);
+                distance += (extent - estimate) / 2;
             }
+
+            distances.Add((story, distance));
         }
 
         // The side regions run down the content rectangle's edges, between the regions before and after that take the
@@ -799,6 +860,51 @@ internal sealed partial class FoReader
         if (targets.Count == 0 && !margin && flowName is not ("xsl-footnote-separator" or "xsl-before-float-separator"))
         {
             Warn(ConversionWarningKind.PageLayoutDropped, "Static content for regions the page masters do not have");
+        }
+    }
+
+    /// <summary>
+    /// A section has one header distance and one footer distance: the odd pages'. The headers and footers of other masters
+    /// that stand further in than that take the difference as space; those that stand nearer the edge cannot.
+    /// </summary>
+    private void PlaceAt(Section section, List<(HeaderFooter Story, double Distance)> distances)
+    {
+        foreach ((HeaderFooter story, double distance) in distances)
+        {
+            if (story.Kind == HeaderFooterKind.HeaderPrimary)
+            {
+                section.PageSetup.HeaderDistance = distance;
+            }
+            else if (story.Kind == HeaderFooterKind.FooterPrimary)
+            {
+                section.PageSetup.FooterDistance = distance;
+            }
+        }
+
+        foreach ((HeaderFooter story, double distance) in distances)
+        {
+            if (story.Kind is HeaderFooterKind.HeaderPrimary or HeaderFooterKind.FooterPrimary)
+            {
+                continue;
+            }
+
+            bool header = story.IsHeader;
+            double further = distance - ((header ? section.PageSetup.HeaderDistance : section.PageSetup.FooterDistance) ?? 0);
+            if (further > 0.5 && story.Blocks.Count > 0 && (header ? story.Blocks[0] : story.Blocks[^1]) is Paragraph edge)
+            {
+                if (header)
+                {
+                    edge.Format.SpaceBefore = (edge.Format.SpaceBefore ?? 0) + further;
+                }
+                else
+                {
+                    edge.Format.SpaceAfter = (edge.Format.SpaceAfter ?? 0) + further;
+                }
+            }
+            else if (Math.Abs(further) > 0.5)
+            {
+                Warn(ConversionWarningKind.LayoutApproximated, "Headers and footers of other masters at other distances from the page's edge, placed at the odd pages'");
+            }
         }
     }
 
@@ -831,6 +937,67 @@ internal sealed partial class FoReader
     /// its own header on even pages too, so a section with one master for all pages gets copies of its odd ones.
     /// </summary>
     private void FinishHeaders()
+    {
+        FinishEvenHeaders();
+        FinishBlankHeaders();
+    }
+
+    /// <summary>
+    /// A section without its own header for blank pages takes the one of a section before it. A page sequence that names no
+    /// master for blank pages shows its own on them instead.
+    /// </summary>
+    private void FinishBlankHeaders()
+    {
+        bool earlier = false;
+        int scope = 0;
+        foreach (Section section in document.Sections)
+        {
+            bool own = section.HeadersFooters[HeaderFooterKind.HeaderBlank] is not null || section.HeadersFooters[HeaderFooterKind.FooterBlank] is not null;
+            bool first = section.MarkerScope != scope;
+            scope = section.MarkerScope;
+            if (own)
+            {
+                earlier = true;
+                continue;
+            }
+
+            // The sections a sequence starts after its first inherit from it.
+            if (!earlier || !first)
+            {
+                continue;
+            }
+
+            // A page that makes a count even, or a sequence start on an odd page, is an even one.
+            bool odd = section.PageSetup.ForcePageCount is ForcedPageCount.Odd or ForcedPageCount.EndOnOdd;
+            foreach ((HeaderFooterKind primary, HeaderFooterKind even, HeaderFooterKind blank) in (ReadOnlySpan<(HeaderFooterKind, HeaderFooterKind, HeaderFooterKind)>)
+                [(HeaderFooterKind.HeaderPrimary, HeaderFooterKind.HeaderEven, HeaderFooterKind.HeaderBlank), (HeaderFooterKind.FooterPrimary, HeaderFooterKind.FooterEven, HeaderFooterKind.FooterBlank)])
+            {
+                if ((odd ? null : section.HeadersFooters[even]) is { } story)
+                {
+                    CopyStory(story, section.HeadersFooters.GetOrAdd(blank));
+                }
+                else if (section.HeadersFooters[primary] is { } plain)
+                {
+                    CopyStory(plain, section.HeadersFooters.GetOrAdd(blank));
+                }
+            }
+        }
+    }
+
+    private static void CopyStory(HeaderFooter source, HeaderFooter target)
+    {
+        foreach (Block block in source.Blocks)
+        {
+            target.Blocks.Add((Block)block.Clone());
+        }
+
+        if (target.Blocks.Count == 0)
+        {
+            target.AddParagraph();
+        }
+    }
+
+    private void FinishEvenHeaders()
     {
         if (evenOddSections.Count == 0)
         {

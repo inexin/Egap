@@ -151,7 +151,9 @@ internal sealed partial class FoReader
         double width = flow.Width;
         FoValue? optimum = style.Component("leader-length", "optimum") is [{ IsNumeric: true } o, ..] ? o : null;
         FoValue? maximum = style.Component("leader-length", "maximum") is [{ IsNumeric: true } m, ..] ? m : null;
-        bool fills = frame.Style.Keyword("text-align-last") == "justify" || optimum is { Percent: >= 100 } || (optimum?.Resolve(width) ?? 0) >= width - frame.Style.StartIndent - frame.Style.EndIndent;
+        // A justified last line stretches only a leader that may grow past its optimum (leader-length.maximum, 100% at first).
+        bool elastic = maximum is not { } longest || longest.Resolve(width) > (optimum?.Resolve(width) ?? 12);
+        bool fills = (elastic && frame.Style.Keyword("text-align-last") == "justify") || optimum is { Percent: >= 100 } || (optimum?.Resolve(width) ?? 0) >= width - frame.Style.StartIndent - frame.Style.EndIndent;
         NodeCollection<Inline> target = Target(flow, frame, state.Link);
         if (fills)
         {
@@ -165,6 +167,12 @@ internal sealed partial class FoReader
             }
 
             paragraph.Format.TabStops = stops;
+            if (flow.FilledLine)
+            {
+                Warn(ConversionWarningKind.LayoutApproximated, "More than one filling leader on a line, each after the first taking a line of its own");
+            }
+
+            flow.FilledLine = true;
             if (content is not null)
             {
                 paragraph.LeaderContent = content;
@@ -231,7 +239,11 @@ internal sealed partial class FoReader
             return;
         }
 
-        ImageData image = new(bytes, type);
+        if (!images.TryGetValue(bytes, out ImageData? image))
+        {
+            images[bytes] = image = new ImageData(bytes, type);
+        }
+
         AddPicture(image, Intrinsic(image), style, flow, frame, state);
     }
 
@@ -383,6 +395,45 @@ internal sealed partial class FoReader
             return null;
         }
 
+        // Each address is read once: the same bytes, and the same picture, stand everywhere it is named.
+        bool data = address.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
+        string key = data ? address : Resolve(address)?.AbsoluteUri ?? address;
+        if (!resources.TryGetValue(key, out byte[]? bytes))
+        {
+            bytes = ReadResource(address);
+            if (bytes is { LongLength: var length })
+            {
+                if (length > options.Limits.MaxPartSize)
+                {
+                    throw new DocumentLimitException($"A graphic is {length} bytes, more than the limit of {options.Limits.MaxPartSize}.");
+                }
+
+                if (length > options.Limits.MaxTotalSize - resourceBytes)
+                {
+                    throw new DocumentLimitException($"The graphics come to more than the limit of {options.Limits.MaxTotalSize} bytes.");
+                }
+
+                resourceBytes += length;
+            }
+
+            resources[key] = bytes;
+        }
+
+        if (bytes is null || bytes.Length == 0)
+        {
+            Warn(ConversionWarningKind.ResourceNotLoaded, "Graphics no resolver gave");
+            return null;
+        }
+
+        return bytes;
+    }
+
+    private readonly Dictionary<string, byte[]?> resources = new(StringComparer.Ordinal);
+    private readonly Dictionary<byte[], ImageData> images = new(ReferenceEqualityComparer.Instance);
+    private long resourceBytes;
+
+    private byte[]? ReadResource(string address)
+    {
         byte[]? bytes;
         if (address.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
@@ -402,17 +453,6 @@ internal sealed partial class FoReader
         else
         {
             bytes = null;
-        }
-
-        if (bytes is null || bytes.Length == 0)
-        {
-            Warn(ConversionWarningKind.ResourceNotLoaded, "Graphics no resolver gave");
-            return null;
-        }
-
-        if (bytes.LongLength > options.Limits.MaxPartSize)
-        {
-            throw new DocumentLimitException($"A graphic is {bytes.LongLength} bytes, more than the limit of {options.Limits.MaxPartSize}.");
         }
 
         return bytes;
@@ -476,10 +516,20 @@ internal sealed partial class FoReader
         }
 
         string mark = citation is null ? "" : Collapse(citation.Text);
+        if (citation is not null)
+        {
+            AddId(citation, flow, true);
+        }
+
         Footnote note = new(document) { CustomMark = mark };
         Target(flow, frame, state.Link).Add(note);
         flow.LastRun = null;
         flow.AtLineStart = false;
+        if (citation is not null)
+        {
+            MarkIfCited(citation, flow);
+        }
+
         if (body is not null)
         {
             FoStyle bodyStyle = StyleOf(body, style, (flow.Section?.PageSetup is { } setup ? PageBodyWidth(setup) : flow.Width));
@@ -510,6 +560,7 @@ internal sealed partial class FoReader
 
         int left = mark.Length;
         List<Run> drop = [];
+        bool word = char.IsLetterOrDigit(mark[^1]);
         foreach (Inline inline in first.Inlines)
         {
             if (inline is BookmarkStart)
@@ -541,12 +592,19 @@ internal sealed partial class FoReader
 
                 if (text.StartsWith(want, StringComparison.Ordinal))
                 {
+                    // Only a label goes, not the start of a longer word or number.
+                    int taken = want.Length;
+                    if (word && !EndsLabel(text, ref taken))
+                    {
+                        return;
+                    }
+
                     foreach (Run gone in drop)
                     {
                         gone.Remove();
                     }
 
-                    run.Text = text[want.Length..].TrimStart(' ', ' ');
+                    run.Text = text[taken..].TrimStart(' ', ' ');
                     if (run.Text.Length == 0)
                     {
                         run.Remove();
@@ -557,6 +615,22 @@ internal sealed partial class FoReader
                 }
 
                 return;
+            }
+
+            // The mark's runs are all taken: what follows in the same place in the line may not go on the word.
+            if (word && drop.Count > 0 && run.Format.Position == drop[^1].Format.Position)
+            {
+                int taken = 0;
+                if (!EndsLabel(text, ref taken))
+                {
+                    return;
+                }
+
+                run.Text = text[taken..];
+                if (run.Text.Length == 0)
+                {
+                    run.Remove();
+                }
             }
 
             break;
@@ -570,6 +644,23 @@ internal sealed partial class FoReader
             }
 
             DropTab(first);
+        }
+
+        // Whether a label ends at text[taken]: at the end, at white space, or at punctuation a label takes with it.
+        static bool EndsLabel(string text, ref int taken)
+        {
+            if (taken >= text.Length || char.IsWhiteSpace(text[taken]))
+            {
+                return true;
+            }
+
+            if (text[taken] is '.' or ')' or ':' or ']' && (taken + 1 >= text.Length || char.IsWhiteSpace(text[taken + 1])))
+            {
+                taken++;
+                return true;
+            }
+
+            return false;
         }
 
         static void DropTab(Paragraph paragraph)
@@ -596,6 +687,7 @@ internal sealed partial class FoReader
     private void FloatElement(FoElement element, FoStyle parentStyle, Flow flow, Frame? frame, InlineState state, int depth)
     {
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
+        AddId(element, flow, frame is not null);
         string side = style.Keyword("float") ?? "none";
         if (side is "none" or "before" || flow.Static)
         {
@@ -640,6 +732,12 @@ internal sealed partial class FoReader
         {
             Flow scratch = new(new Body(document), flow.Width);
             Frame temporary = new(style, null);
+            foreach (FoElement holder in graphic.Path)
+            {
+                AddId(holder, flow, frame is not null);
+            }
+
+            AddId(graphic.Element, flow, frame is not null);
             Element(graphic.Element, graphic.Style(this, style, flow.Width), scratch, temporary, default, depth + 1);
             Picture? picture = scratch.Container.Descendants<Picture>().FirstOrDefault();
             if (picture is null)
@@ -694,7 +792,9 @@ internal sealed partial class FoReader
             }
 
             FoElement only = children[0];
-            if (only.IsFo && only.LocalName is "external-graphic" or "instream-foreign-object")
+            // Only a picture floats as one: MathML becomes an equation, which a text box holds.
+            if (only.IsFo && (only.LocalName == "external-graphic" || (only.LocalName == "instream-foreign-object"
+                && only.Elements.FirstOrDefault() is { NamespaceUri: "http://www.w3.org/2000/svg", LocalName: "svg" })))
             {
                 return new GraphicPath(only, path);
             }
@@ -921,6 +1021,28 @@ internal sealed partial class FoReader
             // Block content: its first paragraph holds the field; the text of the rest shows in it.
             int before = flow.Container.Blocks.Count;
             Expand(marker!, style, flow, frame, state, depth);
+            if (flow.Container.Blocks.Count > before)
+            {
+                Block opening = flow.Container.Blocks[before];
+                if (opening is not Paragraph)
+                {
+                    Warn(ConversionWarningKind.LayoutApproximated, "Markers that start with a table, a list or a box, shown as their first paragraph");
+                    Paragraph? inner = opening.Descendants<Paragraph>().FirstOrDefault();
+                    inner?.Remove();
+                    while (flow.Container.Blocks.Count > before)
+                    {
+                        flow.Container.Blocks.RemoveAt(flow.Container.Blocks.Count - 1);
+                    }
+
+                    flow.Current = null;
+                    flow.Target = null;
+                    if (inner is not null)
+                    {
+                        flow.Container.Blocks.Add(inner);
+                    }
+                }
+            }
+
             if (flow.Container.Blocks.Count > before && flow.Container.Blocks[before] is Paragraph paragraph)
             {
                 RunFormat format = paragraph.Inlines.OfType<Run>().FirstOrDefault()?.Format is { } first ? first : RunFormatOf(style);

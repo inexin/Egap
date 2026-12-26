@@ -23,10 +23,11 @@ internal static class EmailDocument
     private const string HeaderFont = "Calibri";
 
     public static Document Build(EmailMessage message, EmailLoadOptions options, out IReadOnlyList<ConversionWarning> warnings) =>
-        Build(message, options, 0, out warnings);
+        Build(message, options, 0, new AttachmentPages.Budget(), out warnings);
 
     /// <summary>The document of a message drawn <paramref name="depth"/> attached messages deep (0 for the message itself).</summary>
-    public static Document Build(EmailMessage message, EmailLoadOptions options, int depth, out IReadOnlyList<ConversionWarning> warnings)
+    public static Document Build(EmailMessage message, EmailLoadOptions options, int depth, AttachmentPages.Budget budget,
+        out IReadOnlyList<ConversionWarning> warnings)
     {
         Document document = Body(message, options, out IReadOnlyList<ConversionWarning> bodyWarnings);
         document.Properties.Title = message.Subject;
@@ -66,7 +67,7 @@ internal static class EmailDocument
 
         if (options.Attachments.HasFlag(EmailAttachmentOptions.Draw))
         {
-            AttachmentPages.Draw(document, message, options, depth, collected);
+            AttachmentPages.Draw(document, message, options, depth, budget, collected);
         }
 
         // The message's own attachments are embedded; an attached message's travel inside its file.

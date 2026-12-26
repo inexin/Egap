@@ -59,6 +59,71 @@ public sealed class TextOutlineTests
         Assert.Equal(0, page.ConvertTextToOutlines());
     }
 
+    [Fact]
+    public void TextInAFormWithoutResourcesBecomesOutlines()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference helvetica = pdf.Objects.Add(new PdfDictionary { ["Type"] = PdfName.Get("Font"), ["Subtype"] = PdfName.Get("Type1"), ["BaseFont"] = PdfName.Get("Helvetica") });
+        PdfStream form = new(new PdfDictionary { ["Type"] = PdfName.Get("XObject"), ["Subtype"] = PdfName.Get("Form"), ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(612), new PdfInteger(792) } });
+        form.SetDecodedBytes("BT /F1 12 Tf 72 700 Td (Hi) Tj ET"u8);
+        PdfPage page = pdf.Pages.AddBlank();
+        page.Resources = new PdfDictionary { ["Font"] = new PdfDictionary { ["F1"] = helvetica }, ["XObject"] = new PdfDictionary { ["Fm"] = pdf.Objects.Add(form) } };
+        page.SetContent(PdfContent.Parse("/Fm Do"u8));
+
+        Assert.Equal(2, page.ConvertTextToOutlines());
+        Assert.Empty(page.ExtractText().Trim());
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    public void InvisibleType3TextStaysInvisible(int mode)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = Type3Page(pdf, "[0 0 1000 1000]", $"BT {mode} Tr /T3 100 Tf 72 500 Td (A) Tj ET");
+
+        page.ConvertTextToOutlines();
+
+        Assert.DoesNotContain(page.GetContent(), o => o.Operator == "Do");
+    }
+
+    [Fact]
+    public void Type3GlyphsAreNotCutToATooSmallFontBox()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = Type3Page(pdf, "[0 0 1 1]", "BT /T3 100 Tf 72 500 Td (A) Tj ET");
+
+        page.ConvertTextToOutlines();
+
+        PdfStream form = Assert.IsType<PdfStream>(page.Resources!.Get<PdfDictionary>("XObject")!.Entries.Single().Value.Resolve());
+        PdfRectangle box = PdfRectangle.FromArray(form.Dictionary.Get<PdfArray>("BBox"))!.Value;
+        Assert.True(box.Right >= 1000 && box.Top >= 1000, box.ToString());
+    }
+
+    private static PdfPage Type3Page(PdfDocument pdf, string fontBox, string content)
+    {
+        PdfStream square = new(new PdfDictionary());
+        square.SetDecodedBytes("1000 0 d0 0 0 800 800 re f"u8);
+        double[] box = [.. fontBox.Trim('[', ']').Split(' ').Select(n => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture))];
+        PdfReference type3 = pdf.Objects.Add(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("Font"),
+            ["Subtype"] = PdfName.Get("Type3"),
+            ["FontBBox"] = new PdfArray([.. box.Select(v => (PdfObject)new PdfReal(v))]),
+            ["FontMatrix"] = new PdfArray { new PdfReal(0.001), new PdfInteger(0), new PdfInteger(0), new PdfReal(0.001), new PdfInteger(0), new PdfInteger(0) },
+            ["CharProcs"] = new PdfDictionary { ["sq"] = pdf.Objects.Add(square) },
+            ["Encoding"] = new PdfDictionary { ["Type"] = PdfName.Get("Encoding"), ["Differences"] = new PdfArray { new PdfInteger(65), PdfName.Get("sq") } },
+            ["FirstChar"] = new PdfInteger(65),
+            ["LastChar"] = new PdfInteger(65),
+            ["Widths"] = new PdfArray { new PdfInteger(1000) },
+            ["Resources"] = new PdfDictionary(),
+        });
+        PdfPage page = pdf.Pages.AddBlank();
+        page.Resources = new PdfDictionary { ["Font"] = new PdfDictionary { ["T3"] = type3 } };
+        page.SetContent(PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes(content)));
+        return page;
+    }
+
     /// <summary>
     /// Helvetica (a substitute) filled, stroked and both, red text in an embedded TrueType font inside a form, a Type 3 glyph,
     /// and text used as a clip for a blue fill.
