@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml.Linq;
 
 using Egap.Presentations.Pptx;
 
@@ -12,7 +13,7 @@ namespace Egap.Presentations.Odp;
 internal sealed class OdpPart(OdpReader reader, string partName, int scope)
 {
     private readonly Dictionary<string, string> images = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> links = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, XElement> links = new(StringComparer.Ordinal);
     private int nextRelationship = 1;
     private int nextId = 2;
 
@@ -61,20 +62,33 @@ internal sealed class OdpPart(OdpReader reader, string partName, int scope)
     }
 
     /// <summary>The equation of an embedded formula object (draw:object holding MathML), or null when it is not one.</summary>
-    public Egap.Documents.OfficeMath.MathNode? Formula(System.Xml.Linq.XElement embedded) => reader.Formula(embedded);
+    public Egap.Documents.OfficeMath.MathNode? Formula(XElement embedded) => reader.Formula(embedded);
 
-    /// <summary>The relationship id of an external hyperlink, adding it once.</summary>
-    public string Hyperlink(string url)
+    /// <summary>
+    /// A click's link (a:hlinkClick) to an address, its relationship added once: "#" and a page's name jumps to that
+    /// page's slide, anything else is an external address.
+    /// </summary>
+    public XElement Hyperlink(string url)
     {
-        if (links.TryGetValue(url, out string? id))
+        if (!links.TryGetValue(url, out XElement? link))
         {
-            return id;
+            string id = NewId();
+            string? slide = url.StartsWith('#') ? reader.SlideOfPage(url[1..]) : null;
+            link = new XElement(PptxNames.A + "hlinkClick", new XAttribute(PptxNames.R + "id", id));
+            if (slide is null)
+            {
+                reader.Package.AddRelationship(PartName, PptxNames.Office + "hyperlink", url, id, external: true);
+            }
+            else
+            {
+                reader.Package.AddRelationship(PartName, PptxNames.SlideRelationship, slide, id, external: false);
+                link.Add(new XAttribute("action", "ppaction://hlinksldjump"));
+            }
+
+            links[url] = link;
         }
 
-        id = NewId();
-        reader.Package.AddRelationship(PartName, PptxNames.Office + "hyperlink", url, id, external: true);
-        links[url] = id;
-        return id;
+        return new XElement(link);
     }
 
     private string NewId()

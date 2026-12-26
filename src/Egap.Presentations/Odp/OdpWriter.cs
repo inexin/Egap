@@ -5,6 +5,7 @@ using System.Xml;
 using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Documents.Docx;
 using Egap.Documents.Odf;
 using Egap.Presentations.Drawing;
 using Egap.Presentations.Pptx;
@@ -42,6 +43,9 @@ internal sealed partial class OdpWriter
     private readonly Dictionary<SlideLayout, string> layoutPages = [];
     private readonly SortedSet<string> fonts = new(StringComparer.Ordinal);
     private readonly SlideFonts slideFonts;
+    private readonly Dictionary<string, string> pageNames = new(StringComparer.Ordinal);
+    private readonly Dictionary<ImageData, (double Width, double Height)> naturalSizes = [];
+    private bool hidesShapes;
     private int nextId = 1;
 
     private OdpWriter(Presentation deck)
@@ -130,6 +134,7 @@ internal sealed partial class OdpWriter
             masterPages.Add(new XElement(StyleNs + "master-page", new XAttribute(StyleNs + "name", "Default"), new XAttribute(StyleNs + "page-layout-name", "PM1")));
         }
 
+        NamePages();
         XElement presentation = new(OfficeNs + "presentation");
         presentation.Add(Declarations());
         int number = 0;
@@ -140,6 +145,12 @@ internal sealed partial class OdpWriter
         }
 
         presentation.Add(Settings());
+        if (hidesShapes)
+        {
+            // Hidden shapes are on a layer that is not shown, declared before the master pages, as PowerPoint writes them.
+            masterPages.AddFirst(new XElement(DrawNs + "layer-set",
+                new XElement(DrawNs + "layer", new XAttribute(DrawNs + "name", HiddenLayer), new XAttribute(DrawNs + "display", "none"))));
+        }
 
         XElement content = new(OfficeNs + "document-content", Namespaces(), new XAttribute(OfficeNs + "version", "1.3"),
             FontFaces(),
@@ -154,6 +165,27 @@ internal sealed partial class OdpWriter
             new XElement(OfficeNs + "automatic-styles", pageLayout, notesLayout, masterStyles.Styles),
             masterPages);
         return (content, styles, Meta(), SettingsPart());
+    }
+
+    private const string HiddenLayer = "Invisible";
+
+    /// <summary>The draw:name of each slide's page: the slide's name, made unique, which links to the slide name.</summary>
+    private void NamePages()
+    {
+        HashSet<string> used = new(StringComparer.Ordinal);
+        int number = 0;
+        foreach (Slide slide in deck.Slides)
+        {
+            number++;
+            string name = slide.Name.Length > 0 ? slide.Name : "Slide" + number.ToString(CultureInfo.InvariantCulture);
+            string unique = name;
+            for (int again = 2; !used.Add(unique); again++)
+            {
+                unique = name + " " + again.ToString(CultureInfo.InvariantCulture);
+            }
+
+            pageNames[slide.PartName] = unique;
+        }
     }
 
     /// <summary>The namespace declarations every part of the file carries.</summary>
@@ -176,7 +208,11 @@ internal sealed partial class OdpWriter
         new(XNamespace.Xmlns + "smil", SmilNs.NamespaceName),
         new(XNamespace.Xmlns + "config", ConfigNs.NamespaceName),
         new(XNamespace.Xmlns + "loext", LoExtNs.NamespaceName),
+        new(XNamespace.Xmlns + "script", ScriptNs.NamespaceName),
+        new(XNamespace.Xmlns + "dom", "http://www.w3.org/2001/xml-events"),
     ];
+
+    private static readonly XNamespace ScriptNs = "urn:oasis:names:tc:opendocument:xmlns:script:1.0";
 
     private XElement FontFaces() => new(OfficeNs + "font-face-decls", fonts.Select(f => new XElement(StyleNs + "font-face",
         new XAttribute(StyleNs + "name", f), new XAttribute(SvgNs + "font-family", Quote(f)))));
@@ -412,12 +448,44 @@ internal sealed partial class OdpWriter
             meta.Add(new XElement(MetaNs + "user-defined", new XAttribute(MetaNs + "name", "Category"), category));
         }
 
+        meta.Add(CustomProperties(hasCategory: properties.Category is { Length: > 0 }));
+
         return new XElement(OfficeNs + "document-meta", Namespaces(), new XAttribute(OfficeNs + "version", "1.3"), meta);
 
         static XElement? Text(XName name, string? value) => string.IsNullOrEmpty(value) ? null : new XElement(name, value);
 
         static XElement? Date(XName name, DateTimeOffset? value) =>
             value is { } date ? new XElement(name, date.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture)) : null;
+    }
+
+    /// <summary>The custom properties as meta:user-defined (ODF 1.3 Part 3, 4.3.3), each with its value type.</summary>
+    private IEnumerable<XElement> CustomProperties(bool hasCategory)
+    {
+        if (deck.Package.Related("/", OpcRelationshipTypes.CustomProperties) is not { } part)
+        {
+            yield break;
+        }
+
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        foreach (XElement property in deck.Package.Xml(part).Root.Elements().Where(e => e.Name.LocalName == "property"))
+        {
+            if ((string?)property.Attribute("name") is not { Length: > 0 } name || !names.Add(name)
+                || (hasCategory && name.Equals("Category", StringComparison.OrdinalIgnoreCase))
+                || property.Elements().FirstOrDefault() is not { } value)
+            {
+                continue;
+            }
+
+            string? type = value.Name.LocalName switch
+            {
+                "r4" or "r8" or "i1" or "i2" or "i4" or "i8" or "int" or "ui1" or "ui2" or "ui4" or "ui8" or "uint" or "decimal" => "float",
+                "bool" => "boolean",
+                "filetime" or "date" => "date",
+                _ => null,
+            };
+            yield return new XElement(MetaNs + "user-defined", new XAttribute(MetaNs + "name", name),
+                type is null ? null : new XAttribute(MetaNs + "value-type", type), value.Value);
+        }
     }
 
     private static XElement SettingsPart() => new(OfficeNs + "document-settings", Namespaces(), new XAttribute(OfficeNs + "version", "1.3"),

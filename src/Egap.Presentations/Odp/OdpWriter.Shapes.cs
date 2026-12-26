@@ -6,7 +6,9 @@ using System.Xml.Linq;
 using Egami.Drawing;
 using Egami.Pixels;
 
+using Egap.Documents;
 using Egap.Documents.DrawingML;
+using Egap.Documents.Odf;
 using Egap.Presentations.Drawing;
 using Egap.Presentations.Pptx;
 
@@ -106,7 +108,7 @@ internal sealed partial class OdpWriter
         List<XElement> result = [];
         foreach (SlideShape shape in shapes)
         {
-            if (shape.Hidden || (filter == ShapeFilter.Decoration && shape.PlaceholderElement is not null))
+            if (filter == ShapeFilter.Decoration && shape.PlaceholderElement is not null)
             {
                 continue;
             }
@@ -121,11 +123,69 @@ internal sealed partial class OdpWriter
             };
             if (element is not null)
             {
+                if (shape.Hidden)
+                {
+                    element.SetAttributeValue(DrawNs + "layer", HiddenLayer);
+                    hidesShapes = true;
+                }
+
+                AddLink(element, shape);
                 result.Add(element);
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A shape's click link (a:hlinkClick on its properties) as office:event-listeners, as PowerPoint writes it: after a
+    /// frame's content, or after the title and description of another shape.
+    /// </summary>
+    private void AddLink(XElement element, SlideShape shape)
+    {
+        if (element.Name == DrawNs + "page-thumbnail" || LinkTarget(shape.Owner.PartName, shape.Properties?.Element(A + "hlinkClick")) is not { } href)
+        {
+            return;
+        }
+
+        XElement listeners = new(OfficeNs + "event-listeners", new XElement(PresentationNs + "event-listener",
+            new XAttribute(ScriptNs + "event-name", "dom:click"), new XAttribute(PresentationNs + "action", "show"),
+            new XAttribute(XLinkNs + "href", href), new XAttribute(XLinkNs + "type", "simple"), new XAttribute(XLinkNs + "show", "embed"), new XAttribute(XLinkNs + "actuate", "onRequest")));
+        if (element.Name == DrawNs + "frame")
+        {
+            if ((element.Element(SvgNs + "title") ?? element.Element(SvgNs + "desc")) is { } titles)
+            {
+                titles.AddBeforeSelf(listeners);
+            }
+            else
+            {
+                element.Add(listeners);
+            }
+        }
+        else if (element.Elements().LastOrDefault(e => e.Name.Namespace == SvgNs) is { } last)
+        {
+            last.AddAfterSelf(listeners);
+        }
+        else
+        {
+            element.AddFirst(listeners);
+        }
+    }
+
+    /// <summary>Where a link goes: its external address, or "#" and the page of the slide it jumps to; null otherwise.</summary>
+    private string? LinkTarget(string partName, XElement? link)
+    {
+        if ((string?)link?.Attribute(R + "id") is not { Length: > 0 } id || deck.Package.Relationship(partName, id) is not { } relationship)
+        {
+            return null;
+        }
+
+        if (relationship.External)
+        {
+            return relationship.Target;
+        }
+
+        return deck.Package.Target(partName, id) is { } target && pageNames.TryGetValue(target.Name, out string? page) ? "#" + page : null;
     }
 
     /// <summary>A group (<c>p:grpSp</c>) as draw:g, its children placed on the page.</summary>
@@ -517,7 +577,7 @@ internal sealed partial class OdpWriter
             return custom;
         }
 
-        if (blipFill?.Element(A + "srcRect") is { } crop && part is not null && Clip(crop, part.CurrentData) is { } clip)
+        if (blipFill?.Element(A + "srcRect") is { } crop && part is not null && Clip(crop, part) is { } clip)
         {
             graphic.Add(new XAttribute(FoNs + "clip", clip));
         }
@@ -557,9 +617,9 @@ internal sealed partial class OdpWriter
     }
 
     /// <summary>A picture's crop (<c>a:srcRect</c>, thousandths of a percent) as fo:clip: rect(top, right, bottom, left) on the picture at its own size.</summary>
-    private static string? Clip(XElement crop, byte[] data)
+    private string? Clip(XElement crop, PackagePart picture)
     {
-        (double width, double height) = Egap.Documents.ImageSize.Intrinsic(data);
+        (double width, double height) = OdfUnits.NaturalSize(new ImageData(picture.CurrentData, picture.ContentType), naturalSizes);
         if (width <= 0 || height <= 0)
         {
             return null;
@@ -666,6 +726,7 @@ internal sealed partial class OdpWriter
         {
             XElement paragraph = new(TextNs + "p");
             Characters(paragraph, line);
+            KeepLastSpace(paragraph);
             yield return paragraph;
         }
     }

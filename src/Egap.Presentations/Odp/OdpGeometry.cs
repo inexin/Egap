@@ -75,7 +75,7 @@ internal static class OdpGeometry
             return null;
         }
 
-        (double x, double y, double w, double h) = ViewBox(viewBox) ?? (0, 0, Math.Max(1, width), Math.Max(1, height));
+        (double x, double y, double w, double h) = OutlineBox(viewBox) ?? (0, 0, Math.Max(1, width), Math.Max(1, height));
         try
         {
             return Custom(Svg(data), x, y, w, h, null);
@@ -123,7 +123,7 @@ internal static class OdpGeometry
             return null;
         }
 
-        (double x, double y, double w, double h) = ViewBox(viewBox) ?? (0, 0, Math.Max(1, width), Math.Max(1, height));
+        (double x, double y, double w, double h) = OutlineBox(viewBox) ?? (0, 0, Math.Max(1, width), Math.Max(1, height));
         List<PathOp> ops = [new('M', [numbers[0], numbers[1]])];
         for (int i = 2; i + 1 < numbers.Length; i += 2)
         {
@@ -221,6 +221,18 @@ internal static class OdpGeometry
     {
         double[] numbers = [.. Numbers(value ?? "")];
         return numbers.Length == 4 && numbers[2] > 0 && numbers[3] > 0 ? (numbers[0], numbers[1], numbers[2], numbers[3]) : null;
+    }
+
+    /// <summary>
+    /// The viewBox of an outline, or null. A level or upright line's box has no height or width: that side counts as one,
+    /// so that the other keeps its scale.
+    /// </summary>
+    private static (double X, double Y, double Width, double Height)? OutlineBox(string? value)
+    {
+        double[] numbers = [.. Numbers(value ?? "")];
+        return numbers.Length == 4 && numbers[2] >= 0 && numbers[3] >= 0 && numbers[2] + numbers[3] > 0
+            ? (numbers[0], numbers[1], numbers[2] == 0 ? 1 : numbers[2], numbers[3] == 0 ? 1 : numbers[3])
+            : null;
     }
 
     private static long Scale(double value, double span, long size) => (long)Math.Round(value / span * size);
@@ -389,6 +401,26 @@ internal static class OdpGeometry
 
         bool HasNumber() => i < tokens.Count && !(tokens[i].Length == 1 && char.IsAsciiLetter(tokens[i][0]));
 
+        // An arc's flags are one digit each and need nothing after them (SVG 1.1, 8.3.9): "0110 10" is 0, 1 and 10 10.
+        bool Flag()
+        {
+            if (i < tokens.Count && tokens[i] is ['0' or '1', ..] token && (token.Length == 1 || token[1] != '.'))
+            {
+                if (token.Length == 1)
+                {
+                    i++;
+                }
+                else
+                {
+                    tokens[i] = token[1..];
+                }
+
+                return token[0] == '1';
+            }
+
+            return Next() != 0;
+        }
+
         while (i < tokens.Count)
         {
             if (ops.Count > 100_000)
@@ -481,9 +513,10 @@ internal static class OdpGeometry
 
                 case 'A':
                     {
-                        double rx = Math.Abs(Next()), ry = Math.Abs(Next()), rotation = Next(), large = Next(), sweep = Next();
+                        double rx = Math.Abs(Next()), ry = Math.Abs(Next()), rotation = Next();
+                        bool large = Flag(), sweep = Flag();
                         double x = ox + Next(), y = oy + Next();
-                        SvgArc(ops, cx, cy, rx, ry, rotation, large != 0, sweep != 0, x, y);
+                        SvgArc(ops, cx, cy, rx, ry, rotation, large, sweep, x, y);
                         cx = x;
                         cy = y;
                         break;
