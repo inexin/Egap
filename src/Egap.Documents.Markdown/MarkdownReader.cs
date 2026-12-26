@@ -72,8 +72,14 @@ internal sealed class MarkdownReader
     /// <summary>The task list mark the list paragraph made a check box for, which its text then leaves out.</summary>
     private TaskList? boxed;
 
-    /// <summary>Notes referred to only from other notes, which follow the note referring to them in the body.</summary>
-    private readonly Queue<MdFootnote> notesFromNotes = new();
+    /// <summary>
+    /// Notes referred to only from other notes, which follow the body's last note reference in their own order, so that the
+    /// document numbers them as the numbers inside notes say.
+    /// </summary>
+    private readonly PriorityQueue<MdFootnote, int> notesFromNotes = new();
+
+    /// <summary>The last note reference in the body.</summary>
+    private (NodeCollection<Inline> Inlines, Inline Node)? lastBodyNote;
 
     /// <summary>The notes referred to from the body, and those queued from notes; null when the file has no notes.</summary>
     private HashSet<MdFootnote>? placedNotes;
@@ -108,6 +114,7 @@ internal sealed class MarkdownReader
         Section section = document.AddSection();
         reader.AddBlocks(syntax, new Context(section.Body, 0, null, 0, null, []));
         reader.FlushRun();
+        reader.PlaceNotesFromNotes();
         return document;
     }
 
@@ -639,7 +646,7 @@ internal sealed class MarkdownReader
                     // note nothing else refers to follows the referring note in the body, so that its text is kept.
                     if (placedNotes?.Add(reference.Footnote) == true)
                     {
-                        notesFromNotes.Enqueue(reference.Footnote);
+                        notesFromNotes.Enqueue(reference.Footnote, reference.Footnote.Order);
                     }
 
                     AppendRun(target, reference.Footnote.Order.ToString(CultureInfo.InvariantCulture), With(format, f => f.VerticalPosition = VerticalTextPosition.Superscript), style);
@@ -692,6 +699,7 @@ internal sealed class MarkdownReader
             if (size > noteCopies)
             {
                 AppendRun(target, definition.Order.ToString(CultureInfo.InvariantCulture), new RunFormat { VerticalPosition = VerticalTextPosition.Superscript }, null);
+                NoteBodyReference(target);
                 return;
             }
 
@@ -714,19 +722,64 @@ internal sealed class MarkdownReader
 
         if (!again)
         {
-            noteSizes[definition] = note.Story.Descendants().Sum(n => 1L + (n is Run run ? run.Text.Length / 64 : n is Picture picture ? picture.Image.Bytes.Length / 1024 : 0));
+            noteSizes[definition] = note.Story.Descendants().Sum(n => 1L + CopyCost(n));
         }
 
         target.Add(note);
-        if (notesInProgress == 0 && notesFromNotes.Count > 0)
+        NoteBodyReference(target);
+    }
+
+    /// <summary>Remembers where the body refers to a note, when what was just added is in the body.</summary>
+    private void NoteBodyReference(NodeCollection<Inline> target)
+    {
+        if (notesInProgress == 0)
         {
-            // Adding one may queue more; the outermost call takes them all.
-            while (notesFromNotes.TryDequeue(out MdFootnote? next))
-            {
-                AddFootnote(target, next);
-            }
+            lastBodyNote = (target, target[^1]);
         }
     }
+
+    /// <summary>Adds the notes only notes refer to after the body's last note reference; adding one may queue more.</summary>
+    private void PlaceNotesFromNotes()
+    {
+        if (notesFromNotes.Count == 0 || lastBodyNote is not var (inlines, last))
+        {
+            return;
+        }
+
+        List<Inline> after = [];
+        while (inlines[^1] != last)
+        {
+            after.Add(inlines[^1]);
+            inlines.Remove(inlines[^1]);
+        }
+
+        while (notesFromNotes.TryDequeue(out MdFootnote? next, out _))
+        {
+            AddFootnote(inlines, next);
+        }
+
+        FlushRun();
+        for (int i = after.Count - 1; i >= 0; i--)
+        {
+            inlines.Add(after[i]);
+        }
+    }
+
+    /// <summary>
+    /// What a node of a note adds to the cost of each copy of it, for what it holds as text: run text, pictures, and the
+    /// markup, descriptions and addresses that a saved document repeats.
+    /// </summary>
+    private static long CopyCost(Node node) => node switch
+    {
+        Run run => run.Text.Length / 64,
+        Picture picture => (picture.Image.Bytes.Length / 1024)
+            + (((long)(picture.Description?.Length ?? 0) + (picture.Title?.Length ?? 0) + (picture.SourceUrl?.Length ?? 0)) / 64),
+        Island island => island.Markup.Length / 64,
+        BlockIsland block => block.Markup.Length / 64,
+        Hyperlink link => ((long)(link.Address?.Length ?? 0) + (link.Anchor?.Length ?? 0) + (link.Tooltip?.Length ?? 0)) / 64,
+        Paragraph paragraph => (paragraph.Extensions.Get<MarkdownExtension>(MarkdownExtension.Format)?.Info?.Length ?? 0) / 64,
+        _ => 0,
+    };
 
     /// <summary>The text of an image's description, as its alt attribute: markup dropped.</summary>
     internal static string PlainText(ContainerInline node)

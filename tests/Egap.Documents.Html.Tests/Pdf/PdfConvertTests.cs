@@ -78,6 +78,16 @@ public sealed class PdfConvertTests : IDisposable
     }
 
     [Fact]
+    public void ALinkToALocalPictureMayCarryAQuery()
+    {
+        File.WriteAllBytes(Path.Combine(folder, "in.png"), Png());
+
+        using PdfDocument pdf = PdfConvert.FromHtml("<img src='in.png?v=2'><img src='in.png#top'>", Isolated with { BaseDirectory = folder });
+
+        Assert.Equal(2, pdf.Pages[0].GetImages().Count);
+    }
+
+    [Fact]
     public void HtmlStampsDrawLaidOutHtmlAtTheAnchor()
     {
         using PdfDocument pdf = PdfDocument.Create();

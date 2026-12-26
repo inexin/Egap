@@ -131,6 +131,43 @@ public sealed class MessageContentTests
     }
 
     [Fact]
+    public void DrawnDocumentsKeepADefaultStyleTheMessageDoesNotHave()
+    {
+        Document source = new();
+        ParagraphStyle standard = source.Styles.AddParagraphStyle("Standard", "Standard");
+        standard.ParagraphFormat.Alignment = ParagraphAlignment.Justify;
+        source.Styles.SetDefault(standard);
+        source.AddSection().Body.AddParagraph("Letter text");
+
+        Document document = Load(Message(Part("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "a.docx", Docx(source))), out _);
+
+        Assert.Equal(ParagraphAlignment.Justify, Find(document, "Letter text").GetEffectiveFormat().Alignment);
+    }
+
+    [Fact]
+    public void DrawnDocumentsKeepStylesBasedOnAChangedStyle()
+    {
+        static byte[] Listed(double size, string text)
+        {
+            Document source = new();
+            // A base of the documents' own, which the message has no style like until the first is copied.
+            ParagraphStyle letter = source.Styles.AddParagraphStyle("Letter", "Letter");
+            letter.RunFormat.Size = size;
+            ParagraphStyle list = source.Styles.AddParagraphStyle("Listing", "Listing");
+            list.BasedOn = letter;
+            list.ParagraphFormat.LeftIndent = 36;
+            source.AddSection().Body.AddParagraph(text).Style = list;
+            return Docx(source);
+        }
+
+        const string Type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        Document document = Load(Message(Part(Type, "a.docx", Listed(20, "First")), Part(Type, "b.docx", Listed(30, "Second"))), out _);
+
+        Assert.Equal(20, Find(document, "First").Inlines.OfType<Run>().First().GetEffectiveFormat().Size);
+        Assert.Equal(30, Find(document, "Second").Inlines.OfType<Run>().First().GetEffectiveFormat().Size);
+    }
+
+    [Fact]
     public void PartsAreMatchedByContentIdAndLocation()
     {
         List<(string?, string?)> parts = [("a1", null), ("a11", null), ("with space", null), (null, "images/b.png"), ("absent", "nowhere.png")];
@@ -141,9 +178,48 @@ public sealed class MessageContentTests
 
         bool[] linked = LinkedParts.Find("<img src=\"CID:A11\"><img src=\"cid:with%20space\"><img src=\"IMAGES/B.PNG\">", parts, default);
 
-        // "cid:a1" is a part of "cid:a11", so both count, as when each is searched for on its own.
-        Assert.Equal([true, true, true, true, false], linked.Take(5));
+        // "cid:a1" is only the start of "cid:a11", which is another part.
+        Assert.Equal([false, true, true, true, false], linked.Take(5));
         Assert.DoesNotContain(true, linked.Skip(5));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(40)]
+    public void ANameInTextOrInsideALongerUrlIsNotALink(int others)
+    {
+        List<(string?, string?)> parts =
+        [
+            ("img1", null), ("img10", null), (null, "report.pdf"), (null, "a.png"), (null, "b.png"), (null, "c.png"), (null, "d.png"),
+            .. Enumerable.Range(0, others).Select(i => ((string?)$"other{i}", (string?)null)),
+        ];
+        string html = "<p>See report.pdf and report.pdf.</p><img src=\"cid:img10\"><img src = 'a.png'><img srcset=\"x.png 1x, b.png 2x\">"
+            + "<div style=\"background:url(&quot;./c.png&quot;)\"></div><p>d.png</p><img src=d.png>";
+
+        Assert.Equal([false, true, false, true, true, true, true], LinkedParts.Find(html, parts, default).Take(7));
+    }
+
+    [Fact]
+    public void AnAttachmentTheTextOnlyNamesIsListed()
+    {
+        EmailMessage message = Related("""
+            Content-Type: multipart/related; boundary="r"
+
+            --r
+            Content-Type: text/html
+
+            <p><a href="report.pdf">report.pdf</a></p>
+            --r
+            Content-Type: application/pdf
+            Content-Disposition: attachment; filename=report.pdf
+            Content-Location: report.pdf
+
+            %PDF-1.7
+            --r--
+            """);
+
+        Assert.Equal("report.pdf", Assert.Single(message.Attachments).FileName);
+        Assert.Empty(message.Resources);
     }
 
     [Fact]

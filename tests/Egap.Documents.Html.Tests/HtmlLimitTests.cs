@@ -188,4 +188,16 @@ public class HtmlLimitTests
         Assert.InRange(TableOf(document).Rows.Sum(r => r.Cells.Count), 1, 101_000);
         Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
     }
+
+    [Fact]
+    public void RowSpansAreLetGoWhenTheirCellsAreUsedUp()
+    {
+        // Each further row adds 1,000 cells, so the hundredth uses up the last of them exactly.
+        string html = "<table><tr><td>" + Repeat("<td rowspan=0>", 999) + Repeat("<tr>", 110) + "</table>";
+
+        Document document = HtmlFormat.Parse(html, out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Equal(101_000 + 10, TableOf(document).Rows.Sum(r => r.Cells.Count));
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped && w.Message.Contains("Row spans", StringComparison.Ordinal));
+    }
 }

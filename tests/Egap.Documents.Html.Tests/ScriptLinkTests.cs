@@ -106,6 +106,25 @@ public class ScriptLinkTests
         Assert.Empty(warnings);
     }
 
+    // HTML only: none of these is XML, as an EPUB chapter has to be.
+    [Theory]
+    [InlineData("<style><!--</style><a href=\"javascript:go()\">label</a>")]
+    [InlineData("<textarea><!--</textarea><a href=\"javascript:go()\">label</a>")]
+    [InlineData("<title><!--</title><a href=\"javascript:go()\">label</a>")]
+    [InlineData("<xmp><a title=\"</xmp><a href=javascript:go()>label</a>")]
+    [InlineData("<script><!--</script><a href=\"javascript:go()\">label</a>")]
+    [InlineData("<svg><style><a href=\"javascript:go()\">label</a></style></svg>")]
+    [InlineData("<a href=\"&#31;javascript:go()\">label</a>")]
+    [InlineData("<a href=\"&#30; &#1;javascript:go()\">label</a>")]
+    public void RawMarkupIsReadAsHtmlReadsItWhenScriptAddressesAreTakenOff(string markup)
+    {
+        string html = WithMarkup(markup).ToHtml(out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.DoesNotContain("go()", html, StringComparison.Ordinal);
+        Assert.Contains("label", html, StringComparison.Ordinal);
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.FormattingDropped);
+    }
+
     [Theory]
     [InlineData("<div><a href=\"javascript:go()\">label</a></div>")]
     [InlineData("<div><A HREF=jav&#x09;ascript&colon;go()>label</A></div>")]

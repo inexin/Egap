@@ -126,6 +126,13 @@ internal sealed class EpubContainer
         return Get(name) is { } bytes ? LoadXml(bytes, Limits) : null;
     }
 
+    /// <summary>
+    /// An element's text, its descendants' included, as <see cref="XElement.Value"/> gives it, but read in a loop, so that
+    /// how deep the elements nest does not matter.
+    /// </summary>
+    public static string Text(XElement element) =>
+        element.FirstNode is XText only && only.NextNode is null ? only.Value : string.Concat(element.DescendantNodes().OfType<XText>().Select(t => t.Value));
+
     /// <summary>XML read safely: DTDs ignored and never fetched, no external entities, a size cap.</summary>
     public static XDocument LoadXml(byte[] bytes, DocumentLimits limits)
     {

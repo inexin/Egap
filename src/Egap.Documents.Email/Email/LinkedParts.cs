@@ -2,8 +2,9 @@ namespace Egap.Documents.Email;
 
 /// <summary>
 /// Which of a message's parts its HTML links to, by cid: URL (RFC 2392) or by Content-Location (RFC 2557): those are the
-/// body's pictures, the others attachments. Many parts are looked for in one pass over the HTML, so the work does not grow
-/// with their number times the body's size.
+/// body's pictures, the others attachments. A URL counts only where it stands as one: a cid: URL ends there, and a location
+/// also starts where an address can, so a name in running text or inside a longer id is not a link. Many parts are looked for
+/// in one pass over the HTML, so the work does not grow with their number times the body's size.
 /// </summary>
 internal static class LinkedParts
 {
@@ -23,9 +24,8 @@ internal static class LinkedParts
             {
                 cancellation.ThrowIfCancellationRequested();
                 (string? id, string? location) = parts[i];
-                linked[i] = (id is not null && (html.Contains("cid:" + id, StringComparison.OrdinalIgnoreCase)
-                        || html.Contains("cid:" + Uri.EscapeDataString(id), StringComparison.OrdinalIgnoreCase)))
-                    || (location is not null && html.Contains(location, StringComparison.OrdinalIgnoreCase));
+                linked[i] = (id is not null && (Stands(html, "cid:" + id) || Stands(html, "cid:" + Uri.EscapeDataString(id))))
+                    || (location is not null && Stands(html, location));
             }
 
             return linked;
@@ -65,12 +65,53 @@ internal static class LinkedParts
         }
     }
 
+    /// <summary>Whether the HTML holds <paramref name="url"/> somewhere as a URL of its own.</summary>
+    private static bool Stands(string html, string url)
+    {
+        if (url.Length == 0)
+        {
+            return false;
+        }
+
+        bool cid = IsCid(url);
+        for (int at = html.IndexOf(url, StringComparison.OrdinalIgnoreCase); at >= 0; at = html.IndexOf(url, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            if (Ends(html, at + url.Length) && (cid || Starts(html, at)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsCid(string url) => url.StartsWith("cid:", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a URL can end before the character at <paramref name="at"/>.</summary>
+    private static bool Ends(string html, int at) => at >= html.Length || html[at] is '"' or '\'' or '<' or '>' or ')' or '&' or '#' or ';' or ',' or '\\'
+        || char.IsWhiteSpace(html[at]);
+
+    /// <summary>
+    /// Whether an address can start at <paramref name="at"/>: after a quote (or the entity for one), an equals sign, a
+    /// parenthesis, a comma of a srcset or the slash of a longer path.
+    /// </summary>
+    private static bool Starts(string html, int at)
+    {
+        int before = at - 1;
+        while (before >= 0 && char.IsWhiteSpace(html[before]))
+        {
+            before--;
+        }
+
+        return before >= 0 && (html[before] is '"' or '\'' or '=' or '(' or ',' or ';' || (html[before] == '/' && before == at - 1));
+    }
+
     /// <summary>Many strings looked for at once (Aho and Corasick's machine): a tree of their characters with links back.</summary>
     private sealed class Search
     {
         private readonly Dictionary<(int Node, char Next), int> edges = [];
         private readonly List<(int Parent, char Character, int Depth)> nodes = [(0, '\0', 0)];
-        private readonly Dictionary<int, List<int>> ends = [];
+        private readonly Dictionary<int, (bool Cid, List<int> Parts)> ends = [];
 
         public void Add(string text, int part)
         {
@@ -88,12 +129,12 @@ internal static class LinkedParts
                 node = next;
             }
 
-            if (!ends.TryGetValue(node, out List<int>? found))
+            if (!ends.TryGetValue(node, out (bool Cid, List<int> Parts) found))
             {
-                ends.Add(node, found = []);
+                ends.Add(node, found = (IsCid(text), []));
             }
 
-            found.Add(part);
+            found.Parts.Add(part);
         }
 
         public void Run(string text, bool[] linked, CancellationToken cancellation)
@@ -117,6 +158,10 @@ internal static class LinkedParts
 
             bool[] seen = new bool[nodes.Count];
             int state = 0;
+
+            // Occurrences that do not stand as URLs are looked at again where they recur; past this many such looks, which no
+            // real message comes near, an occurrence counts as it is, so the pass stays linear.
+            long looks = (16L * text.Length) + (1 << 20);
             for (int i = 0; i < text.Length; i++)
             {
                 if ((i & 0xFFFF) == 0)
@@ -126,17 +171,43 @@ internal static class LinkedParts
 
                 state = Step(fail, state, char.ToUpperInvariant(text[i]));
 
-                // Once a node is seen, so is every one its links lead to.
-                for (int node = state; node != 0 && !seen[node]; node = next[node])
+                if (!Ends(text, i + 1))
                 {
-                    seen[node] = true;
-                    if (ends.TryGetValue(node, out List<int>? parts))
+                    continue;
+                }
+
+                int last = 0;
+                for (int node = ends.ContainsKey(state) ? state : next[state]; node != 0;)
+                {
+                    int shorter = next[node];
+                    if (!seen[node])
                     {
-                        foreach (int part in parts)
+                        (bool cid, List<int> parts) = ends[node];
+                        if (cid || looks-- <= 0 || Starts(text, i + 1 - nodes[node].Depth))
                         {
-                            linked[part] = true;
+                            seen[node] = true;
+                            foreach (int part in parts)
+                            {
+                                linked[part] = true;
+                            }
                         }
                     }
+
+                    // A node that is done is left out of the links that led to it, so it is passed only once.
+                    if (!seen[node])
+                    {
+                        last = node;
+                    }
+                    else if (last != 0)
+                    {
+                        next[last] = shorter;
+                    }
+                    else if (node != state)
+                    {
+                        next[state] = shorter;
+                    }
+
+                    node = shorter;
                 }
             }
         }

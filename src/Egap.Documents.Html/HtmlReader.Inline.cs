@@ -586,7 +586,7 @@ internal sealed partial class HtmlReader
 
         for (HtmlStyle? at = style; at is not null; at = InlineParent(at))
         {
-            if (at.Keyword("display") is not ("block" or "list-item" or "table-cell") && (ReferenceEquals(at, style) || IsInline(at)) && at.Color("background-color") is { } background)
+            if (at.Keyword("display") is not ("block" or "list-item" or "table-cell") && (ReferenceEquals(at, style) || IsInline(at) || IsInlineBox(at)) && at.Color("background-color") is { } background)
             {
                 format.Shading = Shading.Solid(background);
                 break;
@@ -638,6 +638,9 @@ internal sealed partial class HtmlReader
     }
 
     private static bool IsInline(HtmlStyle style) => (style.Keyword("display") ?? "inline") is "inline" or "contents" or "ruby" or "ruby-text";
+
+    /// <summary>A box that sits in a line, whose background is behind the text in it as an inline element's is.</summary>
+    private static bool IsInlineBox(HtmlStyle style) => style.Keyword("display") is "inline-block" or "inline-flex" or "inline-grid" or "inline-table";
 
     /// <summary>The element around an inline one, or null when the element is a box of its own.</summary>
     private static HtmlStyle? InlineParent(HtmlStyle style) => IsInline(style) ? style.Parent : null;
@@ -837,14 +840,24 @@ internal sealed partial class HtmlReader
         }
         else if (style.Length("width", available) is { } width)
         {
-            // A table wider than the page is fitted to it, as print shrinks a page to fit.
-            format.Width = TableWidth.Points(Math.Clamp(width, 0, available));
+            // A table wider than the page is fitted to it, as print shrinks a page to fit. A cell grows to fit a table in it,
+            // as it does a picture, so in a cell the limit is the outer table's width.
+            format.Width = TableWidth.Points(Math.Clamp(width, 0, Math.Max(1, flow.Room - frame.Left - frame.Right)));
         }
 
-        bool autoLeft = style.Keyword("margin-left") == "auto";
-        bool autoRight = style.Keyword("margin-right") == "auto";
-        format.Alignment = autoLeft && autoRight ? TableAlignment.Center : autoLeft ? TableAlignment.Right : TableAlignment.Left;
-        format.Indent = frame.Left + (style.Length("margin-left", flow.Width) ?? 0);
+        // A right-to-left table has its columns from the right, and the model's left and right are its start and end.
+        bool rtl = style.Keyword("direction") == "rtl";
+        if (rtl)
+        {
+            format.Bidi = true;
+        }
+
+        (string start, string end, string startMargin, string endMargin) = rtl
+            ? ("right", "left", "margin-right", "margin-left") : ("left", "right", "margin-left", "margin-right");
+        bool autoStart = style.Keyword(startMargin) == "auto";
+        bool autoEnd = style.Keyword(endMargin) == "auto";
+        format.Alignment = autoStart && autoEnd ? TableAlignment.Center : autoStart ? TableAlignment.Right : TableAlignment.Left;
+        format.Indent = (rtl ? frame.Right : frame.Left) + (style.Length(startMargin, flow.Width) ?? 0);
         format.CellMarginLeft = 0;
         format.CellMarginRight = 0;
         format.CellMarginTop = 0;
@@ -859,8 +872,8 @@ internal sealed partial class HtmlReader
         {
             format.BorderTop = tableBorder;
             format.BorderBottom = BorderOf(style, "bottom");
-            format.BorderLeft = BorderOf(style, "left");
-            format.BorderRight = BorderOf(style, "right");
+            format.BorderLeft = BorderOf(style, start);
+            format.BorderRight = BorderOf(style, end);
         }
 
         if (style.Color("background-color") is { } background)
@@ -1019,6 +1032,11 @@ internal sealed partial class HtmlReader
                     FillAnonymousCell(cell, source.Element ?? element, content.Style, content.Nodes!, available);
                 }
 
+                if (table.Format.Bidi == true)
+                {
+                    MirrorSides(cell.Format);
+                }
+
                 column += colspan;
             }
 
@@ -1029,6 +1047,13 @@ internal sealed partial class HtmlReader
                 row.Cells.Add(new Cell(document)).AddParagraph();
             }
         }
+    }
+
+    /// <summary>A cell of a right-to-left table: the style's left and right are the cell's end and start.</summary>
+    private static void MirrorSides(CellFormat format)
+    {
+        (format.MarginLeft, format.MarginRight) = (format.MarginRight, format.MarginLeft);
+        (format.BorderLeft, format.BorderRight) = (format.BorderRight, format.BorderLeft);
     }
 
     /// <summary>The most cells row spans add to the tables of one page; spans past it end at their first row.</summary>
@@ -1074,6 +1099,17 @@ internal sealed partial class HtmlReader
     private void EndRow(Row row, SortedDictionary<int, (int Span, int Last)> spans, int column, int index)
     {
         column = FillSpans(row, spans, column, index);
+        if (spannedCells >= MaxSpannedCells && spans.Count > 0)
+        {
+            // No span adds a cell from here on: kept, each further row would walk them all for nothing.
+            if (spans.Values.Any(s => s.Last > index))
+            {
+                Warn(ConversionWarningKind.FormattingDropped, "Row spans past the most cells they may add");
+            }
+
+            spans.Clear();
+        }
+
         if (spans.Count == 0)
         {
             return;
