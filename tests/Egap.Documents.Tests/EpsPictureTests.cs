@@ -300,6 +300,23 @@ public sealed class EpsPictureTests
     }
 
     [Fact]
+    public void PicturesThatTogetherRunPastTheirAllowanceAreNotAllRun()
+    {
+        Document document = new();
+        EpsPictures.Allow(document, 150_000);
+        Section section = document.AddSection();
+        for (int i = 0; i < 3; i++)
+        {
+            section.Body.AddParagraph("").Inlines.Add(new Picture(document, ImageData.FromBytes(Eps("tiff", $"{i} pop 100000 {{ }} repeat\n{Body}")), 80, 40));
+        }
+
+        List<LayoutWarning> warnings = [];
+        document.Layout(new LayoutOptions { Fonts = FontSettings.Portable, OnWarning = warnings.Add });
+        LayoutWarning warning = Assert.Single(warnings);
+        Assert.Contains("so its PostScript was not run", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ACancelledLayoutStopsThePostScriptAndIsNotRemembered()
     {
         byte[] eps = Eps("tiff", "{} loop\n");

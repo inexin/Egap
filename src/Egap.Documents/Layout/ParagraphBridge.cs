@@ -347,7 +347,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 changes?.Add((0, 1));
             }
 
-            text.Push(labelStyle).Append(SymbolFonts.Map(label.Text, label.Format.RunFormat.FontAscii ?? ""));
+            text.Push(labelStyle).Append(Symbols(label.Text, label.Format.RunFormat.FontAscii ?? ""));
             switch (label.Format.Suffix)
             {
                 case ListLabelSuffix.Tab:
@@ -744,13 +744,39 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
         void AddRunText(Run run, ResolvedRunFormat runFormat)
         {
-
             TextStyle style = Style(paragraph, runFormat);
             maxSize = Math.Max(maxSize, runFormat.Size);
-            string value = SymbolFonts.Map(run.Text, runFormat.FontAscii);
+            string value = Symbols(run.Text, runFormat.FontAscii);
+            if (value.Length == run.Text.Length)
+            {
+                AddCased(run, runFormat, style, value, 0);
+                return;
+            }
+
+            // A symbol that takes two units where the run has one goes in by itself, so what follows keeps its offsets.
+            int done = 0, node = 0;
+            for (int at = 0, i = 0; i < run.Text.Length; i++)
+            {
+                int units = run.Text[i] is >= '\uF020' and <= '\uF0FF' && char.IsHighSurrogate(value[at]) ? 2 : 1;
+                if (units == 2)
+                {
+                    AddCased(run, runFormat, style, value[done..at], node);
+                    AddCased(run, runFormat, style, value.Substring(at, 2), i);
+                    done = at + 2;
+                    node = i + 1;
+                }
+
+                at += units;
+            }
+
+            AddCased(run, runFormat, style, value[done..], node);
+        }
+
+        void AddCased(Run run, ResolvedRunFormat runFormat, TextStyle style, string value, int nodeOffset)
+        {
             if (runFormat.AllCaps)
             {
-                AddText(value.ToUpperInvariant(), run, style);
+                AddText(value.ToUpperInvariant(), run, style, nodeOffset);
             }
             else if (runFormat.SmallCaps)
             {
@@ -766,13 +792,13 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                     }
 
                     string piece = value[i..j];
-                    AddText(lower ? piece.ToUpperInvariant() : piece, run, lower ? style with { Size = (style.Size ?? 10) * 0.8f } : style, i);
+                    AddText(lower ? piece.ToUpperInvariant() : piece, run, lower ? style with { Size = (style.Size ?? 10) * 0.8f } : style, nodeOffset + i);
                     i = j;
                 }
             }
             else
             {
-                AddText(value, run, style);
+                AddText(value, run, style, nodeOffset);
             }
         }
 
@@ -797,9 +823,14 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             const int Piece = 30_000;
             if (value.Length > Piece)
             {
-                for (int start = 0, index = 0; start < value.Length; start += Piece, index++)
+                for (int start = 0, index = 0, length; start < value.Length; start += length, index++)
                 {
-                    int length = Math.Min(Piece, value.Length - start);
+                    length = Math.Min(Piece, value.Length - start);
+                    if (length > 1 && char.IsHighSurrogate(value[start + length - 1]))
+                    {
+                        length--;
+                    }
+
                     TextStyle pieceStyle = index % 2 == 0 ? style : style with { LetterSpacing = (style.LetterSpacing ?? 0) + 0.0001f };
                     AddText(value.Substring(start, length), node, pieceStyle, nodeOffset + start);
                 }
@@ -1295,6 +1326,10 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     /// The languages of the paragraph's words that <see cref="Dictionaries"/> has no hyphenator for, each once, or null when
     /// it has one for every language (text with no language is not hyphenated and not counted).
     /// </summary>
+    /// <summary>A symbol font's characters as they are drawn: mapped to Unicode, unless an installed font draws them itself.</summary>
+    private string Symbols(string text, string font) =>
+        SymbolFonts.KeepsOwnGlyphs(font) && fonts.Has(font) ? text : SymbolFonts.Map(text, font);
+
     private List<string>? MissingDictionaries(RichText rich, int labelLength)
     {
         List<string>? missing = null;

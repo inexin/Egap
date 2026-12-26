@@ -18,6 +18,10 @@ internal sealed class FontProvider
     /// <summary>The settings' substitutions, keys ignoring case.</summary>
     private readonly Dictionary<string, string> replacements = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<FontCollection> chain = [];
+
+    /// <summary>The embedded fonts whose name in the document is none of their faces' own, by that name.</summary>
+    private readonly Dictionary<string, List<(bool Bold, bool Italic, FontCollection Faces, string Family)>> aliases = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<Typeface, FontFamily> aliasFamilies = [];
     private readonly ConcurrentDictionary<(string Family, FontStyle Style), FontMatch> cache = new();
     private readonly ConcurrentDictionary<FontSubstitution, byte> substitutions = new();
     private readonly ConcurrentDictionary<string, byte> lastResort = new(StringComparer.OrdinalIgnoreCase);
@@ -65,13 +69,17 @@ internal sealed class FontProvider
         if (document.EmbeddedFonts.Count > 0)
         {
             FontCollection embedded = new();
+            List<(EmbeddedFont Font, List<Typeface> Faces)> loaded = [];
             foreach (EmbeddedFont font in document.EmbeddedFonts)
             {
                 try
                 {
+                    List<Typeface> faces = [];
+                    loaded.Add((font, faces));
                     foreach (Typeface face in FontLoader.LoadAll(font.Data))
                     {
                         embedded.Add(face);
+                        faces.Add(face);
                     }
                 }
                 catch (Exception e) when (e is InvalidDataException or ArgumentException or NotSupportedException or IndexOutOfRangeException or Egami.EgamiException)
@@ -81,6 +89,13 @@ internal sealed class FontProvider
             }
 
             chain.Add(embedded);
+            foreach ((EmbeddedFont font, List<Typeface> faces) in loaded)
+            {
+                if (faces.Count > 0 && !string.IsNullOrWhiteSpace(font.Family) && !embedded.TryGetFamily(font.Family.Trim(), out _))
+                {
+                    AddAlias(font, faces);
+                }
+            }
         }
 
         chain.AddRange(this.settings.Collections);
@@ -129,7 +144,13 @@ internal sealed class FontProvider
             return null;
         }
 
-        string used = Resolve(family, style).Typeface.FamilyName;
+        Typeface face = Resolve(family, style).Typeface;
+        if (aliasFamilies.TryGetValue(face, out FontFamily? alias))
+        {
+            return alias;
+        }
+
+        string used = face.FamilyName;
         foreach (FontCollection collection in chain)
         {
             if (collection.TryGetFamily(used, out FontFamily found))
@@ -140,6 +161,9 @@ internal sealed class FontProvider
 
         return SubstituteFonts.Collection.TryGetFamily(used, out FontFamily standard) ? standard : null;
     }
+
+    /// <summary>Whether the document, the settings' collections or the system have <paramref name="family"/> itself.</summary>
+    public bool Has(string family) => Search(family.Trim(), new FontStyle(Weight: 400)) is not null;
 
     /// <summary>Records that <paramref name="requested"/> was missing and <paramref name="used"/> stood in for it.</summary>
     public void NoteMissing(string requested, FontStyle style, string used) => Note(requested, style, used, FontSubstitutionReason.Missing);
@@ -164,7 +188,7 @@ internal sealed class FontProvider
                 return direct;
             }
 
-            if (replacements.TryGetValue(family, out string? alternative) && Search(alternative, style) is { } substituted)
+            if (replacements.TryGetValue(family, out string? alternative) && Stand(alternative, style) is { } substituted)
             {
                 Note(family, style, substituted.Typeface.FamilyName, FontSubstitutionReason.Missing);
                 return substituted;
@@ -193,16 +217,10 @@ internal sealed class FontProvider
                         continue;
                     }
 
-                    if (Search(candidate, style) is { } alternate)
+                    if (Stand(candidate, style) is { } alternate)
                     {
                         Note(family, style, alternate.Typeface.FamilyName, FontSubstitutionReason.Missing);
                         return alternate;
-                    }
-
-                    if (settings.UseStandardSubstitutes && SubstituteFonts.Find(candidate, style) is { } twin)
-                    {
-                        Note(family, style, twin.FamilyName, FontSubstitutionReason.Missing);
-                        return SubstituteFonts.Collection.Match(twin.FamilyName, style) ?? new FontMatch(twin, FontSynthesis.None);
                     }
                 }
             }
@@ -218,8 +236,67 @@ internal sealed class FontProvider
         return last;
     }
 
+    private void AddAlias(EmbeddedFont font, List<Typeface> faces)
+    {
+        FontCollection own = new();
+        foreach (Typeface face in faces)
+        {
+            own.Add(face);
+        }
+
+        string family = faces[0].FamilyName;
+        if (own.TryGetFamily(family, out FontFamily found))
+        {
+            foreach (Typeface face in faces)
+            {
+                aliasFamilies.TryAdd(face, found);
+            }
+        }
+
+        string name = font.Family.Trim();
+        if (!aliases.TryGetValue(name, out List<(bool Bold, bool Italic, FontCollection Faces, string Family)>? entries))
+        {
+            aliases[name] = entries = [];
+        }
+
+        entries.Add((font.Bold, font.Italic, own, family));
+    }
+
+    /// <summary>A named stand-in: the chain's own font of that name, else the standard substitute for it or by that name.</summary>
+    private FontMatch? Stand(string family, FontStyle style)
+    {
+        if (Search(family, style) is { } own)
+        {
+            return own;
+        }
+
+        if (!settings.UseStandardSubstitutes)
+        {
+            return null;
+        }
+
+        if (SubstituteFonts.Collection.Match(family, style) is { } named)
+        {
+            return named;
+        }
+
+        return SubstituteFonts.Find(family, style) is { } twin
+            ? SubstituteFonts.Collection.Match(twin.FamilyName, style) ?? new FontMatch(twin, FontSynthesis.None)
+            : null;
+    }
+
     private FontMatch? Search(string family, FontStyle style)
     {
+        if (aliases.TryGetValue(family, out List<(bool Bold, bool Italic, FontCollection Faces, string Family)>? entries))
+        {
+            bool bold = style.Weight >= 600, italic = style.Slant != FontSlant.Upright;
+            (bool Bold, bool Italic, FontCollection Faces, string Family) best = entries.MinBy(e => (e.Italic != italic ? 2 : 0) + (e.Bold != bold ? 1 : 0));
+            if (best.Faces.Match(best.Family, style) is { } aliased)
+            {
+                return aliased;
+            }
+        }
+
         foreach (FontCollection collection in chain)
         {
             if (collection.Match(family, style) is { } match)
@@ -233,7 +310,7 @@ internal sealed class FontProvider
 
     private FontMatch LastResort(FontStyle style)
     {
-        if (settings.LastResortFamily is { } family && Search(family, style) is { } chosen)
+        if (settings.LastResortFamily is { } family && Stand(family, style) is { } chosen)
         {
             return chosen;
         }

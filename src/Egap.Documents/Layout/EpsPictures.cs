@@ -27,6 +27,9 @@ internal static class EpsPictures
     /// <summary>The pictures of one document that may pass a limit; after them its other pictures are not run, so many of them cannot add up.</summary>
     private const int MaxLimited = 3;
 
+    /// <summary>The steps the programs of one document's pictures may run together; after them its other pictures are not run.</summary>
+    private const long MaxTotalSteps = 1_000_000_000;
+
     /// <summary>The time one picture may take, for a machine far slower than the step budget reckons with.</summary>
     private static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(30);
 
@@ -37,9 +40,12 @@ internal static class EpsPictures
 
     private static readonly ConditionalWeakTable<object, Budget> Budgets = [];
 
+    /// <summary>Sets the steps the programs of <paramref name="owner"/>'s pictures may run together, for tests.</summary>
+    internal static void Allow(object owner, long steps) => Budgets.GetOrCreateValue(owner).Allowance = steps;
+
     /// <summary>
     /// What shows the EPS file in <paramref name="bytes"/>. <paramref name="owner"/>, the document or deck it is in, shares one
-    /// allowance of pictures that pass a limit; null for none.
+    /// allowance of steps and of pictures that pass a limit; null for none.
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static EpsPicture Get(ReadOnlyMemory<byte> bytes, object? owner, CancellationToken cancellationToken)
@@ -64,16 +70,25 @@ internal static class EpsPictures
         {
             if (!picture.HasRun)
             {
+                // Remembered with the owner, not the file: another document may still run it.
                 if (budget is { Limited: >= MaxLimited })
                 {
-                    // Remembered with the owner, not the file: another document may still run it.
-                    return budget.NotRun(picture);
+                    return budget.NotRun(picture, $"{MaxLimited} other EPS pictures passed a limit");
+                }
+
+                if (budget is not null && Interlocked.Read(ref budget.Steps) >= budget.Allowance)
+                {
+                    return budget.NotRun(picture, "the other EPS pictures ran as many steps as they may together");
                 }
 
                 Run(picture, cancellationToken);
-                if (picture.PassedLimit && budget is not null)
+                if (budget is not null)
                 {
-                    Interlocked.Increment(ref budget.Limited);
+                    Interlocked.Add(ref budget.Steps, picture.Steps);
+                    if (picture.PassedLimit)
+                    {
+                        Interlocked.Increment(ref budget.Limited);
+                    }
                 }
             }
         }
@@ -138,22 +153,22 @@ internal static class EpsPictures
             // What a program drew before a limit stopped it can be millions of marks, slow to draw each time: the preview shows.
             if (limited || pdf.Pages.Count == 0 || Recorded(pdf, timed.Token) is not { } drawing)
             {
-                picture.Finish(null, null, reason ?? "its PostScript drew nothing", limited);
+                picture.Finish(null, null, reason ?? "its PostScript drew nothing", limited, pdf.PostScriptSteps);
                 pdf.Dispose();
                 return;
             }
 
-            picture.Finish(pdf, drawing, reason, limited);
+            picture.Finish(pdf, drawing, reason, limited, pdf.PostScriptSteps);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             pdf?.Dispose();
-            picture.Finish(null, null, "its PostScript took too long", limited: true);
+            picture.Finish(null, null, "its PostScript took too long", limited: true, MaxSteps);
         }
         catch (Exception e) when (PictureDrawers.IsDrawFailure(e) || e is PdfException)
         {
             pdf?.Dispose();
-            picture.Finish(null, null, "its PostScript could not be drawn", limited: e is PdfLimitException);
+            picture.Finish(null, null, "its PostScript could not be drawn", limited: e is PdfLimitException, MaxSteps);
         }
         catch
         {
@@ -219,14 +234,18 @@ internal static class EpsPictures
 
         public int Limited;
 
+        public long Steps;
+
+        public long Allowance = MaxTotalSteps;
+
         /// <summary>The picture without its PostScript.</summary>
-        public EpsPicture NotRun(EpsPicture picture)
+        public EpsPicture NotRun(EpsPicture picture, string why)
         {
             lock (notRun)
             {
                 if (!notRun.TryGetValue(picture, out EpsPicture? shown))
                 {
-                    notRun[picture] = shown = new EpsPicture(picture.Bytes, $"{MaxLimited} other EPS pictures passed a limit, so its PostScript was not run");
+                    notRun[picture] = shown = new EpsPicture(picture.Bytes, why + ", so its PostScript was not run");
                 }
 
                 return shown;
@@ -248,7 +267,7 @@ internal sealed class EpsPicture(ReadOnlyMemory<byte> bytes)
     public EpsPicture(ReadOnlyMemory<byte> bytes, string reason)
         : this(bytes)
     {
-        Finish(null, null, reason, limited: false);
+        Finish(null, null, reason, limited: false, steps: 0);
     }
 
     public ReadOnlyMemory<byte> Bytes => bytes;
@@ -258,6 +277,9 @@ internal sealed class EpsPicture(ReadOnlyMemory<byte> bytes)
 
     /// <summary>Whether the PostScript was stopped by a limit.</summary>
     public bool PassedLimit { get; private set; }
+
+    /// <summary>The steps the PostScript ran.</summary>
+    public long Steps { get; private set; }
 
     /// <summary>Why the PostScript's drawing is not the whole picture, for a warning; null when it is.</summary>
     public string? Reason { get; private set; }
@@ -288,8 +310,9 @@ internal sealed class EpsPicture(ReadOnlyMemory<byte> bytes)
         }
     }
 
-    public void Finish(PdfDocument? pdf, Egami.Drawing.Picture? recorded, string? reason, bool limited)
+    public void Finish(PdfDocument? pdf, Egami.Drawing.Picture? recorded, string? reason, bool limited, long steps)
     {
+        Steps = steps;
         (page, drawing, Reason, PassedLimit, HasRun) = (pdf, recorded, reason, limited, true);
     }
 
