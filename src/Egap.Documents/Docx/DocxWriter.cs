@@ -772,15 +772,22 @@ internal sealed partial class DocxWriter
         {
             any = true;
             DocxExtension? kept = Kept(block);
-            foreach (XElement before in Between(kept?.Before, kept?.PartName))
+            // Asked first: an iterator for each block that has no markup around it is memory for nothing.
+            if (kept?.Before is { } before)
             {
-                yield return before;
+                foreach (XElement element in Between(before, kept.PartName))
+                {
+                    yield return element;
+                }
             }
 
             yield return kept?.Wrapper is { } wrapper && BlockUnchanged(block) ? new XElement(wrapper) : WriteBlock(block);
-            foreach (XElement after in Between(kept?.After, kept?.PartName))
+            if (kept?.After is { } after)
             {
-                yield return after;
+                foreach (XElement element in Between(after, kept.PartName))
+                {
+                    yield return element;
+                }
             }
         }
 

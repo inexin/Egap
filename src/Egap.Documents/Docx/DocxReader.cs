@@ -413,7 +413,7 @@ internal sealed partial class DocxReader
             foreach (Inline mark in pendingMarks)
             {
                 paragraph.Inlines.AddTrusted(mark);
-                if (DocxExtension.Of(mark).Hoisted?.Annotation<HoistedMark>() is { } hoisted)
+                if (DocxExtension.Of(mark).Original?.Annotation<HoistedMark>() is { } hoisted)
                 {
                     hoisted.Home = paragraph;
                 }
@@ -605,7 +605,9 @@ internal sealed partial class DocxReader
         }
 
         element.AddAnnotation(new HoistedMark(mark));
-        DocxExtension.Of(mark).Hoisted = element;
+        DocxExtension extension = DocxExtension.Of(mark);
+        extension.Original = element;
+        extension.Hoisted = true;
         pendingMarks.Add(mark);
         return true;
     }

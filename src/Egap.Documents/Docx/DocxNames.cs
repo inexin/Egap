@@ -208,10 +208,10 @@ internal class DocxExtension
     public List<XElement>? After { get; set; }
 
     /// <summary>
-    /// For a mark the reader moved into a paragraph from between blocks, rows or cells: its element, annotated with a
-    /// <see cref="HoistedMark"/>, which the writer writes from there.
+    /// For a mark the reader moved into a paragraph from between blocks, rows or cells: <see cref="Original"/> is its element,
+    /// annotated with a <see cref="HoistedMark"/>, and the writer writes it from there.
     /// </summary>
-    public XElement? Hoisted { get; set; }
+    public bool Hoisted { get; set; }
 
     /// <summary>For an island: whether its markup sat inside a w:r.</summary>
     public bool InRun { get; set; }

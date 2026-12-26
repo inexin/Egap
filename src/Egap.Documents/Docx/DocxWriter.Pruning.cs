@@ -37,7 +37,11 @@ internal sealed partial class DocxWriter
         {
             for (XAttribute? attribute = element.FirstAttribute; attribute is not null; attribute = attribute.NextAttribute)
             {
-                unused.Remove(attribute.Value);
+                // Most attributes are WordprocessingML's own, which never name a relationship.
+                if ((object)attribute.Name.Namespace != Ns.W)
+                {
+                    unused.Remove(attribute.Value);
+                }
             }
 
             if (unused.Count == 0)
