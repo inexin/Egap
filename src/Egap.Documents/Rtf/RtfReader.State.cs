@@ -157,6 +157,8 @@ internal sealed partial class RtfReader
             CharacterStyle = -1;
             Font = -1;
             Slot = WordFontSlot.ComplexScript;
+            Inserted = null;
+            Deleted = null;
             CharChange = null;
         }
 

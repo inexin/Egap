@@ -545,20 +545,41 @@ internal sealed partial class RtfReader
     /// </summary>
     private void JoinSurrogates()
     {
+        // The runs a join empties are taken out at the end, one rebuild a paragraph: removing them one by one would move every
+        // later inline each time.
+        HashSet<Node> emptied = [];
+        HashSet<NodeCollection<Inline>> changed = [];
         foreach (Run run in surrogateRuns)
         {
+            options.Limits.Cancellation.ThrowIfCancellationRequested();
+            if (emptied.Contains(run))
+            {
+                continue;
+            }
+
             if (run.Text is [.., char high] && char.IsHighSurrogate(high) && run.NextSibling is Run { Text: [char low, ..] } next
                 && char.IsLowSurrogate(low))
             {
                 run.Text += low;
                 next.Text = next.Text[1..];
-                if (next.Text.Length == 0)
+                if (next.Text.Length == 0 && next.Collection is NodeCollection<Inline> inlines)
                 {
-                    next.Remove();
+                    emptied.Add(next);
+                    changed.Add(inlines);
                 }
             }
 
             run.Text = WithoutLoneSurrogates(run.Text);
+        }
+
+        foreach (NodeCollection<Inline> inlines in changed)
+        {
+            List<Inline> kept = [.. inlines.Where(inline => !emptied.Contains(inline))];
+            inlines.Clear();
+            foreach (Inline inline in kept)
+            {
+                inlines.AddTrusted(inline);
+            }
         }
     }
 

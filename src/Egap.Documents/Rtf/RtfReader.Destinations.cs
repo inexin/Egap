@@ -39,10 +39,10 @@ internal sealed partial class RtfReader
         public string? Parent { get; set; }
     }
 
-    /// <summary>Destinations that carry nothing the model keeps: the text of list numbers, index and contents entries, fallbacks.</summary>
+    /// <summary>Destinations that carry nothing the model keeps: the text of list numbers, fallbacks.</summary>
     private static readonly HashSet<string> SkippedDestinations = new(StringComparer.Ordinal)
     {
-        "listtext", "xe", "tc", "tcn", "txe", "rxe", "nonesttables", "nonshppict", "file", "filetbl", "mmathPict",
+        "listtext", "txe", "rxe", "nonesttables", "nonshppict", "file", "filetbl", "mmathPict",
         "bkmkcolf", "bkmkcoll", "atntime", "atnicn", "fldtype",
     };
 
@@ -111,6 +111,9 @@ internal sealed partial class RtfReader
                 }
 
                 ReadGroup(depth);
+                return true;
+            case "xe" or "tc" or "tcn":
+                ReadEntry(word);
                 return true;
             case "footnote":
                 ReadNote();
@@ -276,6 +279,86 @@ internal sealed partial class RtfReader
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// Reads an index entry (<c>\xe</c>) or a contents entry (<c>\tc</c>, <c>\tcn</c> without a page number) as the XE or
+    /// TC field Word writes for it: a field with a code and no result.
+    /// </summary>
+    private void ReadEntry(string word)
+    {
+        bool index = word == "xe";
+        int groupDepth = depth;
+        TextCollector collected = new(this);
+        System.Text.StringBuilder switches = new(word == "tcn" ? " \\n" : "");
+        bool more = true;
+        while (more)
+        {
+            RtfTokenKind kind = tokens.Next();
+            switch (kind)
+            {
+                case RtfTokenKind.End:
+                    more = false;
+                    break;
+                case RtfTokenKind.GroupStart:
+                    Push(tokens.Position - 1);
+                    break;
+                case RtfTokenKind.GroupEnd:
+                    Pop();
+                    more = depth >= groupDepth;
+                    break;
+                case RtfTokenKind.ControlSymbol when tokens.Symbol == '*':
+                    if (depth > groupDepth)
+                    {
+                        SkipDestination();
+                    }
+
+                    break;
+                case RtfTokenKind.ControlSymbol when tokens.Symbol == ':':
+                    // The level separator of a subentry, told apart from a colon of the text until the text is escaped.
+                    collected.Append('\u0001');
+                    break;
+                case RtfTokenKind.ControlWord when tokens.Word is "txe" or "rxe":
+                    string name = tokens.Word;
+                    string value = ReadText();
+                    switches.Append(name == "txe" ? " \\t \"" : " \\r \"").Append(Quoted(value)).Append('"');
+                    break;
+                case RtfTokenKind.ControlWord when tokens.Word is "bxe" or "ixe":
+                    switches.Append(tokens.Word == "bxe" ? " \\b" : " \\i");
+                    break;
+                case RtfTokenKind.ControlWord when tokens.Word is "xef" or "tcf" && tokens.HasParameter && tokens.Parameter is > ' ' and <= 'z':
+                    switches.Append(" \\f \"").Append(Quoted(((char)tokens.Parameter).ToString())).Append('"');
+                    break;
+                case RtfTokenKind.ControlWord when tokens.Word == "tcl" && tokens.HasParameter:
+                    switches.Append(" \\l ").Append(Math.Clamp(tokens.Parameter, 1, 9).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    break;
+                case RtfTokenKind.ControlWord when tokens.Word == "bin" && tokens.HasParameter:
+                    _ = tokens.ReadBinary(Math.Max(0, tokens.Parameter));
+                    break;
+                default:
+                    collected.Add(kind);
+                    break;
+            }
+        }
+
+        string text = collected.Text();
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        // A colon of an index entry's text is escaped, so that it does not start a subentry.
+        text = Quoted(text);
+        if (index)
+        {
+            text = text.Replace(":", "\\:", StringComparison.Ordinal);
+        }
+
+        AddInline(new FieldStart(document));
+        AddInline(NewRun($" {(index ? "XE" : "TC")} \"{text.Replace('\u0001', ':')}\"{switches} "));
+        AddInline(new FieldEnd(document));
+
+        static string Quoted(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
     }
 
     /// <summary>Reads a group of formatting words alone (<c>\defchp</c>, <c>\oldcprops</c>...) from the defaults, and closes it.</summary>

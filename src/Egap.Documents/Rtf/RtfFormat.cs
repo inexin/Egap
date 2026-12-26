@@ -169,8 +169,10 @@ public static class RtfFormat
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrEmpty(path);
+        // Built first: a failure to write the document leaves a file that is already there as it was.
+        RtfWriter writer = RtfWriter.Build(document, options ?? new RtfSaveOptions());
         using FileStream stream = File.Create(path);
-        return Save(document, stream, options);
+        return writer.CopyTo(stream);
     }
 
     /// <summary>Writes <paramref name="document"/> as RTF to <paramref name="stream"/>, which is left open.</summary>

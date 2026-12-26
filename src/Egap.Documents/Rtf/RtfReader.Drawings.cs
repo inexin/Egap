@@ -313,7 +313,8 @@ internal sealed partial class RtfReader
 
         return picture;
 
-        static double Fraction(int cropped, double size) => Math.Clamp(cropped / size, 0, 0.99);
+        // A negative crop adds space around the picture.
+        static double Fraction(int cropped, double size) => Math.Clamp(cropped / size, -10, 0.99);
     }
 
     private static double Bounded(double points) => double.IsFinite(points) ? Math.Clamp(points, 0, 31680) : 0;
