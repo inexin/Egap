@@ -1657,8 +1657,10 @@ internal sealed partial class Paginator
         if (own.Count > 0 && !stay)
         {
             own.Page.Floats.RemoveRange(own.Start, own.Count);
+            int mark = page!.Floats.Count;
             PlaceFloats(content, y + before);
-            own = default;
+            // Placed again, they are still the paragraph's own, and go on once more if it does.
+            own = new OwnFloats(page, mark, page.Floats.Count - mark);
         }
     }
 

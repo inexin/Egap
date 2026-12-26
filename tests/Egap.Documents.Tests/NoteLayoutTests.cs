@@ -91,6 +91,48 @@ public class NoteLayoutTests
     }
 
     [Fact]
+    public void APicturePlacedAgainGoesOnWithItsParagraphToTheNextPage()
+    {
+        // A two-column section that starts near the foot of the page: the paragraph fits neither column.
+        Document document = new();
+        Section first = document.AddSection();
+        first.PageSetup.PageHeight = 144 + 121;
+        for (int i = 0; i < 8; i++)
+        {
+            Line(first, "filler " + i);
+        }
+
+        Section section = document.AddSection();
+        section.PageSetup.PageHeight = 144 + 121;
+        section.PageSetup.SectionStart = SectionStart.Continuous;
+        section.PageSetup.EqualColumnWidths = false;
+        section.PageSetup.Columns = [new TextColumn(216, 36), new TextColumn(216, 0)];
+        Paragraph paragraph = Line(section, "line");
+        paragraph.Format.KeepTogether = true;
+        for (int i = 1; i < 5; i++)
+        {
+            paragraph.AddBreak();
+            paragraph.AddRun("line");
+        }
+
+        Picture picture = paragraph.AddPicture(new ImageData(new byte[] { 1 }, "image/png"), 10, 10);
+        picture.Floating = new FloatingPlacement { HorizontalAnchor = HorizontalAnchor.Column, HorizontalOffset = 180, VerticalAnchor = VerticalAnchor.Paragraph, Wrap = WrapMode.InFrontOfText };
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Same(layout.PageOf(paragraph), layout.FindBoxes(picture).Single().Page);
+
+        static Paragraph Line(Section section, string text)
+        {
+            Paragraph paragraph = section.Body.AddParagraph(text);
+            paragraph.Format.SpaceAfter = 0;
+            paragraph.Format.LineSpacingRule = LineSpacingRule.Exactly;
+            paragraph.Format.LineSpacing = 12;
+            return paragraph;
+        }
+    }
+
+    [Fact]
     public void EndnotesFollowTheText()
     {
         Document document = new();
