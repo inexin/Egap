@@ -390,6 +390,33 @@ public sealed class RedactionRemovalTests
         Ends(() => pdf.ApplyRedactions());
     }
 
+    [Fact]
+    public void APageWithVeryManyFormsKeepsThemAll()
+    {
+        // More forms than are walked again in one run, each walked once.
+        const int Forms = 20_500;
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << {string.Join(' ', Enumerable.Range(0, Forms).Select(i => $"/F{i} {6 + i} 0 R"))} >> >> >>",
+            Stream(string.Join(' ', Enumerable.Range(0, Forms).Select(i => $"/F{i} Do"))),
+            Helvetica,
+        ];
+        for (int i = 0; i < Forms; i++)
+        {
+            string text = i == Forms - 1 ? "Kept" : "x";
+            objects.Add(Stream($"BT /F1 12 Tf 72 100 Td ({text}) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >>"));
+        }
+
+        using PdfDocument pdf = Build([.. objects]);
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(60, 690, 400, 720)));
+
+        pdf.ApplyRedactions();
+
+        Assert.True(Holds(Saved(pdf), "(Kept)"));
+    }
+
     [Theory]
     [InlineData("/Helv 1.2.3 Tf")]
     [InlineData("0.5.1 g")]

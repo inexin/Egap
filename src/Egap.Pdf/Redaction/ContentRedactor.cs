@@ -15,9 +15,6 @@ namespace Egap.Pdf.Redaction;
 /// </summary>
 internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRectangle> areas, IReadOnlyList<PdfRgbColor?> fills, PdfRedactionOptions options, RedactionCounters counters, Func<PdfDictionary, bool>? visible = null)
 {
-    /// <summary>The most forms redacted in one run, and the most operations walked in them; forms past it are removed.</summary>
-    private const int MaxFormWalks = 20_000, MaxFormOperations = 20_000_000;
-
     /// <summary>The most tiles of a pattern looked at one by one; a pattern painted over more is redacted as a whole cell.</summary>
     private const int MaxTiles = 16;
 
@@ -558,7 +555,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             return known;
         }
 
-        if (depth >= document.Options.MaxNestingDepth || counters.FormWalks >= MaxFormWalks || counters.FormOperations >= MaxFormOperations || !open.Add(form.Form))
+        if (depth >= document.Options.MaxNestingDepth || !counters.MayWalk(form.Form) || !open.Add(form.Form))
         {
             return Unreadable();
         }
@@ -580,8 +577,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 return done[key] = Unreadable();
             }
 
-            counters.FormWalks++;
-            counters.FormOperations += content.Count;
+            counters.Walked(form.Form, content.Count);
             PdfDictionary formResources = own?.Clone() ?? resources;
             PdfContent? redacted = Redact(content, formResources, state, form.Form.Dictionary, depth + 1);
             if (redacted is null)
@@ -705,8 +701,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         PdfDictionary? own = pattern.Dictionary.Get<PdfDictionary>("Resources");
         PdfDictionary cellResources = own?.Clone() ?? resources;
         PdfContent? content = null, redacted = null;
-        bool readable = depth < document.Options.MaxNestingDepth && counters.FormWalks < MaxFormWalks && counters.FormOperations < MaxFormOperations
-            && pattern.UndecodedFilter is null;
+        bool readable = depth < document.Options.MaxNestingDepth && counters.MayWalk(pattern) && pattern.UndecodedFilter is null;
         if (readable)
         {
             try
@@ -721,8 +716,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         if (content is not null)
         {
-            counters.FormWalks++;
-            counters.FormOperations += content.Count;
+            counters.Walked(pattern, content.Count);
             open.Add(pattern);
             try
             {
@@ -1184,10 +1178,31 @@ internal sealed class RedactionCounters
     /// <summary>The fields of the widgets removed, looked up through one walk of the form.</summary>
     public Forms.WidgetFields? Fields { get; set; }
 
-    /// <summary>The forms walked and the operations in them, against the run's budget.</summary>
-    public int FormWalks { get; set; }
+    /// <summary>
+    /// The budget for walking a form or pattern that was walked before: so many walks and operators for the run, and more
+    /// for each page redacted. A first walk is free, as the file holds what it reads.
+    /// </summary>
+    private const long MaxWalksAgain = 20_000, WalksAgainPerPage = 16, MaxOperationsAgain = 20_000_000, OperationsAgainPerPage = 100_000;
 
-    public int FormOperations { get; set; }
+    private readonly HashSet<PdfStream> walked = new(ReferenceEqualityComparer.Instance);
+    private long walksAgain, operationsAgain, pages;
+
+    /// <summary>Whether a form or pattern may still be walked.</summary>
+    public bool MayWalk(PdfStream stream)
+    {
+        return !walked.Contains(stream)
+            || (walksAgain < MaxWalksAgain + (WalksAgainPerPage * pages) && operationsAgain < MaxOperationsAgain + (OperationsAgainPerPage * pages));
+    }
+
+    /// <summary>Notes a walk of a form or pattern and its operators.</summary>
+    public void Walked(PdfStream stream, int operations)
+    {
+        if (!walked.Add(stream))
+        {
+            walksAgain++;
+            operationsAgain += operations;
+        }
+    }
 
     /// <summary>Resources the redacted content used, to be dropped where nothing uses them any more.</summary>
     public HashSet<PdfObject> Candidates { get; } = new(ReferenceEqualityComparer.Instance);
@@ -1199,7 +1214,15 @@ internal sealed class RedactionCounters
     public HashSet<PdfDictionary> Removed { get; } = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The page being redacted, or null outside one.</summary>
-    public PdfDictionary? Page { get; set; }
+    public PdfDictionary? Page
+    {
+        get;
+        set
+        {
+            field = value;
+            pages += value is null ? 0 : 1;
+        }
+    }
 
     /// <summary>The redacted copies of XObjects, by the original and the page that draws the copy.</summary>
     private readonly Dictionary<(PdfStream Original, PdfDictionary? Page), PdfReference> copies = [];
