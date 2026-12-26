@@ -117,6 +117,9 @@ N-up, booklets, posters, grids and fit to a page size. A poster takes at most 10
 <p>Text stamps fill placeholders per page: <code>{page}</code>, <code>{total-pages}</code> (or <code>{pages}</code>), <code>{label}</code>, <code>{date}</code>, <code>{time}</code>, <code>{title}</code>
 and <code>{file}</code>, with an optional format such as <code>{page:000}</code> or <code>{date:yyyy-MM-dd}</code>. <code>PdfPlaceholders.Fill</code> fills the same
 names in your own text.</p>
+<p>A text stamp without a <code>Font</code> is drawn in Helvetica, which has Western European (WinAnsi) characters only and no line
+breaks. Give it a <code>Font</code> for anything else, or <code>Stamp</code> throws <code>InvalidOperationException</code> naming the characters and leaves
+the document as it was. A stamp on a PDF/A file needs a <code>Font</code>, and on PDF/A-1 takes no <code>Layer</code>.</p>
 <pre><code class="lang-csharp">using Egap.Pdf;
 
 using PdfDocument contract = PdfDocument.Open(&quot;contract.pdf&quot;);
@@ -161,7 +164,8 @@ foreach (PdfTextChange change in changes.TextChanges) Console.WriteLine($&quot;{
 changes.WriteMarkup(&quot;contract-changes.pdf&quot;);                      // the new document with each change marked
 </code></pre>
 <h2 id="clean-up">Clean-up</h2>
-<p><code>ConvertToGray</code> turns every colour to gray, <code>RemoveBlankPages</code> drops empty pages, <code>DeskewScannedPages</code> straightens scans,
+<p><code>ConvertToGray</code> turns every colour to gray, <code>RemoveBlankPages</code> drops empty pages (never one with text that shows, or with
+a visible annotation other than a link), <code>DeskewScannedPages</code> straightens scans,
 and <code>ConvertTextToOutlines</code> turns text into paths so a file shows the same without its fonts.</p>
 <h2 id="recipes">Recipes</h2>
 <p>Short answers to common tasks in this area. Each one is complete: open, change, save.</p>

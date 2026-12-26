@@ -154,7 +154,7 @@ Class XslFoLoadOptions  <a class="header-action link-secondary" title="View sour
 
   <h3 id="Egap_Documents_XslFoLoadOptions_ApplyStylesheetInstruction" data-uid="Egap.Documents.XslFoLoadOptions.ApplyStylesheetInstruction">
   ApplyStylesheetInstruction
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L51"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L52"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether XML that is not XSL-FO and has no <a class="xref" href="Egap.Documents.XslFoLoadOptions.html#Egap_Documents_XslFoLoadOptions_Stylesheet">Stylesheet</a> is transformed by the style sheet its
@@ -221,7 +221,7 @@ refused. Off by default.</p>
 
   <h3 id="Egap_Documents_XslFoLoadOptions_Limits" data-uid="Egap.Documents.XslFoLoadOptions.Limits">
   Limits
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L34"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L35"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The limits on the file: <a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxPartSize">MaxPartSize</a> caps the file and each image, and
@@ -255,12 +255,13 @@ also has fixed limits on how deep property expressions nest and on the columns a
 
   <h3 id="Egap_Documents_XslFoLoadOptions_ResourceResolver" data-uid="Egap.Documents.XslFoLoadOptions.ResourceResolver">
   ResourceResolver
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L21"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L22"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Fetches an image the file names, by absolute address, or returns null to leave it out. The reader fetches nothing by
 itself: without a resolver only <code>data:</code> addresses are read, and other images are left out with a
-<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_ResourceNotLoaded">ResourceNotLoaded</a> warning.</p>
+<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_ResourceNotLoaded">ResourceNotLoaded</a> warning. Loading a file by its path without a resolver reads
+images from the file's folder.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -289,7 +290,7 @@ itself: without a resolver only <code>data:</code> addresses are read, and other
 
   <h3 id="Egap_Documents_XslFoLoadOptions_SourceResolution" data-uid="Egap.Documents.XslFoLoadOptions.SourceResolution">
   SourceResolution
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L27"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L28"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The resolution, in dots per inch, that a <code>px</code> length, a bitmap's pixels and an SVG drawing's user units are
@@ -322,7 +323,7 @@ measured at; 72 by default, so a pixel is a point, as XSL formatters commonly ta
 
   <h3 id="Egap_Documents_XslFoLoadOptions_Stylesheet" data-uid="Egap.Documents.XslFoLoadOptions.Stylesheet">
   Stylesheet
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L40"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L41"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>An XSLT 1.0 style sheet that turns the file, XML of any vocabulary, into XSL-FO before it is read; null to read the
@@ -355,7 +356,7 @@ file as XSL-FO (or by its <code>xml-stylesheet</code> instruction, with <a class
 
   <h3 id="Egap_Documents_XslFoLoadOptions_StylesheetParameters" data-uid="Egap.Documents.XslFoLoadOptions.StylesheetParameters">
   StylesheetParameters
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L43"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents/XslFo/XslFoFormat.cs/#L44"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The values of the style sheet's top-level parameters (<code>xsl:param</code>), by name, as strings; none by default.</p>

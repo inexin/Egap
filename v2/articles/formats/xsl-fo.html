@@ -105,7 +105,8 @@ PdfConvert.FromFile(&quot;report.fo&quot;, &quot;report.pdf&quot;);
 report.SaveAsDocx(&quot;report.docx&quot;);
 </code></pre>
 <p>A file's graphics (<code>fo:external-graphic</code>) are read from the file's own folder and the folders below it, and from
-<code>data:</code> addresses; nothing outside that folder and nothing on the network is read. <code>XslFoLoadOptions</code> changes that: give
+<code>data:</code> addresses; nothing outside that folder and nothing on the network is read. That holds for <code>XslFoFormat.Load</code> of a
+path with options that give no resolver too. A graphic named more than once is read once. <code>XslFoLoadOptions</code> changes that: give
 <code>BaseUri</code> to resolve relative addresses against another place and <code>ResourceResolver</code> to fetch the bytes yourself.
 <code>SourceResolution</code> is the resolution, in pixels per inch, of <code>px</code> lengths and of bitmaps that do not give their own (72,
 as most FO processors take it, unless you set it); <code>Limits</code> bounds the input's size and nesting depth and carries a
@@ -125,6 +126,7 @@ Document invoice = XslFoFormat.Parse(File.ReadAllText(&quot;invoice.fo&quot;), n
 <ul>
 <li>brackets and functions in property expressions nest at most 128 deep, counting the expressions of ancestors that a
 property function such as <code>from-parent()</code> computes on the way;</li>
+<li>the graphics, each counted once, come to at most <code>Limits.MaxTotalSize</code>;</li>
 <li>a table has at most 2,000 columns;</li>
 <li>the cells that cells spanning rows continue into, and each table's columns past its first 64, come to at most 250,000
 in the whole file.</li>
@@ -188,7 +190,8 @@ to fit and placed by <code>text-align</code> and <code>display-align</code>; <co
 <p>The reader follows XSL 1.1. Its property engine handles inheritance, shorthands (<code>margin</code>, <code>padding</code>, <code>border</code>, <code>font</code>,
 <code>background</code> and the others), lengths in every unit, percentages of the right reference area, the expression language
 with its functions (<code>proportional-column-width</code>, <code>body-start</code>, <code>label-end</code>, <code>from-parent</code>, <code>inherited-property-value</code>,
-<code>from-nearest-specified-value</code>, <code>rgb</code>, <code>rgb-icc</code> and the others), named and hex colours, font-family lists and the
+<code>from-nearest-specified-value</code>, <code>from-table-column</code>, <code>rgb</code>, <code>rgb-icc</code> and the others), named and hex colours,
+font-family lists (the first family, with the second and the generic family taken where it is not there) and the
 corresponding absolute and relative properties for left-to-right and right-to-left writing. It reads:</p>
 <ul>
 <li>Page masters: <code>fo:simple-page-master</code> with its page size and margins, <code>fo:region-body</code> with its margins and columns,
@@ -197,7 +200,9 @@ the first, odd, even, last and blank pages, and each <code>fo:page-sequence</cod
 (<code>initial-page-number</code>, <code>format</code>). The last page's master gives the sequence's last page its own header and footer
 (<code>HeaderFooterKind.HeaderLast</code> and <code>FooterLast</code>), the layout finding which page that is; <code>force-page-count</code> becomes
 <code>PageSetup.ForcePageCount</code>, the blank page it adds taking the blank pages' master (<code>HeaderBlank</code> and <code>FooterBlank</code>). A
-master for a sequence's only page is used for its last page. A master's <code>reference-orientation</code> lays its pages out
+master for a sequence's only page is used for its last page where none is named for that. Of single masters referred to
+one after another, the first takes the first page and the last repeating one the pages after it. More than one <code>fo:flow</code>
+in a sequence is read one after another into the body. A master's <code>reference-orientation</code> lays its pages out
 turned, the page's margins turned with them, and shows them turned back (the PDF page's <code>/Rotate</code>).</li>
 <li><code>fo:static-content</code> for the regions before and after as headers and footers, for the first, odd and even pages; for the
 regions at the start and end as boxes down the page's sides at their extent, with <code>display-align</code>. Regions before and
@@ -219,10 +224,12 @@ offset and placement.</li>
 <li><code>fo:table</code> with its columns (lengths, percentages and proportional widths), fixed and automatic layout, header and
 footer rows (repeated on each page unless <code>table-omit-header-at-break</code> or <code>table-omit-footer-at-break</code> says not), cells
 spanning rows and columns, cells that start and end rows
-themselves, and the collapsing and separate border models; <code>fo:table-and-caption</code>.</li>
+themselves, and the collapsing and separate border models; <code>fo:table-and-caption</code>. In the collapsing model a row's, a
+group's and a column's borders are drawn where the cells have none of their own; a cell's height is its row's least.</li>
 <li><code>fo:footnote</code>, whose citation becomes the note's mark; <code>fo:float</code> at the start or end of the column, which text wraps
 around.</li>
-<li><code>fo:leader</code>: one that fills the line, as tables of contents use, becomes a tab to the end of the line with dots or a
+<li><code>fo:leader</code>: one that fills the line (a length of 100%, or a justified last line where <code>leader-length.maximum</code> is
+longer than the optimum), as tables of contents use, becomes a tab to the end of the line with dots or a
 rule in front of it, which the layout draws as Word draws tab leaders; <code>leader-pattern=&quot;use-content&quot;</code> repeats the
 leader's own content instead.</li>
 <li><code>fo:external-graphic</code> (bitmaps, SVG and PDF) and <code>fo:instream-foreign-object</code> holding SVG, as pictures sized by

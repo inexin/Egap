@@ -306,8 +306,11 @@ else
 </table>
 <p>Conversion adds the output intent, sets a trim box (the crop box) and a bleed box where they are missing or wrong, writes the
 identification, title, dates and <code>/Trapped</code>, embeds fonts (from the machine, or bundled substitutes with
-<code>AllowFontSubstitution</code>), converts colours the output intent does not allow through <code>PdfColorConverter</code>, removes transfer
-functions, JavaScript and external content references, and flattens annotations that print inside the bleed box.</p>
+<code>AllowFontSubstitution</code>), converts colours the output intent does not allow through <code>PdfColorConverter</code>, spot colours'
+alternate colours included, removes transfer functions, external content references and the scripts and event actions of
+the document, its pages, annotations and fields, empties PostScript XObjects, and flattens annotations and form fields that
+print inside the bleed box. Without an <code>OutputCondition</code>, an output intent whose embedded profile serves is kept, whatever
+it names. In PDF/X-1a and X-3 a colour key becomes a stencil mask, since a soft mask is transparency.</p>
 <p><code>PdfOutputCondition</code> names registered print conditions: <code>Fogra39</code> carries Egami's bundled profile; <code>Fogra51</code>, <code>Fogra52</code>,
 <code>Gracol2013</code>, <code>Swop2013</code> and <code>Newspaper</code> need the profile from you with <code>WithProfile</code>. No open-source PDF/X validator exists;
 check important output in Acrobat Preflight or PackzView.</p>

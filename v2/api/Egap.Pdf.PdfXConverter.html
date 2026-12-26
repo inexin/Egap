@@ -6,7 +6,7 @@
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="title" content="Class PdfXConverter | Egap ">
       
-      <meta name="description" content="Checks documents against PDF/X and converts them to it (Phase 8 design Q9, Q10). PDF/X-4 and X-6 are checked and converted; X-1a and X-3 too when the file has no transparency, which conversion does not flatten; X-4p, X-5g, X-5pg and X-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it can (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through , transfer functions, annotations in the print area, actions) and reports every fix; when a rule is known not to be met nothing is changed. Issues are s, as for PDF/A. No open validator judges PDF/X: Acrobat Preflight or PackzView is the full judge.">
+      <meta name="description" content="Checks documents against PDF/X and converts them to it (Phase 8 design Q9, Q10). PDF/X-4 and X-6 are checked and converted; X-1a and X-3 too when the file has no transparency, which conversion does not flatten; X-4p, X-5g, X-5pg and X-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it can (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through , transfer functions, annotations and form fields in the print area, scripts and event actions) and reports every fix; when a rule is known not to be met nothing is changed. Issues are s, as for PDF/A. No open validator judges PDF/X: Acrobat Preflight or PackzView is the full judge.">
       <link rel="icon" href="../images/favicon.ico">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Pdf_PdfXConverter" data-uid="Egap.Pdf.PdfXConverter" class="text-break">
-Class PdfXConverter  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L22"><i class="bi bi-code-slash"></i></a>
+Class PdfXConverter  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L23"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -101,7 +101,8 @@ Class PdfXConverter  <a class="header-action link-secondary" title="View source"
 converted; X-1a and X-3 too when the file has no transparency, which conversion does not flatten; X-4p, X-5g, X-5pg and
 X-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it
 can (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through
-<a class="xref" href="Egap.Pdf.PdfColorConverter.html">PdfColorConverter</a>, transfer functions, annotations in the print area, actions) and reports every fix; when
+<a class="xref" href="Egap.Pdf.PdfColorConverter.html">PdfColorConverter</a>, transfer functions, annotations and form fields in the print area, scripts and event
+actions) and reports every fix; when
 a rule is known not to be met nothing is changed. Issues are <a class="xref" href="Egap.Pdf.PdfAIssue.html">PdfAIssue</a>s, as for PDF/A. No open validator judges
 PDF/X: Acrobat Preflight or PackzView is the full judge.</p>
 </div>
@@ -171,7 +172,7 @@ if (report.Succeeded)
 
   <h3 id="Egap_Pdf_PdfXConverter_Check_Egap_Pdf_PdfDocument_Egap_Pdf_PdfXConformance_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfXConverter.Check(Egap.Pdf.PdfDocument,Egap.Pdf.PdfXConformance,System.Threading.CancellationToken)">
   Check(PdfDocument, PdfXConformance, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L26"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L27"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Checks a document against <code class="paramref">conformance</code>'s rules, changing nothing; each issue says whether conversion can fix it.</p>
@@ -218,7 +219,7 @@ if (report.Succeeded)
 
   <h3 id="Egap_Pdf_PdfXConverter_Convert_Egap_Pdf_PdfDocument_Egap_Pdf_PdfXConformance_Egap_Pdf_PdfXConvertOptions_System_Threading_CancellationToken_" data-uid="Egap.Pdf.PdfXConverter.Convert(Egap.Pdf.PdfDocument,Egap.Pdf.PdfXConformance,Egap.Pdf.PdfXConvertOptions,System.Threading.CancellationToken)">
   Convert(PdfDocument, PdfXConformance, PdfXConvertOptions?, CancellationToken)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L41"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L42"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Converts a document to <code class="paramref">conformance</code> in place; the report lists every fix. When a rule cannot be met,
@@ -270,7 +271,7 @@ false; the document has then been partly converted and is not PDF/X.</p>
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L22" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Print/PdfXConverter.cs/#L23" class="edit-link">Edit this page</a>
         </div>
 
 
