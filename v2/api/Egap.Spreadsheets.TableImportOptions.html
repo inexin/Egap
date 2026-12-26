@@ -154,7 +154,7 @@ Class TableImportOptions  <a class="header-action link-secondary" title="View so
 
   <h3 id="Egap_Spreadsheets_TableImportOptions_Culture" data-uid="Egap.Spreadsheets.TableImportOptions.Culture">
   Culture
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/TableImporter.cs/#L22"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/TableImporter.cs/#L23"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The culture numbers and dates are read in: <code>1.234,5</code> in German. The invariant culture is the default.</p>
@@ -192,11 +192,12 @@ Class TableImportOptions  <a class="header-action link-secondary" title="View so
 
   <h3 id="Egap_Spreadsheets_TableImportOptions_DetectTypes" data-uid="Egap.Spreadsheets.TableImportOptions.DetectTypes">
   DetectTypes
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/TableImporter.cs/#L18"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/TableImporter.cs/#L19"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether text becomes numbers, percentages, TRUE and FALSE, dates, times and errors, with a number format that shows them
-as written, as CSV reading does; when false, every cell is text. Default true.</p>
+as written, as CSV reading does; when false, every cell is text. In tables of a PDF, a plus followed by seven or more
+digits and nothing else, as a phone number is written, stays text. Default true.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

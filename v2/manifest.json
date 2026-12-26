@@ -10823,7 +10823,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "Egap.Spreadsheets.ConditionalFormatEvaluation",
-      "Summary": "<p sourcefile=\"api/Egap.Spreadsheets.ConditionalFormatEvaluation.yml\" sourcestartlinenumber=\"1\">A sheet's conditional formatting evaluated as Excel evaluates it, over the values the cells hold when this is made:\nwhich rules apply to each cell and what they make of it. Rules that look at the whole of their ranges, such as top 10,\nabove average, duplicates, colour scales, data bars and icon sets, measure their ranges once.</p>\n"
+      "Summary": "<p sourcefile=\"api/Egap.Spreadsheets.ConditionalFormatEvaluation.yml\" sourcestartlinenumber=\"1\">Data bars as Excel 2010 and later write them: the rule's extension (MS-XLSX, x14:dataBar) gives the lengths, automatic\nminimum and maximum, the axis and the colour of negative values.</p>\n"
     },
     {
       "type": "ManagedReference",

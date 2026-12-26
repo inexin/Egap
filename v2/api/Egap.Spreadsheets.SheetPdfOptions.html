@@ -256,11 +256,13 @@ Class SheetPdfOptions  <a class="header-action link-secondary" title="View sourc
 
   <h3 id="Egap_Spreadsheets_SheetPdfOptions_OnWarning" data-uid="Egap.Spreadsheets.SheetPdfOptions.OnWarning">
   OnWarning
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L90"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L92"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Called for each thing the export writes differently from what was asked, such as a see-through stamp drawn opaque in
-PDF/A-1 (<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_StampDrawnOpaque">StampDrawnOpaque</a>); null to hear of none.</p>
+PDF/A-1 (<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_StampDrawnOpaque">StampDrawnOpaque</a>), a shape printed as its text only or left out
+(<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_DrawingDropped">DrawingDropped</a>) and a picture that cannot be read
+(<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Documents_ConversionWarningKind_PictureDropped">PictureDropped</a>); null to hear of none.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -289,7 +291,7 @@ PDF/A-1 (<a class="xref" href="Egap.Documents.ConversionWarningKind.html#Egap_Do
 
   <h3 id="Egap_Spreadsheets_SheetPdfOptions_Optimize" data-uid="Egap.Spreadsheets.SheetPdfOptions.Optimize">
   Optimize
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L104"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L106"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the PDF is made smaller: a preset of <a class="xref" href="Egap.Pdf.PdfOptimizeOptions.html">PdfOptimizeOptions</a> such as
@@ -400,7 +402,7 @@ and an <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argum
 
   <h3 id="Egap_Spreadsheets_SheetPdfOptions_Save" data-uid="Egap.Spreadsheets.SheetPdfOptions.Save">
   Save
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L107"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetPrinting.cs/#L109"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>How the PDF is saved: compression, encryption and the like; null for the defaults.</p>
