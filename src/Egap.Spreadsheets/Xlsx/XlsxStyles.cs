@@ -84,7 +84,7 @@ internal static class XlsxStyles
             int border = Index(xf, "borderId", table.Borders.Count);
             int numberFormat = XlsxNames.Int((string?)xf.Attribute("numFmtId"), 0);
             string? code = table.NumberFormats.Code(numberFormat);
-            bool exact = code is not null && xf.Attributes().All(a => a.IsNamespaceDeclaration || (a.Name.Namespace == XNamespace.None && CellFormatAttributes.Contains(a.Name.LocalName)))
+            bool exact = code is not null && !table.NumberFormats.IsImplied(numberFormat) && xf.Attributes().All(a => a.IsNamespaceDeclaration || (a.Name.Namespace == XNamespace.None && CellFormatAttributes.Contains(a.Name.LocalName)))
                 && XlsxNames.Int((string?)xf.Attribute("xfId"), 0) == 0;
             (CellAlignment alignment, bool alignmentExact) = ReadAlignment(xf.Element(Ns + "alignment"));
             CellProtection protection = ReadProtection(xf.Element(Ns + "protection"));

@@ -381,6 +381,12 @@ public sealed partial class Worksheet
                 break;
         }
 
+        // Emptied, a cell in the default style keeps it inside a formatted row or column, as in Excel.
+        if (record.Kind == CellKind.Empty && record.Style == 0 && !old.IsVacant)
+        {
+            record.Stated = FormattedUnder(row, column);
+        }
+
         store.Set(row, column, record);
     }
 
@@ -676,12 +682,18 @@ public sealed partial class Worksheet
     internal void SetStyleIndex(int row, int column, int style)
     {
         CellRecord record = store.Get(row, column);
-        if (record.Style != style)
+        bool stated = style == 0 && record.Kind == CellKind.Empty && FormattedUnder(row, column);
+        if (record.Style != style || record.Stated != stated)
         {
             record.Style = style;
+            record.Stated = stated;
             store.Set(row, column, record);
         }
     }
+
+    /// <summary>Whether the cell's row, or else its column, gives its vacant cells a style other than the default.</summary>
+    internal bool FormattedUnder(int row, int column) =>
+        RowRecords.TryGetValue(row, out RowRecord? record) && record.Style >= 0 ? record.Style > 0 : ColumnSpans.Find(column) is { Style: > 0 };
 
     internal void Clear(int row, int column)
     {

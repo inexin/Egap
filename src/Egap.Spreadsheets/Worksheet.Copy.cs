@@ -497,7 +497,7 @@ public sealed partial class Worksheet
             {
                 if (formula.Text.Length == 0)
                 {
-                    store.Set(row, column, new CellRecord { Style = record.Style });
+                    store.Set(row, column, new CellRecord { Style = record.Style, Stated = record.Stated });
                     SetValue(row, column, formula.Result);
                     continue;
                 }

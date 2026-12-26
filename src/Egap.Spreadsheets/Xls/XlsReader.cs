@@ -941,6 +941,9 @@ internal static class XlsReader
             }
 
             CellRecord record = state.Record(value, state.Styles.Index(state.Book, xf));
+
+            // A blank in the default style inside a formatted row or column is a cell of its own.
+            record.Stated = record.Kind == CellKind.Empty && record.Style == 0 && sheet.FormattedUnder(row, column);
             if (!record.IsVacant)
             {
                 sheet.SetRead(row, column, record, null);

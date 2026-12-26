@@ -802,6 +802,12 @@ internal static class SheetDataReader
             record = new CellRecord { Style = record.Style };
         }
 
+        if (entry is null && record.IsVacant)
+        {
+            // An empty cell of the file in the default style inside a formatted row or column is a cell of its own.
+            record.Stated = record.Kind == CellKind.Empty && sheet.FormattedUnder(row, column);
+        }
+
         if (entry is null && record.IsVacant && extra is null)
         {
             return column;

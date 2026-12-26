@@ -201,6 +201,49 @@ internal sealed class NumberFormatTable
     /// <summary>The built-in code with an id, or null when the id is not one of Excel's fixed ones.</summary>
     public static string? BuiltIn(int id) => BuiltInCodes.GetValueOrDefault(id);
 
+    /// <summary>
+    /// The code Excel shows for an id that a file may use without writing its code: the currency and accounting formats
+    /// (5-8 and 41-44, as in an English Excel), the East Asian date and time formats (27-36 and 50-58) and the Thai formats
+    /// (59-62 and 67-81), ECMA-376 Part 1, 18.8.30. Those of Asian Excel differ by language; here they are Gregorian dates
+    /// and times of the same kind. A code made from one is written out, so it means the same in any Excel.
+    /// </summary>
+    public static string? Implied(int id) => id switch
+    {
+        5 => "\"$\"#,##0_);\\(\"$\"#,##0\\)",
+        6 => "\"$\"#,##0_);[Red]\\(\"$\"#,##0\\)",
+        7 => "\"$\"#,##0.00_);\\(\"$\"#,##0.00\\)",
+        8 => "\"$\"#,##0.00_);[Red]\\(\"$\"#,##0.00\\)",
+        27 or 28 or 29 or 31 or 36 or 50 or 51 or 54 or 57 or 58 => "yyyy/m/d",
+        30 => "m/d/yy",
+        32 => "h:mm",
+        33 => "h:mm:ss",
+        34 or 52 or 55 => "yyyy/m",
+        35 or 53 or 56 => "m/d",
+        41 => "_(* #,##0_);_(* \\(#,##0\\);_(* \"-\"_);_(@_)",
+        42 => "_(\"$\"* #,##0_);_(\"$\"* \\(#,##0\\);_(\"$\"* \"-\"_);_(@_)",
+        43 => "_(* #,##0.00_);_(* \\(#,##0.00\\);_(* \"-\"??_);_(@_)",
+        44 => "_(\"$\"* #,##0.00_);_(\"$\"* \\(#,##0.00\\);_(\"$\"* \"-\"??_);_(@_)",
+        59 => "0",
+        60 => "0.00",
+        61 => "#,##0",
+        62 => "#,##0.00",
+        67 => "0%",
+        68 => "0.00%",
+        69 => "# ?/?",
+        70 => "# ??/??",
+        71 or 81 => "d/m/yyyy",
+        72 => "d-mmm-yy",
+        73 => "d-mmm",
+        74 => "mmm-yy",
+        75 => "h:mm",
+        76 => "h:mm:ss",
+        77 => "d/m/yyyy h:mm",
+        78 => "mm:ss",
+        79 => "[h]:mm:ss",
+        80 => "mm:ss.0",
+        _ => null,
+    };
+
     /// <summary>The id of a code: its built-in id, or one from 164 on, added when it is new.</summary>
     public int Add(string code)
     {
@@ -216,7 +259,10 @@ internal sealed class NumberFormatTable
     }
 
     /// <summary>The code with an id, or null when no code has it; a code the file gave for an id wins over the built-in one.</summary>
-    public string? Code(int id) => customCodes.GetValueOrDefault(id) ?? BuiltIn(id);
+    public string? Code(int id) => customCodes.GetValueOrDefault(id) ?? BuiltIn(id) ?? Implied(id);
+
+    /// <summary>Whether an id's code is one the file left to the application's language.</summary>
+    public bool IsImplied(int id) => !customCodes.ContainsKey(id) && Implied(id) is not null;
 
     /// <summary>Adds a code a file defines for an id.</summary>
     public void AddRead(int id, string code)

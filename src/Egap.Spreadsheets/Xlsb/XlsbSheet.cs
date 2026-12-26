@@ -366,6 +366,9 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         }
 
         CellRecord record = state.Record(value, style);
+
+        // A blank in the default style inside a formatted row or column is a cell of its own.
+        record.Stated = record.Kind == CellKind.Empty && record.Style == 0 && sheet.FormattedUnder(row, column);
         if (!record.IsVacant)
         {
             sheet.SetRead(row, column, record, null);
