@@ -97,6 +97,14 @@ internal sealed class OdpStyles
 
         if ((stylesRoot ?? content).Element(OfficeNs + "master-styles") is { } masters)
         {
+            foreach (XElement layer in masters.Elements(DrawNs + "layer-set").Elements(DrawNs + "layer"))
+            {
+                if (layer.Attr(DrawNs, "display") == "none" && layer.Attr(DrawNs, "name") is { } hidden)
+                {
+                    HiddenLayers.Add(hidden);
+                }
+            }
+
             MasterPages = [.. masters.Elements(StyleNs + "master-page")];
             if (masters.Element(StyleNs + "handout-master") is { } handout)
             {
@@ -107,6 +115,9 @@ internal sealed class OdpStyles
 
     /// <summary>The master pages, in document order.</summary>
     public IReadOnlyList<XElement> MasterPages { get; } = [];
+
+    /// <summary>The layers that are not shown (draw:layer with draw:display="none").</summary>
+    public HashSet<string> HiddenLayers { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The handout master, or null.</summary>
     public XElement? HandoutMaster { get; }
@@ -460,7 +471,7 @@ internal static class OdpValues
 /// <summary>A reader's warnings and limits, shared by its parts.</summary>
 internal sealed class OdpContext(DocumentLimits limits)
 {
-    private int elements;
+    private long elements;
     private long points;
 
     public DocumentLimits Limits { get; } = limits;
@@ -471,9 +482,9 @@ internal sealed class OdpContext(DocumentLimits limits)
     /// <exception cref="DocumentLimitException">Past the limit.</exception>
     public void Count()
     {
-        if (++elements > Limits.MaxEntries * 64)
+        if (++elements > Limits.MaxEntries * 64L)
         {
-            throw new DocumentLimitException($"The presentation has more than {Limits.MaxEntries * 64} elements.");
+            throw new DocumentLimitException($"The presentation has more than {Limits.MaxEntries * 64L} elements.");
         }
     }
 

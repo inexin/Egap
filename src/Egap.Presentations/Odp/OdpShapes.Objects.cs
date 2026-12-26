@@ -31,14 +31,14 @@ internal sealed partial class OdpShapes
         XElement blip = new(A + "blip", new XAttribute(R + "embed", id));
         AddPictureEffects(blip, graphic);
         XElement blipFill = new(P + "blipFill", blip);
-        if (Crop(graphic.Get(FoNs, "clip"), reader.MediaBytes(href)) is { } srcRect)
+        if (Crop(graphic.Get(FoNs, "clip"), reader, href) is { } srcRect)
         {
             blipFill.Add(srcRect);
         }
 
         blipFill.Add(new XElement(A + "stretch", new XElement(A + "fillRect")));
         XElement spPr = new(P + "spPr", Transform(frame), OdpGeometry.Preset("rect"));
-        if (OdpGraphics.Fill(graphic, styles, part.Image) is { } fill)
+        if (OdpGraphics.Fill(graphic, styles, part.Image, reader) is { } fill)
         {
             spPr.Add(fill);
         }
@@ -102,9 +102,9 @@ internal sealed partial class OdpShapes
     /// The crop of fo:clip (rect(top, right, bottom, left), lengths on the picture at its own size) as a:srcRect, in
     /// thousandths of a percent of the picture's size; null when there is none or the picture's size is unknown.
     /// </summary>
-    private static XElement? Crop(string? clip, byte[]? bytes)
+    private static XElement? Crop(string? clip, OdpReader reader, string href)
     {
-        if (clip is null || bytes is null || !clip.StartsWith("rect(", StringComparison.Ordinal) || !clip.EndsWith(')'))
+        if (clip is null || !clip.StartsWith("rect(", StringComparison.Ordinal) || !clip.EndsWith(')'))
         {
             return null;
         }
@@ -115,8 +115,7 @@ internal sealed partial class OdpShapes
             return null;
         }
 
-        (double Width, double Height) size = ImageSize.Intrinsic(bytes);
-        if (size.Width <= 0 || size.Height <= 0)
+        if (reader.NaturalSize(href) is not { } size || size.Width <= 0 || size.Height <= 0)
         {
             return null;
         }
@@ -167,7 +166,9 @@ internal sealed partial class OdpShapes
             }
         }
 
-        List<XElement> rows = [.. table.Descendants(TableNs + "table-row").Where(r => r.Ancestors(TableNs + "table").First() == table)];
+        // A row stands for as many rows as it says (ODF 1.3 Part 3, 19.691), each cell of each counted below.
+        List<XElement> rows = [.. table.Descendants(TableNs + "table-row").Where(r => r.Ancestors(TableNs + "table").First() == table)
+            .SelectMany(r => Enumerable.Repeat(r, Math.Clamp(int.TryParse(r.Attr(TableNs, "number-rows-repeated"), out int times) ? times : 1, 1, 1000)))];
         int columnCount = Math.Max(columns.Count, rows.Select(r => r.Elements().Count(c => c.Name == TableNs + "table-cell" || c.Name == TableNs + "covered-table-cell")).DefaultIfEmpty(0).Max());
         (XElement xfrm, long frameWidth, long frameHeight) = TransformAndSize(frame);
         while (columns.Count < columnCount)
@@ -343,18 +344,34 @@ internal sealed partial class OdpShapes
     {
         IReadOnlyDictionary<XName, string> props = styles.Properties(part.Scope, "table-cell", styleName, StyleNs + "table-cell-properties");
         IReadOnlyDictionary<XName, string> graphic = styles.Properties(part.Scope, "table-cell", styleName, StyleNs + "graphic-properties");
+
+        // LibreOffice writes a cell's fill, padding and anchoring as graphic properties of its own namespace, and its borders
+        // with the paragraph properties.
+        if (styles.Properties(part.Scope, "table-cell", styleName, LoExtNs + "graphic-properties") is { Count: > 0 } extended)
+        {
+            Dictionary<XName, string> both = new(graphic);
+            foreach ((XName name, string value) in extended)
+            {
+                both[name] = value;
+            }
+
+            graphic = both;
+        }
+
+        IReadOnlyDictionary<XName, string> paragraph = styles.Properties(part.Scope, "table-cell", styleName, StyleNs + "paragraph-properties");
         List<XElement> paragraphs = text.Paragraphs(cell, "table-cell", styleName);
         XElement tc = new(A + "tc", new XElement(A + "txBody", new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), paragraphs));
         XElement tcPr = new(A + "tcPr");
         foreach ((string attribute, string side) in new[] { ("marL", "left"), ("marR", "right"), ("marT", "top"), ("marB", "bottom") })
         {
-            if (OdpValues.Emus(props.Get(FoNs, "padding-" + side) ?? props.Get(FoNs, "padding")) is { } margin)
+            if (OdpValues.Emus(props.Get(FoNs, "padding-" + side) ?? props.Get(FoNs, "padding")
+                ?? graphic.Get(FoNs, "padding-" + side) ?? graphic.Get(FoNs, "padding")) is { } margin)
             {
                 tcPr.Add(new XAttribute(attribute, Math.Max(0, margin)));
             }
         }
 
-        if (props.Get(StyleNs, "vertical-align") is { } align)
+        if ((props.Get(StyleNs, "vertical-align") ?? graphic.Get(DrawNs, "textarea-vertical-align")) is { } align)
         {
             tcPr.Add(new XAttribute("anchor", align switch { "middle" => "ctr", "bottom" => "b", _ => "t" }));
         }
@@ -366,7 +383,8 @@ internal sealed partial class OdpShapes
 
         foreach ((string element, string side) in new[] { ("lnL", "left"), ("lnR", "right"), ("lnT", "top"), ("lnB", "bottom") })
         {
-            if (Border(element, props.Get(FoNs, "border-" + side) ?? props.Get(FoNs, "border")) is { } border)
+            if (Border(element, props.Get(FoNs, "border-" + side) ?? props.Get(FoNs, "border")
+                ?? paragraph.Get(FoNs, "border-" + side) ?? paragraph.Get(FoNs, "border")) is { } border)
             {
                 tcPr.Add(border);
             }
@@ -376,7 +394,7 @@ internal sealed partial class OdpShapes
         {
             tcPr.Add(background == "transparent" ? new XElement(A + "noFill") : OdpValues.Hex(background) is { } hex ? OdpGraphics.Solid(hex) : null);
         }
-        else if (graphic.Get(DrawNs, "fill") is { } && OdpGraphics.Fill(graphic, styles, part.Image) is { } fill)
+        else if (graphic.Get(DrawNs, "fill") is { } && OdpGraphics.Fill(graphic, styles, part.Image, reader) is { } fill)
         {
             tcPr.Add(fill);
         }

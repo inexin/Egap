@@ -80,7 +80,7 @@ internal sealed partial class OdpShapes
                 return null;
             }
 
-            return element.Name.LocalName switch
+            XElement? shape = element.Name.LocalName switch
             {
                 "frame" => Frame(element),
                 "custom-shape" => CustomShape(element),
@@ -97,6 +97,11 @@ internal sealed partial class OdpShapes
                 "page-thumbnail" => Thumbnail(element),
                 _ => Dropped(element),
             };
+
+            // A link on the shape itself (ODF 1.3 Part 3, 10.3.19), as PowerPoint writes it.
+            string? href = element.Element(OfficeNs + "event-listeners")?.Elements(PresentationNs + "event-listener")
+                .FirstOrDefault(e => e.Attr(PresentationNs, "action") is "show" && e.Attr(XLinkNs, "href") is { Length: > 0 })?.Attr(XLinkNs, "href");
+            return shape is null || href is null ? shape : Linked(shape, href);
         }
         finally
         {
@@ -310,11 +315,32 @@ internal sealed partial class OdpShapes
     {
         (string family, string? styleName) = StyleOf(element);
         IReadOnlyDictionary<XName, string> graphic = styles.Properties(part.Scope, family, styleName, StyleNs + "graphic-properties");
-        XElement xfrm = Xfrm(Math.Min(x1, x2), Math.Min(y1, y2), Math.Abs(x2 - x1), Math.Abs(y2 - y1), 0, x2 < x1, y2 < y1);
-        XElement spPr = new(P + "spPr", xfrm, OdpGeometry.Preset("line"));
+
+        // A connector (p:cxnSp) holds no text: a line with a label is a shape. It runs as the line does without flips, which
+        // would turn the text too, its ends exchanged where the line runs leftwards.
+        bool labelled = element.Elements().Any(e => (e.Name == TextNs + "p" || e.Name == TextNs + "list") && e.DescendantNodes().Any());
+        XElement xfrm = Xfrm(Math.Min(x1, x2), Math.Min(y1, y2), Math.Abs(x2 - x1), Math.Abs(y2 - y1), 0, !labelled && x2 < x1, !labelled && y2 < y1);
+        XElement spPr = new(P + "spPr", xfrm, OdpGeometry.Preset(labelled && (x2 < x1) != (y2 < y1) ? "lineInv" : "line"));
         AddLook(spPr, graphic, isText: false, line: true);
-        XElement shape = new(P + "cxnSp", NonVisual("nvCxnSpPr", "cNvCxnSpPr", element, null, textBox: false), spPr);
-        return shape;
+        if (!labelled)
+        {
+            return new XElement(P + "cxnSp", NonVisual("nvCxnSpPr", "cNvCxnSpPr", element, null, textBox: false), spPr);
+        }
+
+        if (x2 < x1 && spPr.Element(A + "ln") is { } outline)
+        {
+            XElement? head = outline.Element(A + "headEnd"), tail = outline.Element(A + "tailEnd");
+            head?.Remove();
+            tail?.Remove();
+            outline.Add(tail is null ? null : new XElement(A + "headEnd", tail.Attributes()), head is null ? null : new XElement(A + "tailEnd", head.Attributes()));
+        }
+
+        XElement body = TextBody(P + "txBody", element, family, styleName, graphic, null);
+        XElement bodyPr = body.Element(A + "bodyPr")!;
+        bodyPr.SetAttributeValue("wrap", "none");
+        bodyPr.SetAttributeValue("anchor", "ctr");
+        bodyPr.SetAttributeValue("anchorCtr", "1");
+        return new XElement(P + "sp", NonVisual("nvSpPr", "cNvSpPr", element, null, textBox: false), spPr, body);
     }
 
     private XElement? Polygon(XElement element)
@@ -416,9 +442,9 @@ internal sealed partial class OdpShapes
     /// <summary>A shape with a link (draw:a) on its click.</summary>
     private XElement Linked(XElement shape, string? href)
     {
-        if (href is { Length: > 0 } && part.Hyperlink(href) is { } id && shape.Descendants(P + "cNvPr").FirstOrDefault() is { } cNvPr)
+        if (href is { Length: > 0 } && shape.Descendants(P + "cNvPr").FirstOrDefault() is { } cNvPr && cNvPr.Element(A + "hlinkClick") is null)
         {
-            cNvPr.Add(new XElement(A + "hlinkClick", new XAttribute(R + "id", id)));
+            cNvPr.Add(part.Hyperlink(href));
         }
 
         return shape;
@@ -467,7 +493,8 @@ internal sealed partial class OdpShapes
             cNvPr.Add(new XAttribute("title", title));
         }
 
-        if (element.Attr(DrawNs, "display") == "none" || element.Attr(PresentationNs, "visibility") == "hidden")
+        if (element.Attr(DrawNs, "display") == "none" || element.Attr(PresentationNs, "visibility") == "hidden"
+            || (element.Attr(DrawNs, "layer") is { } layer && styles.HiddenLayers.Contains(layer)))
         {
             cNvPr.Add(new XAttribute("hidden", "1"));
         }
@@ -548,7 +575,7 @@ internal sealed partial class OdpShapes
     /// <summary>Adds the fill, outline and shadow the graphic properties set to the shape properties.</summary>
     private void AddLook(XElement spPr, IReadOnlyDictionary<XName, string> graphic, bool isText, bool line = false)
     {
-        if (!line && OdpGraphics.Fill(graphic, styles, part.Image) is { } fill)
+        if (!line && OdpGraphics.Fill(graphic, styles, part.Image, reader) is { } fill)
         {
             spPr.Add(fill);
         }
