@@ -196,14 +196,99 @@ internal static partial class PdfToPresentation
     /// Whether two places draw one image: one stream, or inline images of the same parameters and data (a form drawn again is
     /// read again), under the same colour space resources, which say what a named or device colour space's samples mean.
     /// </summary>
-    private sealed class SameImage : IEqualityComparer<(object Image, PdfObject? Spaces)>
+    internal sealed class SameImage : IEqualityComparer<(object Image, PdfObject? Spaces)>
     {
         public bool Equals((object Image, PdfObject? Spaces) x, (object Image, PdfObject? Spaces) y) =>
             ReferenceEquals(x.Spaces, y.Spaces)
             && (ReferenceEquals(x.Image, y.Image) || (x.Image is PdfInlineImage a && y.Image is PdfInlineImage b && ContentEquality.Same(a, b)));
 
-        public int GetHashCode((object Image, PdfObject? Spaces) key) =>
-            key.Image is PdfInlineImage inline ? inline.Data.Length : RuntimeHelpers.GetHashCode(key.Image);
+        public int GetHashCode((object Image, PdfObject? Spaces) key)
+        {
+            if (key.Image is not PdfInlineImage inline)
+            {
+                return RuntimeHelpers.GetHashCode(key.Image);
+            }
+
+            HashCode hash = new();
+            hash.AddBytes(inline.Data);
+            return hash.ToHashCode();
+        }
+    }
+
+    /// <summary>A page's placed images by the stream or inline data each draws and the point it is placed at.</summary>
+    private sealed class PlacedImages
+    {
+        /// <summary>The room a matrix may differ by and still be the same place, as <c>PdfLayoutAnalyzer.Match</c> takes it.</summary>
+        private const double Tolerance = 0.01;
+
+        private readonly Dictionary<(object Source, double X, double Y), List<PdfPlacedImage>> images = new(new SamePlace());
+
+        public PlacedImages(IReadOnlyList<PdfPlacedImage>? placed, PageContent content)
+        {
+            foreach (PdfPlacedImage image in placed ?? [])
+            {
+                if (((object?)image.Image.Stream ?? image.Image.Inline) is not object source)
+                {
+                    continue;
+                }
+
+                PdfMatrix m = image.Matrix * content.ToDisplayed;
+                (object, double, double) key = (source, Math.Floor(m.E), Math.Floor(m.F));
+                if (!images.TryGetValue(key, out List<PdfPlacedImage>? there))
+                {
+                    images[key] = there = [];
+                }
+
+                there.Add(image);
+            }
+        }
+
+        /// <summary>The placed images of what <paramref name="image"/> draws at about its point, or null.</summary>
+        public List<PdfPlacedImage>? At(PageImage image)
+        {
+            if (((object?)image.Stream ?? image.Inline) is not object source)
+            {
+                return null;
+            }
+
+            double e = image.Matrix.E, f = image.Matrix.F;
+            for (double x = Math.Floor(e - Tolerance); double.IsFinite(x) && Math.Abs(x) < 1e15 && x <= Math.Floor(e + Tolerance); x++)
+            {
+                for (double y = Math.Floor(f - Tolerance); double.IsFinite(y) && Math.Abs(y) < 1e15 && y <= Math.Floor(f + Tolerance); y++)
+                {
+                    if (images.TryGetValue((source, x, y), out List<PdfPlacedImage>? there))
+                    {
+                        return there;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private sealed class SamePlace : IEqualityComparer<(object Source, double X, double Y)>
+        {
+            public bool Equals((object Source, double X, double Y) x, (object Source, double X, double Y) y) =>
+                x.X.Equals(y.X) && x.Y.Equals(y.Y)
+                && (ReferenceEquals(x.Source, y.Source) || (x.Source is PdfInlineImage a && y.Source is PdfInlineImage b && a.Data.SequenceEqual(b.Data)));
+
+            public int GetHashCode((object Source, double X, double Y) key)
+            {
+                HashCode hash = new();
+                if (key.Source is PdfInlineImage inline)
+                {
+                    hash.AddBytes(inline.Data);
+                }
+                else
+                {
+                    hash.Add(RuntimeHelpers.GetHashCode(key.Source));
+                }
+
+                hash.Add(key.X);
+                hash.Add(key.Y);
+                return hash.ToHashCode();
+            }
+        }
     }
 
     /// <summary>Whether an image's <c>/Decode</c> leaves its samples as they are: it has none, or 0 1 for each component.</summary>
@@ -223,6 +308,21 @@ internal static partial class PdfToPresentation
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether a JPEG's <c>/ColorTransform</c> leaves its three components to be read as a JPEG's usually are: it says
+    /// nothing, or 1, the default.
+    /// </summary>
+    private static bool ColoursAsStored(PdfImage image)
+    {
+        PdfObject? parameters = (image.Parameters.Get("DecodeParms") ?? image.Parameters.Get("DP"))?.Resolve();
+        if (parameters is PdfArray { Count: > 0 } array)
+        {
+            parameters = array[0].Resolve();
+        }
+
+        return parameters is not PdfDictionary dictionary || dictionary.Get("ColorTransform")?.Resolve() is not PdfInteger transform || transform.Value == 1;
     }
 
     /// <summary>A raster as PNG bytes.</summary>
@@ -281,7 +381,7 @@ internal static partial class PdfToPresentation
 
             bool masked = image.Stream?.Dictionary.Get("SMask") is not null || image.Stream?.Dictionary.Get("Mask") is not null;
             if (!masked && image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" } space
-                && SamplesAsStored(image, space.Value == "DeviceRGB" ? 3 : 1))
+                && (space.Value == "DeviceGray" || ColoursAsStored(image)) && SamplesAsStored(image, space.Value == "DeviceRGB" ? 3 : 1))
             {
                 return image.GetRawBytes();
             }
