@@ -125,7 +125,7 @@ public sealed class DocDrawingTests
         byte[] dgg = Container(0xF000, Record(0, 0, 0xF006, new byte[16]), Container(0xF001, StoredPng()));
         byte[] drawing = Container(0xF002, Record(0, 1, 0xF008, Int(4), Int(1027)), Container(0xF003,
             ShapeContainer(0, 1024, 0x5, []),
-            ShapeContainer(202, 1025, 0xA00, [(0x80, 0x10000), (0x181, 0x0000FF), (0x1BF, 0x100010), (0x1FF, 0x80000), (0x81, 25400)]),
+            ShapeContainer(202, 1025, 0xA00, [(0x80, 0x10000), (0x181, 0x0000FF), (0x1BF, 0x100010), (0x1FF, 0x80000), (0x81, 25400), (0x87, 1)]),
             ShapeContainer(75, 1026, 0xA00, [(0x104, 1), (0x38F, 2), (0x390, 2), (0x3BF, 0x2000000)], [(0x381, "A floating picture")]),
             Container(0xF003,
                 ShapeContainer(0, 1027, 0xA01, [], extra: Record(1, 0, 0xF009, Int(0), Int(0), Int(100), Int(100))),
@@ -146,6 +146,7 @@ public sealed class DocDrawingTests
         Assert.Equal(DocumentColor.FromRgb(new Egami.Pixels.Rgba8(255, 0, 0, 255)), box.Fill);
         Assert.Null(box.Outline);
         Assert.Equal(2, box.TextInsets!.Value.Left);
+        Assert.Equal(VerticalAlignment.Center, box.TextVerticalAlignment);
         Assert.Equal("In the box", box.TextBox!.GetText().Trim());
         FloatingPlacement placement = box.Floating!;
         Assert.Equal(HorizontalAnchor.Page, placement.HorizontalAnchor);
@@ -250,6 +251,26 @@ public sealed class DocDrawingTests
     }
 
     private static byte[] Anchor(int spid) => [.. Int(spid), .. Int(0), .. Int(0), .. Int(1440), .. Int(1440), .. BitConverter.GetBytes((ushort)0), .. Int(0)];
+
+    [Fact]
+    public void ShapesStackAsTheDrawingHoldsThem()
+    {
+        DocBuilder builder = new();
+        builder.Run("A").Run(DrawingMark, Sprm(Special, 1)).Run("B").Run(DrawingMark, Sprm(Special, 1)).Paragraph();
+        builder.Table(40, Plc([1, 3, 99], Anchor(1025), Anchor(1026)));
+
+        // The second shape of the text is the first of the drawing, so it lies below the other.
+        byte[] drawing = Container(0xF002, Container(0xF003,
+            ShapeContainer(0, 1024, 0x5, []),
+            ShapeContainer(3, 1026, 0xA00, []),
+            ShapeContainer(1, 1025, 0xA00, [])));
+        builder.Table(50, [.. Container(0xF000), 0, .. drawing]);
+
+        List<Shape> shapes = [.. Read(builder, out _).Descendants<Shape>()];
+
+        Assert.Equal(2, shapes.Count);
+        Assert.True(shapes[0].Floating!.ZOrder > shapes[1].Floating!.ZOrder);
+    }
 
     [Fact]
     public void AGroupAnchoredAgainAndAgainPlacesALimitedNumberOfShapes()
