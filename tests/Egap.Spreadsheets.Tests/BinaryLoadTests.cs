@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Documents.Charts;
 
 using static Egap.Spreadsheets.Tests.WorkbookPackages;
 
@@ -316,6 +317,52 @@ public sealed class BinaryLoadTests
         Workbook book = Workbook.Load(XlsxFile("<row r=\"3\"/>", before: "<sheetFormatPr defaultRowHeight=\"15\" zeroHeight=\"1\"/>"));
 
         Assert.Equal("3", (string?)Saved(book, "xl/worksheets/sheet1.xml").Descendants(Ns + "row").Single().Attribute("r"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DoesNotCountRemovedChartsAgainstTheChartCellLimit(bool removeSheet)
+    {
+        // The limit lets the workbook's charts read 2,048 cells; each chart reads 400.
+        Workbook book = Workbook.Create();
+        for (int row = 0; row < 400; row++)
+        {
+            book.Worksheets[0].Cells[row, 0].Value = row;
+        }
+
+        using MemoryStream file = new();
+        book.Save(file);
+        file.Position = 0;
+        book = Workbook.Load(file, new WorkbookLoadOptions { Limits = new DocumentLimits { MaxTotalSize = 2 << 20 } });
+        RangeAddress data = RangeAddress.Parse("A1:A400");
+
+        SheetDrawing? last = null;
+        for (int i = 0; i < 8; i++)
+        {
+            Worksheet sheet = removeSheet ? book.Worksheets.Add() : book.Worksheets[0];
+            if (removeSheet)
+            {
+                for (int row = 0; row < 400; row++)
+                {
+                    sheet.Cells[row, 0].Value = row;
+                }
+            }
+
+            if (last is not null && !removeSheet)
+            {
+                sheet.Drawings.Remove(last);
+            }
+
+            last = sheet.Drawings.AddChart(RangeAddress.Parse("C1:H10"), ChartType.Line, data);
+            IReadOnlyList<double?> numbers = last.Chart!.Plots[0].Series[0].Values.Numbers;
+            Assert.Equal((400, (double?)399), (numbers.Count, numbers.Count > 0 ? numbers[^1] : null));
+            if (removeSheet)
+            {
+                book.Worksheets.Remove(sheet);
+                last = null;
+            }
+        }
     }
 
     // An AutoFilter of A1:A3 with one column of the listed values.

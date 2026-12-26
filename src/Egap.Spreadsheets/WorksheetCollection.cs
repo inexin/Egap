@@ -104,6 +104,11 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
 
         string[] order = [.. sheets.Select(s => s.Name)];
         sheets.RemoveAt(at);
+        foreach (SheetDrawing drawing in sheet.Drawings)
+        {
+            drawing.ForgetFilledCells(workbook);
+        }
+
         workbook.Names.RemoveLocalTo(sheet);
         sheet.Detach();
         workbook.SheetRemoved(sheet.Name, order);
