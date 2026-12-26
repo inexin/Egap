@@ -716,7 +716,10 @@ text and numbers joined into text, follows <code>book.Culture</code>.</p>
 as many.</li>
 <li>A FILTERXML expression may take 50,000,000 steps through its document, which only predicates nested over thousands of
 elements come near.</li>
+<li>MMULT and MINVERSE do at most 4,294,967,296 multiplications in one formula (two 1,625 by 1,625 matrices); past that
+MMULT gives <code>#VALUE!</code> and MINVERSE <code>#NUM!</code>.</li>
 </ul>
+<p>LINEST, LOGEST, TREND and GROWTH take at most 64 columns (or rows) of x values, as in Excel; more give <code>#REF!</code>.</p>
 <h4 id="regular-expressions">Regular expressions</h4>
 <p>REGEXTEST, REGEXEXTRACT, REGEXREPLACE and the regular expression match mode of XLOOKUP and XMATCH take Excel's patterns,
 which follow PCRE2: Unicode throughout, so <code>\w</code> and <code>\d</code> take any letter and digit, <code>^</code> and <code>$</code> know CR, LF and CRLF line
@@ -729,8 +732,8 @@ have no .NET form, so the pattern gives <code>#VALUE!</code>.</li>
 <li>A script in <code>\p{...}</code>, such as <code>\p{Greek}</code>, is the letters and marks of its Unicode blocks below U+10000, and <code>\P{...}</code>
 is every other character, digits, spaces and punctuation included. PCRE2 also counts the characters a script shares
 with others (its Script_Extensions), so <code>\p{Han}</code> matches the CJK comma <code>、</code> in Excel and not in Egap. Classes test
-characters of the Basic Multilingual Plane; a character beyond U+FFFF counts as one only for <code>.</code>, <code>\X</code>, <code>\P{...}</code> of a
-script and negated classes.</li>
+characters of the Basic Multilingual Plane; a character beyond U+FFFF counts as one only for <code>.</code>, <code>\X</code>, a character it
+lists, and sets of every character but some (negated classes, <code>\D</code>, <code>\S</code>, <code>\W</code> and <code>\P{...}</code>).</li>
 <li>Excel stops a pattern that backtracks past PCRE2's match limit with <code>#VALUE!</code>, so <code>REGEXTEST(REPT(&quot;a&quot;,25)&amp;&quot;b&quot;,&quot;^(a+)+$&quot;)</code>
 is <code>#VALUE!</code> there. Egap runs every pattern it can without backtracking, in time linear in the text, so the answer does
 not depend on the machine: that one is <code>FALSE</code>. A pattern that needs backtracking (lookarounds, back references,
