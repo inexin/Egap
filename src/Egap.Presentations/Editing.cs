@@ -49,6 +49,8 @@ public sealed partial class Presentation
 
     internal Slide DuplicateSlide(Slide slide, int index)
     {
+        // Charts made or changed since the last save go into their parts and workbooks first, which the copy takes.
+        WriteCharts();
         PartCopier copier = new(Package, Package);
         string name = Package.UniqueName("/ppt/slides/slide", ".xml");
         copier.Copy(slide.PartName, name);
@@ -72,6 +74,7 @@ public sealed partial class Presentation
 
             if (!states.TryGetValue(slide.Presentation, out ImportState? state))
             {
+                slide.Presentation.WriteCharts();
                 states[slide.Presentation] = state = new ImportState(this, slide.Presentation, options, links);
             }
 
@@ -102,7 +105,7 @@ public sealed partial class Presentation
     }
 
     /// <summary>Adds the slide list entry, the presentation's relationship and the model's slide for a slide part already in the package.</summary>
-    private Slide AddSlideEntry(int index, string name, SlideLayout? layout)
+    private Slide AddSlideEntry(int index, string name, SlideLayout? layout, bool lastSection = false)
     {
         string rid = Package.AddRelationship(main.Part.Name, PptxNames.SlideRelationship, name);
         XElement list = main.Root.Element(PptxNames.P + "sldIdLst") ?? AddList();
@@ -124,7 +127,7 @@ public sealed partial class Presentation
         main.MarkChanged();
         Slide slide = new(this, Package.Xml(Package.GetPart(name)!), layout, entry);
         Slides.List.Insert(index, slide);
-        Sections.SlideAdded(slide, index);
+        Sections.SlideAdded(slide, index, lastSection);
         return slide;
 
         XElement AddList()
@@ -210,6 +213,8 @@ public sealed partial class Presentation
     /// <summary>Legacy comments copied: each takes its author here (made when missing) and the author's next number.</summary>
     private void LegacyComments(XmlPart part, Presentation? from)
     {
+        // Each comment's old author and number, to point its replies at the new ones.
+        Dictionary<(string?, string?), XElement> renumbered = [];
         foreach (XElement comment in part.Root.Elements(PptxNames.P + "cm"))
         {
             string? authorId = (string?)comment.Attribute("authorId");
@@ -220,10 +225,20 @@ public sealed partial class Presentation
             }
 
             uint next = (PptxNames.UInt(author, "lastIdx") ?? 0) + 1;
+            renumbered.TryAdd((authorId, (string?)comment.Attribute("idx")), comment);
             author.SetAttributeValue("lastIdx", PptxNames.Text(next));
             comment.SetAttributeValue("authorId", (string?)author.Attribute("id"));
             comment.SetAttributeValue("idx", PptxNames.Text(next));
             Package.Xml(Package.Related(main.Part.Name, LegacyAuthorsRelationship)!).MarkChanged();
+        }
+
+        foreach (XElement parent in part.Root.Descendants(PptxNames.P15 + "parentCm"))
+        {
+            if (renumbered.TryGetValue(((string?)parent.Attribute("authorId"), (string?)parent.Attribute("idx")), out XElement? comment))
+            {
+                parent.SetAttributeValue("authorId", (string?)comment.Attribute("authorId"));
+                parent.SetAttributeValue("idx", (string?)comment.Attribute("idx"));
+            }
         }
 
         part.MarkChanged();
@@ -352,7 +367,7 @@ public sealed partial class Presentation
             }
             else if (package.GetPart(relationship.TargetName) is { } target)
             {
-                text.Append(target.ContentType.EndsWith("xml", StringComparison.OrdinalIgnoreCase)
+                text.Append(PartCopier.IsXml(target)
                     ? package.Xml(target).Root.ToString(SaveOptions.DisableFormatting)
                     : Convert.ToHexString(SHA256.HashData(target.Data)));
             }

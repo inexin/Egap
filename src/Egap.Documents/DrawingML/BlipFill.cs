@@ -29,7 +29,7 @@ internal static class BlipFill
             return;
         }
 
-        double alpha = (DrawingNs.Double((string?)blip!.Element(A + "alphaModFix")?.Attribute("amt")) ?? 100000) / 100000.0;
+        double alpha = (DrawingNs.Percent((string?)blip!.Element(A + "alphaModFix")?.Attribute("amt")) ?? 100000) / 100000.0;
         if (alpha <= 0)
         {
             return;
@@ -82,7 +82,7 @@ internal static class BlipFill
     private static (double L, double T, double R, double B) Edges(XElement? edges) =>
         (Fraction(edges, "l"), Fraction(edges, "t"), Fraction(edges, "r"), Fraction(edges, "b"));
 
-    private static double Fraction(XElement? element, string name) => (DrawingNs.Double((string?)element?.Attribute(name)) ?? 0) / 100000.0;
+    private static double Fraction(XElement? element, string name) => (DrawingNs.Percent((string?)element?.Attribute(name)) ?? 0) / 100000.0;
 
     /// <summary>
     /// The picture repeated at its own size, scaled by <c>sx</c> and <c>sy</c>, from the corner <c>algn</c> names, moved by
@@ -97,8 +97,8 @@ internal static class BlipFill
             return;
         }
 
-        double sx = (DrawingNs.Double((string?)tile.Attribute("sx")) ?? 100000) / 100000.0;
-        double sy = (DrawingNs.Double((string?)tile.Attribute("sy")) ?? 100000) / 100000.0;
+        double sx = (DrawingNs.Percent((string?)tile.Attribute("sx")) ?? 100000) / 100000.0;
+        double sy = (DrawingNs.Percent((string?)tile.Attribute("sy")) ?? 100000) / 100000.0;
         float width = (float)Math.Abs(pixels.Width * 72 / PixelsPerInch * sx);
         float height = (float)Math.Abs(pixels.Height * 72 / PixelsPerInch * sy);
         if (width < 0.5f || height < 0.5f)

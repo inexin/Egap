@@ -224,7 +224,7 @@ internal sealed partial class OdpWriter
 
         (XElement? line, Rgba8? linePlaceholder) = ShapePainter.LineOf(look.Properties, look.Style, sheet.Theme);
         (XElement? effects, Rgba8? effectPlaceholder) = ShapePainter.EffectsOf(look.Properties, look.Style, sheet.Theme);
-        Fill(graphic, fill, fillPlaceholder, sheet, shape.Owner.PartName, size: new Vector2((float)(box.Width / ShapeTransform.EmusPerPoint), (float)(box.Height / ShapeTransform.EmusPerPoint)));
+        Fill(graphic, fill, fillPlaceholder, sheet, look.FillPart ?? shape.Owner.PartName, size: new Vector2((float)(box.Width / ShapeTransform.EmusPerPoint), (float)(box.Height / ShapeTransform.EmusPerPoint)));
         Line(graphic, line, linePlaceholder, sheet);
         Shadow(graphic, effects, effectPlaceholder, sheet);
 
@@ -548,7 +548,7 @@ internal sealed partial class OdpWriter
     private static bool IsCroppedOrAdjusted(XElement blipFill, XElement blip)
     {
         static bool Set(XElement? element, string attribute, double unchanged = 0) =>
-            DrawingNs.Double((string?)element?.Attribute(attribute)) is double value && value != unchanged;
+            DrawingNs.Percent((string?)element?.Attribute(attribute)) is double value && value != unchanged;
 
         XElement? crop = blipFill.Element(A + "srcRect");
         XElement? lum = blip.Element(A + "lum");
@@ -565,7 +565,7 @@ internal sealed partial class OdpWriter
             return null;
         }
 
-        double Side(string name) => (DrawingNs.Double((string?)crop.Attribute(name)) ?? 0) / 100000;
+        double Side(string name) => (DrawingNs.Percent((string?)crop.Attribute(name)) ?? 0) / 100000;
         double l = Side("l"), t = Side("t"), r = Side("r"), b = Side("b");
         if (l == 0 && t == 0 && r == 0 && b == 0)
         {
@@ -578,7 +578,7 @@ internal sealed partial class OdpWriter
     /// <summary>A picture's colour changes: transparency, grey scale, brightness and contrast.</summary>
     private static void ImageAdjustments(XElement graphic, XElement blip)
     {
-        if (blip.Element(A + "alphaModFix") is { } alpha && DrawingNs.Double((string?)alpha.Attribute("amt")) is double amount && amount < 100000)
+        if (blip.Element(A + "alphaModFix") is { } alpha && DrawingNs.Percent((string?)alpha.Attribute("amt")) is double amount && amount < 100000)
         {
             graphic.Add(new XAttribute(DrawNs + "image-opacity", Percent(amount / 100000)));
         }
@@ -590,12 +590,12 @@ internal sealed partial class OdpWriter
 
         if (blip.Element(A + "lum") is { } lum)
         {
-            if (DrawingNs.Double((string?)lum.Attribute("bright")) is double bright && bright != 0)
+            if (DrawingNs.Percent((string?)lum.Attribute("bright")) is double bright && bright != 0)
             {
                 graphic.Add(new XAttribute(DrawNs + "luminance", Number(bright / 1000, 1) + "%"));
             }
 
-            if (DrawingNs.Double((string?)lum.Attribute("contrast")) is double contrast && contrast != 0)
+            if (DrawingNs.Percent((string?)lum.Attribute("contrast")) is double contrast && contrast != 0)
             {
                 graphic.Add(new XAttribute(DrawNs + "contrast", Number(contrast / 1000, 1) + "%"));
             }

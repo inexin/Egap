@@ -107,7 +107,7 @@ internal sealed class TextFrame
 
     /// <summary>A body property attribute as a number, the first the chain sets.</summary>
     public double? BodyNumber(string name) =>
-        double.TryParse(BodyAttribute(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : null;
+        DrawingNs.Double(BodyAttribute(name));
 
     /// <summary>The WordArt warp (<c>a:prstTxWarp</c>) the chain sets, or null; <c>textNoShape</c> counts as none.</summary>
     public XElement? Warp

@@ -78,9 +78,10 @@ public sealed class PresentationProperties
         get
         {
             List<string> names = [];
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
             foreach (XElement property in CustomRoot(create: false)?.Elements(Custom + "property") ?? [])
             {
-                if ((string?)property.Attribute("name") is { Length: > 0 } name && !names.Contains(name, StringComparer.OrdinalIgnoreCase))
+                if ((string?)property.Attribute("name") is { Length: > 0 } name && seen.Add(name))
                 {
                     names.Add(name);
                 }

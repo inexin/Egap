@@ -405,7 +405,7 @@ internal sealed class SlideDocumentWriter
             inline.Crop = (Cut(crop, "l"), Cut(crop, "t"), Cut(crop, "r"), Cut(crop, "b"));
         }
 
-        static double Cut(XElement rect, string side) => Math.Clamp((PptxNames.Long(rect, side) ?? 0) / 100000.0, -10, 1);
+        static double Cut(XElement rect, string side) => Math.Clamp((PptxNames.Percent(rect, side) ?? 0) / 100000.0, -10, 1);
     }
 
     /// <summary>A table with its merged cells; the first row is a header row when the table's style shows it as one.</summary>

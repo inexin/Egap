@@ -48,7 +48,7 @@ internal static class DrawingGradients
             (float)(bounds.Bottom - (b * bounds.Height)));
     }
 
-    private static double Fraction(XElement? element, string name) => (DrawingNs.Double((string?)element?.Attribute(name)) ?? 0) / 100000;
+    private static double Fraction(XElement? element, string name) => (DrawingNs.Percent((string?)element?.Attribute(name)) ?? 0) / 100000;
 
     /// <summary>
     /// How a linear gradient goes on past its tile rectangle: mirrored, tile after tile, whatever <c>flip</c> says, as PowerPoint

@@ -70,7 +70,9 @@ internal sealed partial class SlideRenderer
 
         // The text's box is the shape's less what its geometry keeps for itself; the shape grows by what the text needs more.
         float extra = need - rect.Height;
-        long height = (long)Math.Round((((shape.EffectiveTransform?.Height ?? 0) / (double)ShapeTransform.EmusPerPoint) + extra) * ShapeTransform.EmusPerPoint);
+        // The height is the shape's own, in its group's units.
+        double scale = GroupScale(shape.Element).Y;
+        long height = (long)Math.Round((((shape.EffectiveTransform?.Height ?? 0) / (double)ShapeTransform.EmusPerPoint) + (extra / scale)) * ShapeTransform.EmusPerPoint);
         return Math.Max(0, height);
     }
 
@@ -91,7 +93,9 @@ internal sealed partial class SlideRenderer
 
         XElement spPr = look.Properties;
         ShapeGeometry geometry = ShapeGeometry.Read(spPr) ?? ShapeGeometry.Preset("rect")!;
-        float width = (float)place.WidthPoints, height = (float)place.HeightPoints;
+        // Groups around the shape may scale it: the text is set in the box as it is drawn, at its own size.
+        (double sx, double sy) = GroupScale(shape.Element);
+        float width = (float)(place.WidthPoints * sx), height = (float)(place.HeightPoints * sy);
         RectF rect = geometry.Layout(width, height, spPr.Element(A + "prstGeom")?.Element(A + "avLst")).TextRect;
         TextFrame frame = new(look, renderer.MasterTextStyle(look), renderer.presentation.Main.Root.Element(P + "defaultTextStyle"), renderer.Theme, renderer.Fonts, renderer.Fields);
         string vert = frame.BodyAttribute("vert") ?? "horz";
@@ -101,5 +105,23 @@ internal sealed partial class SlideRenderer
         }
 
         return (frame, rect);
+    }
+
+    /// <summary>How much the groups around <paramref name="element"/> scale it, across and down, as they are drawn.</summary>
+    private static (double X, double Y) GroupScale(XElement element)
+    {
+        double x = 1, y = 1;
+        foreach (XElement group in element.Ancestors(P + "grpSp"))
+        {
+            XElement? xfrm = group.Element(P + "grpSpPr")?.Element(A + "xfrm");
+            if (Offset(xfrm, "off", "ext") is { } box && Offset(xfrm, "chOff", "chExt") is { Width: > 0, Height: > 0 } child
+                && box.Width > 0 && box.Height > 0)
+            {
+                x *= box.Width / child.Width;
+                y *= box.Height / child.Height;
+            }
+        }
+
+        return (x, y);
     }
 }

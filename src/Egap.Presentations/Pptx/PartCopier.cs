@@ -243,7 +243,12 @@ internal sealed class PartCopier
         return target.UniqueName(name[..(slash + 1)] + stem, extension);
     }
 
-    private static bool IsXml(PackagePart part) => part.ContentType.EndsWith("xml", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Whether a part is one of the package's XML parts, read as XML and written again: one the model has read, or one whose
+    /// content type says XML and is not a picture, sound or video (an SVG picture is kept as its bytes).
+    /// </summary>
+    internal static bool IsXml(PackagePart part) => part.Xml is not null
+        || (part.ContentType.EndsWith("xml", StringComparison.OrdinalIgnoreCase) && !Reusable.Any(r => part.ContentType.StartsWith(r, StringComparison.OrdinalIgnoreCase)));
 
     private static string Fingerprint(byte[] data, string contentType) => contentType + ":" + Convert.ToHexString(SHA256.HashData(data));
 
