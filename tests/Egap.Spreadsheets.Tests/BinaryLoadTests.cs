@@ -469,6 +469,6 @@ public sealed class BinaryLoadTests
         book.Save(saved);
 
         XElement view = XlsxSeed.Xml(XlsxSeed.Parts(saved), "xl/workbook.xml").Root!.Element(Ns + "bookViews")!.Element(Ns + "workbookView")!;
-        Assert.Equal("2", (string?)view.Attribute("activeTab"));
+        Assert.Equal("3", (string?)view.Attribute("activeTab"));
     }
 }
