@@ -482,28 +482,49 @@ internal static class DataTransfer
                 return first > range.Last.Row ? [] : Enumerable.Range(first, range.Last.Row - first + 1);
             }
 
-            // Found from the cells the sheet holds, not by reading every cell of every row.
             if (held is null)
             {
-                // Kept as runs of rows, as most sheets have few.
-                held = [];
-                foreach ((int row, int column) in Data())
+                Scan(typed: false);
+            }
+
+            return InRuns(held!);
+        }
+
+        /// <summary>
+        /// Finds, from the cells the sheet holds rather than by reading every cell of every row, the rows that hold something
+        /// and, when asked, the type each column's cells share, both in one pass.
+        /// </summary>
+        private void Scan(bool typed)
+        {
+            // Kept as runs of rows, as most sheets have few.
+            List<(int First, int Last)> runs = [];
+            Type?[]? shared = typed ? new Type?[Columns] : null;
+            foreach ((int row, int column) in Data())
+            {
+                if ((runs.Count == 0 || runs[^1].Last != row) && !sheet.GetValue(row, column).IsEmpty)
                 {
-                    if ((held.Count == 0 || held[^1].Last != row) && !sheet.GetValue(row, column).IsEmpty)
+                    if (runs.Count > 0 && runs[^1].Last == row - 1)
                     {
-                        if (held.Count > 0 && held[^1].Last == row - 1)
-                        {
-                            held[^1] = (held[^1].First, row);
-                        }
-                        else
-                        {
-                            held.Add((row, row));
-                        }
+                        runs[^1] = (runs[^1].First, row);
+                    }
+                    else
+                    {
+                        runs.Add((row, row));
+                    }
+                }
+
+                if (shared is not null)
+                {
+                    int at = column - range.First.Column;
+                    if (shared[at] != typeof(object) && Natural(row, column) is { } type)
+                    {
+                        shared[at] = shared[at] is { } found && found != type ? typeof(object) : type;
                     }
                 }
             }
 
-            return InRuns(held);
+            held = runs;
+            types = shared;
         }
 
         private static IEnumerable<int> InRuns(List<(int First, int Last)> runs)
@@ -531,21 +552,12 @@ internal static class DataTransfer
         [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
         public Type ColumnType(int column)
         {
-            // All columns at once, in one pass over the cells.
             if (types is null)
             {
-                types = new Type?[Columns];
-                foreach ((int row, int c) in Data())
-                {
-                    int at = c - range.First.Column;
-                    if (types[at] != typeof(object) && Natural(row, c) is { } type)
-                    {
-                        types[at] = types[at] is { } found && found != type ? typeof(object) : type;
-                    }
-                }
+                Scan(typed: true);
             }
 
-            Type shared = types[column] ?? typeof(string);
+            Type shared = types![column] ?? typeof(string);
             return shared == typeof(double) ? typeof(double)
                 : shared == typeof(DateTime) ? typeof(DateTime)
                 : shared == typeof(TimeSpan) ? typeof(TimeSpan)

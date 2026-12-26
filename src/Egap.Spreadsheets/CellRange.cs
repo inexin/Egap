@@ -158,8 +158,9 @@ public readonly struct CellRange : IEnumerable<Cell>, IEquatable<CellRange>
         ForEach((row, column) =>
         {
             // An empty cell with no style of its own starts from the one its row or column gives it.
-            bool vacant = owner.Store.Get(row, column).IsVacant;
-            int from = vacant ? owner.InheritedStyleIndex(row, column) : owner.GetStyleIndex(row, column);
+            Storage.CellRecord record = owner.Store.Get(row, column);
+            bool vacant = record.IsVacant;
+            int from = vacant ? owner.InheritedStyleIndex(row, column) : record.Style;
             if (!changed.TryGetValue(from, out int to))
             {
                 to = styles.Add(change(styles[from]), from);
