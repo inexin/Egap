@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using System.Xml.Linq;
 
 using Egap.Documents;
@@ -87,6 +88,28 @@ public sealed class BuildingTests
         Assert.Equal("Egap", master.Theme!.Name);
         Assert.Null(presentation.NotesMasterPartName);
         Assert.Empty(presentation.Sections);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ALongSlideListIsLoadedInTimeProportionalToIt()
+    {
+        // Entries that name no relationship of the presentation's, among as many relationships: each is looked up once.
+        const int Count = 40_000;
+        PptxBuilder builder = new();
+        byte[] package = builder.Build();
+        string list = string.Concat(Enumerable.Range(0, Count).Select(i => $"<p:sldId id=\"{1000 + i}\" r:id=\"none{i:D6}\"/>"));
+        string links = string.Concat(Enumerable.Range(0, Count).Select(i =>
+            $"<Relationship Id=\"link{i:D6}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"https://example.com/\" TargetMode=\"External\"/>"));
+        const string Main = "ppt/presentation.xml", Rels = "ppt/_rels/presentation.xml.rels";
+        package = PptxBuilder.WithEntry(package, Main, Encoding.UTF8.GetBytes(PptxBuilder.Entry(package, Main).Replace("</p:sldIdLst>", list + "</p:sldIdLst>", StringComparison.Ordinal)));
+        package = PptxBuilder.WithEntry(package, Rels, Encoding.UTF8.GetBytes(PptxBuilder.Entry(package, Rels).Replace("</Relationships>", links + "</Relationships>", StringComparison.Ordinal)));
+
+        System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        Presentation deck = Presentation.Load(new MemoryStream(package));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
+        Assert.Single(deck.Slides);
     }
 
     [Theory]
