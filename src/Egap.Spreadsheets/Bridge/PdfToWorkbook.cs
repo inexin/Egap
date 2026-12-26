@@ -1233,10 +1233,7 @@ internal static partial class PdfToWorkbook
 
             int lastRow = Math.Min(piece.LastRow, CellAddress.MaxRows - 1), lastColumn = Math.Min(piece.LastColumn, CellAddress.MaxColumns - 1);
             RangeAddress range = Clear(new RangeAddress(piece.Row, piece.Column, lastRow, lastColumn), placed);
-            if (range.First != range.Last && !sheet.MergedCells.Any(merged => merged.Intersects(range)))
-            {
-                sheet.MergedCells.Add(range);
-            }
+            sheet.MergedCells.AddRead(range);
         }
 
         /// <summary>

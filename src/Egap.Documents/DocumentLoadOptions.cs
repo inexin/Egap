@@ -14,4 +14,7 @@ public sealed class DocumentLoadOptions
 
     /// <summary>The limits on the file, for the formats that take them (DOCX, RTF and encrypted files).</summary>
     public DocumentLimits Limits { get; init; } = new();
+
+    /// <summary>The extension of the file being loaded, for a reader that reads one format's files by it (.tsv); else null.</summary>
+    internal string? Extension { get; init; }
 }

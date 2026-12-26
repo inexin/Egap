@@ -67,6 +67,26 @@ internal sealed class MergeIndex
         return false;
     }
 
+    /// <summary>Adds the ranges that hold a cell of <paramref name="range"/> to <paramref name="found"/>.</summary>
+    public void Collect(RangeAddress range, HashSet<RangeAddress> found) => Collect(1, 0, Leaves, range, found);
+
+    // Node at covers count columns from first.
+    private void Collect(int at, int first, int count, RangeAddress range, HashSet<RangeAddress> found)
+    {
+        if (first > range.Last.Column || first + count <= range.First.Column
+            || !nodes.TryGetValue(at, out TreeNode? node) || node.Taken.Overlapping(range.First.Row, range.Last.Row) is null)
+        {
+            return;
+        }
+
+        node.Held.Collect(range.First.Row, range.Last.Row, found);
+        if (count > 1)
+        {
+            Collect(at * 2, first, count / 2, range, found);
+            Collect((at * 2) + 1, first + (count / 2), count / 2, range, found);
+        }
+    }
+
     private bool Path(int at, int top, int bottom)
     {
         for (; at > 0; at >>= 1)
@@ -120,6 +140,20 @@ internal sealed class MergeIndex
             // As the rows do not overlap, the last range that starts by the bottom row also reaches furthest down.
             (int block, int item) = LastFrom(bottom);
             return block >= 0 && blocks[block][item].Last.Row >= top ? blocks[block][item] : null;
+        }
+
+        /// <summary>Adds every range with a row from <paramref name="top"/> to <paramref name="bottom"/>.</summary>
+        public void Collect(int top, int bottom, HashSet<RangeAddress> found)
+        {
+            (int block, int item) = LastFrom(bottom);
+            while (block >= 0 && blocks[block][item].Last.Row >= top)
+            {
+                found.Add(blocks[block][item]);
+                if (--item < 0 && --block >= 0)
+                {
+                    item = blocks[block].Count - 1;
+                }
+            }
         }
 
         public void Add(RangeAddress range)

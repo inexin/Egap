@@ -500,9 +500,11 @@ in Excel's header codes.
 from A1), page order, manual breaks, scale or fit to pages, print titles on every page, gridlines and headings, and the
 header and footer with their fields filled in. Cells draw with their fills, borders, fonts, alignment, wrapping,
 rotation, shrinking and overflow into empty neighbours, number formats (`###` where a number does not fit), colour
-scales, data bars, icon sets and pictures. Text centred across a selection is centred over the empty cells that share the
-setting, and text turned at an angle runs on past its column within its row's height. A picture that cannot be decoded is
-left out. A print of more than 200,000 pages throws a `DocumentLimitException`.
+scales, data bars (with the lengths, ends and axis Excel 2010 and later give them), icon sets and pictures. Text centred across a selection is centred over the empty cells that share the
+setting, and text turned at an angle runs on past its column within its row's height. Pictures print cropped, turned and
+mirrored as set, metafiles (EMF, WMF) included, and a shape or text box prints as its text. Hidden drawings and those set
+not to print stay off paper. `SheetPdfOptions.OnWarning` hears of a drawing left out or printed only in part. A print of
+more than 200,000 pages throws a `DocumentLimitException`.
 
 ```csharp
 using Egami;
@@ -531,7 +533,8 @@ Raster<Rgba8> firstPage = layout.Pages[0].Render(150);
 
 `Paginate` lays the pages out without drawing them: each `SheetPage` tells the cells it prints, its size in points and
 its scale, and draws itself on any Egami canvas (`Draw`) or renders to a raster (`Render`). `book.SaveAsPdf` prints every
-visible sheet in tab order, with page numbers counted per sheet.
+visible sheet in tab order, numbered as Excel numbers a whole workbook: `&P` carries on from sheet to sheet, a sheet with
+its own `FirstPageNumber` starts there, and `&N` counts all the pages.
 
 Excel lays a print out for its printer, and Egap follows its PDF export at 600 dpi: a column prints in whole dots of the
 normal font's digit width (Calibri 11: 47 dots, so a default column is 51.6 points on paper against 48 on screen), and a
@@ -539,7 +542,8 @@ row's height scales by the normal font's printed row height over its height on s
 and size (a 15 point row prints 14.52 points in Calibri 11 or Arial 10, 15.24 in Aptos Narrow 11). Page breaks then fall
 where Excel's fall.
 
-`SheetPdfOptions.Tagged` tags the PDF for accessibility: a table per print area, a row per sheet row,
+`SheetPdfOptions.Tagged` tags the PDF for accessibility: a table per print area, a row per sheet row, a cell for each column
+the table uses,
 header cells for the print titles, merged cells spanning, pictures as figures, and gridlines, fills and repeated titles
 as artifacts. `Conformance` makes a PDF/A file (the a levels are tagged) and `UniversalAccessibility` a PDF/UA one. Fonts come through
 Egap.Documents' font chain; `SheetPrintOptions.Fonts` chooses it, and `layout.FontSubstitutions` lists the fonts used in

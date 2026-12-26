@@ -13,7 +13,8 @@ public sealed class TableImportOptions
 {
     /// <summary>
     /// Whether text becomes numbers, percentages, TRUE and FALSE, dates, times and errors, with a number format that shows them
-    /// as written, as CSV reading does; when false, every cell is text. Default true.
+    /// as written, as CSV reading does; when false, every cell is text. In tables of a PDF, a plus followed by seven or more
+    /// digits and nothing else, as a phone number is written, stays text. Default true.
     /// </summary>
     public bool DetectTypes { get; init; } = true;
 
@@ -67,7 +68,7 @@ internal static class TableImporter
             }
         }
 
-        return Build(grids, options, values);
+        return Build(grids, options, values, fromPdf: true);
     }
 
     private static void AddNested(LayoutTable table, List<TableGrid> grids)
@@ -102,7 +103,8 @@ internal static class TableImporter
         int rowIndex = 0;
         foreach (Row row in table.Rows)
         {
-            int column = 0;
+            // A row may start some grid columns in (w:gridBefore).
+            int column = Math.Clamp(row.Format.GridBefore ?? 0, 0, CellAddress.MaxColumns);
             foreach (DocumentCell cell in row.Cells)
             {
                 int span = Math.Max(cell.Format.GridSpan ?? 1, 1);
@@ -153,7 +155,7 @@ internal static class TableImporter
         }
     }
 
-    private static Workbook Build(IEnumerable<TableGrid> grids, TableImportOptions? options, PdfValues? values = null)
+    private static Workbook Build(IEnumerable<TableGrid> grids, TableImportOptions? options, PdfValues? values = null, bool fromPdf = false)
     {
         options ??= new TableImportOptions();
         Workbook book = Workbook.CreateEmpty();
@@ -161,7 +163,7 @@ internal static class TableImporter
         TypeDetector? detector = options.DetectTypes && values is null ? new TypeDetector(options.Culture, book) : null;
         foreach (TableGrid grid in grids)
         {
-            Fill(book.Worksheets.Add($"Table {book.Worksheets.Count + 1}"), grid, detector, reader);
+            Fill(book.Worksheets.Add($"Table {book.Worksheets.Count + 1}"), grid, detector, reader, fromPdf);
         }
 
         if (book.Worksheets.Count == 0)
@@ -172,7 +174,7 @@ internal static class TableImporter
         return book;
     }
 
-    private static void Fill(Worksheet sheet, TableGrid grid, TypeDetector? detector, PdfValues? reader)
+    private static void Fill(Worksheet sheet, TableGrid grid, TypeDetector? detector, PdfValues? reader, bool fromPdf)
     {
         Dictionary<int, int> widths = [];
         Dictionary<string, int> formats = [];
@@ -200,7 +202,7 @@ internal static class TableImporter
                         sheet.SetStyleIndex(source.Row, source.Column, index);
                     }
                 }
-                else if (detector?.Detect(text) is ({ } value, int style))
+                else if (!(fromPdf && PdfValues.IsPhoneNumber(text)) && detector?.Detect(text) is ({ } value, int style))
                 {
                     sheet.SetValue(source.Row, source.Column, value);
                     if (style != 0)
@@ -233,10 +235,8 @@ internal static class TableImporter
             int lastRow = (int)Math.Min((long)source.Row + Math.Max(source.RowSpan, 1) - 1, CellAddress.MaxRows - 1);
             int lastColumn = (int)Math.Min((long)source.Column + Math.Max(source.ColumnSpan, 1) - 1, CellAddress.MaxColumns - 1);
             RangeAddress range = new(source.Row, source.Column, lastRow, lastColumn);
-            if (range.First != range.Last && !sheet.MergedCells.Any(merged => merged.Intersects(range)))
-            {
-                sheet.MergedCells.Add(range);
-            }
+            // Skips one cell and what overlaps a range already merged, through the collection's index.
+            sheet.MergedCells.AddRead(range);
         }
 
         foreach ((int column, int longest) in widths)

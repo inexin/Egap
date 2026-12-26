@@ -528,6 +528,12 @@ public sealed partial class Document
             });
         }
 
+        // Separated text is read by its name too: a .tsv or .tab file is split at tabs.
+        if (kind == DocumentFormatKind.Csv && extension is not null && DocumentFormatRegistry.OptionsReaderFor(kind) is { } named)
+        {
+            return named(bytes, new DocumentLoadOptions { Extension = extension, Limits = options?.Limits ?? new DocumentLimits() }, out warnings);
+        }
+
         if (options is not null && DocumentFormatRegistry.OptionsReaderFor(kind) is { } withOptions)
         {
             return withOptions(bytes, options, out warnings);

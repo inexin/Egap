@@ -9,8 +9,8 @@ public sealed partial class Workbook
     /// <summary>
     /// The workbook as a document: a section per visible sheet, with the sheet's name as a heading and a table of its values as
     /// displayed. Formulas show the value they hold now; hidden rows and columns, and rows and columns that show nothing, are
-    /// left out, and the layout finds column widths from the text. Merged cells stay merged; bold, italic, alignment and links
-    /// carry over. A sheet is cut off at two million table cells, and the workbook at four million, with a warning.
+    /// left out, and the layout finds column widths from the text. Merged cells stay merged; bold, italic, alignment, line breaks
+    /// and web links carry over, and links to places in the workbook are left out with a warning. A sheet is cut off at two million table cells, and the workbook at four million, with a warning.
     /// </summary>
     public Document ToDocument() => ToDocument(out _);
 

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Xml.Linq;
 
 using Egami.Pixels;
@@ -53,8 +53,8 @@ public sealed class ConditionalCellFormat
     /// <summary>The style the rules were applied to.</summary>
     internal CellStyle? BaseStyle { get; init; }
 
-    /// <summary>The dataBar element of the rule that draws <see cref="DataBar"/>, for its lengths.</summary>
-    internal XElement? BarElement { get; init; }
+    /// <summary>Where the page draws <see cref="DataBar"/>.</summary>
+    internal DataBarPlace BarPlace { get; init; }
 }
 
 /// <summary>
@@ -62,7 +62,7 @@ public sealed class ConditionalCellFormat
 /// which rules apply to each cell and what they make of it. Rules that look at the whole of their ranges, such as top 10,
 /// above average, duplicates, colour scales, data bars and icon sets, measure their ranges once.
 /// </summary>
-public sealed class ConditionalFormatEvaluation
+public sealed partial class ConditionalFormatEvaluation
 {
     private readonly Worksheet sheet;
     private readonly List<RuleState> rules = [];
@@ -117,7 +117,7 @@ public sealed class ConditionalFormatEvaluation
         CellBorders borders = style.Borders;
         string numberFormat = style.NumberFormat;
         ConditionalDataBar? bar = null;
-        XElement? barElement = null;
+        DataBarPlace barPlace = default;
         ConditionalIcon? icon = null;
         bool showsValue = true;
         foreach (RuleState rule in rules)
@@ -141,12 +141,11 @@ public sealed class ConditionalFormatEvaluation
 
                     break;
                 case ConditionalFormatType.DataBar:
-                    ConditionalDataBar? drawn = DataBar(rule, row, column);
+                    (ConditionalDataBar Bar, DataBarPlace Place)? drawn = DataBar(rule, row, column);
                     applies = drawn is not null;
-                    if (applies && bar is null)
+                    if (drawn is { } shownBar && bar is null)
                     {
-                        bar = drawn;
-                        barElement = rule.Drawing;
+                        (bar, barPlace) = shownBar;
                         showsValue &= rule.ShowsValue;
                     }
 
@@ -187,7 +186,7 @@ public sealed class ConditionalFormatEvaluation
             : new ConditionalCellFormat(applied, set == Parts.None ? style : style with { Font = font, Fill = fill, Borders = borders, NumberFormat = numberFormat }, bar, icon, showsValue)
             {
                 BaseStyle = style,
-                BarElement = barElement,
+                BarPlace = barPlace,
             };
         cache[key] = result;
         return result;
@@ -252,11 +251,20 @@ public sealed class ConditionalFormatEvaluation
         return stopColors[count - 1];
     }
 
-    private ConditionalDataBar? DataBar(RuleState rule, int row, int column)
+    private (ConditionalDataBar Bar, DataBarPlace Place)? DataBar(RuleState rule, int row, int column)
     {
         if (rule.Drawing is not { } element || Number(row, column) is not { } value)
         {
             return null;
+        }
+
+        CellColor color = XlsxStyles.ReadColor(element.Elements().FirstOrDefault(e => e.Name.LocalName == "color")).Color;
+        color = color.Kind == CellColorKind.Auto ? CellColor.FromRgb(0x63, 0x8E, 0xC6) : color;
+        if (ExtensionBar(rule) is { } extension)
+        {
+            return ExtendedBar(rule, extension, value, color) is { } extended
+                ? (new ConditionalDataBar(extended.Fraction, extended.Color), extended.Place)
+                : null;
         }
 
         if (Stops(rule) is not { Length: >= 2 } stops)
@@ -266,8 +274,9 @@ public sealed class ConditionalFormatEvaluation
 
         double low = stops[0], high = stops[1];
         double t = high <= low ? 1 : Math.Clamp((value - low) / (high - low), 0, 1);
-        CellColor color = XlsxStyles.ReadColor(element.Elements().FirstOrDefault(e => e.Name.LocalName == "color")).Color;
-        return new ConditionalDataBar(t, color.Kind == CellColorKind.Auto ? CellColor.FromRgb(0x63, 0x8E, 0xC6) : color);
+        double minimum = XlsxNames.Int((string?)element.Attribute("minLength"), 10) / 100.0;
+        double maximum = XlsxNames.Int((string?)element.Attribute("maxLength"), 90) / 100.0;
+        return (new ConditionalDataBar(t, color), new DataBarPlace(0, minimum + (t * (maximum - minimum)), null, default));
     }
 
     private ConditionalIcon? Icon(RuleState rule, int row, int column)
@@ -488,15 +497,19 @@ public sealed class ConditionalFormatEvaluation
         }
 
         rule.StopsMeasured = true;
+        return rule.Stops = Measured(rule, [.. rule.Drawing!.Elements().Where(e => e.Name.LocalName == "cfvo")
+            .Select(e => ((string?)e.Attribute("type") ?? "num", (string?)e.Attribute("val")))]);
+    }
 
+    /// <summary>The values that cfvos of these types and texts stand for over the rule's numbers, or null when one has none.</summary>
+    private double[]? Measured(RuleState rule, List<(string Type, string? Value)> cfvos)
+    {
         List<double> values = Numbers(rule);
         double min = values.Count == 0 ? 0 : values[0];
         double max = values.Count == 0 ? 0 : values[^1];
         List<double> stops = [];
-        foreach (XElement cfvo in rule.Drawing!.Elements().Where(e => e.Name.LocalName == "cfvo"))
+        foreach ((string type, string? text) in cfvos)
         {
-            string type = (string?)cfvo.Attribute("type") ?? "num";
-            string? text = (string?)cfvo.Attribute("val");
             double val = 0;
             if (text is not null && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out val))
             {
@@ -520,8 +533,7 @@ public sealed class ConditionalFormatEvaluation
             });
         }
 
-        rule.Stops = [.. stops];
-        return rule.Stops;
+        return [.. stops];
     }
 
     /// <summary>A formula of the rule's own, such as a cfvo's, evaluated at the top-left cell of its ranges.</summary>

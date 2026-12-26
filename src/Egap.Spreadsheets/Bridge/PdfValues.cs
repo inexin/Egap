@@ -97,7 +97,7 @@ internal sealed partial class PdfValues
     public (CellValue Value, string? Format)? Read(string text)
     {
         text = Spaces(text.Trim());
-        if (text.Length == 0 || text.Length > 64)
+        if (text.Length == 0 || text.Length > 64 || IsPhoneNumber(text))
         {
             return null;
         }
@@ -115,10 +115,29 @@ internal sealed partial class PdfValues
                 return (plain, code);
             }
 
-            return TooLong(text) ? null : (plain, code ?? AsWritten(text) ?? Whole(text, plain.Number));
+            if (TooLong(text))
+            {
+                return null;
+            }
+
+            // The formats type detection gives a percentage have no or two decimals, whatever was written.
+            if (code is "0%" or "0.00%")
+            {
+                code = (AsWritten(text) ?? (code == "0%" ? "0" : "0.00")) + "%";
+            }
+
+            code ??= AsWritten(text) ?? Whole(text, plain.Number);
+            return (plain, text[0] == '+' ? Plus(code ?? "0", plain.Number) : code);
         }
 
         return Amount(text) ?? Padded(text) ?? Named(text) ?? Stamped(text);
+    }
+
+    /// <summary>Whether the text is a plus and seven or more digits and nothing else, as a phone number is written.</summary>
+    public static bool IsPhoneNumber(ReadOnlySpan<char> text)
+    {
+        text = text.Trim();
+        return text.Length >= 8 && text[0] == '+' && !text[1..].ContainsAnyExceptInRange('0', '9');
     }
 
     /// <summary>
@@ -149,6 +168,9 @@ internal sealed partial class PdfValues
     /// <summary>The format <c>0</c> for a whole number that General would show with an exponent: 12 digits or more.</summary>
     private static string? Whole(string text, double number) =>
         Math.Abs(number) >= 1e11 && !text.AsSpan().ContainsAny('E', 'e') && number == Math.Floor(number) ? "0" : null;
+
+    /// <summary>A format that shows the plus a number is written with, which General and the plain formats leave out.</summary>
+    private static string Plus(string code, double number) => $"+{code};-{code};{(number == 0 ? "+" : "")}{code}";
 
     /// <summary>A whole number written with leading zeros, such as <c>007</c>, kept as written with a format of as many zeros.</summary>
     private static (CellValue, string?)? Padded(string text)
@@ -196,7 +218,7 @@ internal sealed partial class PdfValues
     {
         int space = text.LastIndexOf(' ');
         if (space < 1 || !TimeOfDay().IsMatch(text.AsSpan(space + 1)) || Read(text[..space]) is not (CellValue date, string dateCode)
-            || !dateCode.Contains('y', StringComparison.OrdinalIgnoreCase) || date.Number != Math.Floor(date.Number)
+            || !NumberFormatCode.Get(dateCode).IsDateTime || !dateCode.Contains('y', StringComparison.OrdinalIgnoreCase) || date.Number != Math.Floor(date.Number)
             || !TimeSpan.TryParseExact(text[(space + 1)..], [@"h\:mm", @"h\:mm\:ss"], CultureInfo.InvariantCulture, out TimeSpan time))
         {
             return null;
@@ -250,11 +272,18 @@ internal sealed partial class PdfValues
     private (CellValue, string?)? Amount(string text)
     {
         ReadOnlySpan<char> core = text;
-        bool brackets = false, trailing = false;
+        bool brackets = false, trailing = false, minus = false;
         if (core.Length > 2 && core[0] == '(' && core[^1] == ')')
         {
             brackets = true;
             core = core[1..^1].Trim(' ');
+        }
+
+        // A minus before the currency sign, as -$5.00 is written; before the digits it is read with the number.
+        if (core.Length > 1 && core[0] is '-' or '\u2212' && !brackets && !char.IsAsciiDigit(core[1]))
+        {
+            minus = true;
+            core = core[1..].TrimStart(' ');
         }
 
         string? currency = null;
@@ -290,7 +319,12 @@ internal sealed partial class PdfValues
             return null;
         }
 
-        if (brackets && core.Length > 0 && core[0] is '-' or '+')
+        if (minus && (currency is null || !before))
+        {
+            return null;
+        }
+
+        if ((brackets || minus) && core.Length > 0 && core[0] is '-' or '+')
         {
             return null;
         }
@@ -309,7 +343,7 @@ internal sealed partial class PdfValues
         }
 
         double amount = value.Number;
-        if (brackets || trailing)
+        if (brackets || trailing || minus)
         {
             amount = -Math.Abs(amount);
         }
@@ -318,6 +352,13 @@ internal sealed partial class PdfValues
         int decimals = point < 0 ? 0 : number.Length - point - format.NumberDecimalSeparator.Length;
         bool grouped = number.Contains(format.NumberGroupSeparator, StringComparison.Ordinal);
         string shown = (grouped ? "#,##0" : "0") + (decimals > 0 ? "." + new string('0', Math.Min(decimals, 30)) : "");
+        if (before && number.StartsWith('+'))
+        {
+            // The plus stands after the currency sign, as in $+5.00.
+            string prefix = "\"" + currency + "\"" + (spaced ? " " : "");
+            return (CellValue.FromNumber(amount), $"{prefix}+{shown};{prefix}-{shown};{prefix}{(amount == 0 ? "+" : "")}{shown}");
+        }
+
         if (currency is not null)
         {
             string sign = "\"" + currency + "\"";
@@ -325,7 +366,8 @@ internal sealed partial class PdfValues
             shown = before ? sign + gap + shown : shown + gap + sign;
         }
 
-        string formatCode = brackets ? $"{shown};({shown})" : trailing ? $"{shown};{shown}-" : shown;
+        string formatCode = brackets ? $"{shown};({shown})" : trailing ? $"{shown};{shown}-" : minus ? $"{shown};-{shown}"
+            : number.StartsWith('+') ? Plus(shown, amount) : shown;
         return (CellValue.FromNumber(amount), formatCode);
     }
 
