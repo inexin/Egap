@@ -76,11 +76,11 @@ internal sealed partial class BlockComparer
     }
 
     /// <summary>The story of <paramref name="kind"/> a section without one shows: that of the nearest section before it.</summary>
-    private static HeaderFooter? Inherited(Document document, Section section, HeaderFooterKind kind)
+    private HeaderFooter? Inherited(Document document, Section section, HeaderFooterKind kind)
     {
         for (int i = document.Sections.IndexOf(section) - 1; i >= 0; i--)
         {
-            if (document.Sections[i].HeadersFooters[kind] is { } story)
+            if (!addedSections.Contains(document.Sections[i]) && document.Sections[i].HeadersFooters[kind] is { } story)
             {
                 return story;
             }

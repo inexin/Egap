@@ -15,6 +15,9 @@ internal sealed partial class BlockComparer
     // The sections whose headers and footers are compared: (original's, revised document's, result's). Null: by index.
     private List<(Section A, Section B, Section Target)>? sectionPairs;
 
+    // The sections added to the result, which is one of the inputs: their headers and footers are not that input's own.
+    private readonly HashSet<Section> addedSections = [];
+
     /// <summary>Notes the result's block that stands for a top-level block of the non-base document.</summary>
     private void Placed(Block other, Block node)
     {
@@ -259,6 +262,7 @@ internal sealed partial class BlockComparer
     private Section NewSection(Section from)
     {
         Section copy = result.Import(from);
+        addedSections.Add(copy);
         copy.Body.Blocks.Clear();
         foreach (Inline mark in copy.Descendants<Inline>().Where(IsMarker).ToList())
         {
