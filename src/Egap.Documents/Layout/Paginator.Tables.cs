@@ -334,21 +334,17 @@ internal sealed partial class Paginator
         {
             foreach (CellPlan cell in rows[r].Cells)
             {
-                if (cell.Format.VerticalMerge == VerticalMerge.Continue && r > 0)
-                {
-                    cell.RowSpan = 0;
-                    rows[r].HasMerges = true;
-                    continue;
-                }
-
-                if (cell.Format.VerticalMerge != VerticalMerge.Restart)
+                // A continuing cell no merge above covers starts one itself, so its content shows.
+                if (cell.RowSpan == 0 || cell.Format.VerticalMerge is not (VerticalMerge.Restart or VerticalMerge.Continue))
                 {
                     continue;
                 }
 
                 int span = 1;
-                while (r + span < rows.Count && rows[r + span].Cells.Find(c => c.Column == cell.Column) is { Format.VerticalMerge: VerticalMerge.Continue })
+                while (r + span < rows.Count && rows[r + span].Cells.Find(c => c.Column == cell.Column) is { Format.VerticalMerge: VerticalMerge.Continue } covered)
                 {
+                    covered.RowSpan = 0;
+                    rows[r + span].HasMerges = true;
                     span++;
                 }
 
@@ -546,7 +542,7 @@ internal sealed partial class Paginator
                     part.Foot = bottom;
                 }
 
-                double needed = resume is null ? row.Height : PartHeight(plan, row, resume, double.PositiveInfinity);
+                double needed = resume is null ? row.Height : PartHeight(plan, row, resume, bottom - NotesRoomOf(row) - at);
                 if (at + needed <= bottom - NotesRoomOf(row) + 0.01)
                 {
                     rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
@@ -594,6 +590,11 @@ internal sealed partial class Paginator
                         if (emptyHere)
                         {
                             // Taller than an empty column and cannot split: placed anyway, so layout moves on.
+                            if (double.IsPositiveInfinity(needed))
+                            {
+                                needed = PartHeight(plan, row, resume!, double.PositiveInfinity);
+                            }
+
                             rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
                             at += needed;
                             resume = null;
@@ -699,7 +700,10 @@ internal sealed partial class Paginator
         return true;
     }
 
-    /// <summary>The height of a row's remaining part from <paramref name="resume"/>, laid out whole.</summary>
+    /// <summary>
+    /// The height of a row's remaining part from <paramref name="resume"/>, laid out whole; infinite when a cell's content
+    /// stops before <paramref name="limit"/>, the rest of a long cell left unread.
+    /// </summary>
     private double PartHeight(TablePlan plan, RowPlan row, Cursor[] resume, double limit)
     {
         double height = 0;
@@ -707,8 +711,14 @@ internal sealed partial class Paginator
         {
             CellPlan cell = row.Cells[i];
             measuring++;
-            (_, double content, _, _) = LayCell(cell, 0, 0, limit, resume[i]);
+            double within = limit - cell.Margins.Top - cell.Margins.Bottom - row.Above - BelowRoom(plan.Rows, row);
+            (_, double content, Cursor? stop, _) = LayCell(cell, 0, 0, within, resume[i], mayPlaceNothing: !double.IsPositiveInfinity(limit));
             measuring--;
+            if (stop is not null)
+            {
+                return double.PositiveInfinity;
+            }
+
             height = Math.Max(height, content + cell.Margins.Top + cell.Margins.Bottom + row.Above + BelowRoom(plan.Rows, row));
         }
 
@@ -810,7 +820,10 @@ internal sealed partial class Paginator
                 blocks = [.. blocks.Select(b => floating?.Contains(b) == true ? b : Shift(b, shift))];
             }
 
-            cells.Add(new CellBox(cell.Cell, new LayoutRect(x, top, cell.Width, cellHeight), blocks, cell.Borders, cell.Fill));
+            // An exact row keeps its height: what of its content reaches past it is not drawn.
+            bool clip = (cell.RowSpan > 1 ? plan.Rows[spanEnd - 1] : row).Format.HeightRule == RowHeightRule.Exactly
+                && content + cell.Margins.Top + cell.Margins.Bottom + room > cellHeight + 0.01;
+            cells.Add(new CellBox(cell.Cell, new LayoutRect(x, top, cell.Width, cellHeight), blocks, cell.Borders, cell.Fill) { Clips = clip });
         }
 
         if (merges is not null)
@@ -822,7 +835,7 @@ internal sealed partial class Paginator
         double rowHeight = resume is null ? height : Math.Min(height, used);
         if (resume is not null)
         {
-            cells = [.. cells.Select(c => (LayoutBox)new CellBox(((CellBox)c).Cell, c.Bounds with { Height = rowHeight }, c.Children, ((CellBox)c).Borders, ((CellBox)c).Fill))];
+            cells = [.. cells.Select(c => (LayoutBox)new CellBox(((CellBox)c).Cell, c.Bounds with { Height = rowHeight }, c.Children, ((CellBox)c).Borders, ((CellBox)c).Fill) { Clips = ((CellBox)c).Clips })];
         }
 
         return new RowBox(row.Row, new LayoutRect(plan.Left, top, plan.Width, rowHeight), cells, repeated);
@@ -885,10 +898,22 @@ internal sealed partial class Paginator
                         ParagraphContent content = ContentOf(paragraph);
                         ResolvedParagraphFormat format = content.Format;
                         int firstLine = b == start.Block ? start.Line : 0;
-                        (double spaceBefore, double spaceAfter, double shared) = Spacing(paragraph, format, b > 0 ? blocks[b - 1] as Paragraph : null, b + 1 < blocks.Count ? blocks[b + 1] as Paragraph : null);
+                        Paragraph? previous = b > 0 ? blocks[b - 1] as Paragraph : null;
+                        Paragraph? next = b + 1 < blocks.Count ? blocks[b + 1] as Paragraph : null;
+                        (double spaceBefore, double spaceAfter, double shared) = Spacing(paragraph, format, previous, next);
                         double before = firstLine > 0 ? 0 : b > start.Block ? spaceBefore - shared : spaceBefore;
+                        (double above, double below) = BorderRoom(format, previous, next);
+                        before += firstLine > 0 ? 0 : above;
+
+                        // A bordered paragraph's box starts at its first line, so its border is drawn in the room for it.
+                        double boxTop = above > 0 && firstLine == 0 ? at + before : at;
+                        spaceAfter += below;
+
+                        // Floats that came with a paragraph none of whose lines fit go on to the next part with it.
+                        CellFloatMark? floats = null;
                         if (firstLine == 0 && content.Floats.Count > 0)
                         {
+                            floats = MarkFloats(cell);
                             PlaceFloats(content, at + before, cell);
                         }
 
@@ -907,10 +932,15 @@ internal sealed partial class Paginator
                         if (wrapped is not null)
                         {
                             // Laid out apart, so the lines of a cell without floats go through the loop below as they always did.
-                            (double end, int? stopLine) = PlaceWrappedLines(paragraph, content, wrapped, boxes, x, at, at + before, width, top, limit, firstLine, mayPlaceNothing);
+                            (double end, int? stopLine) = PlaceWrappedLines(paragraph, content, wrapped, boxes, x, boxTop, at + before, width, top, limit, firstLine, mayPlaceNothing);
                             if (stopLine is int stopped)
                             {
                                 cellFloats!.WrappedParts[content] = wrapped;
+                                if (stopped == 0 && floats is { } unplaced)
+                                {
+                                    RestoreFloats(cell, unplaced);
+                                }
+
                                 return (boxes, end - top, new Cursor(b, stopped));
                             }
 
@@ -928,10 +958,15 @@ internal sealed partial class Paginator
                             {
                                 if (lineBoxes.Count > 0)
                                 {
-                                    boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, at, width, lineTop - at), lineBoxes, firstLine > 0, true, InlineObjectBoxes(content, lineBoxes)));
+                                    boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, boxTop, width, lineTop - boxTop), lineBoxes, firstLine > 0, true, InlineObjectBoxes(content, lineBoxes)));
                                 }
 
                                 cellFloats?.WrappedParts.Remove(content);
+                                if (l == 0 && floats is { } unplaced)
+                                {
+                                    RestoreFloats(cell, unplaced);
+                                }
+
                                 return (boxes, lineTop - top, new Cursor(b, l));
                             }
 
@@ -940,7 +975,7 @@ internal sealed partial class Paginator
                             lineTop += line.Height;
                         }
 
-                        boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, at, width, lineTop - at), lineBoxes, firstLine > 0, false, InlineObjectBoxes(content, lineBoxes)));
+                        boxes.Add(new ParagraphBox(paragraph, new LayoutRect(x, boxTop, width, lineTop - boxTop), lineBoxes, firstLine > 0, false, InlineObjectBoxes(content, lineBoxes)));
                         at = lineTop + spaceAfter;
                         break;
                     }
@@ -962,7 +997,7 @@ internal sealed partial class Paginator
                         {
                             RowPlan row = plan.Rows[r];
                             Cursor[]? within = r == firstRow && b == start.Block ? start.Cells : null;
-                            double needed = within is null ? row.Height : PartHeight(plan, row, within, double.PositiveInfinity);
+                            double needed = within is null ? row.Height : PartHeight(plan, row, within, limit - (rowTop - top));
                             if (rowTop + needed - top > limit + 0.01)
                             {
                                 // A row breaks between its lines when no column could hold it, or when nothing is above
@@ -997,6 +1032,11 @@ internal sealed partial class Paginator
 
                                     return (boxes, rowTop - top, new Cursor(b, r, within));
                                 }
+                            }
+
+                            if (double.IsPositiveInfinity(needed))
+                            {
+                                needed = PartHeight(plan, row, within!, double.PositiveInfinity);
                             }
 
                             rows.Add(PlaceRow(plan, row, rowTop, needed, within, out _, repeated: false));
@@ -1082,7 +1122,7 @@ internal sealed partial class Paginator
             ObjectBox o => new ObjectBox((Inline)o.Node!, bounds, o.IsFloating, Moved(o)),
             TableBox t => new TableBox((Table)t.Node!, bounds, Moved(t)),
             RowBox r => new RowBox((Row)r.Node!, bounds, Moved(r), r.IsRepeatedHeader),
-            CellBox c => new CellBox(c.Cell, bounds, Moved(c), c.Borders, c.Fill),
+            CellBox c => new CellBox(c.Cell, bounds, Moved(c), c.Borders, c.Fill) { Clips = c.Clips },
             ContainerBox c => new ContainerBox(c.Block, bounds, c.Style, Moved(c), c.IsContinuation, c.Continues),
             ItemBox i => new ItemBox(i.Item, bounds, i.Style, Moved(i), i.IsContinuation, i.Continues),
             ScaledBox s => new ScaledBox((ContentControl)s.Node!, bounds, s.Scale, Moved(s)),

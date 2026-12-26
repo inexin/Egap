@@ -395,7 +395,15 @@ internal static class PageDrawing
                     observer?.EndDecoration();
                 }
 
-                DrawChildren(cell, canvas, observer);
+                if (cell.Clips)
+                {
+                    DrawClipped(cell, canvas, observer);
+                }
+                else
+                {
+                    DrawChildren(cell, canvas, observer);
+                }
+
                 observer?.BeginDecoration();
                 DrawBorders(canvas, cell.Bounds, cell.Borders.Top, cell.Borders.Left, cell.Borders.Bottom, cell.Borders.Right, cell.Cell.Document.Theme);
                 observer?.EndDecoration();
@@ -441,6 +449,25 @@ internal static class PageDrawing
             default:
                 DrawChildren(box, canvas, observer);
                 return;
+        }
+    }
+
+    /// <summary>A cell's content cut at the cell's foot; its floating objects are drawn whole.</summary>
+    private static void DrawClipped(CellBox cell, Canvas canvas, LayoutDrawObserver? observer)
+    {
+        LayoutRect bounds = cell.Bounds;
+        foreach (LayoutBox child in cell.Children)
+        {
+            if (child is ObjectBox { IsFloating: true })
+            {
+                DrawBox(child, canvas, observer);
+                continue;
+            }
+
+            canvas.Save();
+            canvas.ClipRect(new RectF(-1e6f, -1e6f, 2e6f, (float)bounds.Bottom + 1e6f));
+            DrawBox(child, canvas, observer);
+            canvas.Restore();
         }
     }
 

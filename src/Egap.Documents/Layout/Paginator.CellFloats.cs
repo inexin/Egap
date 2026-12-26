@@ -52,6 +52,14 @@ internal sealed partial class Paginator
             Wrapping.Clear();
         }
 
+        /// <summary>Takes away the floats added since the area held <paramref name="floats"/> and <paramref name="wrapping"/> of them.</summary>
+        public void Restore(int floats, int wrapping, double bottom)
+        {
+            Floats.RemoveRange(floats, Floats.Count - floats);
+            Wrapping.RemoveRange(wrapping, Wrapping.Count - wrapping);
+            Bottom = bottom;
+        }
+
         public void Add(PlacedFloat placed)
         {
             Floats.Add(placed);
@@ -89,6 +97,26 @@ internal sealed partial class Paginator
 
         /// <summary>The floating tables of the header or footer being laid out, which its text wraps around.</summary>
         public CellArea? Story { get; set; }
+    }
+
+    /// <summary>The floats of a cell and of its page as they are, to go back to when a paragraph's lines do not stay.</summary>
+    private readonly record struct CellFloatMark(int Floats, int Wrapping, double Bottom, int OnPage);
+
+    private CellFloatMark MarkFloats(in CellScope cell)
+    {
+        CellArea? area = AreaOf(cell);
+        return new CellFloatMark(area?.Floats.Count ?? 0, area?.Wrapping.Count ?? 0, area?.Bottom ?? double.NegativeInfinity, page?.Floats.Count ?? 0);
+    }
+
+    private void RestoreFloats(in CellScope cell, CellFloatMark mark)
+    {
+        AreaOf(cell)?.Restore(mark.Floats, mark.Wrapping, mark.Bottom);
+
+        // Word 2010's floats placed on the page rather than in the cell.
+        if (page is not null && page.Floats.Count > mark.OnPage)
+        {
+            page.Floats.RemoveRange(mark.OnPage, page.Floats.Count - mark.OnPage);
+        }
     }
 
     /// <summary>Null until a float is placed in a cell, so layout without floats in cells keeps nothing more.</summary>

@@ -1357,6 +1357,17 @@ internal sealed partial class Paginator
     /// <summary>Automatic space after under Word's doNotUseHTMLParagraphAutoSpacing, in points.</summary>
     private const double FixedAutoSpaceAfter = 10;
 
+    /// <summary>
+    /// The room a paragraph's top and bottom borders take in a cell or story: their space and width, none towards a neighbour
+    /// with the same borders, which Word draws as one box with it.
+    /// </summary>
+    private static (double Above, double Below) BorderRoom(ResolvedParagraphFormat format, Paragraph? previous, Paragraph? next)
+    {
+        double above = format.BorderTop is { IsVisible: true } top && !SameBorders(format, previous) ? top.Space + top.Width : 0;
+        double below = format.BorderBottom is { IsVisible: true } bottom && !SameBorders(format, next) ? bottom.Space + bottom.Width : 0;
+        return (above, below);
+    }
+
     private static bool SameBorders(ResolvedParagraphFormat format, Paragraph? other)
     {
         if (other is null)

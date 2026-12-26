@@ -676,18 +676,23 @@ internal sealed partial class Paginator
         double shared = 0;
         WordCompatibility compatibility = document.Settings.WordCompatibility;
         bool larger = compatibility.SpacesLikeWord && !compatibility.DoNotUseHtmlParagraphAutoSpacing;
-        foreach (Block block in Flatten(story))
+        using IEnumerator<Block> rest = Flatten(story).GetEnumerator();
+        Block? previous = null;
+        for (Block? block = rest.MoveNext() ? rest.Current : null, next; block is not null; previous = block, block = next)
         {
+            next = rest.MoveNext() ? rest.Current : null;
             switch (block)
             {
                 case Paragraph paragraph:
                     {
                         ParagraphContent content = ContentOf(paragraph);
                         ResolvedParagraphFormat format = content.Format;
-                        double before = AutoSpaceBefore(paragraph, format) ?? format.SpaceBefore;
-                        double after = AutoSpaceAfter(paragraph, format) ?? format.SpaceAfter;
-                        at += before - Math.Min(before, shared);
+                        double before = SpaceBefore(paragraph, format, previous as Paragraph);
+                        double after = SpaceAfter(paragraph, format, next as Paragraph);
+                        (double above, double below) = BorderRoom(format, previous as Paragraph, next as Paragraph);
+                        at += before - Math.Min(before, shared) + above;
                         shared = larger ? after : 0;
+                        after += below;
                         if (content.Floats.Count > 0 && (page is not null || cell.InCell))
                         {
                             // A header's logo is placed on the page like the body's; a cell's float in the cell.

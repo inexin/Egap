@@ -231,6 +231,9 @@ public sealed class CellBox : LayoutBox
     /// <summary>The cell's borders: its own where it has them, else the table's inside or outside borders.</summary>
     public CellBorders Borders { get; }
 
+    /// <summary>Whether content reaching past the cell's foot, in a row of an exact height, is left undrawn.</summary>
+    internal bool Clips { get; init; }
+
     /// <summary>The cell's background colour, or null for none.</summary>
     public Egami.Pixels.Rgba8? Fill { get; }
 }
