@@ -83,6 +83,10 @@ included) and Word 2007's (standard encryption, AES with SHA-1), which LibreOffi
 encrypts the file as Word 2013 and later do: AES-256 with SHA-512 and 100,000 key spins. Files protected with rights
 management (IRM), which needs a rights server, or encrypted for a certificate are refused with an error that says so.
 
+An agile-encrypted file may hold no integrity record. It opens, and the load warnings hold
+`ConversionWarningKind.IntegrityNotChecked`: refuse the file when its content has to be checked. A record that is there is
+always checked, and loading fails when the content does not match it. Standard encryption (Word 2007) has no such record.
+
 ```csharp
 using Egap.Documents;
 

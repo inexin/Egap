@@ -637,6 +637,31 @@ public class DocxSaveKeepsTests
         Assert.Throws<DocumentException>(() => DocxFormat.Load(new MemoryStream(changed.ToArray()), new DocxLoadOptions { Password = "p" }));
     }
 
+    [Fact]
+    public void AnEncryptedFileWithoutAnIntegrityRecordLoadsWithAWarning()
+    {
+        Document document = new();
+        document.AddSection().Body.AddParagraph("kept");
+        using MemoryStream stream = new();
+        DocxFormat.Save(document, stream, new DocxSaveOptions { Password = "p" });
+        CompoundFile file = CompoundFile.Read(stream.ToArray(), new DocumentLimits());
+        byte[] info = file.ReadStream("EncryptionInfo")!;
+        XDocument xml = XDocument.Parse(Encoding.UTF8.GetString(info.AsSpan(8)));
+        xml.Descendants().Single(e => e.Name.LocalName == "dataIntegrity").Remove();
+        using MemoryStream changed = new();
+        CompoundFileWriter.Write(changed, [("EncryptionInfo", [.. info[..8], .. Encoding.UTF8.GetBytes(xml.ToString(SaveOptions.DisableFormatting))]),
+            ("EncryptedPackage", file.ReadStream("EncryptedPackage")!)]);
+
+        Document loaded = DocxFormat.Load(new MemoryStream(changed.ToArray()), out IReadOnlyList<ConversionWarning> warnings, new DocxLoadOptions { Password = "p" });
+        Document.Load(new MemoryStream(changed.ToArray()), out IReadOnlyList<ConversionWarning> anyFormat, new DocumentLoadOptions { Password = "p" });
+        DocxFormat.Load(new MemoryStream(stream.ToArray()), out IReadOnlyList<ConversionWarning> whole, new DocxLoadOptions { Password = "p" });
+
+        Assert.Contains("kept", loaded.GetText(), StringComparison.Ordinal);
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
+        Assert.Contains(anyFormat, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
+        Assert.DoesNotContain(whole, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
+    }
+
     private static byte[] Png()
     {
         return Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");

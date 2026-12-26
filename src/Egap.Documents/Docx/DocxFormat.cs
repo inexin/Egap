@@ -239,10 +239,11 @@ public static partial class DocxFormat
         }
 
         // A compound file is an encrypted package (or a binary .doc, which the package reader sends to Document.Load).
+        bool notChecked = false;
         if (source.CanSeek && Office.OfficeEncryption.IsEncryptedPackage(source))
         {
             Office.CompoundFile file = Office.CompoundFile.Read(source, options.Limits);
-            byte[] decrypted = Office.OfficeEncryption.Decrypt(file, options.Password, options.PasswordCallback, options.Limits);
+            byte[] decrypted = Office.OfficeEncryption.Decrypt(file, options.Password, options.PasswordCallback, options.Limits, out notChecked);
             source = new MemoryStream(decrypted, writable: false);
         }
 
@@ -250,7 +251,13 @@ public static partial class DocxFormat
 
         // What the model does not name is kept as extension data, not lost; what is reported is an embedded part (an RTF
         // altChunk) that could not be read in.
-        return DocxReader.Read(package, options.Limits, out warnings);
+        Document document = DocxReader.Read(package, options.Limits, out warnings);
+        if (notChecked)
+        {
+            warnings = [.. warnings, new ConversionWarning(ConversionWarningKind.IntegrityNotChecked, Office.OfficeEncryption.NotCheckedMessage, 1)];
+        }
+
+        return document;
     }
 
     /// <summary>
