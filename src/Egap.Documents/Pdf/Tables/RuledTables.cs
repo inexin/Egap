@@ -589,7 +589,6 @@ internal static class RuledTables
         }
     }
 
-    /// <summary>Whether a path is one axis-aligned rectangle (a <c>re</c>, or four lines that close).</summary>
     /// <summary>The subpaths of a filled path that are thin upright boxes: each a ruling line drawn as a bar.</summary>
     internal static IEnumerable<PageBox> Bars(PagePath path)
     {
@@ -631,6 +630,7 @@ internal static class RuledTables
         static bool IsBar(PageBox b) => !b.IsEmpty && Math.Min(b.Width, b.Height) <= SceneRule.MaxBar && Math.Max(b.Width, b.Height) > Math.Min(b.Width, b.Height) * 2;
     }
 
+    /// <summary>Whether a path is one axis-aligned rectangle (a <c>re</c>, or four lines that close).</summary>
     private static bool IsBox(PagePath path)
     {
         List<PdfPoint> points = [.. path.Segments.Where(s => s.Verb is PdfPathVerb.MoveTo or PdfPathVerb.LineTo).Select(s => s.Point)];

@@ -209,10 +209,11 @@ internal static class PageAnalysis
         int down = 0, all = 0;
         foreach (PageLine line in content.Lines)
         {
+            // By index: enumerating the words through their interface would allocate for every line.
             int length = 0;
-            foreach (PageWord word in line.Words)
+            for (int i = 0; i < line.Words.Count; i++)
             {
-                length += word.Glyphs.Count;
+                length += line.Words[i].Glyphs.Count;
             }
 
             all += length;

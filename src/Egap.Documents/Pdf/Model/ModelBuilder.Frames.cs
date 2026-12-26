@@ -89,6 +89,20 @@ internal sealed partial class ModelBuilder
         return frame;
     }
 
+    /// <summary>Whether a line has a gap wide enough that cutting it could part it: most lines have none.</summary>
+    private static bool HasGutter(PageLine line, LayoutThresholds thresholds)
+    {
+        for (int i = 1; i < line.Words.Count; i++)
+        {
+            if (line.Words[i].Box.Left - line.Words[i - 1].Box.Right > thresholds.GutterSize * line.Size)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// A frame for a line that runs at an angle: as long as the line and as high as its text, around the same centre, and
     /// turned the way the line runs.
@@ -171,8 +185,20 @@ internal sealed partial class ModelBuilder
 
             List<PageBox> covered = [.. page.Tables.Select(t => t.Box), .. page.Figures.Select(f => f.Box)];
             // Text on one baseline with a wide gap in it keeps each side where it is.
-            double wordGap = BlockBuilder.WordGap(page.Content.Lines);
-            IEnumerable<PageLine> pieces = page.Content.Lines.SelectMany(l => BlockBuilder.Cut(l, wordGap, options.Layout.Thresholds));
+            double? wordGap = null;
+            List<PageLine> pieces = new(page.Content.Lines.Count);
+            foreach (PageLine line in page.Content.Lines)
+            {
+                if (HasGutter(line, options.Layout.Thresholds) && !covered.Any(b => b.Contains(line.Box.Left, line.Box.Top) && b.Contains(line.Box.Right, line.Box.Bottom)))
+                {
+                    pieces.AddRange(BlockBuilder.Cut(line, wordGap ??= BlockBuilder.WordGap(page.Content.Lines), options.Layout.Thresholds));
+                }
+                else
+                {
+                    pieces.Add(line);
+                }
+            }
+
             foreach (PageLine line in pieces.Where(l => Placeable(l.Box)).OrderBy(l => l.Box.Top).ThenBy(l => l.Box.Left))
             {
                 double x = (line.Box.Left + line.Box.Right) / 2, y = (line.Box.Top + line.Box.Bottom) / 2;

@@ -8,6 +8,10 @@ namespace Egap.Documents.Pdf;
 
 internal sealed partial class ModelBuilder
 {
+    // A page's furniture and its numberings are read once, for the section starts and then for the headers and footers.
+    private readonly Dictionary<(PageDraft, bool), (List<BlockDraft> Blocks, string Key)> bands = [];
+    private readonly Dictionary<PageDraft, HashSet<(int Offset, NumberStyle Style)>> numberings = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// The pages that start a section of their own among pages of one size: where page numbering changes its offset or its
     /// style, or where the header or footer text changes for good, as from one chapter to the next.
@@ -15,7 +19,7 @@ internal sealed partial class ModelBuilder
     private HashSet<PageDraft> SectionStarts()
     {
         SortedSet<int> changes = [];
-        List<HashSet<(int, NumberStyle)>> numbers = [.. pages.Select(Numbers)];
+        List<HashSet<(int, NumberStyle)>> numbers = [.. pages.Select(NumbersOf)];
 
         // Numbering changes where two numbered pages in a row agree on one that the pages before did not have.
         (int Offset, NumberStyle Style)? current = null;
@@ -44,7 +48,7 @@ internal sealed partial class ModelBuilder
 
         foreach (bool header in (bool[])[true, false])
         {
-            List<string> keys = [.. pages.Select(p => Key([.. p.Blocks.Where(b => Furniture(b) && (b.Box.Top < p.Content.Height / 2) == header).OrderBy(b => b.Box.Top)]))];
+            List<string> keys = [.. pages.Select(p => Band(p, header).Key)];
 
             // Odd and even pages apart, as their texts can alternate.
             foreach (int side in (int[])[0, 1])
@@ -132,8 +136,8 @@ internal sealed partial class ModelBuilder
         Frame frame = new(plan.Left, plan.Width - plan.Right);
         foreach (bool header in (bool[])[true, false])
         {
-            List<List<BlockDraft>> furniture = [.. run.Select(p => p.Blocks.Where(b => Furniture(b) && (b.Box.Top < p.Content.Height / 2) == header).OrderBy(b => b.Box.Top).ToList())];
-            List<string> keys = [.. furniture.Select(Key)];
+            List<List<BlockDraft>> furniture = [.. run.Select(p => Band(p, header).Blocks)];
+            List<string> keys = [.. run.Select(p => Band(p, header).Key)];
             ILookup<string, int> alike = Enumerable.Range(0, run.Count).ToLookup(i => keys[i]);
             List<PageWord>?[] words = new List<PageWord>?[run.Count];
             List<PageWord> Words(int i) => words[i] ??= [.. furniture[i].SelectMany(b => b.Lines).SelectMany(l => l.Words)];
@@ -363,10 +367,18 @@ internal sealed partial class ModelBuilder
         return paragraph;
     }
 
-    /// <summary>A page's furniture as text with digits as one sign, to compare across pages.</summary>
-    private static string Key(List<BlockDraft> blocks)
+    /// <summary>
+    /// A page's header or footer blocks from the top, and their text with digits as one sign, to compare across pages.
+    /// </summary>
+    private (List<BlockDraft> Blocks, string Key) Band(PageDraft page, bool header)
     {
-        return string.Join("|", blocks.Select(b => Digits().Replace(b.Text, "#")));
+        if (!bands.TryGetValue((page, header), out (List<BlockDraft> Blocks, string Key) band))
+        {
+            List<BlockDraft> blocks = [.. page.Blocks.Where(b => Furniture(b) && (b.Box.Top < page.Content.Height / 2) == header).OrderBy(b => b.Box.Top)];
+            bands[(page, header)] = band = (blocks, string.Join("|", blocks.Select(b => Digits().Replace(b.Text, "#"))));
+        }
+
+        return band;
     }
 
     private static string? Most(IEnumerable<string> keys)
@@ -378,12 +390,12 @@ internal sealed partial class ModelBuilder
     /// How the pages are numbered: the offset between the number a page shows in its furniture and its place in the run that
     /// most pages agree on, and whether the numbers are arabic or roman. Null when no page shows its number.
     /// </summary>
-    private static (int Offset, NumberStyle Style)? Numbering(List<PageDraft> run)
+    private (int Offset, NumberStyle Style)? Numbering(List<PageDraft> run)
     {
         Dictionary<(int, NumberStyle), int> votes = [];
         foreach (PageDraft page in run)
         {
-            foreach ((int, NumberStyle) numbered in Numbers(page))
+            foreach ((int, NumberStyle) numbered in NumbersOf(page))
             {
                 votes[numbered] = votes.GetValueOrDefault(numbered) + 1;
             }
@@ -396,6 +408,16 @@ internal sealed partial class ModelBuilder
 
         KeyValuePair<(int, NumberStyle), int> best = votes.MaxBy(v => v.Value);
         return best.Value >= Math.Min(2, run.Count) ? best.Key : null;
+    }
+
+    private HashSet<(int Offset, NumberStyle Style)> NumbersOf(PageDraft page)
+    {
+        if (!numberings.TryGetValue(page, out HashSet<(int Offset, NumberStyle Style)>? numbers))
+        {
+            numberings[page] = numbers = Numbers(page);
+        }
+
+        return numbers;
     }
 
     /// <summary>The numberings a page's furniture could be showing: the offset from its place in the file, and the style.</summary>
