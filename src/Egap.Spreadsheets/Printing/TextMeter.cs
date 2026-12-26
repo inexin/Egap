@@ -1,5 +1,3 @@
-using System.Text;
-
 using Egami.Fonts.Layout;
 
 using Egap.Documents.Layout;
@@ -46,10 +44,9 @@ internal sealed class TextMeter(Workbook book, FontSettings? settings = null)
     {
         CharacterWidths.Widths? table = Table(font);
         int width = 0;
-        foreach (Rune rune in text.EnumerateRunes())
+        for (int i = 0; i < text.Length; i++)
         {
-            // A character past the basic plane is one character, though it takes two units of the text.
-            char c = rune.IsBmp ? (char)rune.Value : '\0';
+            char c = text[i];
             if (c == '\r')
             {
                 continue;
@@ -62,15 +59,15 @@ internal sealed class TextMeter(Workbook book, FontSettings? settings = null)
                 continue;
             }
 
-            if (c != '\0' && decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
+            if (decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
             {
                 width += DigitWidth(font);
                 continue;
             }
 
             // A minus sign takes the hyphen's width: Excel shows negative numbers with a hyphen in every culture.
-            int pixels = rune.IsBmp ? table?.Of(c == '\u2212' ? '-' : c) ?? -1 : -1;
-            width += pixels >= 0 ? pixels : Measure(font, rune.Value);
+            int pixels = table?.Of(c == '\u2212' ? '-' : c) ?? -1;
+            width += pixels >= 0 ? pixels : Measure(font, Code(text, ref i));
         }
 
         return width;
@@ -84,9 +81,9 @@ internal sealed class TextMeter(Workbook book, FontSettings? settings = null)
     {
         CharacterWidths.Widths? table = Table(font);
         double width = 0;
-        foreach (Rune rune in text.EnumerateRunes())
+        for (int i = 0; i < text.Length; i++)
         {
-            char c = rune.IsBmp ? (char)rune.Value : '\0';
+            char c = text[i];
             if (c == '\r')
             {
                 continue;
@@ -98,14 +95,14 @@ internal sealed class TextMeter(Workbook book, FontSettings? settings = null)
                 continue;
             }
 
-            if (c != '\0' && decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
+            if (decimalSeparator != '\0' && (char.IsAsciiDigit(c) || c == decimalSeparator))
             {
                 width += table is { } digits && digits.ExactMaxDigit > 0 ? digits.ExactMaxDigit : DigitWidth(font) * Scale;
                 continue;
             }
 
-            double pixels = rune.IsBmp ? table?.Exact(c == '\u2212' ? '-' : c) ?? -1 : -1;
-            width += pixels >= 0 ? pixels : Measure(font, rune.Value) * Scale;
+            double pixels = table?.Exact(c == '\u2212' ? '-' : c) ?? -1;
+            width += pixels >= 0 ? pixels : Measure(font, Code(text, ref i)) * Scale;
         }
 
         return width;
@@ -191,6 +188,21 @@ internal sealed class TextMeter(Workbook book, FontSettings? settings = null)
         }
 
         return widths;
+    }
+
+    /// <summary>
+    /// The character at <paramref name="i"/>: one past the basic plane takes two units of the text, and <paramref name="i"/>
+    /// moves on to the second.
+    /// </summary>
+    private static int Code(ReadOnlySpan<char> text, ref int i)
+    {
+        char c = text[i];
+        if (!char.IsSurrogate(c))
+        {
+            return c;
+        }
+
+        return i + 1 < text.Length && char.IsSurrogatePair(c, text[i + 1]) ? char.ConvertToUtf32(c, text[++i]) : '\uFFFD';
     }
 
     private int Measure(CellFont font, int code)
