@@ -53,6 +53,58 @@ public sealed class ChartCopyTests
     }
 
     [Fact]
+    public void AChartWithAPictureBothEmbeddedAndLinkedIsAddedElsewhere()
+    {
+        byte[] package = Saved(Sample());
+        package = Edit(package, "ppt/charts/chart1.xml", x => x.Replace("</c:chartSpace>",
+            "<c:spPr><a:blipFill xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:blip r:embed=\"rId7\" r:link=\"rId8\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"/><a:stretch/></a:blipFill></c:spPr></c:chartSpace>", StringComparison.Ordinal));
+        Chart chart = ((GraphicFrame)Load(package).Slides[0].Shapes[0]).Chart!;
+        Presentation other = Presentation.Create();
+
+        Blank(other).Shapes.AddChart(chart, Box);
+
+        Presentation back = BuildingTests.Reload(other);
+        Assert.DoesNotContain("blipFill", Encoding.UTF8.GetString(back.Package.GetPart(ChartPart(back, back.Slides[0].Shapes[0]))!.Data), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public void LabelsInAsManyLevelsAsThereArePointsLeaveTheValues(int count, bool laidBefore)
+    {
+        Presentation deck = Presentation.Create();
+        Chart chart = Chart.Create(ChartType.Column);
+        chart.Plots[0].Series.Add([.. Enumerable.Range(1, count).Select(i => (double)i)], [.. Enumerable.Range(1, count).Select(i => "Q" + i)], "One");
+        chart.Plots[0].Series.Add([.. Enumerable.Range(11, count).Select(i => (double)i)], [.. Enumerable.Range(1, count).Select(i => "Q" + i)], "Two");
+        Blank(deck).Shapes.AddChart(chart, Box);
+        if (laidBefore)
+        {
+            deck = BuildingTests.Reload(deck);
+        }
+
+        chart = ((GraphicFrame)deck.Slides[0].Shapes[0]).Chart!;
+
+        string?[][] levels = [.. Enumerable.Range(0, count).Select(level => Enumerable.Range(0, count)
+            .Select(i => level == 0 ? "Q" + (i + 1) : i == 0 ? "L" + level : null).ToArray())];
+        foreach (ChartSeries series in chart.Series)
+        {
+            series.Categories.SetTextLevels(levels);
+        }
+
+        Presentation back = BuildingTests.Reload(deck);
+        Chart read = ((GraphicFrame)back.Slides[0].Shapes[0]).Chart!;
+        Dictionary<string, string> cells = ContentEditingTests.Cells(back, back.Slides[0].Shapes[0]);
+
+        // The first series' values and every level's labels are all in the workbook.
+        string column = read.Series[0].Values.Reference!.Split('$')[1];
+        Assert.Equal("1", cells[column + "2"]);
+        Assert.Equal("2", cells[column + "3"]);
+        Assert.All(levels.SelectMany(l => l).OfType<string>(), label => Assert.Contains(label, cells.Values));
+        Assert.Equal(read.Series[0].Categories.Reference, read.Series[1].Categories.Reference);
+    }
+
+    [Fact]
     public void ASlideDuplicatedBeforeASaveHasItsChartsWorkbook()
     {
         Presentation deck = Presentation.Create();
