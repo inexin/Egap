@@ -5,6 +5,7 @@ using System.Xml.Linq;
 
 using Egap.Documents;
 using Egap.Documents.Odf;
+using Egap.Spreadsheets.Formulas;
 using Egap.Spreadsheets.Storage;
 using Egap.Spreadsheets.Xlsx;
 
@@ -38,6 +39,8 @@ internal static class OdsReader
 
     private static readonly XNamespace CalcExtNs = "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0";
 
+    private static readonly System.Buffers.SearchValues<char> FoldedSpace = System.Buffers.SearchValues.Create("\t\r\n");
+
     public static void Read(Workbook book, byte[] bytes, DocumentLimits limits, string? password = null, long maxRepeats = MaxRepeats)
     {
         OdfPackage package = OdfPackage.Read(bytes, limits, password, spreadsheet: true);
@@ -45,13 +48,14 @@ internal static class OdsReader
             ?? throw new DocumentException("The OpenDocument spreadsheet has no office:spreadsheet body.");
         book.Format = package.IsFlat ? WorkbookFormat.Fods : package.MediaType == SpreadsheetTemplateMediaType ? WorkbookFormat.Ots : WorkbookFormat.Ods;
 
-        DateTime nullDate = new(1899, 12, 30);
+        // The workbook has Excel's two date systems: a file of another null date keeps its dates, counted in the 1900 one.
         if (spreadsheet.Element(TableNs + "calculation-settings")?.Element(TableNs + "null-date")?.Attr(TableNs, "date-value") is { } nullText
             && DateTime.TryParse(nullText, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime parsed))
         {
-            nullDate = parsed.Date;
-            book.Date1904 = nullDate == new DateTime(1904, 1, 1);
+            book.Date1904 = parsed.Date == new DateTime(1904, 1, 1);
         }
+
+        DateTime epoch = book.Date1904 ? new DateTime(1904, 1, 1) : new DateTime(1899, 12, 30);
 
         OdsStyles styles = new(book, package.Styles, package.IsFlat ? null : package.Content);
         // A copy of another file's sheet that office suites keep for the formulas that refer to it, named for the file and
@@ -90,7 +94,7 @@ internal static class OdsReader
 
         // Every sheet's name is settled first, so that the formulas of any table can follow a sheet that takes another one.
         List<string> finalNames = SheetNamesFor(tables, out Dictionary<string, string>? renamed);
-        Context context = new(book, styles, nullDate, sheetNames, Linked, renamed, limits.MaxDepth, maxRepeats);
+        Context context = new(book, styles, epoch, sheetNames, Linked, renamed, limits.MaxDepth, maxRepeats);
         foreach ((string file, string sheet, XElement table) in copies)
         {
             ReadTable(context, book.ExternalBooks[Linked(file, sheet) - 1].MakeSheet(book, sheet), table);
@@ -114,7 +118,7 @@ internal static class OdsReader
         foreach ((Worksheet sheet, XElement table) in sheets)
         {
             ReadNames(context, table.Element(TableNs + "named-expressions"), sheet);
-            if (table.Attr(TableNs, "print-ranges") is { Length: > 0 } print && Ranges(print, context.Renamed) is { } area
+            if (table.Attr(TableNs, "print-ranges") is { Length: > 0 } print && Ranges(print, context.Renamed, whole: true) is { } area
                 && !book.Names.Any(n => n.Name == "_xlnm.Print_Area" && n.Sheet == sheet))
             {
                 book.Names.AddRead(new DefinedName("_xlnm.Print_Area", area, sheet));
@@ -215,7 +219,7 @@ internal static class OdsReader
         return names;
     }
 
-    private sealed class Context(Workbook book, OdsStyles styles, DateTime nullDate, IReadOnlySet<string> sheetNames, Func<string, string, int> linked,
+    private sealed class Context(Workbook book, OdsStyles styles, DateTime epoch, IReadOnlySet<string> sheetNames, Func<string, string, int> linked,
         IReadOnlyDictionary<string, string>? renamed, int maxDepth, long maxRepeats)
     {
         public IReadOnlySet<string> SheetNames { get; } = sheetNames;
@@ -227,7 +231,8 @@ internal static class OdsReader
 
         public OdsStyles Styles { get; } = styles;
 
-        public DateTime NullDate { get; } = nullDate;
+        /// <summary>The day date values are counted from: the one of the workbook's date system.</summary>
+        public DateTime Epoch { get; } = epoch;
 
         /// <summary>The new names of the sheets whose own names Excel does not allow, or null for none.</summary>
         public IReadOnlyDictionary<string, string>? Renamed { get; } = renamed;
@@ -241,6 +246,8 @@ internal static class OdsReader
         public long RepeatedRows;
 
         public long RepeatedFormulas;
+
+        public long RepeatedMerges;
 
         public StringBuilder Text { get; } = new();
     }
@@ -573,11 +580,24 @@ internal static class OdsReader
 
             int spanColumns = OdfUnits.Int(cell.Attr(TableNs, "number-columns-spanned")) ?? 1;
             int spanRows = OdfUnits.Int(cell.Attr(TableNs, "number-rows-spanned")) ?? 1;
-            if (!covered && (spanColumns > 1 || spanRows > 1) && firstRow == lastRow && firstColumn == lastColumn)
+            // A repeated cell merges at each repeat, unless its merged ranges would then lie over one another.
+            if (!covered && (spanColumns > 1 || spanRows > 1) && (spanRows <= 1 || firstRow == lastRow) && (spanColumns <= 1 || firstColumn == lastColumn))
             {
-                state.Sheet.MergedCells.AddRead(new RangeAddress(firstRow, firstColumn,
-                    SpanEnd(firstRow, Math.Max(1, spanRows), CellAddress.MaxRows),
-                    SpanEnd(firstColumn, Math.Max(1, spanColumns), CellAddress.MaxColumns)));
+                context.RepeatedMerges += cells - 1;
+                if (context.RepeatedMerges > context.MaxRepeats)
+                {
+                    throw new DocumentLimitException($"The spreadsheet repeats merged cells more than {context.MaxRepeats:N0} times.");
+                }
+
+                for (int row = firstRow; row <= lastRow; row++)
+                {
+                    for (int column = firstColumn; column <= lastColumn; column++)
+                    {
+                        state.Sheet.MergedCells.AddRead(new RangeAddress(row, column,
+                            SpanEnd(row, Math.Max(1, spanRows), CellAddress.MaxRows),
+                            SpanEnd(column, Math.Max(1, spanColumns), CellAddress.MaxColumns)));
+                    }
+                }
             }
         }
 
@@ -678,7 +698,13 @@ internal static class OdsReader
                 // A number shown with a boolean data style is a boolean, as office suites keep the results of logical formulas.
                 return context.Styles.IsBoolean(cell.Attr(TableNs, "style-name")) ? CellValue.FromBoolean(number != 0) : CellValue.FromNumber(number);
             case "date":
-                return Date(cell.Attr(OfficeNs, "date-value"), context.NullDate) is double serial ? CellValue.FromNumber(serial) : CellValue.Empty;
+                if (Date(cell.Attr(OfficeNs, "date-value"), context.Epoch) is not double serial)
+                {
+                    return CellValue.Empty;
+                }
+
+                // The 1900 system counts a 29 February 1900 that never was, so its days before March are one lower.
+                return CellValue.FromNumber(!context.Book.Date1904 && serial is >= 2 and < 61 ? serial - 1 : serial);
             case "time":
                 return Time(cell.Attr(OfficeNs, "time-value")) is double days ? CellValue.FromNumber(days) : CellValue.Empty;
             case "boolean":
@@ -692,13 +718,15 @@ internal static class OdsReader
                 }
 
                 text = true;
-                return CellValue.FromText(value.Length > CellValue.MaxTextLength ? value[..CellValue.MaxTextLength] : value);
+                // Cut between characters, not inside a surrogate pair.
+                return CellValue.FromText(value.Length <= CellValue.MaxTextLength ? value
+                    : value[..(CellValue.MaxTextLength - (char.IsHighSurrogate(value[CellValue.MaxTextLength - 1]) ? 1 : 0))]);
             default:
                 return CellValue.Empty;
         }
     }
 
-    /// <summary>A date value, with or without a time, as days since the file's null date.</summary>
+    /// <summary>A date value, with or without a time, as days since <paramref name="nullDate"/>.</summary>
     public static double? Date(string? value, DateTime nullDate)
     {
         // Dates are read by hand, not with DateTime: office suites write numbers shown as dates far outside its years
@@ -805,7 +833,13 @@ internal static class OdsReader
             }
 
             first = false;
-            Inline(text, paragraph, 0);
+            WhiteSpace space = new();
+            Inline(text, paragraph, 0, ref space);
+            if (space.Last)
+            {
+                text.Length--;
+            }
+
             if (text.Length > CellValue.MaxTextLength)
             {
                 break;
@@ -815,13 +849,59 @@ internal static class OdsReader
         return text.ToString();
     }
 
-    private static void Inline(StringBuilder text, XElement element, int depth)
+    /// <summary>Where a paragraph's collapsing of white space is: whether it has text yet, and whether that ends in a space.</summary>
+    private struct WhiteSpace
+    {
+        public bool Text;
+
+        public bool Last;
+    }
+
+    /// <summary>
+    /// A paragraph's character data, its white space collapsed as ODF 1.3 Part 3, 6.1.2 says: runs of spaces, tabs and line
+    /// ends are one space, none at the paragraph's start or end. text:s, text:tab and text:line-break stand for themselves.
+    /// </summary>
+    private static void Collapse(StringBuilder text, string run, ref WhiteSpace space)
+    {
+        if (run.Length == 0)
+        {
+            return;
+        }
+
+        if ((run[0] != ' ' || (space.Text && !space.Last)) && !run.AsSpan().ContainsAny(FoldedSpace) && !run.Contains("  ", StringComparison.Ordinal))
+        {
+            text.Append(run);
+            space.Text = true;
+            space.Last = run[^1] == ' ';
+            return;
+        }
+
+        foreach (char c in run)
+        {
+            if (c is ' ' or '\t' or '\r' or '\n')
+            {
+                if (space.Text && !space.Last)
+                {
+                    text.Append(' ');
+                    space.Last = true;
+                }
+            }
+            else
+            {
+                text.Append(c);
+                space.Text = true;
+                space.Last = false;
+            }
+        }
+    }
+
+    private static void Inline(StringBuilder text, XElement element, int depth, ref WhiteSpace space)
     {
         foreach (XNode node in element.Nodes())
         {
             if (node is XText run)
             {
-                text.Append(run.Value);
+                Collapse(text, run.Value, ref space);
             }
             else if (node is XElement child && child.Name.Namespace == TextNs && depth < 32)
             {
@@ -830,17 +910,20 @@ internal static class OdsReader
                     case "s":
                         // Never past the longest text a cell holds, so a huge count cannot use memory.
                         text.Append(' ', Math.Clamp(OdfUnits.Int(child.Attr(TextNs, "c")) ?? 1, 1, Math.Max(1, CellValue.MaxTextLength + 1 - text.Length)));
+                        space = new WhiteSpace { Text = true };
                         break;
                     case "tab":
                         text.Append('\t');
+                        space = new WhiteSpace { Text = true };
                         break;
                     case "line-break":
                         text.Append('\n');
+                        space = new WhiteSpace { Text = true };
                         break;
                     case "note" or "annotation" or "bookmark" or "bookmark-start" or "bookmark-end" or "soft-page-break":
                         break;
                     default:
-                        Inline(text, child, depth + 1);
+                        Inline(text, child, depth + 1, ref space);
                         break;
                 }
             }
@@ -867,6 +950,11 @@ internal static class OdsReader
                 "named-expression" => element.Attr(TableNs, "expression") is { } expression ? OpenFormula.ToExcel(expression, out _, context.SheetNames, context.Linked, context.Renamed) : null,
                 _ => null,
             };
+            if (formula is not null && element.Attr(TableNs, "base-cell-address") is { } baseCell)
+            {
+                formula = FromBase(formula, baseCell, Ranges(baseCell, context.Renamed));
+            }
+
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(formula) || book.Names.Any(n => n.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && n.Sheet == sheet))
             {
                 continue;
@@ -883,8 +971,54 @@ internal static class OdsReader
         }
     }
 
-    /// <summary>A list of cell range addresses, as table:cell-range-address and table:print-ranges hold them, as Excel's formula text.</summary>
-    private static string? Ranges(string addresses, IReadOnlyDictionary<string, string>? renamed)
+    /// <summary>
+    /// A name's formula with its relative references as Excel counts them, from A1: ODF counts them from the name's
+    /// table:base-cell-address (ODF 1.3 Part 3, 19.590), and both wrap round the sheet's edges. A reference that names no
+    /// sheet gets the base cell's, as an Excel name's references name theirs.
+    /// </summary>
+    private static string FromBase(string formula, string baseCell, string? baseAddress)
+    {
+        if (!CellAddress.TryParse(baseCell[(baseCell.LastIndexOf('.') + 1)..].Replace("$", "", StringComparison.Ordinal), out CellAddress origin))
+        {
+            return formula;
+        }
+
+        string? sheet = baseAddress?.LastIndexOf('!') is int mark and > 0 ? baseAddress[..(mark + 1)] : null;
+
+        static int Moved(int value, bool absolute, int delta, int count) => absolute ? value : (value - delta + count) % count;
+
+        Area? Rebased(ReferenceNode reference)
+        {
+            Area area = reference.Area;
+            if (area.Kind == AreaKind.Error)
+            {
+                return null;
+            }
+
+            bool rows = area.Kind != AreaKind.Columns;
+            bool columns = area.Kind != AreaKind.Rows;
+            Area moved = area with
+            {
+                FirstRow = rows ? Moved(area.FirstRow, area.FirstRowAbsolute, origin.Row, CellAddress.MaxRows) : area.FirstRow,
+                LastRow = rows ? Moved(area.LastRow, area.LastRowAbsolute, origin.Row, CellAddress.MaxRows) : area.LastRow,
+                FirstColumn = columns ? Moved(area.FirstColumn, area.FirstColumnAbsolute, origin.Column, CellAddress.MaxColumns) : area.FirstColumn,
+                LastColumn = columns ? Moved(area.LastColumn, area.LastColumnAbsolute, origin.Column, CellAddress.MaxColumns) : area.LastColumn,
+            };
+            return moved == area ? null : moved;
+        }
+
+        // Each area of a list of them by itself, as a comma outside parentheses is no formula.
+        return string.Join(',', OdsWriter.TopLevel(formula).Select(part =>
+            FormulaParser.TryParse(part, r1c1: false, default) is { } parsed
+                ? FormulaPrinter.Print(parsed, Rebased, reference => reference.Prefix is null && reference.Area.Kind != AreaKind.Error ? sheet : null)
+                : part));
+    }
+
+    /// <summary>
+    /// A list of cell range addresses, as table:cell-range-address and table:print-ranges hold them, as Excel's formula text.
+    /// With <paramref name="whole"/>, a range of all rows or all columns is written as whole columns or rows.
+    /// </summary>
+    private static string? Ranges(string addresses, IReadOnlyDictionary<string, string>? renamed, bool whole = false)
     {
         List<string> parts = [];
         int start = 0;
@@ -899,7 +1033,8 @@ internal static class OdsReader
             {
                 if (i > start)
                 {
-                    parts.Add(OpenFormula.ToExcel("[" + addresses[start..i] + "]", out _, renamed: renamed) ?? "#REF!");
+                    string part = OpenFormula.ToExcel("[" + addresses[start..i] + "]", out _, renamed: renamed) ?? "#REF!";
+                    parts.Add(whole ? Whole(part) : part);
                 }
 
                 start = i + 1;
@@ -907,5 +1042,25 @@ internal static class OdsReader
         }
 
         return parts.Count == 0 ? null : string.Join(',', parts);
+    }
+
+    /// <summary><c>Sheet1!$A$1:$F$1048576</c> as <c>Sheet1!$A:$F</c>, and a range of all columns as its rows.</summary>
+    private static string Whole(string reference)
+    {
+        int bang = reference.LastIndexOf('!');
+        if (!RangeAddress.TryParse(reference[(bang + 1)..].Replace("$", "", StringComparison.Ordinal), out RangeAddress range))
+        {
+            return reference;
+        }
+
+        string prefix = reference[..(bang + 1)];
+        if (range.First.Row == 0 && range.Last.Row == CellAddress.MaxRows - 1)
+        {
+            return prefix + "$" + CellAddress.ColumnName(range.First.Column) + ":$" + CellAddress.ColumnName(range.Last.Column);
+        }
+
+        return range.First.Column == 0 && range.Last.Column == CellAddress.MaxColumns - 1
+            ? string.Create(CultureInfo.InvariantCulture, $"{prefix}${range.First.Row + 1}:${range.Last.Row + 1}")
+            : reference;
     }
 }
