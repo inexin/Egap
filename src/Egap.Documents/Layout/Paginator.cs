@@ -35,7 +35,28 @@ internal sealed partial class Paginator
     /// A paragraph's laid-out content with what it depended on: the cache it belongs to, the paragraph's version, the
     /// formatting's and its list label.
     /// </summary>
-    private sealed record CachedContent(LayoutCache Owner, long Version, long FormattingVersion, string? Label, ParagraphContent Content);
+    private sealed record CachedContent(LayoutCache Owner, long Version, long FormattingVersion, string? Label, ParagraphContent Content)
+    {
+        /// <summary>The marks of the content's notes, which change without the paragraph changing.</summary>
+        public (Footnote Note, string Mark)[] Marks { get; } = MarksOf(Content);
+
+        public bool MarksHold => Array.TrueForAll(Marks, m => NoteNumbering.Mark(m.Note) == m.Mark);
+
+        private static (Footnote, string)[] MarksOf(ParagraphContent content)
+        {
+            List<(Footnote, string)>? marks = null;
+            IReadOnlyList<InlineSpan> spans = content.Spans;
+            for (int i = 0; i < spans.Count; i++)
+            {
+                if (spans[i].Node is Footnote note)
+                {
+                    (marks ??= []).Add((note, NoteNumbering.Mark(note)));
+                }
+            }
+
+            return marks is null ? [] : [.. marks];
+        }
+    }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, LayoutCache> Caches = [];
     private readonly List<PageBuilder> pages = [];
@@ -285,11 +306,15 @@ internal sealed partial class Paginator
         // Table, flex and grid plans stay from one pass to the next (for the page count, PAGEREF, balanced columns): the
         // blocks and widths they are made from do not change between passes.
         openBoxes.Clear();
+        inherited = null;
+        counted = null;
         lastOrBlankStories = HasLastOrBlankStories(document);
         insetLeft = 0;
         insetRight = 0;
         pages.Clear();
         carriedTables.Clear();
+        carriedNotes.Clear();
+        carriedInto = default;
         page = null;
         section = null;
         pageNumber = 0;
@@ -300,11 +325,11 @@ internal sealed partial class Paginator
             SectionBreak breakAfter = s + 1 == document.Sections.Count ? SectionBreak.None
                 : document.Sections[s + 1].PageSetup.SectionStart == SectionStart.Continuous ? SectionBreak.Continuous : SectionBreak.NewPage;
             FlowBlocks(next.Body.Blocks, breakAfter);
-            FinishSection(next, breakAfter);
+            FinishSection(s, breakAfter);
         }
 
-        // A floating table that broke at the end of the text goes on on pages of its own.
-        while (carriedTables.Count > 0)
+        // A floating table or a footnote that broke at the end of the text goes on on pages of its own.
+        while (carriedTables.Count > 0 || carriedNotes.Count > 0)
         {
             NewPage();
         }
@@ -324,16 +349,38 @@ internal sealed partial class Paginator
     /// Ends a section: a blank page when its page count must come out even or odd and does not, and its last page's own
     /// header and footer, when the next section starts a page of its own.
     /// </summary>
-    private void FinishSection(Section ended, SectionBreak breakAfter)
+    private void FinishSection(int index, SectionBreak breakAfter)
     {
-        if (page is null || page.Section != ended || breakAfter == SectionBreak.Continuous)
+        if (page is null || breakAfter == SectionBreak.Continuous)
+        {
+            return;
+        }
+
+        // The last page may have started in a section this one continues from.
+        Section ended = document.Sections[index];
+        int first = index;
+        while (first > 0 && page.Section != document.Sections[first] && document.Sections[first].PageSetup.SectionStart == SectionStart.Continuous)
+        {
+            first--;
+        }
+
+        if (page.Section != document.Sections[first])
         {
             return;
         }
 
         if (ended.PageSetup.ForcePageCount is { } force)
         {
-            int count = pages.Count(p => p.Section == ended);
+            int count = pages.Count;
+            if (first == index)
+            {
+                count = counted == ended ? countedPages : 0;
+            }
+            else
+            {
+                HashSet<Section> chain = [.. Enumerable.Range(first, index - first + 1).Select(i => document.Sections[i])];
+                count = pages.Count(p => chain.Contains(p.Section));
+            }
             bool add = force switch
             {
                 ForcedPageCount.Even => count % 2 == 1,
@@ -351,7 +398,9 @@ internal sealed partial class Paginator
         page!.Last = true;
         if (lastOrBlankStories)
         {
-            RelayHeaderFooter(page);
+            // A continued section's page takes the ending section's last and blank pages' stories where it has its own.
+            bool own = ended.HeadersFooters[HeaderFooterKind.HeaderLast] is not null || ended.HeadersFooters[HeaderFooterKind.FooterLast] is not null;
+            RelayHeaderFooter(page, own ? ended : null);
         }
     }
 
@@ -438,14 +487,30 @@ internal sealed partial class Paginator
         return Math.Abs(Geometry.WidthOf(a) - Geometry.WidthOf(b)) < 0.5 && Math.Abs(Geometry.HeightOf(a) - Geometry.HeightOf(b)) < 0.5;
     }
 
+    /// <summary>The section whose pages are being counted, how many it has, and whether one of them is not a blank one.</summary>
+    private Section? counted;
+    private int countedPages;
+    private bool sectionHasPage;
+
     private void NewPage()
     {
         BreakBoxes();
         Section current = section!;
         bool restart = pages.Count == 0 || page?.Section != current;
         pageNumber = restart && current.PageSetup.PageNumberStart is int start ? start : pageNumber + 1;
-        int indexInSection = pages.Count(p => p.Section == current);
-        page = new PageBuilder(current, pageNumber, indexInSection == 0);
+        if (counted != current)
+        {
+            (counted, countedPages, sectionHasPage) = (current, 0, false);
+        }
+        else
+        {
+            sectionHasPage |= page is { Inserted: false };
+        }
+
+        int indexInSection = countedPages++;
+
+        // A blank page put in before the section's first is not its first page.
+        page = new PageBuilder(current, pageNumber, !sectionHasPage);
         pages.Add(page);
         column = 0;
         LayHeadersAndFooters(page);
@@ -455,6 +520,7 @@ internal sealed partial class Paginator
         }
 
         y = page.ColumnTop(0);
+        PlaceCarriedNotes();
         ResumeBoxes();
         PlaceCarriedTables();
     }
@@ -467,6 +533,7 @@ internal sealed partial class Paginator
             BreakBoxes();
             column++;
             y = page.ColumnTop(column);
+            PlaceCarriedNotes();
             ResumeBoxes();
         }
         else
@@ -481,7 +548,7 @@ internal sealed partial class Paginator
     /// At the top of a column as tall as any to come, so what does not fit here is placed anyway. The columns a continuous
     /// section starts lower on a page are not: the next page's hold more.
     /// </summary>
-    private bool NothingBetter => AtColumnTop && page!.ColumnTop(column) <= page.Geometry.BodyTop + 0.01;
+    private bool NothingBetter => AtColumnTop && page!.ColumnTop(column) <= page.Geometry.BodyTop + 0.01 && carriedInto != (page, column);
 
     private double ColumnBottom => page!.ColumnBottom(column);
 
@@ -695,7 +762,7 @@ internal sealed partial class Paginator
 
         string? label = paragraph.ListLabel?.Text;
         if (paragraph.LayoutContent is CachedContent cached && cached.Owner == cache && cached.Version == paragraph.Version
-            && cached.FormattingVersion == document.FormattingVersion && cached.Label == label && cached.Content.PageFields.Count == 0)
+            && cached.FormattingVersion == document.FormattingVersion && cached.Label == label && cached.Content.PageFields.Count == 0 && cached.MarksHold)
         {
             return cached.Content;
         }
@@ -1070,14 +1137,17 @@ internal sealed partial class Paginator
         }
 
         // Floats anchored here are placed first; text then flows around every float on the page that wraps.
+        OwnFloats own = default;
         if (content.Floats.Count > 0)
         {
+            int mark = page!.Floats.Count;
             PlaceFloats(content, y + before);
+            own = new OwnFloats(page, mark, page.Floats.Count - mark);
         }
 
         if (WrappingFloats().Count > 0)
         {
-            FlowAroundFloats(content, before, after);
+            FlowAroundFloats(content, before, after, own);
             return;
         }
 
@@ -1094,7 +1164,7 @@ internal sealed partial class Paginator
             if ((continued || AtColumnTop) && page!.Floats.Count > 0 && WrappingFloats().Count > 0)
             {
                 // Gone on to a page with floats (a header's floating table): the rest of the paragraph flows around them.
-                FlowAroundFloats(content, placed == 0 ? before : 0, after, placed == 0 ? 0 : lines[placed].Line.Start);
+                FlowAroundFloats(content, placed == 0 ? before : 0, after, placed == 0 ? own : default, lines, placed);
                 return;
             }
 
@@ -1109,13 +1179,15 @@ internal sealed partial class Paginator
             bool whole = placed == 0 && fit == lines.Count;
             if (placed == 0 && !NothingBetter && fit < lines.Count && (format.KeepTogether || format.KeepWithNext))
             {
-                NextColumn();
+                NextColumnWith(content, before, ref own);
                 continue;
             }
 
-            if (placed == 0 && whole && format.KeepWithNext && next is not null && !NothingBetter && !NextFits(next, top + Height(lines, 0, fit) + after))
+            if (placed == 0 && whole && format.KeepWithNext && !NothingBetter && NeighbourBlock(paragraph, forward: true) is { } following
+                && !ChainFits(following, top + Height(lines, 0, fit) + after, before + Height(lines, 0, fit) + after,
+                    head: content.Breaks.Count == 0 && (NeighbourBlock(paragraph, forward: false) is not Paragraph kept || !kept.GetEffectiveFormat().KeepWithNext)))
             {
-                NextColumn();
+                NextColumnWith(content, before, ref own);
                 continue;
             }
 
@@ -1131,6 +1203,12 @@ internal sealed partial class Paginator
                 else if (fit > 1 && lines.Count - placed - fit == 1)
                 {
                     fit--;
+
+                    // Which can leave one first line alone: then all of it goes on.
+                    if (placed == 0 && fit == 1 && !NothingBetter)
+                    {
+                        fit = 0;
+                    }
                 }
             }
 
@@ -1153,7 +1231,7 @@ internal sealed partial class Paginator
                 // A line that holds only a page or column break stays here, at the foot, as in Word: else the break
                 // would come after a page left empty.
                 TextLine first = lines[placed].Line;
-                bool onlyBreak = placed + 1 < lines.Count && first.Length == 1 && content.Breaks.Any(b => b.Index == first.End);
+                bool onlyBreak = placed + 1 < lines.Count && first.Length == 1 && content.TryGetBreak(first.End, out _);
                 if (NothingBetter || onlyBreak)
                 {
                     // Nothing fits even in an empty column: the line goes here anyway, so layout always moves on.
@@ -1161,7 +1239,15 @@ internal sealed partial class Paginator
                 }
                 else
                 {
-                    NextColumn();
+                    if (placed == 0)
+                    {
+                        NextColumnWith(content, before, ref own);
+                    }
+                    else
+                    {
+                        NextColumn();
+                    }
+
                     continue;
                 }
             }
@@ -1178,7 +1264,7 @@ internal sealed partial class Paginator
             continued = true;
             if (placed < lines.Count)
             {
-                BreakKind kind = breakAt > 0 ? content.Breaks.First(b => b.Index == lines[placed - 1].Line.End).Kind : BreakKind.Column;
+                BreakKind kind = breakAt > 0 && content.TryGetBreak(lines[placed - 1].Line.End, out BreakKind at) ? at : BreakKind.Column;
                 if (kind == BreakKind.Column)
                 {
                     NextColumn();
@@ -1193,9 +1279,9 @@ internal sealed partial class Paginator
         // A break that ends the paragraph's text breaks after it; the paragraph mark after it takes no line, unless Word's
         // splitPgBreakAndParaMark moves the mark after a page break to the next page, where it takes a line of its own.
         int end = lines.Count > 0 ? lines[^1].Line.End : -1;
-        if (end >= content.Text.Text.Length && content.Breaks.Any(b => b.Index == end))
+        if (end >= content.Text.Text.Length && content.TryGetBreak(end, out BreakKind ending))
         {
-            if (content.Breaks.First(b => b.Index == end).Kind == BreakKind.Column)
+            if (ending == BreakKind.Column)
             {
                 y += after;
                 NextColumn();
@@ -1357,6 +1443,17 @@ internal sealed partial class Paginator
     /// <summary>Automatic space after under Word's doNotUseHTMLParagraphAutoSpacing, in points.</summary>
     private const double FixedAutoSpaceAfter = 10;
 
+    /// <summary>
+    /// The room a paragraph's top and bottom borders take in a cell or story: their space and width, none towards a neighbour
+    /// with the same borders, which Word draws as one box with it.
+    /// </summary>
+    private static (double Above, double Below) BorderRoom(ResolvedParagraphFormat format, Paragraph? previous, Paragraph? next)
+    {
+        double above = format.BorderTop is { IsVisible: true } top && !SameBorders(format, previous) ? top.Space + top.Width : 0;
+        double below = format.BorderBottom is { IsVisible: true } bottom && !SameBorders(format, next) ? bottom.Space + bottom.Width : 0;
+        return (above, below);
+    }
+
     private static bool SameBorders(ResolvedParagraphFormat format, Paragraph? other)
     {
         if (other is null)
@@ -1380,10 +1477,18 @@ internal sealed partial class Paginator
         for (int i = start; i < lines.Count; i++)
         {
             // A line with footnote references fits only with its notes at the foot of the page.
-            notes += NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
+            double own = NotesRoom(content, lines[i].Line.Start, lines[i].Line.End);
+            notes += own;
             double separator = notes > 0 && page!.NoNotes(column) ? SeparatorHeightOf(page.Section, NoteWidth) : 0;
             if (at + lines[i].Height > bottom - notes - separator + 0.01)
             {
+                // A note too long for any page starts below its line and goes on on the next ones.
+                if (own > 0 && TooTall(own + SeparatorHeightOf(page!.Section, NoteWidth), lines[i].Height)
+                    && at + lines[i].Height <= bottom - (notes - own) - Math.Min(own, LeastNotePart) - separator + 0.01)
+                {
+                    count++;
+                }
+
                 break;
             }
 
@@ -1445,7 +1550,7 @@ internal sealed partial class Paginator
         List<PlacedLine> result = new(lines.Count);
         for (int i = 0; i < index; i++)
         {
-            flow.NextLine((float)lines[i].Available);
+            flow.NextLine((float)lines[i].Width);
             result.Add(lines[i]);
         }
 
@@ -1473,7 +1578,7 @@ internal sealed partial class Paginator
 
         ResolvedParagraphFormat format = content.Format;
         (double height, double ascent) = LineHeight(shortened, format, content);
-        result.Add(new PlacedLine(shortened, lines[index].Indent, height, ascent, lines[index].Available));
+        result.Add(new PlacedLine(shortened, lines[index].Indent, height, ascent, lines[index].Available, Broke: width));
         double available = Math.Max(1, lines[^1].Available);
         while (flow.NextLine((float)available) is { } line)
         {
@@ -1517,7 +1622,7 @@ internal sealed partial class Paginator
         for (int i = start; i < start + fit; i++)
         {
             int end = lines[i].Line.End;
-            if (i + 1 < lines.Count && content.Breaks.Any(b => b.Index == end))
+            if (i + 1 < lines.Count && content.TryGetBreak(end, out _))
             {
                 return i - start + 1;
             }
@@ -1536,6 +1641,90 @@ internal sealed partial class Paginator
 
         return height;
     }
+
+    /// <summary>A paragraph's floats as placed: the page, where they start among its floats, and how many.</summary>
+    private readonly record struct OwnFloats(PageBuilder Page, int Start, int Count);
+
+    /// <summary>
+    /// The next column for a paragraph none of whose lines is placed: its floats go on with it, placed again at
+    /// <paramref name="before"/> from the new column's top. From a column that has nothing else they stay: they are what
+    /// leaves no room there, and would leave none on the next.
+    /// </summary>
+    private void NextColumnWith(ParagraphContent content, double before, ref OwnFloats own)
+    {
+        bool stay = NothingBetter;
+        NextColumn();
+        if (own.Count > 0 && !stay)
+        {
+            own.Page.Floats.RemoveRange(own.Start, own.Count);
+            PlaceFloats(content, y + before);
+            own = default;
+        }
+    }
+
+    /// <summary>
+    /// Whether what keep with next holds after a paragraph fits below <paramref name="top"/>: the first line that follows,
+    /// and, for the <paramref name="head"/> of a chain of kept paragraphs, the whole chain where it and the paragraph,
+    /// <paramref name="own"/> tall, fit a column together. Word breaks a chain longer than that where the page is full.
+    /// </summary>
+    private bool ChainFits(Block following, double top, double own, bool head)
+    {
+        double first = -1, chain = 0;
+        Block? block = following;
+        for (int depth = 0; block is not null && depth < MaxKeptBlocks; depth++)
+        {
+            if (block is ContentControl { Box: null } control)
+            {
+                block = control.Blocks.Count > 0 ? control.Blocks[0] : null;
+            }
+            else if (block is Paragraph paragraph)
+            {
+                ParagraphContent content = ContentOf(paragraph);
+                if (content.Format.PageBreakBefore)
+                {
+                    break;
+                }
+
+                List<PlacedLine> lines = Lines(content, Column.Width);
+                double one = content.Format.SpaceBefore + (lines.Count > 0 ? lines[0].Height : 0);
+                first = first < 0 ? one : first;
+                // A break ends what is kept: what follows it is on another page or column anyway.
+                if (!head || !content.Format.KeepWithNext || content.Breaks.Count > 0)
+                {
+                    chain += one;
+                    break;
+                }
+
+                chain += content.Format.SpaceBefore + Height(lines, 0, lines.Count) + content.Format.SpaceAfter;
+                block = NeighbourBlock(paragraph, forward: true);
+            }
+            else
+            {
+                if (block is Table { Rows.Count: > 0 } table && table.GetEffectiveFormat().Position is null)
+                {
+                    // The header rows and the first row's first line or so.
+                    TablePlan plan = Plan(table, Column.X, Column.Width);
+                    int header = Math.Min(plan.HeaderRows, plan.Rows.Count - 1);
+                    RowPlan row = plan.Rows[header];
+                    double least = plan.Rows.Take(header).Sum(r => r.Height) + (row.Format.CantSplit == true ? row.Height : Math.Min(row.Height, 24));
+                    first = first < 0 ? least : first;
+                    chain += least;
+                }
+
+                break;
+            }
+        }
+
+        if (top + Math.Max(0, first) > ColumnBottom + 0.01)
+        {
+            return false;
+        }
+
+        return top + chain <= ColumnBottom + 0.01 || own + chain > ColumnBottom - page!.Geometry.BodyTop + 0.01;
+    }
+
+    /// <summary>How far keep with next looks for what it holds.</summary>
+    private const int MaxKeptBlocks = 32;
 
     /// <summary>Whether the next paragraph's first line fits below <paramref name="top"/> in this column.</summary>
     private bool NextFits(Paragraph next, double top)
@@ -1588,12 +1777,12 @@ internal sealed partial class Paginator
 
             double x = geometry.X + line.Indent + mirror;
             boxes.Add(new LineBox(content.Source, new LayoutRect(x, at, line.Available, line.Height), at + line.Ascent, line.Line, content));
-            TakeNotes(content, line.Line.Start, line.Line.End);
+            TakeNotes(content, line.Line.Start, line.Line.End, lineBottom: at + line.Height, lineHeight: line.Height);
             row = Math.Max(row, line.Height);
         }
 
         double height = at + row - top;
-        page!.Add(column, new ParagraphBox(content.Source, new LayoutRect(geometry.X, top, geometry.Width, height), boxes, continued, continues, InlineObjectBoxes(content, boxes)));
+        page!.Add(column, new ParagraphBox(content.Source, new LayoutRect(geometry.X, top, geometry.Width, height), boxes, continued, continues, InlineObjectBoxes(content, boxes)) { MirrorShift = mirror });
         return height;
     }
 
@@ -1601,5 +1790,9 @@ internal sealed partial class Paginator
     /// One line of a paragraph with its place in the paragraph; <c>Beside</c> when it sits at the same top as the line before
     /// it, in the next gap beside a float with text on both sides.
     /// </summary>
-    private readonly record struct PlacedLine(TextLine Line, double Indent, double Height, double Ascent, double Available, bool Beside = false);
+    private readonly record struct PlacedLine(TextLine Line, double Indent, double Height, double Ascent, double Available, bool Beside = false, double Broke = 0)
+    {
+        /// <summary>The width the line was broken at, which breaks it again the same.</summary>
+        public double Width => Broke > 0 ? Broke : Available;
+    }
 }

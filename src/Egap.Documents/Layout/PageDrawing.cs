@@ -190,6 +190,7 @@ internal static class PageDrawing
                 }
 
                 rtl = parts[i].Paragraph.GetEffectiveFormat().Bidi;
+                double[] columns = [.. page.Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Body && Math.Abs(a.Bounds.Y - column.Y) < 0.01).Select(a => a.Bounds.X).Order()];
                 foreach (ChangeBar bar in bars)
                 {
                     // Each paragraph's lines get their own bar, as FOP draws them.
@@ -200,8 +201,11 @@ internal static class PageDrawing
                         "left" => true,
                         "right" => false,
                         "end" => rtl,
-                        "inside" => !odd,
-                        "outside" or "alternate" => odd,
+                        "inside" => odd,
+                        "outside" => !odd,
+
+                        // Of two columns, outside each of them; else as "outside".
+                        "alternate" => columns.Length == 2 ? (column.X < columns[1]) != rtl : !odd,
                         _ => !rtl,
                     };
                     float x = (float)(left ? column.X - bar.Offset : column.X + column.Width + bar.Offset);
@@ -391,9 +395,17 @@ internal static class PageDrawing
                     observer?.EndDecoration();
                 }
 
-                DrawChildren(cell, canvas, observer);
+                if (cell.Clips)
+                {
+                    DrawClipped(cell, canvas, observer);
+                }
+                else
+                {
+                    DrawChildren(cell, canvas, observer);
+                }
+
                 observer?.BeginDecoration();
-                DrawBorders(canvas, cell.Bounds, cell.Borders.Top, cell.Borders.Left, cell.Borders.Bottom, cell.Borders.Right);
+                DrawBorders(canvas, cell.Bounds, cell.Borders.Top, cell.Borders.Left, cell.Borders.Bottom, cell.Borders.Right, cell.Cell.Document.Theme);
                 observer?.EndDecoration();
                 return;
             case ParagraphBox paragraph:
@@ -440,6 +452,25 @@ internal static class PageDrawing
         }
     }
 
+    /// <summary>A cell's content cut at the cell's foot; its floating objects are drawn whole.</summary>
+    private static void DrawClipped(CellBox cell, Canvas canvas, LayoutDrawObserver? observer)
+    {
+        LayoutRect bounds = cell.Bounds;
+        foreach (LayoutBox child in cell.Children)
+        {
+            if (child is ObjectBox { IsFloating: true })
+            {
+                DrawBox(child, canvas, observer);
+                continue;
+            }
+
+            canvas.Save();
+            canvas.ClipRect(new RectF(-1e6f, -1e6f, 2e6f, (float)bounds.Bottom + 1e6f));
+            DrawBox(child, canvas, observer);
+            canvas.Restore();
+        }
+    }
+
     private static void DrawChildren(LayoutBox box, Canvas canvas, LayoutDrawObserver? observer)
     {
         foreach (LayoutBox child in box.Children)
@@ -453,8 +484,14 @@ internal static class PageDrawing
         ResolvedParagraphFormat format = box.Paragraph.GetEffectiveFormat();
         Theme theme = box.Paragraph.Document.Theme;
         LayoutRect bounds = box.Bounds;
-        double left = bounds.X + format.LeftIndent;
-        LayoutRect area = new(left, bounds.Y, Math.Max(0, bounds.Width - format.LeftIndent - format.RightIndent), bounds.Height);
+        // Word's shading and borders reach out with a hanging first line, and move with the text where mirrored indents do.
+        double indent = format.LeftIndent;
+        if (box.Paragraph.Document.Settings.WordCompatibility.DecoratesLikeWord)
+        {
+            indent += Math.Min(0, format.FirstLineIndent);
+        }
+
+        LayoutRect area = new(bounds.X + box.MirrorShift + indent, bounds.Y, Math.Max(0, bounds.Width - indent - format.RightIndent), bounds.Height);
         if (format.Shading is { } shading && shading.Fill.Kind != DocumentColorKind.Auto)
         {
             canvas.FillRect(Rect(area), shading.Fill.Resolve(theme, default));
@@ -934,6 +971,13 @@ internal static class PageDrawing
         }
     }
 
+    /// <summary>
+    /// The degrees an object is drawn turned about the middle of its bounds, its text with it; 0 for one whose text is
+    /// drawn upright, as that of a shape drawn from its DOCX markup is.
+    /// </summary>
+    internal static double TurnOf(ObjectBox box) =>
+        box.Node is Shape shape && shape.Rotation % 360 != 0 && DocxDrawings.ShapeMarkup(shape) is null ? shape.Rotation : 0;
+
     private static void DrawObject(ObjectBox box, Canvas canvas, LayoutDrawObserver? observer)
     {
         RectF rect = Rect(box.Bounds);
@@ -945,6 +989,7 @@ internal static class PageDrawing
             observer?.BeginDecoration();
         }
 
+        bool turned = false;
         switch (box.Node)
         {
             case Picture picture when picture.Image.Bytes.Length > 0:
@@ -971,6 +1016,14 @@ internal static class PageDrawing
                 break;
             case Shape shape:
                 {
+                    double degrees = TurnOf(box);
+                    if (degrees != 0)
+                    {
+                        canvas.Save();
+                        canvas.Rotate((float)degrees, new Vector2(rect.Left + (rect.Width / 2), rect.Top + (rect.Height / 2)));
+                        turned = true;
+                    }
+
                     Theme theme = shape.Document.Theme;
                     Egami.Drawing.Path path = shape.Kind switch
                     {
@@ -1006,6 +1059,10 @@ internal static class PageDrawing
         }
 
         DrawChildren(box, canvas, observer);
+        if (turned)
+        {
+            canvas.Restore();
+        }
     }
 
     /// <summary>

@@ -84,6 +84,9 @@ internal sealed record Geometry(double PageWidth, double PageHeight, double Body
     }
 }
 
+/// <summary>A footnote on a page, or the part of one that goes from <see cref="Start"/> as far as <see cref="Limit"/>.</summary>
+internal readonly record struct NotePart(Footnote Note, Paginator.Cursor Start = default, double? Limit = null);
+
 /// <summary>A page being filled: its geometry, the blocks placed in each column, its header and footer.</summary>
 internal sealed class PageBuilder
 {
@@ -120,6 +123,36 @@ internal sealed class PageBuilder
 
     /// <summary>How many of <see cref="Floats"/>, the first ones, the header, footer and margin boxes placed.</summary>
     public int StoryFloats { get; set; }
+
+    /// <summary>Those the header placed, and the footer.</summary>
+    public List<PlacedFloat> HeaderFloats { get; } = [];
+
+    public List<PlacedFloat> FooterFloats { get; } = [];
+
+    /// <summary>Takes a header's or footer's floats off the page, before another takes its place.</summary>
+    public void RemoveStoryFloats(List<PlacedFloat> floats)
+    {
+        foreach (PlacedFloat placed in floats)
+        {
+            int at = Floats.FindIndex(f => ReferenceEquals(f, placed));
+            if (at >= 0)
+            {
+                Floats.RemoveAt(at);
+                StoryFloats -= at < StoryFloats ? 1 : 0;
+            }
+        }
+
+        floats.Clear();
+    }
+
+    /// <summary>Counts the floats from <paramref name="from"/> on as a header's or footer's, among the story floats.</summary>
+    public void TakeStoryFloats(List<PlacedFloat> floats, int from)
+    {
+        floats.AddRange(Floats.Skip(from));
+        Floats.RemoveRange(from, Floats.Count - from);
+        Floats.InsertRange(StoryFloats, floats);
+        StoryFloats += floats.Count;
+    }
 
     /// <summary>Whether the body's text goes over those floats, which leave it no room on this page or any like it.</summary>
     public bool OverStories { get; set; }
@@ -172,15 +205,17 @@ internal sealed class PageBuilder
     /// A stack of footnotes at the foot of the body, under its separator: across the body for a single column, across its
     /// column for one of several. <see cref="Below"/> is the height the stacks of earlier columns take under it.
     /// </summary>
-    private sealed class NoteStack(double x, double width, double below)
+    private sealed class NoteStack(int column, double x, double width, double below)
     {
+        public int Column { get; } = column;
+
         public double X { get; } = x;
 
         public double Width { get; } = width;
 
         public double Below { get; } = below;
 
-        public List<Footnote> Notes { get; } = [];
+        public List<NotePart> Notes { get; } = [];
 
         public double Height { get; set; }
     }
@@ -205,15 +240,15 @@ internal sealed class PageBuilder
     public double NotesWidth(int column) => Columns.Count > 1 ? Columns[column].Width : Geometry.BodyRight - Geometry.BodyLeft;
 
     /// <summary>Puts a footnote at a column's foot, <paramref name="height"/> tall with the separator it brings.</summary>
-    public void AddNote(int column, Footnote note, double height)
+    public void AddNote(int column, Footnote note, double height, NotePart? part = null)
     {
         if (columnNotes[column] is not { } stack)
         {
-            stack = columnNotes[column] = new NoteStack(Columns.Count > 1 ? Columns[column].X : Geometry.BodyLeft, NotesWidth(column), notesBelow);
+            stack = columnNotes[column] = new NoteStack(column, Columns.Count > 1 ? Columns[column].X : Geometry.BodyLeft, NotesWidth(column), notesBelow);
             noteStacks.Add(stack);
         }
 
-        stack.Notes.Add(note);
+        stack.Notes.Add(part ?? new NotePart(note));
         stack.Height += height;
         noted.Add(note);
     }
@@ -230,7 +265,7 @@ internal sealed class PageBuilder
 
         for (int i = stack.Notes.Count - 1; i >= mark.Count; i--)
         {
-            noted.Remove(stack.Notes[i]);
+            noted.Remove(stack.Notes[i].Note);
             stack.Notes.RemoveAt(i);
         }
 
@@ -259,6 +294,7 @@ internal sealed class PageBuilder
             }
         }
 
+        List<PlacedFloat> floating = [];
         foreach (NoteStack stack in noteStacks)
         {
             if (stack.Notes.Count == 0)
@@ -275,9 +311,10 @@ internal sealed class PageBuilder
                 notes.AddRange(paginator.LaySeparator(separator, stack.X, top, stack.Width));
             }
 
-            foreach (Footnote note in stack.Notes)
+            foreach (NotePart note in stack.Notes)
             {
-                (List<LayoutBox> blocks, double height) = paginator.LayNote(note, stack.X, at, stack.Width);
+                // A note's page fields and floating objects are those of the page it is on.
+                (List<LayoutBox> blocks, double height) = paginator.LayNoteOn(this, stack.Column, note, stack.X, at, stack.Width, floating);
                 notes.AddRange(blocks);
                 at += height;
             }
@@ -292,7 +329,9 @@ internal sealed class PageBuilder
 
         boxes.AddRange(MarginBoxes);
 
-        boxes.AddRange(Floats.Select(f => f.Box));
+        // In their stacking order, the header's and footer's below the body's.
+        boxes.AddRange(Floats.Take(StoryFloats).OrderBy(f => f.Placement.ZOrder).Select(f => f.Box));
+        boxes.AddRange(Floats.Skip(StoryFloats).Concat(floating).OrderBy(f => f.Placement.ZOrder).Select(f => f.Box));
 
         NumberStyle style = Section.PageSetup.PageNumberStyle ?? NumberStyle.Decimal;
         return new PageLayout(index, Numbering.Format(Number, style), Section, Geometry.PageWidth, Geometry.PageHeight, boxes)
@@ -339,46 +378,64 @@ internal sealed partial class Paginator
     /// <summary>The section's header or footer of <paramref name="kind"/> or, when it has none, the nearest section's before it.</summary>
     private HeaderFooter? Inherited(Section current, HeaderFooterKind kind)
     {
-        for (int s = document.Sections.IndexOf(current); s >= 0; s--)
+        if (inherited is null)
         {
-            if (document.Sections[s].HeadersFooters[kind] is { } story)
+            inherited = new(document.Sections.Count);
+            HeaderFooter?[] before = [];
+            foreach (Section each in document.Sections)
             {
-                return story;
+                HeaderFooterCollection own = each.HeadersFooters;
+                if (own.Count > 0)
+                {
+                    before = [.. Kinds.Select(k => own[k] ?? (before.Length == 0 ? null : before[(int)k]))];
+                }
+
+                inherited[each] = before;
             }
         }
 
-        return null;
+        return inherited.TryGetValue(current, out HeaderFooter?[]? stories) && stories.Length > 0 ? stories[(int)kind] : null;
     }
+
+    private static readonly HeaderFooterKind[] Kinds = Enum.GetValues<HeaderFooterKind>();
+
+    /// <summary>Each section's headers and footers by kind, its own or the nearest before it; empty while no section has any.</summary>
+    private Dictionary<Section, HeaderFooter?[]>? inherited;
 
     /// <summary>
     /// Lays out again the header and footer of a page found to be blank or its section's last after its text was laid out,
     /// when that gives it another header or footer. The body keeps the room it was given: the new header or footer stands
     /// where the old one did, its top (a header's) or its bottom (a footer's) at the same distance from the page's edge.
     /// </summary>
-    private void RelayHeaderFooter(PageBuilder target)
+    private void RelayHeaderFooter(PageBuilder target, Section? shown = null)
     {
+        Section stories = shown ?? target.Section;
         Section current = target.Section;
         PageSetup setup = current.PageSetup;
         bool first = target.FirstOfSection && setup.DifferentFirstPage == true;
         bool even = document.Settings.EvenAndOddHeaders && target.Number % 2 == 0;
         Geometry geometry = target.Geometry;
         double width = geometry.BodyRight - geometry.BodyLeft;
-        HeaderFooter? header = StoryFor(current, header: true, first, even, target.Inserted, target.Last);
+        HeaderFooter? header = StoryFor(stories, header: true, first, even, target.Inserted, target.Last);
         if (!ReferenceEquals(header, target.Header?.Node))
         {
             target.Header = null;
+            target.RemoveStoryFloats(target.HeaderFloats);
             if (header is not null)
             {
                 double from = setup.HeaderDistance ?? 36;
+                int floats = target.Floats.Count;
                 (List<LayoutBox> blocks, double height, _) = LayHeaderFooter(header, geometry.BodyLeft, from, width);
+                target.TakeStoryFloats(target.HeaderFloats, floats);
                 target.Header = new AreaBox(PageArea.Header, header, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
             }
         }
 
-        HeaderFooter? footer = StoryFor(current, header: false, first, even, target.Inserted, target.Last);
+        HeaderFooter? footer = StoryFor(stories, header: false, first, even, target.Inserted, target.Last);
         if (!ReferenceEquals(footer, target.Footer?.Node))
         {
             target.Footer = null;
+            target.RemoveStoryFloats(target.FooterFloats);
             if (footer is not null)
             {
                 double distance = setup.FooterDistance ?? 36;
@@ -386,7 +443,9 @@ internal sealed partial class Paginator
                 (_, double height, _) = LayHeaderFooter(footer, geometry.BodyLeft, 0, width);
                 measuring--;
                 double from = geometry.PageHeight - distance - height;
+                int floats = target.Floats.Count;
                 (List<LayoutBox> blocks, _, _) = LayHeaderFooter(footer, geometry.BodyLeft, from, width);
+                target.TakeStoryFloats(target.FooterFloats, floats);
                 target.Footer = new AreaBox(PageArea.Footer, footer, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
             }
         }
@@ -407,6 +466,7 @@ internal sealed partial class Paginator
         {
             double from = setup.HeaderDistance ?? 36;
             (List<LayoutBox> blocks, double height, _) = LayHeaderFooter(header, geometry.BodyLeft, from, width);
+            target.HeaderFloats.AddRange(target.Floats);
             target.Header = new AreaBox(PageArea.Header, header, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
 
             // The body starts below the header when the header reaches past the top margin, unless the margin is exact (negative).
@@ -436,6 +496,7 @@ internal sealed partial class Paginator
             }
 
             target.Footer = new AreaBox(PageArea.Footer, footer, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
+            target.FooterFloats.AddRange(target.Floats.Skip(floats));
             _ = measure;
             if ((setup.MarginBottom ?? 72) >= 0)
             {
@@ -674,18 +735,23 @@ internal sealed partial class Paginator
         double shared = 0;
         WordCompatibility compatibility = document.Settings.WordCompatibility;
         bool larger = compatibility.SpacesLikeWord && !compatibility.DoNotUseHtmlParagraphAutoSpacing;
-        foreach (Block block in Flatten(story))
+        using IEnumerator<Block> rest = Flatten(story).GetEnumerator();
+        Block? previous = null;
+        for (Block? block = rest.MoveNext() ? rest.Current : null, next; block is not null; previous = block, block = next)
         {
+            next = rest.MoveNext() ? rest.Current : null;
             switch (block)
             {
                 case Paragraph paragraph:
                     {
                         ParagraphContent content = ContentOf(paragraph);
                         ResolvedParagraphFormat format = content.Format;
-                        double before = AutoSpaceBefore(paragraph, format) ?? format.SpaceBefore;
-                        double after = AutoSpaceAfter(paragraph, format) ?? format.SpaceAfter;
-                        at += before - Math.Min(before, shared);
+                        double before = SpaceBefore(paragraph, format, previous as Paragraph);
+                        double after = SpaceAfter(paragraph, format, next as Paragraph);
+                        (double above, double below) = BorderRoom(format, previous as Paragraph, next as Paragraph);
+                        at += before - Math.Min(before, shared) + above;
                         shared = larger ? after : 0;
+                        after += below;
                         if (content.Floats.Count > 0 && (page is not null || cell.InCell))
                         {
                             // A header's logo is placed on the page like the body's; a cell's float in the cell.

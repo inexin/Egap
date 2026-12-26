@@ -194,7 +194,8 @@ raster's pixels at 96 an inch, an SVG drawing's width and height or view box.
 
 An EPS picture is drawn by running its PostScript, so it is as sharp as the program that made it meant, and in a PDF its
 text stays text; Word shows only the small preview such a file carries. The program cannot reach files or the network, and
-it stops after 50 million steps, at 256 MB or after 30 seconds. One that fails, passes a limit or draws nothing is drawn
+it stops after 50 million steps, at 256 MB or after 30 seconds. A document's pictures run a billion steps together at
+most; the ones after that are not run. One that fails, passes a limit, is not run or draws nothing is drawn
 by the file's preview, with a `LayoutWarningKind.EpsPictureFallback` warning: Photoshop's full image (`%ImageData`), else
 the TIFF preview, else the Windows metafile preview, drawn as vectors, else the EPSI bitmap. One without any of these that
 passes a limit or draws nothing
@@ -487,9 +488,9 @@ comparison.Document.Save("contract-redline.docx");
 
 `Layout` breaks the document into pages, with floats, columns, headers and footers, and footnotes. Each page draws onto any
 Egami canvas. A footnote is at the foot of the page of its reference, and where the section has columns, at the foot of
-the column and as wide as it. A table goes on in the next column or page between its rows, between a row's lines when the
-row is too tall for the room left, and through a vertically merged cell; a nested table's row taller than a page does the
-same. A continuous section starts below the longest column before it, or on the next page when nothing of it fits.
+the column and as wide as it. A footnote too long for its page goes on at the foot of the next one. A table goes on in the
+next column or page between its rows, between a row's lines when the row is too tall for the room left, and through a
+vertically merged cell; a nested table's row taller than a page does the same. A continuous section starts below the longest column before it, or on the next page when nothing of it fits.
 
 ```csharp
 using Egap.Documents;

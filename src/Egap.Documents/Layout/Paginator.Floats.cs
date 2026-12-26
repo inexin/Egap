@@ -68,11 +68,12 @@ internal sealed partial class Paginator
             HorizontalAnchor.OutsideMargin => page.Number % 2 == 0 ? (0, geometry.BodyLeft) : (geometry.BodyRight, geometry.PageWidth - geometry.BodyRight),
             _ => (Column.X, Column.Width),
         };
-        double x = p.HorizontalAlignment switch
+        bool even = page.Number % 2 == 0;
+        double x = OnPageSide(p.HorizontalAlignment, even) switch
         {
-            FloatingAlignment.Start or FloatingAlignment.Inside => left,
+            FloatingAlignment.Start => left,
             FloatingAlignment.Center => left + ((span - width) / 2),
-            FloatingAlignment.End or FloatingAlignment.Outside => left + span - width,
+            FloatingAlignment.End => left + span - width,
             _ => left + p.HorizontalOffset,
         };
         (double top, double extent) = p.VerticalAnchor switch
@@ -100,6 +101,14 @@ internal sealed partial class Paginator
 
         return new LayoutRect(x, y, width, height);
     }
+
+    /// <summary>Inside and outside as the start or end they are on a page: inside is at the start of an odd page and the end of an even one.</summary>
+    private static FloatingAlignment OnPageSide(FloatingAlignment alignment, bool even) => alignment switch
+    {
+        FloatingAlignment.Inside => even ? FloatingAlignment.End : FloatingAlignment.Start,
+        FloatingAlignment.Outside => even ? FloatingAlignment.Start : FloatingAlignment.End,
+        _ => alignment,
+    };
 
     /// <summary>
     /// A text box's laid-out text, inside the shape's insets, at the top, centred or at the bottom as the shape says
@@ -313,18 +322,18 @@ internal sealed partial class Paginator
     /// <summary>
     /// Lays a paragraph's lines one at a time around the floats on the page, each line at the width left beside them, going
     /// on in the next column when the column is full, with widow and orphan control as in the text's own flow. A paragraph
-    /// begun in a column without floats goes on from <paramref name="from"/> in its text.
+    /// begun in a column without floats goes on after the first <paramref name="count"/> of its <paramref name="done"/> lines.
     /// </summary>
-    private void FlowAroundFloats(ParagraphContent content, double before, double after, int from = 0)
+    private void FlowAroundFloats(ParagraphContent content, double before, double after, OwnFloats own = default, List<PlacedLine>? done = null, int count = 0)
     {
         ResolvedParagraphFormat format = content.Format;
         LineFlow flow = content.Text.CreateFlow();
         double top = y + before;
-        bool continued = from > 0;
-        while (flow.Position < from && !flow.IsComplete)
+        bool continued = count > 0;
+        for (int i = 0; i < count && !flow.IsComplete; i++)
         {
-            // The lines already placed, broken again as they were at the column's width, to go on after them.
-            if (flow.NextLine((float)content.LineWidth(Column.Width, flow.Position == 0)) is null)
+            // The lines already placed, broken again at the widths they were broken at, to go on after them.
+            if (flow.NextLine((float)done![i].Width) is null)
             {
                 break;
             }
@@ -361,7 +370,15 @@ internal sealed partial class Paginator
                     }
                     else
                     {
-                        NextColumn();
+                        if (flow.Position == 0)
+                        {
+                            NextColumnWith(content, before, ref own);
+                        }
+                        else
+                        {
+                            NextColumn();
+                        }
+
                         top = y;
                     }
 
@@ -414,7 +431,18 @@ internal sealed partial class Paginator
                 }
 
                 (double height, double ascent) = LineHeight(line, format, content);
-                if (top + height > ColumnBottom + 0.01 && (part.Count > rowLines || !NothingBetter))
+                // A line with footnote references fits only with its notes, and those of the lines not yet placed, at the foot.
+                double notes = 0;
+                bool splitsNote = false;
+                if (content.HasFootnote)
+                {
+                    double added = NotesRoom(content, line.Start, line.End);
+                    splitsNote = added > 0 && TooTall(added + SeparatorHeightOf(page!.Section, NoteWidth), height);
+                    notes = (splitsNote ? Math.Min(added, LeastNotePart) : added) + part.Sum(l => NotesRoom(content, l.Line.Start, l.Line.End));
+                    notes += notes > 0 && page!.NoNotes(column) ? SeparatorHeightOf(page.Section, NoteWidth) : 0;
+                }
+
+                if (top + height > ColumnBottom - notes + 0.01 && (part.Count > rowLines || !NothingBetter))
                 {
                     // The row goes to the next column whole.
                     part.RemoveRange(part.Count - rowLines, rowLines);
@@ -427,7 +455,15 @@ internal sealed partial class Paginator
                     mayOrphan = false;
                     bool restarted = flow.Position == 0;
                     Flush();
-                    NextColumn();
+                    if (restarted)
+                    {
+                        NextColumnWith(content, before, ref own);
+                    }
+                    else
+                    {
+                        NextColumn();
+                    }
+
                     top = y;
                     partTop = top;
                     continued = !restarted;
@@ -439,11 +475,11 @@ internal sealed partial class Paginator
                 rowLines++;
                 rowHeight = Math.Max(rowHeight, height);
                 guess = rowHeight;
-                if (content.Breaks.Any(b => b.Index == line.End) && !flow.IsComplete)
+                bool broken = content.TryGetBreak(line.End, out BreakKind kind);
+                if ((broken || splitsNote) && !flow.IsComplete)
                 {
-                    BreakKind kind = content.Breaks.First(b => b.Index == line.End).Kind;
                     Flush();
-                    if (kind == BreakKind.Column)
+                    if (!broken || kind == BreakKind.Column)
                     {
                         NextColumn();
                     }
@@ -471,9 +507,9 @@ internal sealed partial class Paginator
 
         // A break that ends the paragraph's text breaks after it, as in the text's own flow.
         int end = content.Text.Text.Length;
-        if (content.Breaks.FirstOrDefault(b => b.Index == end) is { Index: > 0 } last)
+        if (end > 0 && content.TryGetBreak(end, out BreakKind last))
         {
-            if (last.Kind == BreakKind.Column)
+            if (last == BreakKind.Column)
             {
                 NextColumn();
             }

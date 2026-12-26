@@ -38,6 +38,7 @@ internal static class PostScriptConverter
                 pdf.Log.Add(code, message);
             }
 
+            pdf.PostScriptSteps = interpreter.Steps;
             AddPages(pdf, device.Pages, options.Pages);
             if (info.Title is { Length: > 0 } title)
             {

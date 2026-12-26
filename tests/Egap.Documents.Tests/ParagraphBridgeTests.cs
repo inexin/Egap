@@ -56,7 +56,7 @@ public class ParagraphBridgeTests
         Assert.Equal(3, content.LabelLength);
         Assert.Single(content.PageFields);
         // The hanging indent's stop, then Word's default stops every half inch after it.
-        Assert.Equal([18f, 36f, 72f], content.Text.Style.TabStops!.Take(3).Select(t => t.Position).ToArray());
+        Assert.Equal([18f, 54f, 90f], content.Text.Style.TabStops!.Take(3).Select(t => t.Position).ToArray());
     }
 
     [Fact]

@@ -64,6 +64,9 @@ public sealed record PdfPostScriptOptions
 /// <summary>PostScript and EPS files as PDF documents.</summary>
 public sealed partial class PdfDocument
 {
+    /// <summary>The steps the PostScript this document was made from ran; 0 for other documents.</summary>
+    internal long PostScriptSteps { get; set; }
+
     /// <summary>
     /// A new document from a PostScript or Encapsulated PostScript file: the program is run by Egap's PostScript interpreter
     /// (PostScript Language Reference, third edition) and each page it shows becomes a PDF page, its paths, fills, strokes and

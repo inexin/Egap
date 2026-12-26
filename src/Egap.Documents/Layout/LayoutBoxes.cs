@@ -151,6 +151,9 @@ public sealed class ParagraphBox : LayoutBox
 
     /// <summary>Whether the paragraph goes on in the next page or column.</summary>
     public bool Continues { get; }
+
+    /// <summary>How far mirrored indents moved the lines on this page, for the shading and borders.</summary>
+    internal double MirrorShift { get; init; }
 }
 
 /// <summary>One line of a paragraph: Egami's laid-out line placed on the page.</summary>
@@ -227,6 +230,9 @@ public sealed class CellBox : LayoutBox
 
     /// <summary>The cell's borders: its own where it has them, else the table's inside or outside borders.</summary>
     public CellBorders Borders { get; }
+
+    /// <summary>Whether content reaching past the cell's foot, in a row of an exact height, is left undrawn.</summary>
+    internal bool Clips { get; init; }
 
     /// <summary>The cell's background colour, or null for none.</summary>
     public Egami.Pixels.Rgba8? Fill { get; }

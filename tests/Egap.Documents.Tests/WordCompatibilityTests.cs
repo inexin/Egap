@@ -169,7 +169,7 @@ public class WordCompatibilityTests
         double x = LayoutInteraction.TextRects(layout, read.Sections[0].Body.Paragraphs.First().Runs.Single()).First().Bounds.X - margin;
         if (on)
         {
-            Assert.True(x > 51, $"the label's tab went to the hanging indent ({x})");
+            Assert.Equal(36, x, 1);
         }
         else
         {

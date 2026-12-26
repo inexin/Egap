@@ -49,6 +49,24 @@ internal sealed partial class Paginator
             };
         }
 
+        // A drop cap goes on to the next column with the paragraph beside it, when its first lines do not fit here.
+        if (frame.DropCap != DropCap.None && !AtColumnTop)
+        {
+            double needed = height;
+            if (start + count < blocks.Count && blocks[start + count] is Paragraph beside)
+            {
+                ParagraphContent content = ContentOf(beside);
+                List<PlacedLine> lines = Lines(content, Math.Max(1, Column.Width - (frame.DropCap == DropCap.Drop ? width : 0)));
+                int first = content.Format.KeepTogether ? lines.Count : content.Format.WidowControl ? (lines.Count <= 3 ? lines.Count : 2) : Math.Min(1, lines.Count);
+                needed = Math.Max(needed, content.Format.SpaceBefore + Height(lines, 0, first));
+            }
+
+            if (y + needed > ColumnBottom + 0.01)
+            {
+                NextColumn();
+            }
+        }
+
         FloatingPlacement placement = PlacementOf(frame);
         LayoutRect bounds;
         if (frame.DropCap == DropCap.None)

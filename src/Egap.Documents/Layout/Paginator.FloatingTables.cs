@@ -167,7 +167,7 @@ internal sealed partial class Paginator
     private void PlaceStoryTable(Table table, TablePosition position, double x, double paragraphTop, double width)
     {
         TablePlan probe = Plan(table, 0, width);
-        FloatingPlacement placement = TablePlacement(position);
+        FloatingPlacement placement = PlacementOf(position);
         if (placement.HorizontalAnchor is HorizontalAnchor.Column or HorizontalAnchor.Character)
         {
             placement = placement with { HorizontalAnchor = HorizontalAnchor.Margin };
@@ -205,30 +205,12 @@ internal sealed partial class Paginator
         }
     }
 
-    /// <summary>
-    /// A floating table's placement on the current page: Word puts a table aligned inside or outside at the left or right
-    /// edge of its anchor by the page, inside on the right of an even page, whether or not the margins are mirrored.
-    /// </summary>
-    private FloatingPlacement TablePlacement(TablePosition position)
-    {
-        FloatingPlacement placement = PlacementOf(position);
-        if (page is { Number: var number } && number % 2 == 0 && placement.HorizontalAlignment is FloatingAlignment.Inside or FloatingAlignment.Outside)
-        {
-            placement = placement with
-            {
-                HorizontalAlignment = placement.HorizontalAlignment == FloatingAlignment.Inside ? FloatingAlignment.Outside : FloatingAlignment.Inside,
-            };
-        }
-
-        return placement;
-    }
-
     private void FlowFloatingTable(Table table, TablePosition position)
     {
         // Planned once at x 0 to find the width and where the table's edge falls; planned again so that edge lands where the
         // position puts it.
         TablePlan probe = Plan(table, 0, Column.Width);
-        FloatingPlacement placement = TablePlacement(position);
+        FloatingPlacement placement = PlacementOf(position);
 
         // A table that may break is placed by its first row: the rest goes on on the next page instead of pushing it up.
         double height = probe.Rows.Sum(r => r.Height);
@@ -299,7 +281,7 @@ internal sealed partial class Paginator
             {
                 Cursor[] start = resume ?? new Cursor[row.Cells.Count];
                 bool forced = placed == 0 && !mayMove;
-                (int, double) notes = page.MarkNotes(column);
+                NoteMark notes = MarkNotes();
                 RowBox piece = PlaceRow(plan, row, at, bottom - at, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced, merges: part);
                 if (next is not null && piece.Bounds.Height > 0.01 && Progressed(start, next) && (forced || EachProgressed(row, start, next)))
                 {
@@ -310,7 +292,7 @@ internal sealed partial class Paginator
                 }
                 else
                 {
-                    page.RestoreNotes(column, notes);
+                    RestoreNotes(notes);
                 }
             }
 

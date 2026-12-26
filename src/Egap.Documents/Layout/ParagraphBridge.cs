@@ -55,6 +55,34 @@ internal sealed class ParagraphContent
     /// <summary>Text indices just after a page or column break.</summary>
     public required IReadOnlyList<(int Index, BreakKind Kind)> Breaks { get; init; }
 
+    /// <summary>The page or column break at <paramref name="index"/> of the text, the breaks being in its order.</summary>
+    internal bool TryGetBreak(int index, out BreakKind kind)
+    {
+        int low = 0, high = Breaks.Count - 1;
+        while (low <= high)
+        {
+            int middle = (low + high) / 2;
+            int at = Breaks[middle].Index;
+            if (at == index)
+            {
+                kind = Breaks[middle].Kind;
+                return true;
+            }
+
+            if (at < index)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        kind = default;
+        return false;
+    }
+
     /// <summary>Inline objects by placeholder index, in text order.</summary>
     public required IReadOnlyList<Inline> InlineObjects { get; init; }
 
@@ -347,7 +375,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                 changes?.Add((0, 1));
             }
 
-            text.Push(labelStyle).Append(SymbolFonts.Map(label.Text, label.Format.RunFormat.FontAscii ?? ""));
+            text.Push(labelStyle).Append(Symbols(label.Text, label.Format.RunFormat.FontAscii ?? ""));
             switch (label.Format.Suffix)
             {
                 case ListLabelSuffix.Tab:
@@ -478,7 +506,7 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             Changes = changes,
             Anchors = anchors,
             Vanishes = deletionAnchors && paragraph.MarkRevision is { Removes: true } && labelLength == 0 && objects.Count == 0 && floats.Count == 0
-                && paragraph.Inlines.OfType<Run>().All(r => r.Revision is { Removes: true } || r.Text.Length == 0),
+                && spans.Count == 0,
             MissingDictionaries = unhyphenated,
             Rubies = rubies,
             TabLeaders = leaders,
@@ -744,13 +772,39 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
         void AddRunText(Run run, ResolvedRunFormat runFormat)
         {
-
             TextStyle style = Style(paragraph, runFormat);
             maxSize = Math.Max(maxSize, runFormat.Size);
-            string value = SymbolFonts.Map(run.Text, runFormat.FontAscii);
+            string value = Symbols(run.Text, runFormat.FontAscii);
+            if (value.Length == run.Text.Length)
+            {
+                AddCased(run, runFormat, style, value, 0);
+                return;
+            }
+
+            // A symbol that takes two units where the run has one goes in by itself, so what follows keeps its offsets.
+            int done = 0, node = 0;
+            for (int at = 0, i = 0; i < run.Text.Length; i++)
+            {
+                int units = run.Text[i] is >= '\uF020' and <= '\uF0FF' && char.IsHighSurrogate(value[at]) ? 2 : 1;
+                if (units == 2)
+                {
+                    AddCased(run, runFormat, style, value[done..at], node);
+                    AddCased(run, runFormat, style, value.Substring(at, 2), i);
+                    done = at + 2;
+                    node = i + 1;
+                }
+
+                at += units;
+            }
+
+            AddCased(run, runFormat, style, value[done..], node);
+        }
+
+        void AddCased(Run run, ResolvedRunFormat runFormat, TextStyle style, string value, int nodeOffset)
+        {
             if (runFormat.AllCaps)
             {
-                AddText(value.ToUpperInvariant(), run, style);
+                AddText(value.ToUpperInvariant(), run, style, nodeOffset);
             }
             else if (runFormat.SmallCaps)
             {
@@ -766,13 +820,13 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
                     }
 
                     string piece = value[i..j];
-                    AddText(lower ? piece.ToUpperInvariant() : piece, run, lower ? style with { Size = (style.Size ?? 10) * 0.8f } : style, i);
+                    AddText(lower ? piece.ToUpperInvariant() : piece, run, lower ? style with { Size = (style.Size ?? 10) * 0.8f } : style, nodeOffset + i);
                     i = j;
                 }
             }
             else
             {
-                AddText(value, run, style);
+                AddText(value, run, style, nodeOffset);
             }
         }
 
@@ -797,9 +851,14 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             const int Piece = 30_000;
             if (value.Length > Piece)
             {
-                for (int start = 0, index = 0; start < value.Length; start += Piece, index++)
+                for (int start = 0, index = 0, length; start < value.Length; start += length, index++)
                 {
-                    int length = Math.Min(Piece, value.Length - start);
+                    length = Math.Min(Piece, value.Length - start);
+                    if (length > 1 && char.IsHighSurrogate(value[start + length - 1]))
+                    {
+                        length--;
+                    }
+
                     TextStyle pieceStyle = index % 2 == 0 ? style : style with { LetterSpacing = (style.LetterSpacing ?? 0) + 0.0001f };
                     AddText(value.Substring(start, length), node, pieceStyle, nodeOffset + start);
                 }
@@ -1157,8 +1216,14 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
 
     private const double LeastDefaultTabStop = 1;
 
-    /// <summary>The default tab stops alone, at the interval they were made for, shared by paragraphs with no stops of their own.</summary>
-    private (double Interval, List<EgamiTab> Stops)? defaultTabs;
+    /// <summary>
+    /// The default tab stops alone, by the interval and box edge they were made for, shared by paragraphs with no stops of
+    /// their own.
+    /// </summary>
+    private readonly Dictionary<(double Interval, double Origin), List<EgamiTab>> defaultTabs = [];
+
+    /// <summary>How many of those lists are kept: a document has a few indents, and more are made again.</summary>
+    private const int MaxDefaultTabLists = 64;
 
     private static readonly FontFeature[] NoLigatures = [FontFeature.Parse("liga=0"), FontFeature.Parse("clig=0")];
 
@@ -1295,6 +1360,10 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
     /// The languages of the paragraph's words that <see cref="Dictionaries"/> has no hyphenator for, each once, or null when
     /// it has one for every language (text with no language is not hyphenated and not counted).
     /// </summary>
+    /// <summary>A symbol font's characters as they are drawn: mapped to Unicode, unless an installed font draws them itself.</summary>
+    private string Symbols(string text, string font) =>
+        SymbolFonts.Map(text, font, SymbolFonts.KeepsOwnGlyphs(font) ? fonts.FaceOf(font) : null);
+
     private List<string>? MissingDictionaries(RichText rich, int labelLength)
     {
         List<string>? missing = null;
@@ -1461,24 +1530,29 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         // default font (CSS tab-size), so the stops are given explicitly, as far as any page reaches.
         // At least a point apart, however small the file says: finer stops add nothing to see and there is one for each.
         double interval = document.Settings.DefaultTabStop > 0 ? Math.Max(document.Settings.DefaultTabStop, LeastDefaultTabStop) : 36;
+        // Word counts them from the margin, whatever the indent; elsewhere (CSS's tab-size) they count from the box's edge.
+        double origin = !format.Bidi && document.Settings.WordCompatibility.SpacesLikeWord ? lineStart : 0;
         IReadOnlyList<EgamiTab> stops = tabs;
-        if (tabs.Count == 0 && defaultTabs is { } shared && shared.Interval == interval)
+        if (tabs.Count == 0 && defaultTabs.TryGetValue((interval, origin), out List<EgamiTab>? shared))
         {
-            // Most paragraphs have only the default stops; they share one list.
-            stops = shared.Stops;
+            // Most paragraphs have only the default stops; those with one box edge share a list.
+            stops = shared;
         }
         else
         {
             bool onlyDefaults = tabs.Count == 0;
             double after = tabs.Count > 0 ? tabs[^1].Position : 0;
-            for (double stop = (Math.Floor(after / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
+            for (double stop = (Math.Floor((origin + after) / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
             {
-                tabs.Add(new EgamiTab((float)stop));
+                if (stop - origin > 0.01)
+                {
+                    tabs.Add(new EgamiTab((float)(stop - origin)));
+                }
             }
 
-            if (onlyDefaults)
+            if (onlyDefaults && defaultTabs.Count < MaxDefaultTabLists)
             {
-                defaultTabs = (interval, tabs);
+                defaultTabs[(interval, origin)] = tabs;
             }
         }
 

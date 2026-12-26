@@ -300,7 +300,8 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
                     return null;
                 }
 
-                LayoutRect at = margin is null ? line.Bounds : margin.Map(page, line.Bounds);
+                LayoutRect shown = page.Shown(line, line.Bounds);
+                LayoutRect at = margin is null ? shown : margin.Map(page, shown);
                 return PdfDestination.ToPage(pdfPage, PdfDestinationFit.Xyz) with { Left = at.X, Top = page.Height - at.Y };
             }
         }

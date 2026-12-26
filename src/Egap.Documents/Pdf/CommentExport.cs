@@ -91,7 +91,8 @@ internal sealed class CommentExport(DocumentLayout layout, Dictionary<PageLayout
         if (anchor.Ancestors().OfType<Paragraph>().FirstOrDefault() is { } paragraph
             && layout.FindBoxes(paragraph).FirstOrDefault(b => b.Box is LineBox) is { Page: not null } line)
         {
-            return (line.Page, [new LayoutRect(line.Box.Bounds.X, line.Box.Bounds.Y, 0, line.Box.Bounds.Height)]);
+            LayoutRect first = line.Page.Shown((LineBox)line.Box, line.Box.Bounds);
+            return (line.Page, [new LayoutRect(first.X, first.Y, 0, first.Height)]);
         }
 
         return null;

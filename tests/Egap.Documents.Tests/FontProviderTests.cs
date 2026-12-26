@@ -70,4 +70,31 @@ public class FontProviderTests
         Assert.Single(provider.Substitutions);
         Assert.NotNull(provider.Fallback);
     }
+
+    [Fact]
+    public void AnEmbeddedFontAnswersToTheNameItIsEmbeddedUnder()
+    {
+        Document document = new();
+        document.EmbeddedFonts.Add(new EmbeddedFont("Corporate Face", false, false, File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "files", "fonts", "NotoSans-Latin.ttf"))));
+        FontProvider provider = new(document, new FontSettings { UseSystemFonts = false, UseStandardSubstitutes = false });
+
+        Assert.Equal("Noto Sans", provider.Resolve("corporate face", Regular).Typeface.FamilyName);
+        Assert.Equal(FontSynthesis.Bold, provider.Resolve("Corporate Face", Bold).Synthesis);
+        Assert.Equal("Noto Sans", provider.ResolveFamily("Corporate Face", Regular)?.Name);
+        Assert.Empty(provider.LastResortFamilies);
+    }
+
+    [Fact]
+    public void ASubstitutionAndTheLastResortMayNameAStandardSubstitute()
+    {
+        FontProvider provider = new(new Document(), new FontSettings
+        {
+            UseSystemFonts = false,
+            Substitutions = new Dictionary<string, string> { ["Corporate Sans"] = "Calibri" },
+            LastResortFamily = "Cambria",
+        });
+
+        Assert.Equal("Carlito", provider.Resolve("Corporate Sans", Regular).Typeface.FamilyName);
+        Assert.Equal("Caladea", provider.Resolve("No Such Font", Regular).Typeface.FamilyName);
+    }
 }
