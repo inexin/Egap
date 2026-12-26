@@ -457,4 +457,18 @@ public sealed class BinaryLoadTests
         Assert.Null(page.Header);
         Assert.Null(page.Footer);
     }
+
+    [Fact]
+    public void OpensASavedWorkbookOnItsSelectedSheet()
+    {
+        Workbook book = Workbook.Create();
+        book.Worksheets.Add("hidden").Visibility = SheetVisibility.Hidden;
+        book.Worksheets.Add("first");
+        book.Worksheets.Add("open").View.Selected = true;
+        using MemoryStream saved = new();
+        book.Save(saved);
+
+        XElement view = XlsxSeed.Xml(XlsxSeed.Parts(saved), "xl/workbook.xml").Root!.Element(Ns + "bookViews")!.Element(Ns + "workbookView")!;
+        Assert.Equal("2", (string?)view.Attribute("activeTab"));
+    }
 }

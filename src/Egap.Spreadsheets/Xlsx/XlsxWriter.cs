@@ -614,6 +614,11 @@ internal static class XlsxWriter
                 view.SetAttributeValue("firstSheet", XlsxNames.Integer(first));
             }
         }
+        else if (book.Worksheets.FirstOrDefault(s => s.Visibility == SheetVisibility.Visible && s.View.Selected) is { } selected && positions[selected] > 0)
+        {
+            // A workbook that is not from an XLSX file opens on its first selected sheet.
+            root.Element(ns + "bookViews")!.Element(ns + "workbookView")!.SetAttributeValue("activeTab", XlsxNames.Integer(positions[selected]));
+        }
 
         WriteCalculation(book, root);
 
