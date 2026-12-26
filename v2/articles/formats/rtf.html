@@ -112,10 +112,12 @@ that its style gives, it has RTF's default, as Word reads it.</li>
 <li>Text in any code page: <code>\ansicpg</code>, each font's <code>\fcharset</code> and <code>\cpg</code>, Unicode characters (<code>\u</code> with <code>\uc</code>) and
 binary data (<code>\bin</code>).</li>
 <li>Tables, nested tables (<code>\itap</code>) and cells merged across (<code>\clmgf</code>, <code>\clmrg</code>) and down (<code>\clvmgf</code>, <code>\clvmrg</code>). The grid
-comes from the cells' edges.</li>
+comes from the cells' edges; a row that starts right of the leftmost edge, or ends left of the rightmost, skips the grid
+columns there (<code>RowFormat.GridBefore</code> and <code>GridAfter</code>), and the writer writes such rows so.</li>
 <li>Sections with their page setup, columns and page numbering; headers and footers, first-page and even-page ones too.</li>
 <li>Footnotes and endnotes, with their own marks.</li>
-<li>Fields as Word writes them (<code>\fldinst</code> and <code>\fldrslt</code>), bookmarks and hyperlinks, which are <code>HYPERLINK</code> fields.</li>
+<li>Fields as Word writes them (<code>\fldinst</code> and <code>\fldrslt</code>), bookmarks and hyperlinks, which are <code>HYPERLINK</code> fields.
+Index entries (<code>\xe</code>) and contents entries (<code>\tc</code>, <code>\tcn</code>) are <code>XE</code> and <code>TC</code> fields.</li>
 <li>Comments with their ranges, authors, initials, dates and replies, and tracked insertions, deletions and formatting
 changes with their authors and dates.</li>
 <li>Pictures in PNG, JPEG, EMF, WMF and device-independent bitmaps, with their size, scale and cropping.</li>
@@ -131,7 +133,8 @@ pictures). Groups marked <code>\*</code> that the reader does not know, such as 
 document's extension data under the format name <code>rtf</code>.</p>
 <h2 id="writing">Writing</h2>
 <p><code>RtfFormat.Save</code> writes a document to a path or a stream, and <code>Document.Save</code> writes RTF for a path ending in <code>.rtf</code>. Both
-return the <code>ConversionWarning</code>s for what RTF could not hold.</p>
+return the <code>ConversionWarning</code>s for what RTF could not hold. The document is written out before the file at the path is
+opened, so a save that fails while writing it leaves an existing file as it was.</p>
 <pre><code class="lang-csharp">using Egap.Documents;
 
 Document report = Document.Load(&quot;report.docx&quot;);
