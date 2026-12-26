@@ -49,7 +49,8 @@ public sealed partial class Presentation
     /// <summary>
     /// Replaces every occurrence of <paramref name="find"/> on the slides and their notes pages with
     /// <paramref name="replacement"/>, also where the text crosses run boundaries: the replacement takes the formatting of
-    /// the first run a match touches, and runs it empties go. Shapes whose text shrinks to fit have it fitted again on save.
+    /// the first run a match touches, and runs it empties go. A <c>\v</c> in the replacement becomes a line break. Shapes whose
+    /// text shrinks to fit have it fitted again on save.
     /// </summary>
     /// <returns>How many occurrences were replaced.</returns>
     /// <exception cref="ArgumentException">The text to find is null or empty.</exception>
