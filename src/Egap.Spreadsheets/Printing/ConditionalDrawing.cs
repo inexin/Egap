@@ -1,5 +1,4 @@
-using System.Numerics;
-using System.Xml.Linq;
+﻿using System.Numerics;
 
 using Egami.Drawing;
 using Egami.Pixels;
@@ -32,17 +31,25 @@ internal sealed class ConditionalDrawing
     public void DrawBar(Canvas canvas, int row, int column, RectF cell)
     {
         ConditionalCellFormat format = Format(row, column);
-        if (format.DataBar is not { } bar || format.BarElement is not { } element)
+        if (format.DataBar is not { } bar)
         {
             return;
         }
 
-        double minimum = XlsxNames.Int((string?)element.Attribute("minLength"), 10) / 100.0;
-        double maximum = XlsxNames.Int((string?)element.Attribute("maxLength"), 90) / 100.0;
+        DataBarPlace place = format.BarPlace;
         float pad = (float)(2 * SheetFonts.PointsPerPixel);
-        float length = (float)((cell.Width - (2 * pad)) * (minimum + (bar.Fraction * (maximum - minimum))));
+        double width = cell.Width - (2 * pad);
+        float height = Math.Max(0, cell.Height - (2 * pad));
         Rgba8 color = colors.Resolve(bar.Color, new Rgba8(0x63, 0x8E, 0xC6, 255));
-        canvas.FillRect(new RectF(cell.X + pad, cell.Y + pad, Math.Max(0, length), Math.Max(0, cell.Height - (2 * pad))), color);
+        float left = (float)(cell.X + pad + (width * place.Start));
+        canvas.FillRect(new RectF(left, cell.Y + pad, Math.Max(0, (float)(width * (place.End - place.Start))), height), color);
+        if (place.Axis is { } axis)
+        {
+            float x = (float)(cell.X + pad + (width * axis));
+            float dash = (float)(2 * SheetFonts.PointsPerPixel);
+            Stroke stroke = new((float)SheetFonts.PointsPerPixel) { Dash = new DashPattern([dash, dash]) };
+            canvas.DrawLine(new Vector2(x, cell.Y), new Vector2(x, cell.Y + cell.Height), stroke, colors.Resolve(place.AxisColor, new Rgba8(0, 0, 0, 255)));
+        }
     }
 
     public void DrawIcon(Canvas canvas, int row, int column, RectF cell)

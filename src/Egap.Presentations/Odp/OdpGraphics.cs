@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 
+using Egap.Documents;
 using Egap.Presentations.Pptx;
 
 using static Egap.Documents.Odf.OdfNames;
@@ -13,6 +14,7 @@ namespace Egap.Presentations.Odp;
 /// </summary>
 internal static class OdpGraphics
 {
+    private static readonly XName OpacityName = DrawNs + "opacity-name";
     private static readonly XNamespace A = PptxNames.A;
     private static readonly XNamespace LoExt = LoExtNs;
 
@@ -33,9 +35,10 @@ internal static class OdpGraphics
 
     /// <summary>
     /// The fill the properties set (draw:fill and the properties of its kind), or null when they set none (the shape takes its
-    /// placeholder's or nothing). <paramref name="image"/> gives the relationship id of a package picture.
+    /// placeholder's or nothing). <paramref name="image"/> gives the relationship id of a package picture; a
+    /// <paramref name="reader"/> gives pictures' sizes and takes warnings.
     /// </summary>
-    public static XElement? Fill(IReadOnlyDictionary<XName, string> properties, OdpStyles styles, Func<string, string?> image)
+    public static XElement? Fill(IReadOnlyDictionary<XName, string> properties, OdpStyles styles, Func<string, string?> image, OdpReader? reader = null)
     {
         double? opacity = OdpValues.Percent(properties.Get(DrawNs, "opacity"));
         string? transparency = properties.Get(DrawNs, "transparency");
@@ -45,6 +48,15 @@ internal static class OdpGraphics
         }
 
         string fillColor = OdpValues.Hex(properties.Get(DrawNs, "fill-color")) ?? "99CCFF";
+
+        // An opacity gradient (draw:opacity, ODF 1.3 Part 3, 16.40.2) takes the place of the one opacity.
+        XElement? fade = styles.Named("opacity", properties.GetValueOrDefault(OpacityName));
+        if (fade is not null && properties.Get(DrawNs, "fill") is "hatch" or "bitmap")
+        {
+            opacity = (FadeAt(fade, "start") + FadeAt(fade, "end")) / 2;
+            reader?.Context.Warn("An opacity gradient over a pattern or picture fill is read as one opacity.");
+        }
+
         switch (properties.Get(DrawNs, "fill"))
         {
             case null:
@@ -52,55 +64,59 @@ internal static class OdpGraphics
             case "none":
                 return new XElement(A + "noFill");
             case "solid":
-                return Solid(fillColor, opacity);
+                return fade is null ? Solid(fillColor, opacity) : Gradient(fade, null, fade, fillColor);
             case "gradient" when styles.Named("gradient", properties.Get(DrawNs, "fill-gradient-name")) is { } gradient:
-                return Gradient(gradient, opacity);
+                return Gradient(gradient, opacity, fade);
             case "hatch" when styles.Named("hatch", properties.Get(DrawNs, "fill-hatch-name")) is { } hatch:
                 return Hatch(hatch, properties.Get(DrawNs, "fill-hatch-solid") == "true" ? fillColor : null, opacity);
             case "bitmap" when styles.Named("fill-image", properties.Get(DrawNs, "fill-image-name")) is { } bitmap
                 && bitmap.Attr(XLinkNs, "href") is { } href && image(href) is { } id:
-                return Bitmap(id, properties, opacity);
+                return Bitmap(id, properties, opacity, reader?.MediaBytes(href));
             default:
                 return Solid(fillColor, opacity);
         }
     }
 
-    /// <summary>A gradient (draw:gradient, ODF 1.3 Part 3, 16.40.1) as a:gradFill.</summary>
-    public static XElement Gradient(XElement gradient, double? opacity)
+    /// <summary>
+    /// A gradient (draw:gradient, ODF 1.3 Part 3, 16.40.1) as a:gradFill. An opacity gradient <paramref name="fade"/>
+    /// gives the stops' opacities; one that fills a <paramref name="solid"/> colour gives the direction as well.
+    /// </summary>
+    public static XElement Gradient(XElement gradient, double? opacity, XElement? fade = null, string? solid = null)
     {
-        string start = Intensity(OdpValues.Hex(gradient.Attr(DrawNs, "start-color")) ?? "000000", gradient.Attr(DrawNs, "start-intensity"));
-        string end = Intensity(OdpValues.Hex(gradient.Attr(DrawNs, "end-color")) ?? "FFFFFF", gradient.Attr(DrawNs, "end-intensity"));
-        double border = Math.Clamp(OdpValues.Percent(gradient.Attr(DrawNs, "border")) ?? 0, 0, 100);
+        string start = solid ?? Intensity(OdpValues.Hex(gradient.Attr(DrawNs, "start-color")) ?? "000000", gradient.Attr(DrawNs, "start-intensity"));
+        string end = solid ?? Intensity(OdpValues.Hex(gradient.Attr(DrawNs, "end-color")) ?? "FFFFFF", gradient.Attr(DrawNs, "end-intensity"));
         double angle = OdpValues.Degrees(gradient.Attr(DrawNs, "angle"), tenths: true) ?? 0;
         string style = gradient.Attr(DrawNs, "style") ?? "linear";
 
-        XElement Stop(double position, string hex) => new(A + "gs", new XAttribute("pos", Thousandths(position)), Color(hex, opacity));
-
         XElement stops = new(A + "gsLst");
         XElement fill = new(A + "gradFill", new XAttribute("rotWithShape", "1"), stops);
-        switch (style)
+        List<(double Position, double End)> places = Places(gradient);
+        List<(double Position, double End)> fades = fade is null ? [] : Places(fade);
+        IEnumerable<double> positions = fade is null ? places.Select(p => p.Position) : places.Concat(fades).Select(p => p.Position).Distinct().Order();
+        foreach (double position in positions)
         {
-            case "axial":
-                // The start colour at both edges, the end colour along the middle.
-                stops.Add(Stop(0, start), Stop(border / 2, start), Stop(50, end), Stop(100 - (border / 2), start), Stop(100, start));
-                fill.Add(Linear(angle));
-                break;
-            case "radial" or "ellipsoid" or "square" or "rectangular":
-                {
-                    // The end colour at the centre, the start colour at the edge, past the border.
-                    double cx = Math.Clamp(OdpValues.Percent(gradient.Attr(DrawNs, "cx")) ?? 50, 0, 100);
-                    double cy = Math.Clamp(OdpValues.Percent(gradient.Attr(DrawNs, "cy")) ?? 50, 0, 100);
-                    stops.Add(Stop(0, end), Stop(100 - border, start), Stop(100, start));
-                    fill.Add(new XElement(A + "path", new XAttribute("path", style is "radial" or "ellipsoid" ? "circle" : "rect"),
-                        new XElement(A + "fillToRect", new XAttribute("l", Thousandths(cx)), new XAttribute("t", Thousandths(cy)),
-                            new XAttribute("r", Thousandths(100 - cx)), new XAttribute("b", Thousandths(100 - cy)))));
-                    break;
-                }
+            double share = Share(places, position);
+            double? alpha = opacity;
+            if (fade is not null)
+            {
+                double from = FadeAt(fade, "start");
+                alpha = from + ((FadeAt(fade, "end") - from) * Share(fades, position));
+            }
 
-            default:
-                stops.Add(Stop(0, start), Stop(border, start), Stop(100, end));
-                fill.Add(Linear(angle));
-                break;
+            stops.Add(new XElement(A + "gs", new XAttribute("pos", Thousandths(position)), Color(Mix(start, end, share), alpha)));
+        }
+
+        if (style is "radial" or "ellipsoid" or "square" or "rectangular")
+        {
+            double cx = Math.Clamp(OdpValues.Percent(gradient.Attr(DrawNs, "cx")) ?? 50, 0, 100);
+            double cy = Math.Clamp(OdpValues.Percent(gradient.Attr(DrawNs, "cy")) ?? 50, 0, 100);
+            fill.Add(new XElement(A + "path", new XAttribute("path", style is "radial" or "ellipsoid" ? "circle" : "rect"),
+                new XElement(A + "fillToRect", new XAttribute("l", Thousandths(cx)), new XAttribute("t", Thousandths(cy)),
+                    new XAttribute("r", Thousandths(100 - cx)), new XAttribute("b", Thousandths(100 - cy)))));
+        }
+        else
+        {
+            fill.Add(Linear(angle));
         }
 
         // Stops at the same place with the same colour say nothing more.
@@ -114,6 +130,57 @@ internal static class OdpGraphics
         }
 
         return fill;
+    }
+
+    /// <summary>A gradient's stops along its way, each a position in percent and how far it is from the start value to the end one.</summary>
+    private static List<(double Position, double End)> Places(XElement gradient)
+    {
+        double border = Math.Clamp(OdpValues.Percent(gradient.Attr(DrawNs, "border")) ?? 0, 0, 100);
+        return (gradient.Attr(DrawNs, "style") ?? "linear") switch
+        {
+            // The start value at both edges, the end value along the middle.
+            "axial" => [(0, 0), (border / 2, 0), (50, 1), (100 - (border / 2), 0), (100, 0)],
+
+            // The end value at the centre, the start value at the edge, past the border.
+            "radial" or "ellipsoid" or "square" or "rectangular" => [(0, 1), (100 - border, 0), (100, 0)],
+            _ => [(0, 0), (border, 0), (100, 1)],
+        };
+    }
+
+    /// <summary>The share of the end value at a position between the stops.</summary>
+    private static double Share(List<(double Position, double End)> places, double position)
+    {
+        for (int i = 1; i < places.Count; i++)
+        {
+            (double from, double to) = (places[i - 1].Position, places[i].Position);
+            if (position <= to)
+            {
+                return to <= from ? places[i - 1].End : places[i - 1].End + ((places[i].End - places[i - 1].End) * Math.Max(0, position - from) / (to - from));
+            }
+        }
+
+        return places[^1].End;
+    }
+
+    /// <summary>An opacity gradient's opacity in percent at its "start" or "end".</summary>
+    private static double FadeAt(XElement fade, string which) => Math.Clamp(OdpValues.Percent(fade.Attr(DrawNs, which)) ?? 100, 0, 100);
+
+    /// <summary>The colour a share of the way from one to another.</summary>
+    private static string Mix(string from, string to, double share)
+    {
+        if (share <= 0 || from == to)
+        {
+            return from;
+        }
+
+        if (share >= 1)
+        {
+            return to;
+        }
+
+        int a = int.Parse(from, NumberStyles.HexNumber, CultureInfo.InvariantCulture), b = int.Parse(to, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        int Channel(int shift) => (int)Math.Round(((a >> shift) & 0xFF) + ((((b >> shift) & 0xFF) - ((a >> shift) & 0xFF)) * share));
+        return string.Create(CultureInfo.InvariantCulture, $"{Channel(16):X2}{Channel(8):X2}{Channel(0):X2}");
     }
 
     /// <summary>A hatch (draw:hatch) as the nearest pattern fill.</summary>
@@ -138,7 +205,7 @@ internal static class OdpGraphics
     }
 
     /// <summary>A bitmap fill: stretched, or tiled at its size and reference point.</summary>
-    public static XElement Bitmap(string id, IReadOnlyDictionary<XName, string> properties, double? opacity)
+    public static XElement Bitmap(string id, IReadOnlyDictionary<XName, string> properties, double? opacity, byte[]? picture)
     {
         XElement blip = new(A + "blip", new XAttribute(PptxNames.R + "embed", id));
         if (opacity is { } alpha && alpha < 100)
@@ -149,8 +216,33 @@ internal static class OdpGraphics
         XElement fill = new(A + "blipFill", new XAttribute("dpi", "0"), new XAttribute("rotWithShape", "1"), blip);
         if (properties.Get(StyleNs, "repeat") == "repeat")
         {
-            double sx = OdpValues.Percent(properties.Get(DrawNs, "fill-image-width")) ?? 100;
-            double sy = OdpValues.Percent(properties.Get(DrawNs, "fill-image-height")) ?? 100;
+            // A tile's size is a share of the picture's, or a length (ODF 1.3 Part 3, 20.110): a length is a share of the
+            // picture at 96 pixels an inch, which the fill then says.
+            (double Width, double Height) natural = picture is null ? default : ImageSize.Intrinsic(picture);
+            bool sized = false;
+            double Scale(string name, double size)
+            {
+                string? value = properties.Get(DrawNs, name);
+                if (OdpValues.Percent(value) is { } percent)
+                {
+                    return percent;
+                }
+
+                if (OdpValues.Points(value) is { } length && length > 0 && size > 0)
+                {
+                    sized = true;
+                    return length / size * 100;
+                }
+
+                return 100;
+            }
+
+            double sx = Scale("fill-image-width", natural.Width), sy = Scale("fill-image-height", natural.Height);
+            if (sized)
+            {
+                fill.SetAttributeValue("dpi", "96");
+            }
+
             fill.Add(new XElement(A + "tile", new XAttribute("tx", "0"), new XAttribute("ty", "0"),
                 new XAttribute("sx", Thousandths(sx)), new XAttribute("sy", Thousandths(sy)), new XAttribute("flip", "none"),
                 new XAttribute("algn", Alignment(properties.Get(DrawNs, "fill-image-ref-point")))));

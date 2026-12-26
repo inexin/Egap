@@ -32,6 +32,8 @@ internal sealed partial class OdpReader
     private readonly DocumentLimits limits;
     private readonly Dictionary<string, string?> media = new(StringComparer.Ordinal);
     private readonly Dictionary<string, byte[]> inline = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ImageData?> pictures = new(StringComparer.Ordinal);
+    private readonly Dictionary<ImageData, (double Width, double Height)> naturalSizes = [];
     private readonly Dictionary<string, string?> charts = new(StringComparer.Ordinal);
     private readonly Dictionary<XElement, string?> inlineCharts = [];
     private readonly Dictionary<string, (MasterInfo Master, string Layout)> layoutsByPage = new(StringComparer.Ordinal);
@@ -39,6 +41,7 @@ internal sealed partial class OdpReader
     private readonly Dictionary<string, string> headers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> dates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> masterPages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> slidesByPage = new(StringComparer.Ordinal);
 
     // The package is made from nothing, so that each kind of part is numbered by a counter of its own.
     private int nextMedia = 1;
@@ -101,6 +104,10 @@ internal sealed partial class OdpReader
         return (reader, main);
     }
 
+    /// <summary>The part name of the slide made from the page of a name (as a link spells it, escaped or not), or null.</summary>
+    public string? SlideOfPage(string name) =>
+        slidesByPage.TryGetValue(name, out string? slide) || slidesByPage.TryGetValue(Uri.UnescapeDataString(name), out slide) ? slide : null;
+
     /// <summary>The name of a picture's part in the new package (adding it once), or null when it is missing or not a picture.</summary>
     public string? Media(string href)
     {
@@ -134,6 +141,18 @@ internal sealed partial class OdpReader
         }
 
         return odf.GetFile(Uri.UnescapeDataString(href));
+    }
+
+    /// <summary>A picture's own size in points, at the resolution it states, or null when there is no picture.</summary>
+    public (double Width, double Height)? NaturalSize(string href)
+    {
+        if (!pictures.TryGetValue(href, out ImageData? image))
+        {
+            image = MediaBytes(href) is { } bytes && Sniff(bytes) is { } kind ? new ImageData(bytes, kind.ContentType) : null;
+            pictures[href] = image;
+        }
+
+        return image is null ? null : OdfUnits.NaturalSize(image, naturalSizes);
     }
 
     /// <summary>
@@ -281,6 +300,15 @@ internal sealed partial class OdpReader
             if (masterPage.Attr(StyleNs, "name") is { } name)
             {
                 masterPages.TryAdd(name, masterPage);
+            }
+        }
+
+        // The slides' part names, numbered as the pages come, for the links between them.
+        for (int i = 0; i < pages.Count; i++)
+        {
+            if (pages[i].Attr(DrawNs, "name") is { Length: > 0 } pageName)
+            {
+                slidesByPage.TryAdd(pageName, PartName("/ppt/slides/slide", i + 1));
             }
         }
 
@@ -587,11 +615,11 @@ internal sealed partial class OdpReader
             string notesName = PartName("/ppt/notesSlides/notesSlide", nextNotes++);
             OdpPart notesPart = new(this, notesName, OdpStyles.ContentScope) { SlideNumber = number };
             OdpShapes notesShapes = new(this, notesPart, OdpShapes.PartKind.Notes, null);
+            notesPart.Relate(PptxNames.NotesMasterRelationship, notesMaster.Name);
+            notesPart.Relate(PptxNames.SlideRelationship, slideName);
             XElement notesSlide = new(P + "notes", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
                 new XElement(P + "cSld", SpTree(notesShapes.Shapes(notes))), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
             Package.AddXmlPart(notesName, Ct + "notesSlide+xml", new XDocument(notesSlide));
-            notesPart.Relate(PptxNames.NotesMasterRelationship, notesMaster.Name);
-            notesPart.Relate(PptxNames.SlideRelationship, slideName);
             part.Relate(PptxNames.NotesSlideRelationship, notesName);
         }
 
@@ -628,7 +656,7 @@ internal sealed partial class OdpReader
     private XElement BackgroundOf(OdpPart part, IReadOnlyDictionary<XName, string> props)
     {
         // A picture fill names the picture by a relationship of the part whose background it is.
-        XElement fill = OdpGraphics.Fill(props, Styles, part.Image) ?? new XElement(A + "noFill");
+        XElement fill = OdpGraphics.Fill(props, Styles, part.Image, this) ?? new XElement(A + "noFill");
         return new XElement(P + "bg", new XElement(P + "bgPr", fill, new XElement(A + "effectLst")));
     }
 
@@ -662,7 +690,7 @@ internal sealed partial class OdpReader
             "fade" => subtype == "fadeOverColor" ? new XElement(P + "fade", new XAttribute("thruBlk", "1")) : new XElement(P + "fade"),
             "barWipe" => new XElement(P + "wipe", new XAttribute("dir", subtype == "topToBottom" ? (reverse ? "u" : "d") : (reverse ? "l" : "r"))),
             "pushWipe" => new XElement(P + "push", new XAttribute("dir", subtype switch { "fromTop" => "d", "fromBottom" => "u", "fromRight" => "l", _ => "r" })),
-            "slideWipe" => new XElement(P + "cover", new XAttribute("dir", subtype switch { "fromTop" => "d", "fromBottom" => "u", "fromRight" => "l", _ => "r" })),
+            "slideWipe" => new XElement(P + (reverse ? "pull" : "cover"), new XAttribute("dir", subtype switch { "fromTop" => "d", "fromBottom" => "u", "fromRight" => "l", _ => "r" })),
             "ellipseWipe" => new XElement(P + "circle"),
             "irisWipe" => new XElement(P + "zoom"),
             "barnDoorWipe" => new XElement(P + "split", new XAttribute("orient", subtype == "horizontal" ? "horz" : "vert"), new XAttribute("dir", reverse ? "in" : "out")),
@@ -762,11 +790,64 @@ internal sealed partial class OdpReader
             Date("modified", meta.Element(DcNs + "date")?.Value);
         }
 
+        List<XElement> custom = CustomProperties(meta, core, cp + "category");
         Package.AddXmlPart("/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml", new XDocument(core));
         Package.AddRelationship("/", OpcRelationshipTypes.CoreProperties, "/docProps/core.xml");
         Package.AddXmlPart("/docProps/app.xml", "application/vnd.openxmlformats-officedocument.extended-properties+xml", DefaultTemplate.Parse(
             "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>Egap.Presentations</Application></Properties>"));
         Package.AddRelationship("/", OpcRelationshipTypes.ExtendedProperties, "/docProps/app.xml");
+        if (custom.Count > 0)
+        {
+            XNamespace properties = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
+            Package.AddXmlPart("/docProps/custom.xml", "application/vnd.openxmlformats-officedocument.custom-properties+xml", new XDocument(
+                new XElement(properties + "Properties", new XAttribute(XNamespace.Xmlns + "vt", VariantNs.NamespaceName), custom)));
+            Package.AddRelationship("/", OpcRelationshipTypes.CustomProperties, "/docProps/custom.xml");
+        }
+    }
+
+    private static readonly XNamespace VariantNs = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+
+    /// <summary>
+    /// The custom properties (meta:user-defined, ODF 1.3 Part 3, 4.3.3) as those of a presentation, of their types; the one
+    /// named "Category", as PowerPoint writes the category, goes into <paramref name="core"/>. The first of a name counts.
+    /// </summary>
+    private List<XElement> CustomProperties(XElement? meta, XElement core, XName category)
+    {
+        XNamespace properties = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
+        List<XElement> custom = [];
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        foreach (XElement property in meta?.Elements(MetaNs + "user-defined") ?? [])
+        {
+            Context.Count();
+            if (property.Attr(MetaNs, "name") is not { Length: > 0 } name || !names.Add(name))
+            {
+                continue;
+            }
+
+            string value = property.Value;
+            if (name.Equals("Category", StringComparison.OrdinalIgnoreCase))
+            {
+                if (value.Length > 0)
+                {
+                    core.Add(new XElement(category, value));
+                }
+
+                continue;
+            }
+
+            XElement typed = property.Attr(MetaNs, "value-type") switch
+            {
+                "float" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) => new XElement(VariantNs + "r8", value),
+                "boolean" when value is "true" or "false" => new XElement(VariantNs + "bool", value),
+                "date" when DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime date) =>
+                    new XElement(VariantNs + "filetime", date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)),
+                _ => new XElement(VariantNs + "lpwstr", value),
+            };
+            custom.Add(new XElement(properties + "property", new XAttribute("fmtid", "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}"),
+                new XAttribute("pid", (custom.Count + 2).ToString(CultureInfo.InvariantCulture)), new XAttribute("name", name), typed));
+        }
+
+        return custom;
     }
 
     private static XElement SpTree(IEnumerable<XElement> shapes)

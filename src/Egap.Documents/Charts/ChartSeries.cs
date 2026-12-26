@@ -65,7 +65,7 @@ public sealed class ChartSeries
             return extended
                 ? (string?)tx?.Element(ChartNs.Cx + "txData")?.Element(ChartNs.Cx + "v")
                 : (string?)tx?.Element(ChartNs.C + "v")
-                    ?? (string?)tx?.Element(ChartNs.C + "strRef")?.Element(ChartNs.C + "strCache")?.Elements(ChartNs.C + "pt").FirstOrDefault()?.Element(ChartNs.C + "v");
+                    ?? ChartText.Cached(tx?.Element(ChartNs.C + "strRef")?.Element(ChartNs.C + "strCache"));
         }
         set
         {

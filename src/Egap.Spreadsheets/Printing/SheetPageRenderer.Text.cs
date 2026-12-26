@@ -125,6 +125,8 @@ internal sealed partial class SheetPageRenderer
 
         bool wrap = alignment.WrapText || alignment.Horizontal is CellHorizontalAlignment.Justify or CellHorizontalAlignment.Distributed
             || alignment.Vertical is CellVerticalAlignment.Justify or CellVerticalAlignment.Distributed;
+        // A number never wraps: one too wide for its column shows as # or with fewer digits, as Excel's does.
+        wrap &= value.Kind != CellValueKind.Number || text.Contains('\n');
         int rotation = alignment.TextRotation;
         CellHorizontalAlignment horizontal = alignment.Horizontal;
         if (horizontal == CellHorizontalAlignment.General)
@@ -161,7 +163,8 @@ internal sealed partial class SheetPageRenderer
                     : horizontal;
             }
 
-            DrawRotated(cell, Strip(text), textStyle, rotation, horizontal, alignment.Vertical, segment, runs);
+            bool wrapsTurned = wrap && rotation is 90 or 180 && value.Kind == CellValueKind.Text;
+            DrawRotated(cell, Strip(text), textStyle, rotation, horizontal, alignment.Vertical, segment, runs, wrapsTurned);
             return;
         }
 
@@ -178,7 +181,7 @@ internal sealed partial class SheetPageRenderer
 
         // A number that surely does not fit is replaced below, so it needs no layout of its own. Only one long enough to be
         // too wide is measured for that, digits being about half an em: the others would pay for a second shaping.
-        bool replaced = !wrap && isNumber && merged is null && !(alignment.ShrinkToFit && innerWidth > 0)
+        bool replaced = !wrap && isNumber && !(alignment.ShrinkToFit && innerWidth > 0)
             && shown.Length * textStyle.Size > 2.2 * innerWidth
             && TryMeasure(shown, textStyle, glyphs, out double quick) && quick > innerWidth + 0.01 + QuickMargin;
         TextLayout? layout = replaced ? null : Layout(shown, textStyle, wrap ? innerWidth : 1e6, wrap ? Align(horizontal) : TextAlign.Left);
@@ -190,7 +193,7 @@ internal sealed partial class SheetPageRenderer
                 textStyle = fonts.TextStyle(style.Font, color, scale);
                 layout = Layout(shown, textStyle, 1e6, TextAlign.Left);
             }
-            else if (isNumber && merged is null)
+            else if (isNumber)
             {
                 // A number that does not fit shows as #: General first gives up digits, as Excel's does.
                 shown = Shorter(value.Number, style.NumberFormat, textStyle, innerWidth) ?? Hashes(textStyle, innerWidth);
@@ -407,13 +410,15 @@ internal sealed partial class SheetPageRenderer
         }
 
         NumberFormatInfo numbers = book.Culture.NumberFormat;
+        double abs = Math.Abs(number);
+        bool exponent = abs != 0 && (abs >= 1e11 || abs < 1e-4);
         for (int digits = 10; digits >= 1; digits--)
         {
-            double abs = Math.Abs(number);
             string text;
-            if (abs != 0 && (abs >= 1e11 || abs < 1e-4))
+            if (exponent)
             {
-                text = number.ToString("0." + new string('#', Math.Max(0, digits - 1)) + "E+00", CultureInfo.InvariantCulture);
+                // Excel's General shows at most five decimals before an exponent.
+                text = Scientific(Math.Min(5, digits - 1));
             }
             else
             {
@@ -427,7 +432,17 @@ internal sealed partial class SheetPageRenderer
                     .ToString("0." + new string('#', Math.Max(0, digits - whole)), CultureInfo.InvariantCulture);
             }
 
-            text = text.Replace(".", numbers.NumberDecimalSeparator, StringComparison.Ordinal).Replace("-", numbers.NegativeSign, StringComparison.Ordinal);
+            text = Localized(text);
+            if (Fits(text, style, width))
+            {
+                return text;
+            }
+        }
+
+        // A large number with no room for its whole digits shows with an exponent.
+        for (int decimals = 5; decimals >= 0 && !exponent && abs >= 1; decimals--)
+        {
+            string text = Localized(Scientific(decimals));
             if (Fits(text, style, width))
             {
                 return text;
@@ -435,6 +450,11 @@ internal sealed partial class SheetPageRenderer
         }
 
         return null;
+
+        string Scientific(int decimals) => number.ToString("0." + new string('#', decimals) + "E+00", CultureInfo.InvariantCulture);
+
+        string Localized(string text) =>
+            text.Replace(".", numbers.NumberDecimalSeparator, StringComparison.Ordinal).Replace("-", numbers.NegativeSign, StringComparison.Ordinal);
     }
 
     private string Hashes(TextStyle style, double width)
@@ -454,7 +474,7 @@ internal sealed partial class SheetPageRenderer
     /// Text turned by <paramref name="rotation"/>: 1 to 90 degrees up, 91 to 180 down by the amount past 90, 255 for letters
     /// stacked top to bottom.
     /// </summary>
-    private void DrawRotated(RectF cell, string text, TextStyle style, int rotation, CellHorizontalAlignment horizontal, CellVerticalAlignment vertical, RectF segment, bool runs)
+    private void DrawRotated(RectF cell, string text, TextStyle style, int rotation, CellHorizontalAlignment horizontal, CellVerticalAlignment vertical, RectF segment, bool runs, bool wraps)
     {
         bool stacked = rotation == 255;
         if (stacked)
@@ -470,6 +490,21 @@ internal sealed partial class SheetPageRenderer
 
         TextLayout layout = Layout(text, style, 1e6, TextAlign.Left);
         double w = layout.LongestLine;
+        // Turned upright, wrapped text breaks at the row's height; its lines stand beside each other.
+        if (wraps && w > cell.Height - Padding)
+        {
+            // Along the line, the start is at the bottom going up and at the top going down.
+            TextAlign along = vertical switch
+            {
+                CellVerticalAlignment.Center => TextAlign.Center,
+                CellVerticalAlignment.Top => rotation == 90 ? TextAlign.Right : TextAlign.Left,
+                _ => rotation == 90 ? TextAlign.Left : TextAlign.Right,
+            };
+            w = Math.Max(1, cell.Height - Padding);
+            layout = Layout(text, style, w, along);
+            vertical = CellVerticalAlignment.Center;
+        }
+
         if (stacked)
         {
             // Centred lines need the width of the longest, not the unbounded one that found it.
@@ -602,7 +637,7 @@ internal sealed partial class SheetPageRenderer
         return run.Field switch
         {
             HeaderFooterField.Page => (page.Number + run.Offset).ToString(culture),
-            HeaderFooterField.Pages => (page.PageCount + (page.Number - page.Index - 1)).ToString(culture),
+            HeaderFooterField.Pages => page.Context.TotalPages.ToString(culture),
             HeaderFooterField.Date => page.Context.Time.ToString(culture.DateTimeFormat.ShortDatePattern, culture),
             HeaderFooterField.Time => page.Context.Time.ToString(culture.DateTimeFormat.ShortTimePattern, culture),
             HeaderFooterField.File => path is null ? "" : System.IO.Path.GetFileName(path),

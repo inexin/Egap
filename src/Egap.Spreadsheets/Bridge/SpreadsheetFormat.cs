@@ -28,7 +28,11 @@ public static class SpreadsheetFormat
             (byte[] bytes, out IReadOnlyList<ConversionWarning> warnings) => ReadWorkbook(bytes, new DocumentLimits(), out warnings),
             null,
             ReadWithOptions: (byte[] bytes, DocumentLoadOptions options, out IReadOnlyList<ConversionWarning> warnings) => ReadWorkbook(bytes, options.Limits, out warnings)));
-        DocumentFormatRegistry.Register(new(DocumentFormatKind.Csv, ReadCsv, null));
+        DocumentFormatRegistry.Register(new(
+            DocumentFormatKind.Csv,
+            (byte[] bytes, out IReadOnlyList<ConversionWarning> warnings) => ReadCsv(bytes, null, out warnings),
+            null,
+            ReadWithOptions: (byte[] bytes, DocumentLoadOptions options, out IReadOnlyList<ConversionWarning> warnings) => ReadCsv(bytes, options.Extension, out warnings)));
     }
 
     private static Document ReadWorkbook(byte[] bytes, DocumentLimits limits, out IReadOnlyList<ConversionWarning> warnings)
@@ -43,12 +47,14 @@ public static class SpreadsheetFormat
         return WorkbookDocument.Build(book, sheetHeadings: true, out warnings);
     }
 
-    private static Document ReadCsv(byte[] bytes, out IReadOnlyList<ConversionWarning> warnings)
+    private static Document ReadCsv(byte[] bytes, string? extension, out IReadOnlyList<ConversionWarning> warnings)
     {
         using MemoryStream stream = new(bytes, writable: false);
         try
         {
-            return WorkbookDocument.Build(Workbook.LoadCsv(stream, new CsvOptions { DetectTypes = false }), sheetHeadings: false, out warnings);
+            // The extension stands for the path: it says the separator of a .tsv or .tab file.
+            Workbook book = Csv.CsvReader.Read(stream, "file" + extension, new CsvOptions { DetectTypes = false });
+            return WorkbookDocument.Build(book, sheetHeadings: false, out warnings);
         }
         catch (InvalidDataException e)
         {

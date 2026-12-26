@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
+using Egap.Documents.Charts;
 using Egap.Presentations.Pptx;
 
 using static Egap.Documents.Odf.OdfNames;
@@ -21,7 +22,13 @@ internal static partial class OdpCharts
     private static readonly XNamespace A = PptxNames.A;
     private static readonly XNamespace R = PptxNames.R;
     private const int Scope = OdpStyles.ContentScope;
-    private const int MaxSeries = 255, MaxPoints = 4000;
+    private const int MaxSeries = 255;
+
+    /// <summary>The most levels of category labels read.</summary>
+    private const int MaxLevels = 16;
+
+    /// <summary>The empty cells a range may name past the table's own rows.</summary>
+    private const int MinRangeRows = 4000;
 
     /// <summary>A chart part (c:chartSpace) for a chart object, or null when it holds no chart Egap can make.</summary>
     public static XDocument? Convert(XElement chart, XElement content, XElement? stylesRoot, OdpContext context)
@@ -63,6 +70,14 @@ internal static partial class OdpCharts
                 return null;
             }
 
+            // A stock chart draws three series (low, high, close) or four (open first) as one; bars of volume may join them.
+            if (kind == "stock" && (threeD || seriesElements.Count(s => s.Attr(ChartNs, "class") is not { } type || Kind(type) == "stock") is not (3 or 4)))
+            {
+                context.Warn("A stock chart without three or four stock series is drawn as lines.");
+                kind = "line";
+                grouping = "standard";
+            }
+
             XElement? xAxis = plotArea.Elements(ChartNs + "axis").FirstOrDefault(a => a.Attr(ChartNs, "dimension") == "x");
             List<XElement> yAxes = [.. plotArea.Elements(ChartNs + "axis").Where(a => a.Attr(ChartNs, "dimension") == "y").Take(2)];
             XElement? yAxis = yAxes.Count > 0 ? yAxes[0] : null;
@@ -71,19 +86,32 @@ internal static partial class OdpCharts
 
             // Bars, lines and areas may share a chart, and a flat chart with axes may draw some series on a second value axis
             // (chart:class and chart:attached-axis of a series, ODF 1.3 Part 3, 11.11).
-            bool combines = !threeD && kind is "bar" or "line" or "area";
+            bool combines = !threeD && kind is "bar" or "line" or "area" or "stock";
             string? secondName = !threeD && !pie && kind != "radar" && yAxes.Count > 1 ? yAxes[1].Attr(ChartNs, "name") : null;
             List<(XElement Series, int Index, string Kind, bool Second)> placed = [.. seriesElements.Select((series, index) =>
             {
                 string own = series.Attr(ChartNs, "class") is { } type ? Kind(type) : kind;
                 if (own != kind && !(combines && own is "bar" or "line" or "area"))
                 {
-                    context.Warn("A chart series of a type that cannot share the chart is drawn as the chart's type.");
-                    own = kind;
+                    // A stock chart holds its own three or four series and no more: another is a line beside them.
+                    context.Warn(kind == "stock" ? "A chart series of a type that cannot share a stock chart is drawn as a line."
+                        : "A chart series of a type that cannot share the chart is drawn as the chart's type.");
+                    own = kind == "stock" ? "line" : kind;
                 }
 
                 return (series, index, own, secondName is not null && series.Attr(ChartNs, "attached-axis") == secondName);
             })];
+
+            // A stock chart is one plot, so its series share a value axis: the first one's.
+            if (kind == "stock")
+            {
+                bool stockAxis = placed.First(s => s.Kind == "stock").Second;
+                if (placed.Exists(s => s.Kind == "stock" && s.Second != stockAxis))
+                {
+                    context.Warn("A stock chart's series on two value axes are drawn on one.");
+                    placed = [.. placed.Select(s => (s.Series, s.Index, s.Kind, s.Kind == "stock" ? stockAxis : s.Second))];
+                }
+            }
 
             // With every series on the second axis there is only one.
             if (placed.All(s => s.Item4))
@@ -96,7 +124,7 @@ internal static partial class OdpCharts
             long xId = nextAxis++, yId = nextAxis++, secondX = nextAxis++, secondY = nextAxis++;
 
             // One plot for each axis and class: areas behind bars, bars behind lines.
-            foreach (var group in placed.GroupBy(s => (s.Second, s.Kind)).OrderBy(g => g.Key.Second).ThenBy(g => g.Key.Kind switch { "area" => 0, "bar" => 1, _ => 2 }))
+            foreach (var group in placed.GroupBy(s => (s.Second, s.Kind)).OrderBy(g => g.Key.Second).ThenBy(g => g.Key.Kind switch { "area" => 0, "bar" => 1, "stock" => 2, _ => 3 }))
             {
                 (bool second, string plotKind) = group.Key;
                 bool main = plotKind == kind;
@@ -118,11 +146,41 @@ internal static partial class OdpCharts
                         break;
                 }
 
-                plot.Add(Val("varyColors", pie ? "1" : "0"));
-                foreach ((XElement series, int index, _, _) in group)
+                // Every plot but c:stockChart has c:varyColors (ECMA-376 Part 1, CT_StockChart).
+                if (plotKind != "stock")
+                {
+                    plot.Add(Val("varyColors", pie ? "1" : "0"));
+                }
+
+                List<(XElement Series, int Index, string Kind, bool Second)> members = [.. group];
+                if (plotKind == "stock")
+                {
+                    // ODF's order is (open,) low, high, close; DrawingML's is (open,) high, low, close.
+                    int low = members.Count - 3;
+                    if (low >= 0)
+                    {
+                        (members[low], members[low + 1]) = (members[low + 1], members[low]);
+                    }
+                }
+
+                for (int i = 0; i < members.Count; i++)
                 {
                     context.Count();
-                    plot.Add(Series(series, index, plotKind, categories, smooth, pie));
+                    (XElement series, int index, _, _) = members[i];
+                    XElement ser = Series(series, index, plotKind, categories, smooth, pie);
+                    if (plotKind == "stock")
+                    {
+                        // The places the stock series have, in DrawingML's order: another series may stand between them.
+                        ser.Element(C + "order")!.SetAttributeValue("val", group.ElementAt(i).Index);
+
+                        // Without up and down bars the last value, the close, shows only by its mark (as in PowerPoint's chart).
+                        if (members.Count == 3 && i == 2)
+                        {
+                            ser.Element(C + "marker")!.ReplaceNodes(Val("symbol", "dot"), Val("size", "3"));
+                        }
+                    }
+
+                    plot.Add(ser);
                 }
 
                 // The 3-D plots hold fewer settings (ECMA-376 Part 1, the chart schema): c:bar3DChart has no c:overlap,
@@ -152,6 +210,16 @@ internal static partial class OdpCharts
                         break;
                     case "line" when !threeD:
                         plot.Add(Val("marker", "1"));
+                        break;
+                    case "stock":
+                        plot.Add(new XElement(C + "hiLowLines", Shape(plotArea.Element(ChartNs + "stock-range-line")?.Attr(ChartNs, "style-name"), line: true)));
+                        if (Prop("japanese-candle-stick") == "true")
+                        {
+                            plot.Add(new XElement(C + "upDownBars", Val("gapWidth", "150"),
+                                new XElement(C + "upBars", Shape(plotArea.Element(ChartNs + "stock-gain-marker")?.Attr(ChartNs, "style-name"))),
+                                new XElement(C + "downBars", Shape(plotArea.Element(ChartNs + "stock-loss-marker")?.Attr(ChartNs, "style-name")))));
+                        }
+
                         break;
                     case "pie" when !threeD:
                         plot.Add(Val("firstSliceAng", FirstSlice(plotProps)));
@@ -240,7 +308,10 @@ internal static partial class OdpCharts
             }
 
             IReadOnlyDictionary<XName, string> chartProps = Props(styleName, "chart-properties");
-            XElement? spPr = Shape(styleName, line: kind is "line" or "scatter" || (kind == "radar" && !FilledRadar(chart, series)));
+            // A stock series draws no line or marker of its own.
+            XElement? spPr = kind == "stock"
+                ? new XElement(C + "spPr", new XElement(A + "ln", new XElement(A + "noFill")))
+                : Shape(styleName, line: kind is "line" or "scatter" || (kind == "radar" && !FilledRadar(chart, series)));
             if (spPr is not null)
             {
                 ser.Add(spPr);
@@ -256,6 +327,11 @@ internal static partial class OdpCharts
                 ser.Add(Marker(chartProps, spPr));
             }
 
+            if (kind == "stock")
+            {
+                ser.Add(new XElement(C + "marker", Val("symbol", "none")));
+            }
+
             if (pie && OdpValues.Percent(chartProps.Get(ChartNs, "pie-offset")) is { } explosion && explosion > 0)
             {
                 ser.Add(Val("explosion", ((int)explosion).ToString(CultureInfo.InvariantCulture)));
@@ -266,7 +342,7 @@ internal static partial class OdpCharts
             foreach (XElement dataPoint in series.Elements(ChartNs + "data-point"))
             {
                 context.Count();
-                int repeat = Math.Clamp(int.TryParse(dataPoint.Attr(ChartNs, "repeated"), out int r) ? r : 1, 1, MaxPoints);
+                int repeat = Math.Clamp(int.TryParse(dataPoint.Attr(ChartNs, "repeated"), out int r) ? r : 1, 1, ChartData.MaxPoints);
                 if (dataPoint.Attr(ChartNs, "style-name") is { } pointStyle && Shape(pointStyle) is { } pointShape)
                 {
                     for (int i = 0; i < repeat && point + i < count; i++)
@@ -295,7 +371,7 @@ internal static partial class OdpCharts
                     }
                 }
 
-                point = Math.Min(point + repeat, MaxPoints);
+                point = Math.Min(point + repeat, ChartData.MaxPoints);
             }
 
             if (DataLabels(chartProps, styleName) is { } labels)
@@ -339,13 +415,17 @@ internal static partial class OdpCharts
                 return ser;
             }
 
-            if (categories is not null)
+            if (categories is { Columns: > 1 } && values is { Columns: 1 } && categories.Rows == values.Count)
+            {
+                ser.Add(new XElement(C + "cat", LevelReference(categories)));
+            }
+            else if (categories is not null)
             {
                 ser.Add(new XElement(C + "cat", categories.Numeric ? NumberReference(categories) : StringReference(categories)));
             }
 
             ser.Add(new XElement(C + "val", NumberReference(values ?? Cells.Empty)));
-            if (kind == "line")
+            if (kind is "line" or "stock")
             {
                 ser.Add(Val("smooth", smooth ? "1" : "0"));
             }
@@ -491,6 +571,12 @@ internal static partial class OdpCharts
                                 code.Append('.').Append('0', decimals);
                             }
 
+                            // A number shown in thousands (number:display-factor) takes a comma for each thousand.
+                            if (double.TryParse(part.Attr(NumberNs, "display-factor"), NumberStyles.Float, CultureInfo.InvariantCulture, out double factor) && factor >= 1000)
+                            {
+                                code.Append(',', (int)Math.Clamp(Math.Round(Math.Log10(factor) / 3), 0, 5));
+                            }
+
                             break;
                         }
 
@@ -520,7 +606,7 @@ internal static partial class OdpCharts
                         break;
                     case "text":
                         string literal = part.Value;
-                        code.Append(literal is "%" or "." or "," or "-" or "/" or ":" or " " ? literal : "\"" + literal.Replace("\"", "", StringComparison.Ordinal) + "\"");
+                        code.Append(literal is "%" or "." or "," or "-" or "/" or ":" or " " or "$" or "+" or "(" or ")" ? literal : "\"" + literal.Replace("\"", "", StringComparison.Ordinal) + "\"");
                         break;
                 }
             }
@@ -676,6 +762,28 @@ internal static partial class OdpCharts
             return new XElement(C + "strRef", new XElement(C + "f", cells.Formula), cache);
         }
 
+        /// <summary>Labels in levels (c:multiLvlStrRef) from cells in columns, the last column the innermost level.</summary>
+        private XElement LevelReference(Cells cells)
+        {
+            XElement cache = new(C + "multiLvlStrCache", Val("ptCount", cells.Rows.ToString(CultureInfo.InvariantCulture)));
+            for (int column = cells.Columns - 1; column >= Math.Max(0, cells.Columns - MaxLevels); column--)
+            {
+                XElement level = new(C + "lvl");
+                for (int row = 0; row < cells.Rows; row++)
+                {
+                    if (cells.Texts[(row * cells.Columns) + column] is { Length: > 0 } text)
+                    {
+                        context.CountChartData();
+                        level.Add(new XElement(C + "pt", new XAttribute("idx", row), new XElement(C + "v", text)));
+                    }
+                }
+
+                cache.Add(level);
+            }
+
+            return new XElement(C + "multiLvlStrRef", new XElement(C + "f", cells.Formula), cache);
+        }
+
         private XElement NumberReference(Cells cells)
         {
             XElement cache = new(C + "numCache", new XElement(C + "formatCode", "General"), Val("ptCount", cells.Count.ToString(CultureInfo.InvariantCulture)));
@@ -695,7 +803,8 @@ internal static partial class OdpCharts
     /// <summary>The kind of plot an ODF chart class makes: bar, line, area, pie, doughnut, scatter, bubble or radar.</summary>
     private static string Kind(string? chartClass) => chartClass switch
     {
-        "chart:line" or "chart:stock" => "line",
+        "chart:line" => "line",
+        "chart:stock" => "stock",
         "chart:area" => "area",
         "chart:circle" => "pie",
         "chart:ring" => "doughnut",
@@ -713,6 +822,7 @@ internal static partial class OdpCharts
         "pie" => threeD ? "pie3DChart" : "pieChart",
         "doughnut" => "doughnutChart",
         "scatter" => "scatterChart",
+        "stock" => "stockChart",
         "bubble" => "bubbleChart",
         _ => "radarChart",
     };
@@ -725,8 +835,13 @@ internal static partial class OdpCharts
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
 
     /// <summary>The cells of a range in the chart's data table: their numbers and texts, and a formula naming them.</summary>
-    private sealed class Cells(string formula, List<double?> values, List<string?> texts)
+    private sealed class Cells(string formula, List<double?> values, List<string?> texts, int columns = 1)
     {
+        /// <summary>The columns the range spans; the cells are held row by row.</summary>
+        public int Columns { get; } = columns;
+
+        public int Rows => Values.Count / Columns;
+
         public static readonly Cells Empty = new("Sheet1!$A$1", [], []);
 
         public string Formula { get; } = formula;
@@ -771,13 +886,13 @@ internal static partial class OdpCharts
                     int repeat = Math.Clamp(int.TryParse(cell.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 100);
                     double? value = cell.Attr(OfficeNs, "value-type") is "float" or "percentage" or "currency" ? Number(cell.Attr(OfficeNs, "value")) : null;
                     string? text = cell.Elements(TextNs + "p").Any() ? string.Join("\n", cell.Elements(TextNs + "p").Select(p => p.Value)) : value?.ToString(CultureInfo.InvariantCulture);
-                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1; i++)
+                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1 + MaxLevels; i++)
                     {
                         cells.Add((value, text));
                     }
                 }
 
-                for (int i = 0; i < repeatRows && rows.Count < MaxPoints; i++)
+                for (int i = 0; i < repeatRows && rows.Count <= ChartData.MaxPoints; i++)
                 {
                     rows.Add(cells);
                 }
@@ -797,11 +912,14 @@ internal static partial class OdpCharts
             int row2 = match.Groups[4].Success ? int.Parse(match.Groups[4].Value, CultureInfo.InvariantCulture) : row1;
             (column1, column2) = (Math.Min(column1, column2), Math.Max(column1, column2));
             (row1, row2) = (Math.Min(row1, row2), Math.Max(row1, row2));
+
+            // Rows the table does not have hold nothing: a range does not go on far past its end.
+            row2 = Math.Max(row1, Math.Min(row2, Math.Max(rows.Count, MinRangeRows) + 1));
             List<double?> values = [];
             List<string?> texts = [];
-            for (int row = row1; row <= row2 && values.Count < MaxPoints; row++)
+            for (int row = row1; row <= row2 && values.Count < ChartData.MaxPoints; row++)
             {
-                for (int column = column1; column <= column2 && values.Count < MaxPoints; column++)
+                for (int column = column1; column <= column2 && values.Count < ChartData.MaxPoints; column++)
                 {
                     context.CountChartData();
                     (double? value, string? text) = Cell(row - 1, column - 1);
@@ -811,7 +929,7 @@ internal static partial class OdpCharts
             }
 
             string formula = string.Create(CultureInfo.InvariantCulture, $"Sheet1!${Letters(column1)}${row1}:${Letters(column2)}${row2}");
-            return new Cells(formula, values, texts);
+            return new Cells(formula, values, texts, Math.Max(1, column2 - column1 + 1));
         }
 
         /// <summary>The first column a range address names, or null.</summary>
@@ -855,7 +973,7 @@ internal static partial class OdpCharts
             return letters;
         }
 
-        [GeneratedRegex(@"\.\$?([A-Za-z]{1,3})\$?([0-9]{1,6})(?::[^.]*\.\$?([A-Za-z]{1,3})\$?([0-9]{1,6}))?$")]
+        [GeneratedRegex(@"\.\$?([A-Za-z]{1,3})\$?([0-9]{1,7})(?::[^.]*\.\$?([A-Za-z]{1,3})\$?([0-9]{1,7}))?$")]
         private static partial Regex RangePattern();
     }
 }

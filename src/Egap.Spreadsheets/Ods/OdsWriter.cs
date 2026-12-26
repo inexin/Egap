@@ -39,6 +39,9 @@ internal sealed class OdsWriter
     private readonly Workbook book;
     private readonly SheetColors colors;
     private readonly OdsDataStyles dataStyles = new();
+
+    /// <summary>The data styles of <c>office:styles</c>, for the default cell style, named apart from the automatic ones.</summary>
+    private readonly OdsDataStyles commonDataStyles = new("D");
     private readonly DateTime nullDate;
 
     /// <summary>Each cell style index's name and the kind of value its number format shows.</summary>
@@ -197,7 +200,13 @@ internal sealed class OdsWriter
         if (!cellStyles.TryGetValue(index, out (string Name, OdsValueKind Kind, string? Code) known))
         {
             string code = book.Styles[index].NumberFormat;
-            (string? _, OdsValueKind kind) = dataStyles.For(code);
+            (string? data, OdsValueKind kind) = dataStyles.For(code);
+            if (index != 0 && data is null && commonDataStyles.For(book.Styles[0].NumberFormat).Name is not null)
+            {
+                // A General cell says so where the default style, its parent, has a format of its own.
+                dataStyles.General();
+            }
+
             known = (index == 0 ? "Default" : "ce" + index.ToString(CultureInfo.InvariantCulture), kind, code is "General" ? null : code);
             cellStyles[index] = known;
             fonts.Add(book.Styles[index].Font.Name);
@@ -376,9 +385,10 @@ internal sealed class OdsWriter
         xml.WriteStartElement("office", "font-face-decls", OfficeNs.NamespaceName);
         foreach (string font in fonts)
         {
+            string name = XmlChars.Clean(font);
             xml.WriteStartElement("style", "font-face", StyleNs.NamespaceName);
-            xml.WriteAttributeString("style", "name", StyleNs.NamespaceName, font);
-            xml.WriteAttributeString("svg", "font-family", SvgNs.NamespaceName, font.Contains(' ', StringComparison.Ordinal) ? "'" + font + "'" : font);
+            xml.WriteAttributeString("style", "name", StyleNs.NamespaceName, name);
+            xml.WriteAttributeString("svg", "font-family", SvgNs.NamespaceName, name.Contains(' ', StringComparison.Ordinal) ? "'" + name + "'" : name);
             xml.WriteEndElement();
         }
 
@@ -391,9 +401,16 @@ internal sealed class OdsWriter
         xml.WriteStartElement("office", "styles", OfficeNs.NamespaceName);
         xml.WriteStartElement("style", "default-style", StyleNs.NamespaceName);
         xml.WriteAttributeString("style", "family", StyleNs.NamespaceName, "table-cell");
-        TextProperties(xml, book.Styles[0].Font);
+        // What a style leaves out when it has none of it is left out here, so that no style takes it from here.
+        TextProperties(xml, book.Styles[0].Font with { Underline = CellUnderline.None, Strikethrough = false, VerticalPosition = CellVerticalTextPosition.Baseline, Color = CellColor.Auto });
         xml.WriteEndElement();
-        CellStyleElement(xml, "Default", 0, null, common: true);
+        string? data = commonDataStyles.For(book.Styles[0].NumberFormat).Name;
+        foreach (XElement element in commonDataStyles.Elements)
+        {
+            element.WriteTo(xml);
+        }
+
+        CellStyleElement(xml, "Default", 0, data, common: true);
         xml.WriteEndElement();
     }
 
@@ -445,7 +462,9 @@ internal sealed class OdsWriter
         {
             if (index != 0)
             {
-                CellStyleElement(xml, name, index, code is null ? null : dataStyles.For(code).Name, common: false);
+                string? data = code is not null ? dataStyles.For(code).Name
+                    : commonDataStyles.For(book.Styles[0].NumberFormat).Name is null ? null : dataStyles.General();
+                CellStyleElement(xml, name, index, data, common: false);
             }
         }
 
@@ -480,7 +499,10 @@ internal sealed class OdsWriter
         xml.WriteEndElement();
     }
 
-    /// <summary>A cell style (ODF 1.3 Part 3, 16.2) with all of a workbook style's properties, which its parent then only backs up.</summary>
+    /// <summary>
+    /// A cell style (ODF 1.3 Part 3, 16.2) with all of a workbook style's properties: what it has none of is written too where
+    /// its parent, the default style, has it.
+    /// </summary>
     private void CellStyleElement(XmlWriter xml, string name, int index, string? dataStyle, bool common)
     {
         CellStyle style = book.Styles[index];
@@ -492,46 +514,42 @@ internal sealed class OdsWriter
             xml.WriteAttributeString("style", "parent-style-name", StyleNs.NamespaceName, "Default");
         }
 
-        if (common && style.NumberFormat != "General")
-        {
-            dataStyle = null;
-        }
-
         if (dataStyle is not null)
         {
             xml.WriteAttributeString("style", "data-style-name", StyleNs.NamespaceName, dataStyle);
         }
 
-        CellProperties(xml, style);
-        ParagraphProperties(xml, style.Alignment);
-        TextProperties(xml, style.Font);
+        CellStyle? parent = common ? null : book.Styles[0];
+        CellProperties(xml, style, parent);
+        ParagraphProperties(xml, style.Alignment, parent?.Alignment);
+        TextProperties(xml, style.Font, parent?.Font);
         xml.WriteEndElement();
     }
 
-    private void CellProperties(XmlWriter xml, CellStyle style)
+    private static bool Filled(CellFill fill) => fill.Pattern == CellFillPattern.Solid || (fill.Pattern != CellFillPattern.None && fill.Foreground.Kind != CellColorKind.Auto);
+
+    private void CellProperties(XmlWriter xml, CellStyle style, CellStyle? parent)
     {
         xml.WriteStartElement("style", "table-cell-properties", StyleNs.NamespaceName);
         CellFill fill = style.Fill;
-        if (fill.Pattern == CellFillPattern.Solid || (fill.Pattern != CellFillPattern.None && fill.Foreground.Kind != CellColorKind.Auto))
+        if (Filled(fill))
         {
             Egami.Pixels.Rgba8 color = colors.Resolve(fill.Foreground, new Egami.Pixels.Rgba8(255, 255, 255, 255));
             xml.WriteAttributeString("fo", "background-color", FoNs.NamespaceName, Hex(Rgb(color)));
         }
+        else if (parent is not null && Filled(parent.Fill))
+        {
+            xml.WriteAttributeString("fo", "background-color", FoNs.NamespaceName, "transparent");
+        }
 
         CellBorders borders = style.Borders;
-        Border(xml, FoNs, "border-left", borders.Left);
-        Border(xml, FoNs, "border-right", borders.Right);
-        Border(xml, FoNs, "border-top", borders.Top);
-        Border(xml, FoNs, "border-bottom", borders.Bottom);
-        if (borders.DiagonalUp)
-        {
-            Border(xml, StyleNs, "diagonal-bl-tr", borders.Diagonal);
-        }
-
-        if (borders.DiagonalDown)
-        {
-            Border(xml, StyleNs, "diagonal-tl-br", borders.Diagonal);
-        }
+        CellBorders? behind = parent?.Borders;
+        Border(xml, FoNs, "border-left", borders.Left, behind?.Left);
+        Border(xml, FoNs, "border-right", borders.Right, behind?.Right);
+        Border(xml, FoNs, "border-top", borders.Top, behind?.Top);
+        Border(xml, FoNs, "border-bottom", borders.Bottom, behind?.Bottom);
+        Border(xml, StyleNs, "diagonal-bl-tr", borders.DiagonalUp ? borders.Diagonal : CellBorder.None, behind is { DiagonalUp: true } ? behind.Diagonal : null);
+        Border(xml, StyleNs, "diagonal-tl-br", borders.DiagonalDown ? borders.Diagonal : CellBorder.None, behind is { DiagonalDown: true } ? behind.Diagonal : null);
 
         CellAlignment alignment = style.Alignment;
         xml.WriteAttributeString("style", "text-align-source", StyleNs.NamespaceName, alignment.Horizontal == CellHorizontalAlignment.General ? "value-type" : "fix");
@@ -541,14 +559,24 @@ internal sealed class OdsWriter
             CellVerticalAlignment.Center => "middle",
             _ => "bottom",
         });
-        if (alignment.WrapText)
+        if (alignment.WrapText || parent is { Alignment.WrapText: true })
         {
-            xml.WriteAttributeString("fo", "wrap-option", FoNs.NamespaceName, "wrap");
+            xml.WriteAttributeString("fo", "wrap-option", FoNs.NamespaceName, alignment.WrapText ? "wrap" : "no-wrap");
         }
 
-        if (alignment.ShrinkToFit)
+        if (alignment.ShrinkToFit || parent is { Alignment.ShrinkToFit: true })
         {
-            xml.WriteAttributeString("style", "shrink-to-fit", StyleNs.NamespaceName, "true");
+            xml.WriteAttributeString("style", "shrink-to-fit", StyleNs.NamespaceName, alignment.ShrinkToFit ? "true" : "false");
+        }
+
+        if (alignment.TextRotation == 0 && parent is { Alignment.TextRotation: not 0 })
+        {
+            xml.WriteAttributeString("style", "rotation-angle", StyleNs.NamespaceName, "0");
+        }
+
+        if (alignment.TextRotation != 255 && parent is { Alignment.TextRotation: 255 })
+        {
+            xml.WriteAttributeString("style", "direction", StyleNs.NamespaceName, "ltr");
         }
 
         if (alignment.TextRotation is > 0 and <= 180)
@@ -573,10 +601,15 @@ internal sealed class OdsWriter
         xml.WriteEndElement();
     }
 
-    private void Border(XmlWriter xml, XNamespace ns, string name, CellBorder border)
+    private void Border(XmlWriter xml, XNamespace ns, string name, CellBorder border, CellBorder? behind)
     {
         if (border.Style == CellBorderStyle.None)
         {
+            if (behind is { } other && other.Style != CellBorderStyle.None)
+            {
+                xml.WriteAttributeString(ns == FoNs ? "fo" : "style", name, ns.NamespaceName, "none");
+            }
+
             return;
         }
 
@@ -595,7 +628,7 @@ internal sealed class OdsWriter
         xml.WriteAttributeString(ns == FoNs ? "fo" : "style", name, ns.NamespaceName, Pt(width) + " " + line + " " + color);
     }
 
-    private static void ParagraphProperties(XmlWriter xml, CellAlignment alignment)
+    private static void ParagraphProperties(XmlWriter xml, CellAlignment alignment, CellAlignment? parent)
     {
         string? align = alignment.Horizontal switch
         {
@@ -605,7 +638,8 @@ internal sealed class OdsWriter
             CellHorizontalAlignment.Justify or CellHorizontalAlignment.Distributed => "justify",
             _ => null,
         };
-        if (align is null && alignment.Indent == 0)
+        bool indentOff = alignment.Indent == 0 && parent is { Indent: > 0 };
+        if (align is null && alignment.Indent == 0 && !indentOff)
         {
             return;
         }
@@ -616,7 +650,7 @@ internal sealed class OdsWriter
             xml.WriteAttributeString("fo", "text-align", FoNs.NamespaceName, align);
         }
 
-        if (alignment.Indent > 0)
+        if (alignment.Indent > 0 || indentOff)
         {
             // An indent level is three characters of the default font, Calibri 11's seven pixels each.
             xml.WriteAttributeString("fo", "margin-left", FoNs.NamespaceName, Pt(alignment.Indent * 3 * 7 * 0.75));
@@ -625,16 +659,20 @@ internal sealed class OdsWriter
         xml.WriteEndElement();
     }
 
-    private void TextProperties(XmlWriter xml, CellFont font)
+    private void TextProperties(XmlWriter xml, CellFont font, CellFont? parent = null)
     {
         xml.WriteStartElement("style", "text-properties", StyleNs.NamespaceName);
-        xml.WriteAttributeString("style", "font-name", StyleNs.NamespaceName, font.Name);
+        xml.WriteAttributeString("style", "font-name", StyleNs.NamespaceName, XmlChars.Clean(font.Name));
         xml.WriteAttributeString("fo", "font-size", FoNs.NamespaceName, Pt(font.Size));
         xml.WriteAttributeString("fo", "font-weight", FoNs.NamespaceName, font.Bold ? "bold" : "normal");
         xml.WriteAttributeString("fo", "font-style", FoNs.NamespaceName, font.Italic ? "italic" : "normal");
         if (colors.Resolve(font.Color, default) is { A: > 0 } color)
         {
             xml.WriteAttributeString("fo", "color", FoNs.NamespaceName, Hex(Rgb(color)));
+        }
+        else if (parent is not null && colors.Resolve(parent.Color, default) is { A: > 0 })
+        {
+            xml.WriteAttributeString("style", "use-window-font-color", StyleNs.NamespaceName, "true");
         }
 
         if (font.Underline != CellUnderline.None)
@@ -646,16 +684,28 @@ internal sealed class OdsWriter
             {
                 xml.WriteAttributeString("style", "text-underline-type", StyleNs.NamespaceName, "double");
             }
+            else if (parent is { Underline: CellUnderline.Double or CellUnderline.DoubleAccounting })
+            {
+                xml.WriteAttributeString("style", "text-underline-type", StyleNs.NamespaceName, "single");
+            }
+        }
+        else if (parent is not null && parent.Underline != CellUnderline.None)
+        {
+            xml.WriteAttributeString("style", "text-underline-style", StyleNs.NamespaceName, "none");
         }
 
-        if (font.Strikethrough)
+        if (font.Strikethrough || parent is { Strikethrough: true })
         {
-            xml.WriteAttributeString("style", "text-line-through-style", StyleNs.NamespaceName, "solid");
+            xml.WriteAttributeString("style", "text-line-through-style", StyleNs.NamespaceName, font.Strikethrough ? "solid" : "none");
         }
 
         if (font.VerticalPosition != CellVerticalTextPosition.Baseline)
         {
             xml.WriteAttributeString("style", "text-position", StyleNs.NamespaceName, font.VerticalPosition == CellVerticalTextPosition.Superscript ? "super 58%" : "sub 58%");
+        }
+        else if (parent is not null && parent.VerticalPosition != CellVerticalTextPosition.Baseline)
+        {
+            xml.WriteAttributeString("style", "text-position", StyleNs.NamespaceName, "0% 100%");
         }
 
         xml.WriteEndElement();
@@ -704,11 +754,11 @@ internal sealed class OdsWriter
     private void Table(XmlWriter xml, Worksheet sheet)
     {
         xml.WriteStartElement("table", "table", TableNs.NamespaceName);
-        xml.WriteAttributeString("table", "name", TableNs.NamespaceName, sheet.Name);
+        xml.WriteAttributeString("table", "name", TableNs.NamespaceName, XmlChars.Clean(sheet.Name));
         xml.WriteAttributeString("table", "style-name", TableNs.NamespaceName, TableStyle(sheet));
         if (book.Names.FirstOrDefault(n => n.Name == "_xlnm.Print_Area" && n.Sheet == sheet) is { } print && PrintRanges(print) is { } ranges)
         {
-            xml.WriteAttributeString("table", "print-ranges", TableNs.NamespaceName, ranges);
+            xml.WriteAttributeString("table", "print-ranges", TableNs.NamespaceName, XmlChars.Clean(ranges));
         }
 
         Grid grid = new(sheet);
@@ -786,6 +836,7 @@ internal sealed class OdsWriter
 
             LastColumn = lastColumn;
             LastRow = lastRow;
+            styledColumns = [.. sheet.ColumnSpans.Spans.Where(s => s.Style > 0).OrderBy(s => s.First).Select(s => (s.First, s.Last))];
             foreach (FormulaEntry entry in sheet.Formulas.Entries)
             {
                 if (entry.Attribute("t") == "dataTable" && RangeAddress.TryParse(entry.Attribute("ref"), out RangeAddress range))
@@ -798,6 +849,28 @@ internal sealed class OdsWriter
             {
                 tablesByRow = [.. Enumerable.Range(0, tables.Count).OrderBy(i => tables[i].Range.First.Row)];
             }
+        }
+
+        private readonly (int First, int Last)[] styledColumns;
+
+        /// <summary>Whether a column has a style of its own, other than the default one.</summary>
+        public bool StyledColumn(int column)
+        {
+            int low = 0, high = styledColumns.Length;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (styledColumns[middle].Last < column)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            return low < styledColumns.Length && styledColumns[low].First <= column;
         }
 
         public RangeAddress? Bounds { get; }
@@ -916,7 +989,8 @@ internal sealed class OdsWriter
     private void Columns(XmlWriter xml, Worksheet sheet, Grid grid)
     {
         List<ColumnSpan> spans = [.. sheet.ColumnSpans.Spans.OrderBy(s => s.First)];
-        int last = Math.Max(grid.LastColumn, spans.Count > 0 ? Math.Min(spans[^1].Last, grid.LastColumn + 1) : 0);
+        // Every span, past the last used column too: a run of hidden or sized columns is one element, however long.
+        int last = Math.Max(grid.LastColumn, spans.Count > 0 ? spans[^1].Last : 0);
         string defaultStyle = ColumnStyle(sheet.DefaultColumnWidth ?? DefaultWidth);
         int depth = 0;
         int column = 0;
@@ -1198,12 +1272,12 @@ internal sealed class OdsWriter
                     if (anchor)
                     {
                         Covered(xml, ref covered);
-                        Cell(xml, sheet, grid, row, column, "table-cell", range, held);
+                        Cell(xml, sheet, grid, record, row, column, "table-cell", range, held);
                     }
                     else if (held)
                     {
                         Covered(xml, ref covered);
-                        Cell(xml, sheet, grid, row, column, "covered-table-cell", null, held);
+                        Cell(xml, sheet, grid, record, row, column, "covered-table-cell", null, held);
                     }
                     else
                     {
@@ -1219,7 +1293,7 @@ internal sealed class OdsWriter
             }
 
             Covered(xml, ref covered);
-            Cell(xml, sheet, grid, row, column, "table-cell", null, true);
+            Cell(xml, sheet, grid, record, row, column, "table-cell", null, true);
             index++;
             column++;
             any = true;
@@ -1254,7 +1328,7 @@ internal sealed class OdsWriter
         xml.WriteEndElement();
     }
 
-    private void Cell(XmlWriter xml, Worksheet sheet, Grid grid, int row, int column, string name, RangeAddress? merged, bool held)
+    private void Cell(XmlWriter xml, Worksheet sheet, Grid grid, RowRecord? rowRecord, int row, int column, string name, RangeAddress? merged, bool held)
     {
         xml.WriteStartElement("table", name, TableNs.NamespaceName);
         if (!held)
@@ -1281,7 +1355,8 @@ internal sealed class OdsWriter
             styleName = BooleanStyle(record.Style);
         }
 
-        if (record.Style != 0 || value.Kind == CellValueKind.Boolean)
+        // A cell of the default style says so in a styled row or column, whose style it would take if it named none.
+        if (record.Style != 0 || value.Kind == CellValueKind.Boolean || (rowRecord is { Style: > 0 }) || (rowRecord is not { Style: 0 } && grid.StyledColumn(column)))
         {
             xml.WriteAttributeString("table", "style-name", TableNs.NamespaceName, styleName);
         }
@@ -1303,6 +1378,7 @@ internal sealed class OdsWriter
         }
         if (formula is not null)
         {
+            formula = XmlChars.Clean(formula);
             xml.WriteAttributeString("table", "formula", TableNs.NamespaceName, formula);
         }
 
@@ -1398,7 +1474,9 @@ internal sealed class OdsWriter
             return null;
         }
 
-        long epoch = DaysFromCivil(nullDate.Year, nullDate.Month, nullDate.Day) + (long)days;
+        // Excel's 1900 system counts a 29 February 1900, so its serials before that day are one day later than the null
+        // date gives.
+        long epoch = DaysFromCivil(nullDate.Year, nullDate.Month, nullDate.Day) + (long)days + (!book.Date1904 && days is >= 1 and < 60 ? 1 : 0);
         (long year, int month, int day) = CivilFromDays(epoch);
         StringBuilder output = text.Clear();
         if (year < 0)
@@ -1483,6 +1561,8 @@ internal sealed class OdsWriter
     /// <summary>A cell's text as paragraphs, one a line, with runs of spaces and tabs as text:s and text:tab.</summary>
     private static void Paragraphs(XmlWriter xml, string value)
     {
+        // Before the lines are written, so a space that then ends one is kept as one.
+        value = XmlChars.Clean(value);
         int start = 0;
         while (true)
         {
@@ -1592,17 +1672,17 @@ internal sealed class OdsWriter
                     new XAttribute(TableNs + "base-cell-address", baseCell),
                     new XAttribute(TableNs + "cell-range-address", Address(first, area)));
             }
-            else if (OpenFormulaWriter.Translate(formula, scope, default, book => files.GetValueOrDefault(book)) is { } expression)
+            else
             {
                 element = new XElement(TableNs + "named-expression",
                     new XAttribute(TableNs + "name", written),
                     new XAttribute(TableNs + "base-cell-address", baseCell),
-                    new XAttribute(TableNs + "expression", expression));
+                    new XAttribute(TableNs + "expression", Expression(formula, scope)));
             }
 
-            if (element is null)
+            foreach (XAttribute attribute in element.Attributes())
             {
-                continue;
+                attribute.Value = XmlChars.Clean(attribute.Value);
             }
 
             if (!open)
@@ -1618,6 +1698,31 @@ internal sealed class OdsWriter
         {
             xml.WriteEndElement();
         }
+    }
+
+    /// <summary>
+    /// A name's formula as OpenFormula: a list of areas, which Excel keeps without parentheses, joined with the union
+    /// operator, and a formula with no OpenFormula in Excel's own syntax.
+    /// </summary>
+    private string Expression(string formula, Worksheet? scope)
+    {
+        string? Translate(string text) => OpenFormulaWriter.Translate(text, scope, default, book => files.GetValueOrDefault(book));
+        if (Translate(formula) is { } whole)
+        {
+            return whole;
+        }
+
+        List<string> parts = TopLevel(formula);
+        if (parts.Count > 1)
+        {
+            string?[] translated = [.. parts.Select(Translate)];
+            if (translated.All(t => t is not null))
+            {
+                return "of:=" + string.Join('~', translated.Select(t => t!["of:=".Length..]));
+            }
+        }
+
+        return "msoxl:=" + formula;
     }
 
     /// <summary>A reference's area as a cell range address such as <c>$Sheet1.$A$1:.$B$2</c>, its anchors kept.</summary>
@@ -1648,9 +1753,20 @@ internal sealed class OdsWriter
         List<string> parts = [];
         foreach (string part in TopLevel(formula))
         {
-            if (FormulaParser.TryParse(part, r1c1: false, default)?.Root is not ReferenceNode { Prefix: { Book: null, FirstSheet: { } sheet }, Area: { Kind: AreaKind.Cell or AreaKind.Range } area })
+            if (FormulaParser.TryParse(part, r1c1: false, default)?.Root is not ReferenceNode { Prefix: { Book: null, FirstSheet: { } sheet }, Area: var area }
+                || area.Kind == AreaKind.Error)
             {
                 return null;
+            }
+
+            // Whole columns and rows, as Excel keeps a print area chosen by them, go as ranges to the sheet's edges.
+            if (area.Kind == AreaKind.Columns)
+            {
+                area = area with { Kind = AreaKind.Range, FirstRow = 0, LastRow = CellAddress.MaxRows - 1, Flags = area.Flags | AreaFlags.FirstRowAbsolute | AreaFlags.LastRowAbsolute };
+            }
+            else if (area.Kind == AreaKind.Rows)
+            {
+                area = area with { Kind = AreaKind.Range, FirstColumn = 0, LastColumn = CellAddress.MaxColumns - 1, Flags = area.Flags | AreaFlags.FirstColumnAbsolute | AreaFlags.LastColumnAbsolute };
             }
 
             parts.Add(Address(sheet, area));
@@ -1659,19 +1775,36 @@ internal sealed class OdsWriter
         return parts.Count == 0 ? null : string.Join(' ', parts);
     }
 
-    /// <summary>The parts of a list such as <c>Sheet1!$A$1:$B$2,'My sheet'!$C$3</c>, split at the commas outside quotes.</summary>
-    private static List<string> TopLevel(string list)
+    /// <summary>
+    /// The parts of a list such as <c>Sheet1!$A$1:$B$2,'My sheet'!$C$3</c>, split at the commas outside quotes, parentheses,
+    /// brackets and braces.
+    /// </summary>
+    internal static List<string> TopLevel(string list)
     {
         List<string> parts = [];
-        bool quoted = false;
+        char quote = '\0';
+        int depth = 0;
         int start = 0;
         for (int i = 0; i <= list.Length; i++)
         {
-            if (i < list.Length && list[i] == '\'')
+            char c = i < list.Length ? list[i] : '\0';
+            if (i < list.Length && quote != '\0')
             {
-                quoted = !quoted;
+                quote = c == quote ? '\0' : quote;
             }
-            else if (i == list.Length || (list[i] == ',' && !quoted))
+            else if (c is '\'' or '"')
+            {
+                quote = c;
+            }
+            else if (c is '(' or '[' or '{')
+            {
+                depth++;
+            }
+            else if (c is ')' or ']' or '}')
+            {
+                depth--;
+            }
+            else if (i == list.Length || (c == ',' && depth == 0))
             {
                 parts.Add(list[start..i].Trim());
                 start = i + 1;

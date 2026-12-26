@@ -224,6 +224,16 @@ public sealed class ChartPlot
         ["doughnutChart"] = ["idx", "order", "tx", "spPr", "explosion", "dPt", "dLbls", "cat", "val", "extLst"],
     };
 
+    private static readonly Dictionary<string, HashSet<string>> PlotSettings = new()
+    {
+        ["barChart"] = ["varyColors", "gapWidth", "overlap", "serLines"],
+        ["lineChart"] = ["varyColors", "dropLines", "hiLowLines", "upDownBars"],
+        ["areaChart"] = ["varyColors", "dropLines"],
+        ["radarChart"] = ["varyColors"],
+        ["pieChart"] = ["varyColors", "firstSliceAng"],
+        ["doughnutChart"] = ["varyColors", "firstSliceAng", "holeSize"],
+    };
+
     /// <summary>
     /// Makes this plot draw as another type, keeping its series (their names, data, colours and labels), its axes and the
     /// way its series stack, and returns the plot as it is now; this object reads the old plot no more. A plot drawn against
@@ -257,19 +267,27 @@ public sealed class ChartPlot
         if (Groupings.Parse(Classic.Value("grouping")) is { } grouping && made.Element(ChartNs.C + "grouping") is { } own)
         {
             // Bars cluster where lines and areas stand side by side; stacking carries over.
-            ChartGrouping kept = grouping switch
+            ChartGrouping stacking = grouping switch
             {
                 ChartGrouping.Clustered when to != "barChart" => ChartGrouping.Standard,
                 ChartGrouping.Standard when to == "barChart" => ChartGrouping.Clustered,
                 _ => grouping,
             };
-            own.SetAttributeValue("val", Groupings.Name(kept));
+            own.SetAttributeValue("val", Groupings.Name(stacking));
         }
 
-        if (to == "barChart" && Classic.Value("grouping") is "stacked" or "percentStacked")
+        if (to == "barChart" && from != "barChart" && Classic.Value("grouping") is "stacked" or "percentStacked")
         {
             // Excel stacks bars with no gap between a series' parts.
             made.Add(new XElement(ChartNs.C + "overlap", new XAttribute("val", 100)));
+        }
+
+        // The plot's own settings the new type has a place for go with it, over the new plot's.
+        List<XElement> kept = [.. Element.Elements().Where(e => e.Name.Namespace == ChartNs.C && PlotSettings[to].Contains(e.Name.LocalName))];
+        made.Elements().Where(e => kept.Exists(k => k.Name == e.Name)).Remove();
+        foreach (XElement setting in kept)
+        {
+            ChartOrder.Insert(made, new XElement(setting));
         }
 
         HashSet<string> allowed = SeriesChildren[to];

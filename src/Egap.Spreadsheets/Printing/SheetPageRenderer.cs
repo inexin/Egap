@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Numerics;
 
 using Egami.Drawing;
@@ -7,14 +7,20 @@ using Egami.Fonts.Layout;
 using Egami.Fonts.Shaping;
 using Egami.Pixels;
 
-using Egap.Documents.Charts;
-using Egap.Documents.Layout;
-
 
 namespace Egap.Spreadsheets.Printing;
 
 /// <summary>What one print of a workbook shares: the workbook, its fonts and colours, and the header and footer fields.</summary>
-internal sealed record PrintContext(Workbook Book, SheetFonts Fonts, SheetColors Colors, DateTime Time, string? FilePath);
+internal sealed record PrintContext(Workbook Book, SheetFonts Fonts, SheetColors Colors, DateTime Time, string? FilePath)
+{
+    private PrintCache? cache;
+
+    /// <summary>Made when a page first draws something it keeps, so that laying pages out makes none.</summary>
+    public PrintCache Cache => LazyInitializer.EnsureInitialized(ref cache);
+
+    /// <summary>The pages of the whole print, chart sheets' included; set once all are laid out.</summary>
+    public int TotalPages { get; set; }
+}
 
 /// <summary>Groups what a page draws into tags, for a tagged PDF; the renderer calls it around each piece.</summary>
 internal interface IPageTagger
@@ -57,6 +63,7 @@ internal sealed partial class SheetPageRenderer
     private readonly SheetPage page;
     private readonly Canvas canvas;
     private readonly IPageTagger? tagger;
+    private readonly Action<SheetDrawing, Egap.Documents.ConversionWarningKind, string>? report;
     private readonly Worksheet sheet;
     private readonly Workbook book;
     private readonly SheetGrid grid;
@@ -66,6 +73,7 @@ internal sealed partial class SheetPageRenderer
     private readonly List<Segment> rows = [];
     private readonly List<Segment> columns = [];
     private readonly List<RangeAddress> merges = [];
+    private readonly HashSet<RangeAddress>? pageMerges;
     private ConditionalDrawing? conditional;
     private PivotFormats? pivotFormats;
     private bool pivotsRead;
@@ -73,8 +81,9 @@ internal sealed partial class SheetPageRenderer
     private readonly GlyphBuffer glyphs = new();
     private readonly Dictionary<(IReadOnlyList<FontFamily>?, float?, FontStyle?), double> hashWidths = [];
 
-    public SheetPageRenderer(SheetPage page, Canvas canvas, IPageTagger? tagger)
+    public SheetPageRenderer(SheetPage page, Canvas canvas, IPageTagger? tagger, Action<SheetDrawing, Egap.Documents.ConversionWarningKind, string>? report = null)
     {
+        this.report = report;
         this.page = page;
         this.canvas = canvas;
         this.tagger = tagger;
@@ -111,14 +120,20 @@ internal sealed partial class SheetPageRenderer
 
         ContentWidth = x;
         ContentHeight = y;
-        foreach (RangeAddress merged in sheet.MergedCells)
+        HashSet<RangeAddress> onPage = [];
+        foreach (Segment row in rows)
         {
-            if (rows.Any(r => merged.Last.Row >= r.First && merged.First.Row <= r.Last)
-                && columns.Any(c => merged.Last.Column >= c.First && merged.First.Column <= c.Last))
+            foreach (Segment column in columns)
             {
-                merges.Add(merged);
+                if (row.Last >= row.First && column.Last >= column.First)
+                {
+                    sheet.MergedCells.Collect(new RangeAddress(row.First, column.First, row.Last, column.Last), onPage);
+                }
             }
         }
+
+        merges.AddRange(onPage);
+        pageMerges = onPage;
 
         static double Add(List<Segment> list, int first, int last, double start, Func<int, int, double> size)
         {
@@ -216,6 +231,12 @@ internal sealed partial class SheetPageRenderer
     /// <summary>The merged range holding the cell, among those on the page, or null.</summary>
     private RangeAddress? MergeAt(int row, int column)
     {
+        // A page with many goes through the sheet's index.
+        if (merges.Count > MergedCellCollection.Unindexed)
+        {
+            return sheet.MergedCells.Find(new CellAddress(row, column)) is { } found && pageMerges!.Contains(found) ? found : null;
+        }
+
         foreach (RangeAddress merged in merges)
         {
             if (merged.Contains(new CellAddress(row, column)))
@@ -492,89 +513,6 @@ internal sealed partial class SheetPageRenderer
         });
     }
 
-    private void DrawPictures()
-    {
-        foreach (SheetDrawing drawing in sheet.Drawings)
-        {
-            Chart? chart = drawing.Chart;
-            byte[]? data = drawing.Kind == SheetDrawingKind.Picture ? drawing.ImageData : null;
-            Slicer? slicer = drawing.Kind == SheetDrawingKind.Slicer ? drawing.Slicer : null;
-            if (data is null && chart is null && slicer is null)
-            {
-                continue;
-            }
-
-            (double x, double y, double width, double height) = grid.Bounds(drawing);
-            if (width <= 0 || height <= 0)
-            {
-                continue;
-            }
-
-            EncodedImage? image = null;
-            foreach (Segment row in rows)
-            {
-                foreach (Segment column in columns)
-                {
-                    double left = column.Start - column.Skip + x - grid.Columns(0, column.First - 1);
-                    double top = row.Start + y - grid.Rows(0, row.First - 1);
-                    if (left >= column.Start + column.Size || left + width <= column.Start || top >= row.Start + row.Size || top + height <= row.Start)
-                    {
-                        continue;
-                    }
-
-                    if (slicer is not null)
-                    {
-                        canvas.Save();
-                        canvas.ClipRect(Rect(column.Start, row.Start, column.Size, row.Size));
-                        Begin(t => t.BeginFigure(page, drawing));
-                        DrawSlicer(slicer, left, top, width, height);
-                        End();
-                        canvas.Restore();
-                        continue;
-                    }
-
-                    if (chart is not null)
-                    {
-                        canvas.Save();
-                        canvas.ClipRect(Rect(column.Start, row.Start, column.Size, row.Size));
-                        Begin(t => t.BeginFigure(page, drawing));
-                        ChartPrinting.Draw(chart, book, canvas, Rect(left, top, width, height), colors, fonts);
-                        End();
-                        canvas.Restore();
-                        continue;
-                    }
-
-                    try
-                    {
-                        image ??= EncodedImage.Load(data!);
-                    }
-                    catch (Exception e) when (e is Egami.EgamiException or InvalidDataException or NotSupportedException or ArgumentException)
-                    {
-                        // An image Egami cannot read (an EMF, say) is left out.
-                        break;
-                    }
-
-                    canvas.Save();
-                    canvas.ClipRect(Rect(column.Start, row.Start, column.Size, row.Size));
-                    Begin(t => t.BeginFigure(page, drawing));
-                    try
-                    {
-                        canvas.DrawImage(image, Rect(left, top, width, height));
-                    }
-                    catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
-                    {
-                        // Loading reads only the header: a picture whose pixels cannot be decoded is left out too.
-                    }
-                    finally
-                    {
-                        End();
-                        canvas.Restore();
-                    }
-                }
-            }
-        }
-    }
-
     private void DrawHeadings()
     {
         Stroke stroke = new(0.5f);
@@ -586,7 +524,8 @@ internal sealed partial class SheetPageRenderer
         canvas.StrokeRect(new RectF(0, 0, headingWidth, headingHeight), stroke, line);
         foreach (Segment column in columns)
         {
-            double x = column.Start;
+            // A later part of a wide column starts left of the page's part; its heading shows where the column does.
+            double x = column.Start - column.Skip;
             for (int c = column.First; c <= column.Last; c++)
             {
                 double width = grid.Column(c);
@@ -595,10 +534,17 @@ internal sealed partial class SheetPageRenderer
                     continue;
                 }
 
-                RectF rect = Rect(x, 0, width, headingHeight);
+                double left = Math.Max(x, column.Start);
+                double right = Math.Min(x + width, column.Start + column.Size);
+                x += width;
+                if (right <= left)
+                {
+                    continue;
+                }
+
+                RectF rect = Rect(left, 0, right - left, headingHeight);
                 canvas.StrokeRect(rect, stroke, line);
                 Centered(CellAddress.ColumnName(c), rect, style);
-                x += width;
             }
         }
 

@@ -28,6 +28,7 @@ internal sealed partial class OdpWriter
         List<XElement> result = [];
         int[] counts = new int[9];
         string?[] schemes = new string?[9];
+        int[] starts = new int[9];
         foreach (XElement p in frame.Paragraphs)
         {
             XElement? pPr = p.Element(A + "pPr");
@@ -37,6 +38,7 @@ internal sealed partial class OdpWriter
             RunLook? first = null;
             XElement paragraph = new(TextNs + "p");
             bool hasText = Inline(p, chain, frame, sheet, paragraph, ref first);
+            KeepLastSpace(paragraph);
             RunLook lead = first ?? mark;
             paragraph.Add(new XAttribute(TextNs + "style-name", sheet.Styles.Style("paragraph",
                 ParagraphProperties(chain, lead, level), TextProperties(mark, frame.Theme))));
@@ -81,8 +83,10 @@ internal sealed partial class OdpWriter
             {
                 string scheme = (string?)kind.Attribute("type") ?? "arabicPeriod";
                 int start = (int)Math.Clamp(PptxNames.Long(kind, "startAt") ?? 1, 0, 32767);
-                counts[level] = schemes[level] == scheme ? counts[level] + 1 : start;
+                // A new scheme or a new start begins the numbers again, as when the slide is drawn.
+                counts[level] = schemes[level] == scheme && starts[level] == start ? counts[level] + 1 : start;
                 schemes[level] = scheme;
+                starts[level] = start;
                 number = counts[level];
             }
             else
@@ -187,16 +191,29 @@ internal sealed partial class OdpWriter
         return span;
     }
 
-    /// <summary>A run inside text:a when it links to a web address.</summary>
+    /// <summary>A run inside text:a when it links to an address or a slide.</summary>
     private XElement Linked(XElement span, XElement? link, Sheet sheet)
     {
-        if ((string?)link?.Attribute(R + "id") is not { Length: > 0 } id
-            || deck.Package.Relationship(sheet.Page.PartName, id) is not { External: true } relationship)
-        {
-            return span;
-        }
+        return LinkTarget(sheet.Page.PartName, link) is { } href
+            ? new XElement(TextNs + "a", new XAttribute(XLinkNs + "type", "simple"), new XAttribute(XLinkNs + "href", href), span)
+            : span;
+    }
 
-        return new XElement(TextNs + "a", new XAttribute(XLinkNs + "type", "simple"), new XAttribute(XLinkNs + "href", relationship.Target), span);
+    /// <summary>A space a paragraph ends with as text:s: written as a character, it would be dropped (ODF 1.3 Part 3, 6.1.2).</summary>
+    private static void KeepLastSpace(XElement paragraph)
+    {
+        if (paragraph.DescendantNodes().LastOrDefault() is XText { Value: [.., ' '] } text)
+        {
+            text.AddAfterSelf(new XElement(TextNs + "s"));
+            if (text.Value.Length == 1)
+            {
+                text.Remove();
+            }
+            else
+            {
+                text.Value = text.Value[..^1];
+            }
+        }
     }
 
     /// <summary>Text as ODF characters: runs of spaces as text:s, tabs as text:tab and line breaks as text:line-break.</summary>
@@ -487,9 +504,15 @@ internal sealed partial class OdpWriter
     private XElement ListLevel(XElement kind, XElement?[] chain, RunLook lead, TextFrame frame, Sheet sheet, int level, int number)
     {
         double marL = Number(chain, "marL") ?? 0, indent = Number(chain, "indent") ?? 0;
+        // The label placed by the paragraph's own margin and indent (ODF 1.3 Part 3, 19.906): a reader that adds a list's
+        // space before the label to the paragraph's margin would indent twice.
         XElement levelProperties = new(StyleNs + "list-level-properties",
-            new XAttribute(TextNs + "space-before", In(Math.Max(0, marL + indent))),
-            new XAttribute(TextNs + "min-label-width", In(Math.Max(0, -indent))));
+            new XAttribute(TextNs + "list-level-position-and-space-mode", "label-alignment"),
+            new XElement(StyleNs + "list-level-label-alignment",
+                new XAttribute(TextNs + "label-followed-by", "listtab"),
+                new XAttribute(TextNs + "list-tab-stop-position", In(Math.Max(0, marL))),
+                new XAttribute(FoNs + "text-indent", In(indent)),
+                new XAttribute(FoNs + "margin-left", In(Math.Max(0, marL)))));
         bool character = kind.Name.LocalName == "buChar";
         RunLook bullet = Bullets.Look(chain, lead, frame, 1, character);
         double relative = lead.Size > 0 ? bullet.Size / lead.Size : 1;
@@ -522,7 +545,7 @@ internal sealed partial class OdpWriter
                 }
 
             case "buBlip" when kind.Element(A + "blip") is { } blip && (string?)blip.Attribute(R + "embed") is { } id
-                && Media(deck.Package.Target(sheet.Page.PartName, id)) is { } href:
+                && Media(deck.Package.Target(BulletOwner(kind, sheet.Page), id)) is { } href:
                 {
                     double size = bullet.Size;
                     levelProperties.Add(new XAttribute(FoNs + "width", Pt(size)), new XAttribute(FoNs + "height", Pt(size)));
@@ -554,6 +577,28 @@ internal sealed partial class OdpWriter
                         levelProperties, text);
                 }
         }
+    }
+
+    /// <summary>The part a bullet's relationship id belongs to: the page, layout or master its element stands in.</summary>
+    private string BulletOwner(XElement kind, SlideBase page)
+    {
+        SlideBase? layout = page switch { Slide slide => slide.Layout, SlideLayout own => own, _ => null };
+        SlideBase? master = page switch
+        {
+            Slide slide => slide.Layout?.Master,
+            SlideLayout own => own.Master,
+            NotesSlide notes => notes.Master,
+            _ => page,
+        };
+        foreach (SlideBase? owner in (ReadOnlySpan<SlideBase?>)[page, layout, master])
+        {
+            if (owner is not null && kind.Document == owner.Xml.Root.Document)
+            {
+                return owner.PartName;
+            }
+        }
+
+        return kind.Document == deck.Main.Root.Document ? deck.Main.Part.Name : page.PartName;
     }
 
     /// <summary>A DrawingML numbering scheme (<c>arabicPeriod</c>, <c>romanUcParenR</c> and the rest) as ODF's number format, prefix and suffix.</summary>

@@ -24,6 +24,12 @@ internal sealed class SlicerModel
     /// <summary>The extension of a worksheet part that lists its slicers.</summary>
     public const string SheetExtension = "{A8765BA9-456A-4dab-B4F3-ACF838C121DE}";
 
+    /// <summary>The extension of a worksheet part that lists the slicers of its tables.</summary>
+    private const string TableSheetExtension = "{3A4CF648-6AED-40f4-86FF-DC5316D8AED3}";
+
+    /// <summary>The extension of a workbook part that lists the slicer caches of tables.</summary>
+    private const string TableWorkbookExtension = "{46BE6895-7355-4a93-B00E-2C351335B9C9}";
+
     /// <summary>The extension of a pivot cache definition that gives the id slicer caches know it by.</summary>
     public const string PivotCacheExtension = "{725AE2AE-9491-48be-B2B4-4EB974FC3084}";
 
@@ -84,7 +90,7 @@ internal sealed class SlicerModel
                 }
 
                 SheetSlicers list = model.For(sheet);
-                list.Part ??= (part, relationship.Id, root);
+                SlicerPart read = new(part, relationship.Id, root);
                 foreach (XElement element in root.Elements(X14 + "slicer"))
                 {
                     string name = (string?)element.Attribute("name") ?? "";
@@ -95,11 +101,16 @@ internal sealed class SlicerModel
 
                     Slicer slicer = new(cache, sheet, name, XlsxNames.Decode((string?)element.Attribute("caption") ?? name), element)
                     {
+                        Part = read,
                         Drawing = sheet.Drawings.FirstOrDefault(d => d.Kind == SheetDrawingKind.Slicer && string.Equals(d.SlicerName, name, StringComparison.Ordinal))
                             ?? groups.GetValueOrDefault(name),
                     };
                     list.Slicers.Add(slicer);
                     cache.Slicers.Add(slicer);
+                    if (list.Parts.Count == 0 || list.Parts[^1] != read)
+                    {
+                        list.Parts.Add(read);
+                    }
                 }
             }
         }
@@ -275,8 +286,8 @@ internal sealed class SlicerModel
     private static bool Unused(SlicerCache cache) => cache.Slicers.Count > 0 && !cache.Slicers.Any(Shown);
 
     /// <summary>
-    /// Writes a sheet's slicers part when it changed and gives the sheet's extension list with the part in its slicer list;
-    /// null when the sheet's own extension list stays.
+    /// Writes a sheet's slicers parts that changed, each with its own slicers, a new slicer with those of pivot tables, and
+    /// gives the sheet's extension list with its slicer lists; null when the sheet's own extension list stays.
     /// </summary>
     public XElement? WriteSheet(Worksheet sheet, string sheetPart, List<OpcRelationship> relationships, Func<string> nextId, Func<string, string, string> freeName, Action<string, string, byte[], List<OpcRelationship>> add)
     {
@@ -286,31 +297,64 @@ internal sealed class SlicerModel
         }
 
         SheetSlicers list = sheets[sheet];
-        List<Slicer> shown = [.. list.Slicers.Where(Shown)];
+        List<Slicer> made = [.. list.Slicers.Where(s => s.Part is null && Shown(s))];
         XElement? oldList = sheet.Source?.Kept.Select(k => k.Element).FirstOrDefault(e => e.Name == XlsxNames.Main + "extLst");
         XElement extensions = oldList is null ? new XElement(XlsxNames.Main + "extLst") : new XElement(oldList);
-        XElement? extension = extensions.Elements(XlsxNames.Main + "ext").FirstOrDefault(e => (string?)e.Attribute("uri") == SheetExtension);
-        string? id = list.Part?.RelationshipId;
-        if (shown.Count == 0)
+        HashSet<string> tableParts = [.. ListedIds(extensions, TableSheetExtension, "slicer")];
+        SlicerPart? target = list.Parts.FirstOrDefault(p => !tableParts.Contains(p.RelationshipId));
+        ILookup<SlicerPart?, Slicer> read = list.Slicers.ToLookup(s => s.Part);
+        foreach (SlicerPart part in list.Parts)
         {
-            extension?.Remove();
-            relationships.RemoveAll(r => r.Id == id);
-            return extensions.HasElements ? extensions : new XElement(XlsxNames.Main + "extLst");
+            List<Slicer> added = part == target ? made : [];
+            if (added.Count == 0 && read[part].All(s => !s.Changed && Shown(s)))
+            {
+                continue;
+            }
+
+            // Each slicer keeps its place; one Egap does not know stays as it is.
+            Dictionary<XElement, Slicer> known = read[part].ToDictionary(s => s.Source!);
+            XElement root = new(part.Root.Name, part.Root.Attributes());
+            foreach (XElement element in part.Root.Elements())
+            {
+                if (!known.TryGetValue(element, out Slicer? slicer))
+                {
+                    root.Add(new XElement(element));
+                }
+                else if (Shown(slicer))
+                {
+                    root.Add(SlicerXml(slicer));
+                }
+            }
+
+            root.Add(added.Select(SlicerXml));
+            if (!root.HasElements)
+            {
+                relationships.RemoveAll(r => r.Id == part.RelationshipId);
+                Unlist(extensions, "slicer", part.RelationshipId, SheetExtension, TableSheetExtension);
+                continue;
+            }
+
+            add(part.Part.Name, SlicerType, OpcPackageWriter.Serialize(new XDocument(root)), [.. part.Part.Relationships]);
         }
 
-        string partName = list.Part?.Part.Name ?? freeName("/xl/slicers/slicer", "xml");
-        XElement root = list.Part?.Root is { } oldRoot ? new XElement(oldRoot.Name, oldRoot.Attributes()) : NewRoot("slicers");
-        foreach (Slicer slicer in shown)
+        if (target is null && made.Count > 0)
         {
-            root.Add(SlicerXml(slicer));
-        }
-
-        add(partName, SlicerType, OpcPackageWriter.Serialize(new XDocument(root)), list.Part is { } kept ? [.. kept.Part.Relationships] : []);
-        if (id is null || !relationships.Any(r => r.Id == id))
-        {
-            id = nextId();
+            string partName = freeName("/xl/slicers/slicer", "xml");
+            XElement root = NewRoot("slicers");
+            root.Add(made.Select(SlicerXml));
+            add(partName, SlicerType, OpcPackageWriter.Serialize(new XDocument(root)), []);
+            string id = nextId();
             relationships.Add(new OpcRelationship(id, SlicerRelationship, Xlsx.SheetObjectWriter.Relative(sheetPart, partName), false, partName));
+            ListSheetPart(extensions, id);
         }
+
+        return extensions;
+    }
+
+    /// <summary>Adds a slicers part to the sheet's list of the slicers of pivot tables.</summary>
+    private static void ListSheetPart(XElement extensions, string id)
+    {
+        XElement? extension = extensions.Elements(XlsxNames.Main + "ext").FirstOrDefault(e => (string?)e.Attribute("uri") == SheetExtension);
 
         if (extension is null)
         {
@@ -324,12 +368,25 @@ internal sealed class SlicerModel
             extension.Add(slicerList);
         }
 
-        if (!slicerList.Elements(X14 + "slicer").Any(e => (string?)e.Attribute(XlsxNames.R + "id") == id))
-        {
-            slicerList.Add(new XElement(X14 + "slicer", new XAttribute(XNamespace.Xmlns + "r", XlsxNames.RUri), new XAttribute(XlsxNames.R + "id", id)));
-        }
+        slicerList.Add(new XElement(X14 + "slicer", new XAttribute(XNamespace.Xmlns + "r", XlsxNames.RUri), new XAttribute(XlsxNames.R + "id", id)));
+    }
 
-        return extensions;
+    /// <summary>The relationship ids that the extensions of one kind list.</summary>
+    private static IEnumerable<string> ListedIds(XElement extensions, string uri, string item) => extensions.Elements()
+        .Where(e => (string?)e.Attribute("uri") == uri).Descendants(X14 + item).Select(e => (string?)e.Attribute(XlsxNames.R + "id")).OfType<string>();
+
+    /// <summary>Takes a relationship id out of the lists of the extensions of the kinds named, and an extension left empty with it.</summary>
+    private static void Unlist(XElement extensions, string item, string id, params string[] uris)
+    {
+        foreach (XElement extension in extensions.Elements().Where(e => uris.Contains((string?)e.Attribute("uri"))).ToList())
+        {
+            List<XElement> listed = [.. extension.Descendants(X14 + item).Where(e => (string?)e.Attribute(XlsxNames.R + "id") == id)];
+            listed.ForEach(e => e.Remove());
+            if (listed.Count > 0 && !extension.Descendants(X14 + item).Any())
+            {
+                extension.Remove();
+            }
+        }
     }
 
     private static XElement SlicerXml(Slicer slicer)
@@ -369,6 +426,19 @@ internal sealed class SlicerModel
 
         XNamespace ns = workbook.Name.Namespace;
         XElement extensions = workbook.Element(ns + "extLst") ?? new XElement(ns + "extLst");
+
+        // A cache with no slicer left goes, with its defined name, from the list of pivot tables' caches or of tables'.
+        foreach (SlicerCache cache in Caches.Where(Unused))
+        {
+            if (cache.RelationshipId is { } gone)
+            {
+                Unlist(extensions, "slicerCache", gone, WorkbookExtension, TableWorkbookExtension);
+            }
+
+            relationships.RemoveAll(r => r.Id == cache.RelationshipId);
+            workbook.Element(ns + "definedNames")?.Elements(ns + "definedName").Where(e => (string?)e.Attribute("name") == cache.Name).Remove();
+        }
+
         XElement? extension = extensions.Elements(ns + "ext").FirstOrDefault(e => (string?)e.Attribute("uri") == WorkbookExtension);
         if (extension is null)
         {
@@ -384,16 +454,7 @@ internal sealed class SlicerModel
 
         foreach (SlicerCache cache in Caches)
         {
-            if (Unused(cache))
-            {
-                // A cache with no slicer left goes, with its defined name.
-                list.Elements(X14 + "slicerCache").Where(e => (string?)e.Attribute(XlsxNames.R + "id") == cache.RelationshipId).Remove();
-                relationships.RemoveAll(r => r.Id == cache.RelationshipId);
-                workbook.Element(ns + "definedNames")?.Elements(ns + "definedName").Where(e => (string?)e.Attribute("name") == cache.Name).Remove();
-                continue;
-            }
-
-            if (!cache.Made && !cache.Changed)
+            if (Unused(cache) || (!cache.Made && !cache.Changed))
             {
                 continue;
             }
@@ -428,8 +489,12 @@ internal sealed class SlicerModel
     {
         public List<Slicer> Slicers { get; } = [];
 
-        public (OpcPart Part, string RelationshipId, XElement Root)? Part { get; set; }
+        /// <summary>The parts that hold the slicers read, in the order of the sheet's relationships to them.</summary>
+        public List<SlicerPart> Parts { get; } = [];
     }
+
+    /// <summary>A slicers part of the file: its relationship from the sheet and its XML.</summary>
+    internal sealed record SlicerPart(OpcPart Part, string RelationshipId, XElement Root);
 }
 
 /// <summary>
@@ -591,12 +656,8 @@ internal sealed class SlicerCache
         }
 
         List<SlicerItem> items = Items();
-        HashSet<int> chosen;
-        if (labels is null)
-        {
-            chosen = [.. items.Select(i => i.Shared)];
-        }
-        else
+        HashSet<int>? chosen = null;
+        if (labels is not null)
         {
             chosen = [];
             foreach (string label in labels)
@@ -616,7 +677,8 @@ internal sealed class SlicerCache
             }
         }
 
-        Apply(Tables, chosen);
+        // With every item selected nothing is hidden, not even an item the source no longer has.
+        Apply(Tables, chosen?.Count == items.Count ? null : chosen);
         Changed = true;
     }
 
@@ -643,14 +705,17 @@ internal sealed class SlicerCache
             throw new InvalidOperationException(problem);
         }
 
-        HashSet<int> chosen = [.. Items().Where(i => i.Selected).Select(i => i.Shared)];
-        Apply([table], chosen);
+        List<SlicerItem> items = Items();
+        Apply([table], items.TrueForAll(i => i.Selected) ? null : [.. items.Where(i => i.Selected).Select(i => i.Shared)]);
         Tables.Add(table);
         Changed = true;
     }
 
-    /// <summary>Hides the items not chosen in the tables' field and refreshes the cache; the tables stay as they were when it fails.</summary>
-    private void Apply(IReadOnlyList<PivotTable> tables, HashSet<int> chosen)
+    /// <summary>
+    /// Hides the items not chosen, or none for null, in the tables' field and refreshes the cache; the tables stay as they were
+    /// when it fails.
+    /// </summary>
+    private void Apply(IReadOnlyList<PivotTable> tables, HashSet<int>? chosen)
     {
         int field = Field;
         if (field < 0 || tables.Any(t => field >= t.Definition.Fields.Count))
@@ -664,10 +729,19 @@ internal sealed class SlicerCache
             foreach (PivotTable table in tables)
             {
                 EnsureItems(table, field);
+
+                // A table that does not use the field has no items to hide until it has the cache's.
+                if (!table.Definition.Fields[field].DataItems.Any())
+                {
+                    List<PivotValue> values = PivotCache!.Fields[field].Items;
+                    PivotLayout.UpdateItems(table.Definition, field,
+                        new PivotFieldData(true, values, [.. new bool[values.Count]], [], [.. Enumerable.Range(0, values.Count)]), book.Culture.CompareInfo);
+                }
+
                 PivotFieldDefinition pivotField = table.Definition.Fields[field];
                 foreach (PivotItemDefinition item in pivotField.DataItems)
                 {
-                    item.Element.SetAttributeValue("h", item.Shared >= 0 && !chosen.Contains(item.Shared) ? "1" : null);
+                    item.Element.SetAttributeValue("h", item.Shared >= 0 && chosen is not null && !chosen.Contains(item.Shared) ? "1" : null);
                 }
 
                 // A page field the slicer filters shows several items.

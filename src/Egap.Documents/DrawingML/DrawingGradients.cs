@@ -193,6 +193,9 @@ internal static class DrawingGradients
     private static bool Tiled(XElement fill) =>
         fill.Element(A + "tileRect") is { } tile && tile.Attributes().Any(a => a.Name.LocalName is "l" or "t" or "r" or "b" && Fraction(tile, a.Name.LocalName) != 0);
 
+    /// <summary>About the most bands all the tiles of one tiled path gradient are filled with.</summary>
+    private const int MostTileBands = 32_768;
+
     /// <summary>
     /// A circle or rectangle path gradient tiled over the box, as PowerPoint draws one with a tile rectangle (measured): a
     /// rectangle's tiles repeat the tile, mirrored one to the next; a circle's are circles reaching the tile's farthest corner
@@ -256,6 +259,10 @@ internal static class DrawingGradients
             int c0 = (int)MathF.Floor((box.Left - tile.Left) / tile.Width), c1 = (int)MathF.Ceiling((box.Right - tile.Left) / tile.Width);
             int r0 = (int)MathF.Floor((box.Top - tile.Top) / tile.Height), r1 = (int)MathF.Ceiling((box.Bottom - tile.Top) / tile.Height);
             float scale = DrawingEffects.DeviceScale(canvas);
+
+            // However small the tiles, all of them together take a bounded number of bands.
+            int tiles = Math.Max(1, Math.Clamp(r1 - r0, 1, 64) * Math.Clamp(c1 - c0, 1, 64));
+            int mostBands = Math.Clamp(MostTileBands / tiles, 1, 256);
             for (int row = r0; row < r1 && row - r0 < 64; row++)
             {
                 for (int column = c0; column < c1 && column - c0 < 64; column++)
@@ -274,7 +281,7 @@ internal static class DrawingGradients
                     }
 
                     float reach = Math.Max(Math.Max(focus.Left - cell.Left, cell.Right - focus.Right), Math.Max(focus.Top - cell.Top, cell.Bottom - focus.Bottom));
-                    int bands = Math.Clamp((int)MathF.Ceiling(reach * scale / 1.5f), 1, 256);
+                    int bands = Math.Clamp((int)MathF.Ceiling(reach * scale / 1.5f), 1, mostBands);
                     for (int k = bands; k >= 0; k--)
                     {
                         float f = (float)k / bands;
@@ -283,7 +290,13 @@ internal static class DrawingGradients
                             focus.Top + ((cell.Top - focus.Top) * f),
                             focus.Right + ((cell.Right - focus.Right) * f),
                             focus.Bottom + ((cell.Bottom - focus.Bottom) * f));
-                        canvas.FillRect(band, new SolidPaint(At(stops, k == 0 ? 0 : f - (0.5f / bands))));
+
+                        // A focus outside the tile puts bands past its edges, where only other tiles draw.
+                        band = RectF.FromEdges(Math.Max(band.Left, cell.Left), Math.Max(band.Top, cell.Top), Math.Min(band.Right, cell.Right), Math.Min(band.Bottom, cell.Bottom));
+                        if (band.Width > 0 && band.Height > 0)
+                        {
+                            canvas.FillRect(band, new SolidPaint(At(stops, k == 0 ? 0 : f - (0.5f / bands))));
+                        }
                     }
                 }
             }

@@ -24,4 +24,8 @@
     <None Include="Oracle/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="../files/fonts/NotoSansThai-Regular.ttf" LinkBase="files/fonts" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

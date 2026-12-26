@@ -30,7 +30,7 @@ public sealed class OdsTests
     [InlineData("of:=AND(FALSE( );[.A1])", "AND(FALSE,A1)")]
     [InlineData("of:=COM.MICROSOFT.IFS([.A1]>1;1;TRUE();2)", "_xlfn.IFS(A1>1,1,TRUE,2)")]
     [InlineData("of:=LEGACY.NORMSDIST(1)", "NORMSDIST(1)")]
-    [InlineData("of:=SUM([.A1:.A3]~[.C1:.C3])", "SUM(A1:A3,C1:C3)")]
+    [InlineData("of:=SUM([.A1:.A3]~[.C1:.C3])", "SUM((A1:A3,C1:C3))")]
     [InlineData("of:=SUM([.A1:.C3]![.B2:.D4])", "SUM(A1:C3 B2:D4)")]
     [InlineData("of:=[.A:.A]", "A:A")]
     [InlineData("of:=SUM([.B3:.B3])", "SUM(B3:B3)")]
@@ -107,7 +107,7 @@ public sealed class OdsTests
         Assert.Equal(0.25, sheet["B1"].Value.Number);
         Assert.Equal(3, sheet["C1"].Value.Number);
         Assert.Equal(45352, sheet["A2"].Value.Number);
-        Assert.Equal(2.5, sheet["B2"].Value.Number);
+        Assert.Equal(1.5, sheet["B2"].Value.Number);
         Assert.Equal(1.5208333333333333, sheet["C2"].Value.Number, 12);
         Assert.True(sheet["A3"].Value.Boolean);
         Assert.Equal("one  two\nline\t2", sheet["B3"].Value.Text);

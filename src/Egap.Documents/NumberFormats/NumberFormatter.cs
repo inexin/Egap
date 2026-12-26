@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Egap.Documents.NumberFormats;
@@ -9,6 +10,34 @@ internal static class NumberFormatter
     /// <summary>The last day a date can show, 9999-12-31, in the 1900 and the 1904 date systems.</summary>
     private const long LastDay1900 = 2958465;
     private const long LastDay1904 = LastDay1900 - 1462;
+
+    private static readonly ConditionalWeakTable<DateTimeFormatInfo, DateTimeFormatInfo> GregorianNames = [];
+
+    /// <summary>
+    /// The month and day names of <paramref name="culture"/> in the Gregorian calendar, the one the dates are in, as Excel shows
+    /// them; the invariant culture's where the culture has none.
+    /// </summary>
+    private static DateTimeFormatInfo NamesOf(CultureInfo culture)
+    {
+        DateTimeFormatInfo names = culture.DateTimeFormat;
+        return names.Calendar is GregorianCalendar ? names : GregorianNamesOf(culture);
+    }
+
+    // On its own, so that the closure is only made for the cultures that need it.
+    private static DateTimeFormatInfo GregorianNamesOf(CultureInfo culture) =>
+        GregorianNames.GetValue(culture.DateTimeFormat, own =>
+        {
+            GregorianCalendar? gregorian = culture.OptionalCalendars.OfType<GregorianCalendar>()
+                .OrderBy(c => c.CalendarType == GregorianCalendarTypes.Localized ? 0 : 1).FirstOrDefault();
+            if (gregorian is null)
+            {
+                return CultureInfo.InvariantCulture.DateTimeFormat;
+            }
+
+            DateTimeFormatInfo copy = (DateTimeFormatInfo)own.Clone();
+            copy.Calendar = gregorian;
+            return copy;
+        });
 
     public static string Format(FormatSection section, double number, CultureInfo culture, bool date1904)
     {
@@ -701,7 +730,7 @@ internal static class NumberFormatter
         int minute = (int)(secondOfDay / 60 % 60);
         int second = (int)(secondOfDay % 60);
         (int year, int month, int day, int weekday) = Calendar(days, date1904);
-        DateTimeFormatInfo names = culture.DateTimeFormat;
+        DateTimeFormatInfo names = NamesOf(culture);
 
         StringBuilder output = new();
         foreach (FormatToken token in section.Tokens)

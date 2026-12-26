@@ -173,6 +173,21 @@ internal static class RtfMath
                         break;
                     }
 
+                    if ((word == "tab" ? '\t' : RtfReader.SpecialCharacter(word)) is char special)
+                    {
+                        // After a \u character it may be that character's fallback.
+                        if (current.Skip > 0)
+                        {
+                            current.Skip--;
+                        }
+                        else
+                        {
+                            AddText(current, special.ToString(), pending);
+                        }
+
+                        break;
+                    }
+
                     if (word.Length < 2 || word[0] != 'm')
                     {
                         // Character formatting round a run, or another destination: ignored, its text with it outside runs.
