@@ -92,7 +92,7 @@ internal static class Numbering
             }
 
             // A file can start at the largest number there is, which counting on must not pass.
-            int before = values[levelIndex] ?? (level.StartAt - 1);
+            int before = values[levelIndex] ?? (StartOf(list, levelIndex) - 1);
             values[levelIndex] = before == int.MaxValue ? before : before + 1;
             for (int deeper = levelIndex + 1; deeper < 9; deeper++)
             {
@@ -106,6 +106,9 @@ internal static class Numbering
             labels[paragraph] = new ListLabel(Text(list, level, values), list, levelIndex, level) { Value = values[levelIndex]!.Value };
         }
     }
+
+    /// <summary>Where a level of a list starts: the list's own override, also after a restart, or else the level's.</summary>
+    private static int StartOf(List list, int levelIndex) => list.Overrides[levelIndex].StartAt ?? list.GetLevel(levelIndex).StartAt;
 
     private static string Text(List list, ListLevel level, int?[] values)
     {
@@ -122,7 +125,7 @@ internal static class Numbering
             {
                 int index = template[i + 1] - '1';
                 ListLevel referenced = list.GetLevel(index);
-                int value = values[index] ?? referenced.StartAt;
+                int value = values[index] ?? StartOf(list, index);
                 text.Append(Format(value, level.IsLegal && index < level.Index ? NumberStyle.Decimal : referenced.NumberStyle));
                 i++;
             }

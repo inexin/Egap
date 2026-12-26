@@ -1686,7 +1686,9 @@ internal sealed partial class Paginator
                 }
 
                 List<PlacedLine> lines = Lines(content, Column.Width);
-                double one = content.Format.SpaceBefore + (lines.Count > 0 ? lines[0].Height : 0);
+                // With widow control two lines go together, and a paragraph of up to three is not split at all.
+                int least = !content.Format.WidowControl ? Math.Min(1, lines.Count) : lines.Count <= 3 ? lines.Count : 2;
+                double one = content.Format.SpaceBefore + Height(lines, 0, least);
                 first = first < 0 ? one : first;
                 // A break ends what is kept: what follows it is on another page or column anyway.
                 if (!head || !content.Format.KeepWithNext || content.Breaks.Count > 0)

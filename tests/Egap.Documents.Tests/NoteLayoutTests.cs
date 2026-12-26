@@ -52,6 +52,44 @@ public class NoteLayoutTests
         Assert.All(page.BodyLines, l => Assert.True(l.Bounds.Bottom <= page.Boxes.OfType<AreaBox>().Single(a => a.Area == PageArea.Notes).Bounds.Y + 0.01));
     }
 
+    [Theory]
+    [InlineData(7, 3)]
+    [InlineData(8, 5)]
+    [InlineData(8, 2)]
+    public void AKeptParagraphMovesWhenTooFewLinesOfTheNextOneFitAfterIt(int filled, int lines)
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        section.PageSetup.PageHeight = 144 + 121;
+        Paragraph Line(string text)
+        {
+            Paragraph paragraph = section.Body.AddParagraph(text);
+            paragraph.Format.SpaceAfter = 0;
+            paragraph.Format.LineSpacingRule = LineSpacingRule.Exactly;
+            paragraph.Format.LineSpacing = 12;
+            paragraph.Format.WidowControl = true;
+            return paragraph;
+        }
+
+        for (int i = 0; i < filled; i++)
+        {
+            Line("filler " + i);
+        }
+
+        Paragraph heading = Line("heading");
+        heading.Format.KeepWithNext = true;
+        Paragraph next = Line("line");
+        for (int j = 1; j < lines; j++)
+        {
+            next.AddBreak();
+            next.AddRun("line");
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Same(layout.Pages[1], layout.PageOf(heading));
+    }
+
     [Fact]
     public void EndnotesFollowTheText()
     {
