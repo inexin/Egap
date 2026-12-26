@@ -159,10 +159,7 @@ internal static class SignatureVerifier
         }
 
         report.Integrity = CheckSigner(signature, signer, digest, contentHash, certificate, report);
-        if (signer.TimestampToken is { } token)
-        {
-            report.Timestamp = CheckToken(token, signer.Signature, options, time, report, [.. certificates]);
-        }
+        CheckTimestamps(cms, signer, dss, options, time, report, [.. certificates]);
 
         report.Chain = CheckChain(certificate, certificates, options, time, null, report, "signer's");
         if (signature.Kind == PdfSignatureKind.Certification || signature.SubFilter == "ETSI.CAdES.detached")
@@ -176,7 +173,7 @@ internal static class SignatureVerifier
     /// <summary>The revocation verdict for the chain verified, or the chain the certificates at hand make, at the time a valid timestamp proves.</summary>
     private static PdfVerdict Revocation(PdfSignatureReport report, X509Certificate2 certificate, IEnumerable<X509Certificate2> certificates, CmsSignedData? cms, CmsSignerInfo? signer, RevocationCheck.Store dss, PdfVerifyOptions options, DateTimeOffset time)
     {
-        IReadOnlyList<X509Certificate2> chain = report.ChainCertificates.Count > 0 ? report.ChainCertificates : LongTermWriter.OrderedChain(certificate, [.. certificates, .. options.ExtraCertificates]);
+        IReadOnlyList<X509Certificate2> chain = report.ChainCertificates.Count > 0 ? report.ChainCertificates : LongTermWriter.OrderedChain(certificate, [.. certificates, .. options.ExtraCertificates, .. options.TrustAnchors]);
         DateTimeOffset proven = report.Timestamp == PdfVerdict.Valid && report.TimestampTime is { } stamped ? stamped : time;
         return RevocationCheck.Check(chain, cms, signer, dss, options, proven, report);
     }
@@ -238,8 +235,7 @@ internal static class SignatureVerifier
     /// <summary>The old raw RSA signature over the byte range's SHA-1 digest, with the certificates in /Cert.</summary>
     private static void VerifyRsaSha1(PdfSignature signature, PdfVerifyOptions options, DateTimeOffset time, PdfSignatureReport report, Func<HashAlgorithmName, byte[]?> rangeHash, RevocationCheck.Store dss)
     {
-        report.Warning("adbe.x509.rsa_sha1 is deprecated (ISO 32000-2) and rests on SHA-1.");
-        report.DigestAlgorithm = "SHA1";
+        report.Warning("adbe.x509.rsa_sha1 is deprecated (ISO 32000-2).");
         report.SignatureAlgorithm = "RSA";
         byte[] value = RsaSha1Signature.Read(signature.Contents);
         List<X509Certificate2> certificates = RsaSha1Signature.Certificates(signature.Dictionary);
@@ -252,14 +248,23 @@ internal static class SignatureVerifier
 
         X509Certificate2 certificate = certificates[0];
         report.SignerCertificate = certificate;
-        if (rangeHash(HashAlgorithmName.SHA1) is not { } hash)
+
+        // The name says SHA-1, but the signature itself says which digest it holds (ISO 32000-1, Table 257).
+        HashAlgorithmName algorithm = SignedDigest(certificate, value) ?? HashAlgorithmName.SHA1;
+        report.DigestAlgorithm = algorithm.Name;
+        if (CmsAlgorithms.IsWeak(algorithm))
+        {
+            report.Warning("The signature uses SHA-1, which is no longer safe against forgery.");
+        }
+
+        if (rangeHash(algorithm) is not { } hash)
         {
             report.Integrity = PdfVerdict.Invalid;
             report.Problem("The signed bytes cannot be read.");
             return;
         }
 
-        bool verified = CmsAlgorithms.VerifyHash(new CmsAlgorithm(CmsOids.Sha1WithRsa), HashAlgorithmName.SHA1, hash, value, certificate);
+        bool verified = CmsAlgorithms.VerifyHash(new CmsAlgorithm(CmsOids.RsaEncryption), algorithm, hash, value, certificate);
         report.Integrity = verified ? PdfVerdict.Valid : PdfVerdict.Invalid;
         if (!verified)
         {
@@ -268,6 +273,19 @@ internal static class SignatureVerifier
 
         report.Chain = CheckChain(certificate, certificates, options, time, null, report, "signer's");
         report.Revocation = Revocation(report, certificate, certificates, null, null, dss, options, time);
+    }
+
+    private static HashAlgorithmName? SignedDigest(X509Certificate2 certificate, byte[] signature)
+    {
+        try
+        {
+            using RSA? rsa = certificate.GetRSAPublicKey();
+            return rsa is null ? null : RsaPublicOperation.Pkcs1Digest(rsa, signature);
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
     }
 
     /// <summary>A document timestamp: an RFC 3161 token whose imprint is the digest of the byte range.</summary>
@@ -329,8 +347,54 @@ internal static class SignatureVerifier
         report.Revocation = Revocation(report, authority!, embedded, null, null, dss, options, time);
     }
 
+    /// <summary>
+    /// The signature timestamps, one or more: the report takes the best verdict among them, and of those the earliest time.
+    /// What is wrong with another one is a warning beside a valid one.
+    /// </summary>
+    private static void CheckTimestamps(CmsSignedData cms, CmsSignerInfo signer, RevocationCheck.Store dss, PdfVerifyOptions options, DateTimeOffset time, PdfSignatureReport report, X509Certificate2[] extra)
+    {
+        List<(PdfVerdict Verdict, PdfSignatureReport Report)> results = [];
+        foreach (ReadOnlyMemory<byte> token in signer.TimestampTokens)
+        {
+            PdfSignatureReport one = new(report.Signature);
+            results.Add((CheckToken(token, cms, signer, dss, options, time, one, extra), one));
+        }
+
+        if (results.Count == 0)
+        {
+            return;
+        }
+
+        (PdfVerdict verdict, PdfSignatureReport best) = results
+            .OrderBy(r => r.Verdict switch { PdfVerdict.Valid => 0, PdfVerdict.Indeterminate => 1, _ => 2 })
+            .ThenBy(r => r.Report.TimestampTime ?? DateTimeOffset.MaxValue)
+            .First();
+        report.Timestamp = verdict;
+        report.TimestampTime = best.TimestampTime;
+        report.TimestampCertificate = best.TimestampCertificate;
+        foreach ((_, PdfSignatureReport one) in results)
+        {
+            foreach (string problem in one.Problems)
+            {
+                if (verdict == PdfVerdict.Valid && one != best)
+                {
+                    report.Warning($"Another signature timestamp: {problem}");
+                }
+                else
+                {
+                    report.Problem(problem);
+                }
+            }
+
+            foreach (string warning in one.Warnings)
+            {
+                report.Warning(warning);
+            }
+        }
+    }
+
     /// <summary>A signature timestamp: valid, over the signature value, from an authority that chains to a trust anchor.</summary>
-    private static PdfVerdict CheckToken(ReadOnlyMemory<byte> encoded, ReadOnlySpan<byte> signatureValue, PdfVerifyOptions options, DateTimeOffset time, PdfSignatureReport report, X509Certificate2[] extra)
+    private static PdfVerdict CheckToken(ReadOnlyMemory<byte> encoded, CmsSignedData cms, CmsSignerInfo signer, RevocationCheck.Store dss, PdfVerifyOptions options, DateTimeOffset time, PdfSignatureReport report, X509Certificate2[] extra)
     {
         if (!Rfc3161TimestampToken.TryDecode(encoded, out Rfc3161TimestampToken? token, out _))
         {
@@ -343,7 +407,7 @@ internal static class SignatureVerifier
         bool verified;
         try
         {
-            verified = token.VerifySignatureForData(signatureValue, out authority, candidates);
+            verified = token.VerifySignatureForData(signer.Signature, out authority, candidates);
         }
         catch (CryptographicException)
         {
@@ -371,7 +435,13 @@ internal static class SignatureVerifier
             report.Problem(problem);
         }
 
-        return chain;
+        if (chain == PdfVerdict.Invalid)
+        {
+            return chain;
+        }
+
+        List<X509Certificate2> path = LongTermWriter.OrderedChain(authority!, [.. embedded, .. options.ExtraCertificates, .. options.TrustAnchors]);
+        return RevocationCheck.Check(path, cms, signer, dss, options, token.TokenInfo.Timestamp, report, authority: true) == PdfVerdict.Invalid ? PdfVerdict.Invalid : chain;
     }
 
     /// <summary>

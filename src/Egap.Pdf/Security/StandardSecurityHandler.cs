@@ -107,7 +107,8 @@ internal sealed class StandardSecurityHandler
         Dictionary<string, CryptMethod> filters = [];
         CryptMethod streams = CryptMethod.Rc4, strings = CryptMethod.Rc4;
         string? embeddedFiles = null;
-        int length = version == 1 ? 40 : (int)(encrypt.GetInt("Length") ?? 40);
+        // Version 4 has a 128-bit key (ISO 32000-2, 7.6.4); /Length is for versions 2 and 3.
+        int length = version == 1 ? 40 : (int)(encrypt.GetInt("Length") ?? (version == 4 ? 128 : 40));
         if (version >= 4)
         {
             if (encrypt.Get<PdfDictionary>("CF") is PdfDictionary cf)

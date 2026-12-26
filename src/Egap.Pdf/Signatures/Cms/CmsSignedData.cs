@@ -227,8 +227,15 @@ internal sealed class CmsSignerInfo
     /// <summary>The certificate hashes of the ESS signing-certificate-v2 attribute (RFC 5035), or of v1 (SHA-1), in order.</summary>
     public IReadOnlyList<(HashAlgorithmName Hash, byte[] CertificateHash)> SigningCertificateHashes => ReadSigningCertificates();
 
-    /// <summary>The RFC 3161 timestamp token of the signature (id-aa-signatureTimeStampToken): a ContentInfo, or null.</summary>
-    public ReadOnlyMemory<byte>? TimestampToken => Single(UnsignedAttributes, CmsOids.SignatureTimestampToken);
+    /// <summary>More timestamps than this are not read.</summary>
+    private const int MaxTimestampTokens = 16;
+
+    /// <summary>The first RFC 3161 timestamp token of the signature, or null.</summary>
+    public ReadOnlyMemory<byte>? TimestampToken => TimestampTokens is [ReadOnlyMemory<byte> first, ..] ? first : default(ReadOnlyMemory<byte>?);
+
+    /// <summary>The RFC 3161 timestamp tokens of the signature (id-aa-signatureTimeStampToken): every value of every such attribute, each a ContentInfo.</summary>
+    public IReadOnlyList<ReadOnlyMemory<byte>> TimestampTokens =>
+        [.. UnsignedAttributes.Where(a => a.Oid == CmsOids.SignatureTimestampToken).SelectMany(a => a.Values).Take(MaxTimestampTokens)];
 
     /// <summary>Whether the signer uses a weak digest (SHA-1), read with a warning (design Q4).</summary>
     public bool UsesWeakDigest => DigestHash is { } hash && CmsAlgorithms.IsWeak(hash)

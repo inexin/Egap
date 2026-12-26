@@ -62,6 +62,18 @@ internal sealed class DocBuilder
     /// <summary>Each section's end CP and its SEPX grpprl; none gives one section with no properties.</summary>
     public List<(int End, byte[] Sepx)> Sections { get; } = [];
 
+    /// <summary>A Word 97 FIB's nFib.</summary>
+    public ushort NFib { get; init; } = 0x00C1;
+
+    /// <summary>The FIB's lid.</summary>
+    public ushort Lid { get; init; }
+
+    /// <summary>Word 6 fonts' character sets (chs), by font index; a font without one has 0.</summary>
+    public Dictionary<int, byte> Charsets { get; } = [];
+
+    /// <summary>Streams added to the compound file.</summary>
+    public List<(string Name, byte[] Data)> Streams { get; } = [];
+
     /// <summary>The DOP's bytes; null leaves the document without one.</summary>
     public byte[]? Dop { get; set; }
 
@@ -302,6 +314,7 @@ internal sealed class DocBuilder
             }
         }
 
+        streams.AddRange(Streams);
         using MemoryStream output = new();
         CompoundFileWriter.Write(output, streams);
         return output.ToArray();
@@ -480,7 +493,7 @@ internal sealed class DocBuilder
             List<byte> std = [];
             std.AddRange(BitConverter.GetBytes((ushort)style.Sti));
             std.AddRange(BitConverter.GetBytes((ushort)(style.Kind | (style.Base << 4))));
-            int upxCount = style.Kind == 1 ? 2 : 1;
+            int upxCount = style.Kind switch { 1 => 2, 3 => 3, _ => 1 };
             std.AddRange(BitConverter.GetBytes((ushort)(upxCount | (style.Next << 4))));
             std.AddRange([0, 0]);
             if (!Word6)
@@ -502,7 +515,12 @@ internal sealed class DocBuilder
                 std.Add(0);
             }
 
-            if (style.Kind == 1)
+            if (style.Kind == 3)
+            {
+                Upx(std, style.Tapx);
+            }
+
+            if (style.Kind is 1 or 3)
             {
                 Upx(std, [.. BitConverter.GetBytes((ushort)Styles.IndexOf(style)), .. style.Papx]);
             }
@@ -534,7 +552,8 @@ internal sealed class DocBuilder
         {
             foreach (string font in Fonts)
             {
-                byte[] ffn = [0, 0x90, 0x01, 0, 0, .. Encoding.Latin1.GetBytes(font), 0];
+                byte charset = Charsets.GetValueOrDefault(Fonts.IndexOf(font));
+                byte[] ffn = [0, 0x90, 0x01, charset, 0, .. Encoding.Latin1.GetBytes(font), 0];
                 fonts.Add((byte)ffn.Length);
                 fonts.AddRange(ffn);
             }
@@ -561,7 +580,8 @@ internal sealed class DocBuilder
         int cbRgFcLcb = Pairs;
         byte[] fib = new byte[32 + 2 + (2 * csw) + 2 + (4 * cslw) + 2 + (8 * cbRgFcLcb) + 2];
         BinaryPrimitives.WriteUInt16LittleEndian(fib, 0xA5EC);
-        BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(2), 0x00C1);
+        BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(2), NFib);
+        BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(6), Lid);
         BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(0x0A), (ushort)(Flags | 0x0200));
         BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(0x0C), 0x00BF);
         int at = 32;
@@ -593,6 +613,7 @@ internal sealed class DocBuilder
         byte[] fib = new byte[0x1E2];
         BinaryPrimitives.WriteUInt16LittleEndian(fib, 0xA5DC);
         BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(2), 0x0065);
+        BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(6), Lid);
         BinaryPrimitives.WriteUInt16LittleEndian(fib.AsSpan(0x0A), Flags);
         BinaryPrimitives.WriteUInt32LittleEndian(fib.AsSpan(0x18), TextStart);
         BinaryPrimitives.WriteUInt32LittleEndian(fib.AsSpan(0x1C), (uint)(TextStart + stories.Sum(s => s.Length)));
@@ -624,4 +645,6 @@ internal sealed record DocStyleDef(string Name, int Sti = 0xFFE, int Kind = 1, i
     public byte[] Papx { get; init; } = [];
 
     public byte[] Chpx { get; init; } = [];
+
+    public byte[] Tapx { get; init; } = [];
 }

@@ -118,4 +118,84 @@ public sealed class SaveSafetyTests : IDisposable
 
         Assert.Equal([true, false], saved.Layers.Select(l => l.IsVisible));
     }
+
+    [Fact]
+    public void ASaveThatFailsLeavesTheFileThatWasThere()
+    {
+        string path = Path.Combine(folder, "there.pdf");
+        File.WriteAllBytes(path, SignedFiles.Base);
+        using PdfDocument pdf = PdfDocument.Create();
+
+        // A linearized file needs a page.
+        Assert.Throws<PdfException>(() => pdf.Save(path, new PdfSaveOptions { Linearize = true }));
+
+        Assert.Equal(SignedFiles.Base, File.ReadAllBytes(path));
+        Assert.Single(Directory.GetFiles(folder));
+    }
+
+    [Fact]
+    public void SavingOverAnotherFileKeepsItsPermissions()
+    {
+        string path = Path.Combine(folder, "private.pdf");
+        File.WriteAllBytes(path, SignedFiles.Base);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        pdf.Save(path);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+        }
+
+        using PdfDocument saved = PdfDocument.Open(path);
+        Assert.Single(saved.Pages);
+    }
+
+    [Fact]
+    public void AfterARewriteOverItselfLaterSavesStillWork()
+    {
+        string path = Path.Combine(folder, "a.pdf");
+        PdfSaveOptions rewrite = new() { Mode = PdfSaveMode.Rewrite, Compression = PdfCompression.None, Deterministic = true };
+        using (PdfDocument made = PdfDocument.Create())
+        {
+            made.Pages.AddBlank();
+            made.Pages[0].Rotate = 90;
+            made.Save(path, rewrite);
+        }
+
+        using PdfDocument pdf = PdfDocument.Open(path);
+        pdf.Pages[0].Rotate = 270;
+        pdf.Save(path, rewrite);
+        pdf.Pages[0].Rotate = 180;
+        pdf.Save(path);
+        string other = Path.Combine(folder, "b.pdf");
+        pdf.Save(other);
+
+        using PdfDocument saved = PdfDocument.Open(other);
+        Assert.Equal(180, saved.Pages[0].Rotate);
+    }
+
+    [Fact]
+    public void AFileWhoseNameDiffersOnlyInCaseIsAnotherFile()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        string path = Path.Combine(folder, "Report.pdf");
+        File.WriteAllBytes(path, SignedFiles.Base);
+        using PdfDocument pdf = PdfDocument.Open(path);
+        pdf.Pages[0].Rotate = 90;
+
+        pdf.Save(Path.Combine(folder, "report.pdf"));
+
+        Assert.Equal(SignedFiles.Base, File.ReadAllBytes(path));
+        Assert.Equal(2, Directory.GetFiles(folder).Length);
+    }
 }

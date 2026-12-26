@@ -30,12 +30,23 @@ internal sealed partial class RtfWriter
 
     public static IReadOnlyList<ConversionWarning> Write(Document document, Stream stream, RtfSaveOptions options)
     {
+        return Build(document, options).CopyTo(stream);
+    }
+
+    /// <summary>Writes the whole document into the writer's buffer, so that a failure comes before any output is opened.</summary>
+    public static RtfWriter Build(Document document, RtfSaveOptions options)
+    {
         RtfWriter writer = new(document, options);
         writer.WriteDocument();
+        return writer;
+    }
 
+    /// <summary>Puts what was built into <paramref name="stream"/>.</summary>
+    public IReadOnlyList<ConversionWarning> CopyTo(Stream stream)
+    {
         // Every character written is below U+0100 (escapes for the rest, islands kept as their bytes), so Latin-1 is exact.
         byte[] buffer = new byte[16384];
-        foreach (ReadOnlyMemory<char> chunk in writer.output.GetChunks())
+        foreach (ReadOnlyMemory<char> chunk in output.GetChunks())
         {
             ReadOnlySpan<char> span = chunk.Span;
             while (span.Length > 0)
@@ -47,7 +58,7 @@ internal sealed partial class RtfWriter
             }
         }
 
-        return writer.warnings.ToList();
+        return warnings.ToList();
     }
 
     private void WriteDocument()

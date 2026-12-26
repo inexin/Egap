@@ -84,4 +84,25 @@ public sealed class OptimizeAsDrawnTests
         raster.Save(jpeg, "jpg");
         return EncodedImage.Load(jpeg.ToArray());
     }
+
+    [Fact]
+    public void ACancelledFinishIsFinishedByTheNextSave()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.OptimizeAsDrawn(PdfOptimizeOptions.Screen);
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 400, 400));
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawImage(Photo(600, 400), new RectF(0, 0, 72, 48));
+        }
+
+        using CancellationTokenSource cancelled = new();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => pdf.FinishOptimize(cancellationToken: cancelled.Token));
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+
+        using PdfDocument reopened = PdfDocument.Open(saved.ToArray());
+        Assert.Equal(96, reopened.Pages[0].GetImages()[0].Image.Stream!.Dictionary.GetInt("Width"));
+    }
 }

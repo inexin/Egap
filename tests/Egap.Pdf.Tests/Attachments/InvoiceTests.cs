@@ -134,4 +134,35 @@ public sealed class InvoiceTests
         pdf.Save(saved);
         return PdfDocument.Open(saved.ToArray());
     }
+
+    [Fact]
+    public void AnInvoiceThatCannotBeEmbeddedLeavesTheEarlierOne()
+    {
+        using PdfDocument pdf = Page();
+        byte[] first = Invoice("urn:cen.eu:en16931:2017");
+        Assert.True(PdfInvoice.Embed(pdf, first).Succeeded);
+        pdf.Pages[0].Dictionary["MediaBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(2), new PdfInteger(2) };
+
+        PdfAReport report = PdfInvoice.Embed(pdf, Invoice("urn:factur-x.eu:1p0:minimum"));
+
+        Assert.False(report.Succeeded);
+        Assert.Equal(first, Assert.Single(pdf.Attachments).GetBytes());
+        Assert.Equal(first, PdfInvoice.Read(pdf)!.Xml);
+    }
+
+    [Fact]
+    public void AnInvoiceKeyedUnderAnotherNameIsReadAndReplaced()
+    {
+        using PdfDocument pdf = Page();
+        PdfAttachment keyed = pdf.Attachments.Add("Invoice data", Invoice("urn:factur-x.eu:1p0:minimum"), PdfAttachmentRelationship.Data, "text/xml");
+        keyed.FileSpecification["F"] = PdfString.FromText("factur-x.xml");
+        keyed.FileSpecification["UF"] = PdfString.FromText("factur-x.xml");
+
+        Assert.NotNull(PdfInvoice.Read(pdf));
+        Assert.True(PdfInvoice.Embed(pdf, Invoice("urn:cen.eu:en16931:2017")).Succeeded);
+
+        Assert.Equal("factur-x.xml", Assert.Single(pdf.Attachments).Name);
+        Assert.Single(pdf.Catalog.Get<PdfArray>("AF")!);
+        Assert.Equal(PdfInvoiceProfile.EN16931, PdfInvoice.Read(pdf)!.Profile);
+    }
 }

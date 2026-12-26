@@ -9,13 +9,16 @@ namespace Egap.Pdf;
 /// text without the slash.
 /// </summary>
 /// <remarks>
-/// Names compare by their bytes. Common names are interned, so the same name from different files is usually one instance.
+/// Names compare by their bytes. Common names of up to 127 bytes are interned, so the same name from different files is usually one instance.
 /// A string converts to a name implicitly, so <c>dictionary["Type"]</c> works wherever a name is expected.
 /// </remarks>
 public sealed class PdfName : PdfObject, IEquatable<PdfName>
 {
     /// <summary>The most names kept in the shared table; more are still created, just not shared.</summary>
     private const int MaxInterned = 100_000;
+
+    /// <summary>The longest name that is shared, the limit PDF 1.7 gave names; a longer one lives only as long as its document.</summary>
+    private const int MaxInternedLength = 127;
 
     private static readonly ConcurrentDictionary<byte[], PdfName> Interned = new(ByteComparer.Instance);
     private static readonly ConcurrentDictionary<byte[], PdfName>.AlternateLookup<ReadOnlySpan<byte>> InternedBySpan = Interned.GetAlternateLookup<ReadOnlySpan<byte>>();
@@ -53,7 +56,7 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
         }
 
         name = new PdfName(bytes.ToArray());
-        return Interned.Count < MaxInterned ? Interned.GetOrAdd(name.bytes, name) : name;
+        return bytes.Length <= MaxInternedLength && Interned.Count < MaxInterned ? Interned.GetOrAdd(name.bytes, name) : name;
     }
 
     /// <summary>The name for a text.</summary>

@@ -43,6 +43,29 @@ public sealed class LongTermTests
         Assert.True(report.IsValid, string.Join("; ", report.Problems));
     }
 
+    [Theory]
+    [InlineData(false, false, PdfVerdict.Valid)]
+    [InlineData(false, true, PdfVerdict.Valid)]
+    [InlineData(true, true, PdfVerdict.Invalid)]
+    public async Task ARevokedTimestampAuthorityProvesNoTime(bool revoked, bool asked, PdfVerdict expected)
+    {
+        using TestCertificateAuthority ca = new() { TsaRevoked = revoked };
+        using HttpClient http = new(ca, disposeHandler: false);
+        PdfSignOptions options = new()
+        {
+            Signer = PdfSigner.FromKey(ca.SignerKey, ca.Signer, [ca.Root]),
+            Level = PadesLevel.BaselineT,
+            Timestamp = TestCertificateAuthority.Timestamps(http),
+        };
+        using PdfDocument pdf = PdfDocument.Open(await SigningTests.Sign(SignedFiles.Base, "Sig", options));
+
+        PdfSignatureReport report = Assert.Single(pdf.Signatures).Verify(new PdfVerifyOptions { TrustAnchors = [ca.Root], Revocation = asked ? PdfRevocationSource.Online(http) : null });
+
+        // With nothing to ask, what cannot be found out about the authority is only worth a warning.
+        Assert.Equal(expected, report.Timestamp);
+        Assert.Equal(!asked, report.Warnings.Any(w => w.Contains("no revocation data for Egap Test LTV TSA", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task BaselineLtaEndsWithADocumentTimestamp()
     {

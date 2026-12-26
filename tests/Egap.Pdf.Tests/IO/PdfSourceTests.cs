@@ -203,4 +203,36 @@ public sealed class PdfSourceTests
             base.Dispose(disposing);
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFileCutShortWhileOpenReadsAsEnded(bool blockWasRead)
+    {
+        using MemoryStream stream = new();
+        stream.Write(Bytes(100_000));
+        using PdfSource source = PdfSource.FromStream(stream, leaveOpen: true);
+        stream.SetLength(40_000);
+        if (blockWasRead)
+        {
+            Assert.Equal(10, source.ReadBytes(33_000, 10).Length);
+        }
+
+        Assert.Equal(0, source.Read(45_000, new byte[10]));
+        Assert.Equal(0, source.Read(40_000, new byte[10]));
+        Assert.Equal(100, source.Read(39_900, new byte[200]));
+    }
+
+    [Fact]
+    public void TheScratchFileIsReadableByItsOwnerOnly()
+    {
+        using ScratchFile scratch = new();
+        scratch.Append([1, 2, 3]);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(scratch.FilePath));
+        }
+
+        Assert.Equal([1, 2, 3], scratch.Read(0, 3));
+    }
 }
