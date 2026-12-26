@@ -229,6 +229,30 @@ public sealed class PrintDrawingTests
         Assert.Equal(ConversionWarningKind.DrawingDropped, Assert.Single(warnings).Kind);
     }
 
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("cropped")]
+    public void TheDrawingsAfterOneLeftOutStillPrint(string first)
+    {
+        // Two drawings over the same cells: a shape without text or a picture cropped to nothing, then the picture.
+        Worksheet sheet = Anchored(xml =>
+        {
+            int start = xml.IndexOf("<xdr:twoCellAnchor", StringComparison.Ordinal);
+            int end = xml.IndexOf("</xdr:twoCellAnchor>", StringComparison.Ordinal) + "</xdr:twoCellAnchor>".Length;
+            string anchor = xml[start..end];
+            return xml.Insert(start, first == "shape" ? Shape(anchor, "") : anchor.Replace("<a:stretch", "<a:srcRect l=\"100000\"/><a:stretch", StringComparison.Ordinal));
+        });
+        Assert.Equal(2, sheet.Drawings.Count);
+
+        (byte[] bytes, List<ConversionWarning> warnings) = Save(sheet, tagged: true);
+
+        using PdfDocument pdf = PdfDocument.Open(bytes);
+        Assert.Single(pdf.Pages[0].GetImages());
+        Assert.Single(pdf.Structure.Descendants(), e => e.Type == PdfStructureType.Figure);
+        Assert.Equal(first == "shape" ? 1 : 0, warnings.Count);
+        Assert.True(Colored(sheet, IsRed).Width > 50);
+    }
+
     [Fact]
     public void APictureThatCannotBeReadIsReported()
     {

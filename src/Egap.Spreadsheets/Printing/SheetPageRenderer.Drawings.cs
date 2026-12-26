@@ -98,7 +98,8 @@ internal sealed partial class SheetPageRenderer
 
                     if (paint is null)
                     {
-                        return;
+                        // This drawing cannot print; the ones after it still do.
+                        break;
                     }
 
                     canvas.Save();
