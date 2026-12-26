@@ -115,6 +115,38 @@ public sealed class PdfReadingFidelityTests
         Assert.InRange(allocated, 0, 200_000);
     }
 
+    [Fact]
+    public void BarsFilledInOnePathRuleATable()
+    {
+        using PdfDocument pdf = RawPdf.Page(
+            "72 720 400 0.5 re 72 700 400 0.5 re 72 680 400 0.5 re 72 680 0.5 40.5 re 272 680 0.5 40.5 re 471.5 680 0.5 40.5 re f "
+            + "BT /F1 11 Tf 80 706 Td (Item) Tj 200 0 Td (Price) Tj -200 -20 Td (Paper) Tj 200 0 Td (12) Tj ET");
+
+        LayoutTable table = Assert.Single(PdfLayoutAnalyzer.Analyze(pdf, cancellationToken: TestContext.Current.CancellationToken)[0].Tables);
+
+        Assert.True(table.IsRuled);
+        Assert.Equal((2, 2), (table.RowCount, table.ColumnCount));
+    }
+
+    [Theory]
+    [InlineData("Table 2: Sales", false)]
+    [InlineData("Table 1 (continued)", true)]
+    [InlineData("Table 1: Costs, the rest", true)]
+    public void ACaptionNamingAnotherTableKeepsItApart(string caption, bool continues)
+    {
+        const string Grid = "0.5 w 72 {0} 200 20 re 72 {1} 200 20 re S 172 {1} m 172 {2} l S BT /F1 11 Tf 80 {3} Td (Item) Tj 100 0 Td (Price) Tj -100 -20 Td (Paper) Tj 100 0 Td (12) Tj ET ";
+        static string Table(double bottom) => string.Format(System.Globalization.CultureInfo.InvariantCulture, Grid, bottom + 20, bottom, bottom + 40, bottom + 26);
+        using PdfDocument pdf = RawPdf.Page("BT /F1 11 Tf 72 130 Td (Table 1: Costs) Tj ET " + Table(60));
+        PdfPage second = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 612, 792));
+        second.Resources = pdf.Pages[0].Resources!.Clone();
+        second.SetContent(PdfContent.Parse(System.Text.Encoding.Latin1.GetBytes($"BT /F1 11 Tf 72 750 Td ({caption.Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal)}) Tj ET " + Table(690))));
+
+        IReadOnlyList<PdfPageLayout> pages = PdfLayoutAnalyzer.Analyze(pdf, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Single(pages[0].Tables);
+        Assert.Equal(continues, Assert.Single(pages[1].Tables).ContinuesPrevious);
+    }
+
     /// <summary>A page with a two-byte vertical font as <c>/V</c>.</summary>
     private static PdfDocument Vertical(string content)
     {

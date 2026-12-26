@@ -403,6 +403,13 @@ internal static partial class Roles
         return line.Words.SelectMany(w => w.Glyphs).Where(g => !g.IsSpace && g.Size < size * 0.8 && g.Origin.Y < line.Baseline - (size * 0.2));
     }
 
+    /// <summary>The label a caption starts with ("table 2" for "Table 2: Sales"), in small letters; null without one.</summary>
+    internal static string? Label(string caption)
+    {
+        Match match = CaptionLabel().Match(caption);
+        return match.Success ? match.Value.Trim().TrimEnd('.', ':', ')').ToLowerInvariant() : null;
+    }
+
     /// <summary>Whether a short paragraph starts with a caption label and a number: "Figure 3", "Table 2:", "Fig. 1.4", "Listing 1".</summary>
     private static bool IsCaption(BlockDraft block)
     {

@@ -41,7 +41,7 @@ internal readonly record struct SceneRule(bool Horizontal, double At, double Fro
         List<SceneRule> rules = new(shapes.Count + 16);
         foreach (SceneShape shape in shapes)
         {
-            if (shape.Role is SceneShapeRole.TextDecoration or SceneShapeRole.Background or SceneShapeRole.CellFill)
+            if (shape.Role is SceneShapeRole.TextDecoration or SceneShapeRole.Background || (shape.Role == SceneShapeRole.CellFill && !shape.Stroked))
             {
                 continue;
             }
@@ -65,6 +65,20 @@ internal readonly record struct SceneRule(bool Horizontal, double At, double Fro
             else if (b.Width <= MaxBar && b.Height > b.Width * 2)
             {
                 rules.Add(new SceneRule(false, b.CenterX, b.Top, b.Bottom, Math.Max(b.Width, 0.1), fill, SceneDash.Solid));
+            }
+
+            return;
+        }
+
+        if (shape.Filled && shape.Fill is Rgba8 ink && !shape.Stroked && shape.Kind == SceneShapeKind.Other)
+        {
+            // Thin bars filled in one path, as a grid is often written.
+            foreach (PageBox bar in RuledTables.Bars(shape.Path))
+            {
+                bool level = bar.Width > bar.Height;
+                rules.Add(level
+                    ? new SceneRule(true, bar.CenterY, bar.Left, bar.Right, Math.Max(bar.Height, 0.1), ink, SceneDash.Solid)
+                    : new SceneRule(false, bar.CenterX, bar.Top, bar.Bottom, Math.Max(bar.Width, 0.1), ink, SceneDash.Solid));
             }
 
             return;
