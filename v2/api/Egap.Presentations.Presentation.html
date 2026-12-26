@@ -1370,12 +1370,13 @@ PPTX or ODP, not as PPT, and an encrypted one is not read yet.</p>
 
   <h3 id="Egap_Presentations_Presentation_Replace_System_String_System_String_Egap_Documents_FindOptions_" data-uid="Egap.Presentations.Presentation.Replace(System.String,System.String,Egap.Documents.FindOptions)">
   Replace(string, string, FindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L57"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L58"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every occurrence of <code class="paramref">find</code> on the slides and their notes pages with
 <code class="paramref">replacement</code>, also where the text crosses run boundaries: the replacement takes the formatting of
-the first run a match touches, and runs it empties go. Shapes whose text shrinks to fit have it fitted again on save.</p>
+the first run a match touches, and runs it empties go. A <code>\v</code> in the replacement becomes a line break. Shapes whose
+text shrinks to fit have it fitted again on save.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -1423,7 +1424,7 @@ the first run a match touches, and runs it empties go. Shapes whose text shrinks
 
   <h3 id="Egap_Presentations_Presentation_Replace_System_Text_RegularExpressions_Regex_System_Func_System_Text_RegularExpressions_Match_System_String__" data-uid="Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.Func{System.Text.RegularExpressions.Match,System.String})">
   Replace(Regex, Func&lt;Match, string&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L75"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L76"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every match of <code class="paramref">regex</code> with what <code class="paramref">evaluator</code> returns for it.</p>
@@ -1469,7 +1470,7 @@ the first run a match touches, and runs it empties go. Shapes whose text shrinks
 
   <h3 id="Egap_Presentations_Presentation_Replace_System_Text_RegularExpressions_Regex_System_String_" data-uid="Egap.Presentations.Presentation.Replace(System.Text.RegularExpressions.Regex,System.String)">
   Replace(Regex, string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Replacing.cs/#L67"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every match of <code class="paramref">regex</code>; <code class="paramref">replacement</code> may name groups as $1 or ${name}.</p>

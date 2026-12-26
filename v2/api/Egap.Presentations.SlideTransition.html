@@ -265,11 +265,12 @@ with a <code>with</code> expression to keep what the model does not hold (its so
 
   <h3 id="Egap_Presentations_SlideTransition_Direction" data-uid="Egap.Presentations.SlideTransition.Direction">
   Direction
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Transitions.cs/#L33"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Transitions.cs/#L34"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The direction of the effect as the file spells it (<code>dir</code>: <code>l</code>, <code>r</code>, <code>u</code>, <code>d</code>, <code>horz</code>,
-<code>vert</code>, <code>in</code>, <code>out</code> and the like), or null for the effect's default.</p>
+<code>vert</code>, <code>in</code>, <code>out</code> and the like), or null for the effect's default. A new direction is written only
+when the effect takes it: a value carried over to another effect with a <code>with</code> expression is left out.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -330,7 +331,7 @@ with a <code>with</code> expression to keep what the model does not hold (its so
 
   <h3 id="Egap_Presentations_SlideTransition_Preset" data-uid="Egap.Presentations.SlideTransition.Preset">
   Preset
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Transitions.cs/#L47"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Transitions.cs/#L49"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name of a PowerPoint 2013 effect when <a class="xref" href="Egap.Presentations.SlideTransition.html#Egap_Presentations_SlideTransition_Type">Type</a> is <a class="xref" href="Egap.Presentations.SlideTransitionType.html#Egap_Presentations_SlideTransitionType_Preset">Preset</a>
@@ -365,11 +366,12 @@ with a <code>with</code> expression to keep what the model does not hold (its so
 
   <h3 id="Egap_Presentations_SlideTransition_SoundName" data-uid="Egap.Presentations.SlideTransition.SoundName">
   SoundName
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Transitions.cs/#L39"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Presentations/Transitions.cs/#L41"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name of the sound played with the transition, or null when there is none. A sound is kept from the file: build the
-transition from the one read, with a <code>with</code> expression, to keep it; a new transition has none.</p>
+transition from the one read, with a <code>with</code> expression, to keep it; a new transition has none. Setting a
+transition read from another slide brings the sound along.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

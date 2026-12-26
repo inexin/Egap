@@ -313,7 +313,7 @@ PowerPoint: a picture in a picture placeholder is cropped to fill its box, in an
 or chart fills the box. What takes the placeholder's place keeps its id, name and position.</p>
 <p><code>Presentation.Find</code> and <code>Replace</code> search the text of every slide and notes page, inside groups, table cells and SmartArt,
 by text with <code>FindOptions</code> (match case, whole words) or by a <code>Regex</code>. A replacement that spans runs takes the first run's
-formatting; a match over a field (a slide number or date) is left alone. <code>Slide.Find</code> and <code>Replace</code> search one slide.</p>
+formatting; a match over a field (a slide number or date) is left alone. A <code>\v</code> in a replacement becomes a line break. <code>Slide.Find</code> and <code>Replace</code> search one slide.</p>
 <p><code>PictureShape.ReplaceImage</code> shows another image in a picture and keeps its position, size, crop and effects, as Change
 Picture does. <code>Description</code> is the alternative text, and <code>Decorative</code> marks a shape screen readers pass by.</p>
 <p>Setting a table column's <code>Width</code> or a row's <code>Height</code>, or adding or removing rows and columns, keeps the frame's size the
@@ -341,7 +341,8 @@ deck.Save(&quot;results.pptx&quot;);
 <p><code>GraphicFrame.Chart</code> is a chart frame's chart in Egap.Documents' chart model, the one Egap.Spreadsheets and Word documents
 use: its plots, series, values, categories, axes, titles and formats. Change it in place. <code>ChartPlot.ChangeType</code> changes a
 plot's type within its family (column, bar, line, area and radar; pie and doughnut). <code>Shapes.AddChart</code> adds a copy of a
-chart made with <code>Chart.Create</code>, and <code>FillPlaceholder</code> puts one in a placeholder's place.</p>
+chart made with <code>Chart.Create</code> or taken from elsewhere, and <code>FillPlaceholder</code> puts one in a placeholder's place. A chart
+copied within one presentation keeps its pictures and drawings.</p>
 <p>PowerPoint keeps a chart's data in a workbook inside the deck, which Edit Data opens. On save, Egap writes the chart's
 values into it: series without cells get them in PowerPoint's layout (categories down column A, each series' name at the
 top of its own column and its values under it), references whose values grew or shrank are grown or cut from where they
@@ -393,7 +394,8 @@ comments of PowerPoint for Microsoft 365 and the older kind. Comments need an au
 takes a comment (with its replies) away.</p>
 <p><code>Presentation.Sections</code> groups the slides in named runs, as PowerPoint's slide sorter shows them. <code>Sections.Add(name)</code> adds
 a section at the end, <code>Add(name, slide)</code> one starting at a slide, <code>MoveSlide</code> moves a slide into a section, and <code>Remove</code>
-merges a section's slides into the one before it. Slides added, moved and removed stay in step with their sections.</p>
+merges a section's slides into the one before it. Slides added, moved and removed stay in step with their sections;
+<code>Slides.Add</code> puts its slide in the last one.</p>
 <pre><code class="lang-csharp">using Egap.Presentations;
 
 Presentation deck = Presentation.Load(&quot;review.pptx&quot;);
@@ -448,7 +450,8 @@ catch (DocumentPasswordException e) when (e.WrongPassword)
 and 2013, and Morph), <code>Speed</code> or <code>DurationMilliseconds</code>, <code>Direction</code>, <code>AdvanceOnClick</code> and <code>AdvanceAfterMilliseconds</code>, and
 the <code>SoundName</code> of a sound it plays. Setting it replaces the transition and null removes it. Effects newer than PowerPoint
 2007, and durations, are written as PowerPoint writes them, with a fade for older readers. Change a transition you read
-with a <code>with</code> expression, so that its sound and the effect's own settings stay.</p>
+with a <code>with</code> expression, so that its sound and the effect's own settings stay. A transition given to another slide brings
+its sound.</p>
 <p><code>Slide.Timing</code> lists the slide's animation effects in the order the show plays them: the shape each animates, its kind
 (<code>Entrance</code>, <code>Exit</code>, <code>Emphasis</code>, <code>MotionPath</code> and the rest), PowerPoint's preset number and variant, what starts it, its
 delay and duration, and for an effect a click on a shape starts, that shape. The timing tree itself is kept whole.
