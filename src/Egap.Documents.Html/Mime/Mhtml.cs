@@ -36,12 +36,14 @@ internal static class MhtmlReader
             ?? throw new DocumentException("The web archive has no HTML page.");
 
         Uri? contentBase = Absolute(message.Headers[HeaderId.ContentBase] ?? (message.Body is { } body ? MimeInput.ContentLocation(body) : null), null);
-        Uri? pageUri = Absolute(MimeInput.ContentLocation(page), contentBase) ?? contentBase;
+        // Relative locations in an archive without a base are resolved against the caller's, else thismessage:/ (RFC 2557 5).
+        Uri fallback = options.BaseUri ?? NoBase;
+        Uri? pageUri = Absolute(MimeInput.ContentLocation(page), contentBase ?? fallback) ?? contentBase;
         Dictionary<string, MimePart> byLocation = new(StringComparer.Ordinal);
         Dictionary<string, MimePart> byId = new(StringComparer.Ordinal);
         foreach (MimePart leaf in leaves)
         {
-            if (Absolute(MimeInput.ContentLocation(leaf), contentBase ?? pageUri) is { } location)
+            if (Absolute(MimeInput.ContentLocation(leaf), contentBase ?? pageUri ?? fallback) is { } location)
             {
                 byLocation.TryAdd(Key(location), leaf);
             }
@@ -88,12 +90,12 @@ internal static class MhtmlReader
             }
 
             // What the archive does not hold is the caller's to fetch, or nobody's (design Q11).
-            return outside?.Invoke(uri);
+            return uri.Scheme == NoBase.Scheme ? null : outside?.Invoke(uri);
         }
 
         HtmlLoadOptions inner = new()
         {
-            BaseUri = pageUri ?? options.BaseUri,
+            BaseUri = pageUri ?? fallback,
             ResourceResolver = Resolve,
             Encoding = options.Encoding,
             Media = options.Media,
@@ -104,11 +106,13 @@ internal static class MhtmlReader
         // A charset on the part decides how its text is read; without one the page's own meta charset does.
         if (page.ContentType.Charset is { } charset && MimeInput.Charset(charset) is { } encoding)
         {
-            return HtmlFormat.Parse(encoding.GetString(Body(page)), out warnings, inner);
+            return HtmlFormat.Parse(MimeInput.Decode(Body(page), encoding), out warnings, inner);
         }
 
         return HtmlFormat.Load(Body(page), out warnings, inner);
     }
+
+    private static readonly Uri NoBase = new("thismessage:/");
 
     /// <summary>A URL as written in a part, made absolute against the base when relative, or null.</summary>
     private static Uri? Absolute(string? url, Uri? baseUri)
@@ -149,6 +153,7 @@ internal static class MhtmlWriter
         HtmlSaveOptions inner = new()
         {
             EmbedImages = false,
+            CutsPictures = true,
             WritePageSetup = options.WritePageSetup,
             RevisionView = options.RevisionView,
             ImageWriter = picture =>
@@ -163,11 +168,13 @@ internal static class MhtmlWriter
                     return null;
                 }
 
-                // The media type too: it says which page of a PDF picture is shown.
-                string hash = Convert.ToHexString(SHA256.HashData(picture.Image.Bytes.Span)) + picture.Image.ContentType;
+                // The media type too: it says which page of a PDF picture is shown; and the crop, which part.
+                string hash = Convert.ToHexString(SHA256.HashData(picture.Image.Bytes.Span)) + picture.Image.ContentType
+                    + (PictureCrop.Cuts(picture) ? picture.Crop.ToString() : "");
                 if (!written.TryGetValue(hash, out string? name))
                 {
                     ImageData image = Shown(picture);
+                    image = PictureCrop.Cuts(picture) ? PictureCrop.Cut(image, picture) ?? image : image;
                     name = "image" + (resources.Count + 1).ToString(CultureInfo.InvariantCulture) + ImageExtension(image.ContentType);
                     written[hash] = name;
                     resources.Add((Root + name, image.ContentType, image.Bytes));
@@ -177,7 +184,8 @@ internal static class MhtmlWriter
             },
         };
 
-        string fonts = FontFaces(document.EmbeddedFonts, FontSubsets.Characters(document), (name, type, data) => resources.Add((Root + name, type, data)));
+        string fonts = document.EmbeddedFonts.Count == 0 ? ""
+            : FontFaces(document.EmbeddedFonts, FontSubsets.Characters(document), (name, type, data) => resources.Add((Root + name, type, data)));
         string html = HtmlWriter.Write(document, inner, null, fonts, out warnings);
         byte[] htmlBytes = Encoding.UTF8.GetBytes(html);
         string boundary = "----MultipartBoundary--" + Convert.ToHexString(SHA256.HashData(htmlBytes).AsSpan(0, 16)) + "----";

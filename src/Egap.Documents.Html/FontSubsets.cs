@@ -11,20 +11,61 @@ namespace Egap.Documents.Html;
 /// </summary>
 internal static class FontSubsets
 {
-    /// <summary>The characters of the document's paragraphs, and the space.</summary>
+    /// <summary>
+    /// The characters of the document's paragraphs, and the space; also the capitals that all-caps and small-caps text is
+    /// shown with, and what list markers are written with.
+    /// </summary>
     public static HashSet<int> Characters(Document document)
     {
         HashSet<int> characters = [' '];
+        HashSet<NumberStyle> markers = [];
         foreach (Paragraph paragraph in document.Descendants<Paragraph>())
         {
             foreach (Rune rune in paragraph.GetText().EnumerateRunes())
             {
                 characters.Add(rune.Value);
             }
+
+            foreach (Run run in paragraph.Descendants<Run>())
+            {
+                ResolvedRunFormat format = run.GetEffectiveFormat();
+                if (format.AllCaps || format.SmallCaps)
+                {
+                    foreach (Rune rune in run.Text.EnumerateRunes())
+                    {
+                        characters.Add(Rune.ToUpperInvariant(rune).Value);
+                    }
+                }
+            }
+
+            ResolvedParagraphFormat paragraphFormat = paragraph.GetEffectiveFormat();
+            if (paragraphFormat.List is { } list)
+            {
+                NumberStyle numbers = list.Definition.Levels[Math.Clamp(paragraphFormat.ListLevel, 0, 8)].NumberStyle;
+                if (markers.Add(numbers))
+                {
+                    foreach (char c in Markers(numbers))
+                    {
+                        characters.Add(c);
+                    }
+                }
+            }
         }
 
         return characters;
     }
+
+    // What a browser draws the markers of the list styles the HTML writer names with.
+    private static string Markers(NumberStyle style) => style switch
+    {
+        NumberStyle.Bullet => "•◦▪",
+        NumberStyle.LowerLetter => "abcdefghijklmnopqrstuvwxyz.",
+        NumberStyle.UpperLetter => "ABCDEFGHIJKLMNOPQRSTUVWXYZ.",
+        NumberStyle.LowerRoman => "ivxlcdm.",
+        NumberStyle.UpperRoman => "IVXLCDM.",
+        NumberStyle.None => "",
+        _ => "0123456789.",
+    };
 
     /// <summary>
     /// The font cut down to <paramref name="characters"/>; the whole font when its embedding rights forbid subsetting, or

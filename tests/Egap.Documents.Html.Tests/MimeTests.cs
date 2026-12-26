@@ -96,7 +96,7 @@ public class MimeTests
     {
         Assert.Null(MimeInput.Charset("utf-7"));
         Assert.Equal(1252, MimeInput.Charset("windows-1252")!.CodePage);
-        Assert.Equal("ISO-8859-1", MimeInput.Charset("\"iso-8859-1\"")!.WebName, ignoreCase: true);
+        Assert.Equal(1252, MimeInput.Charset("\"iso-8859-1\"")!.CodePage);
         Assert.Null(MimeInput.Charset("x-no-such-charset"));
     }
 

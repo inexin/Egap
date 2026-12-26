@@ -23,9 +23,10 @@ internal static class HtmlParsing
     // A parser context per default encoding: the default is what bytes without a byte order mark or a meta charset are read as.
     private static readonly ConcurrentDictionary<string, IBrowsingContext> Contexts = new(StringComparer.OrdinalIgnoreCase);
 
-    // No AngleSharp depth limit: past it (512 by default) AngleSharp attaches deeper elements as siblings, and the reader lost
-    // the text of deeply nested tables. HtmlNestingGuard already bounds the depth, and Copy walks the tree with its own stack.
-    private static readonly HtmlParserOptions Options = new() { IsScripting = false, DisableElementPositionTracking = true, MaximumDepth = int.MaxValue };
+    // Past its depth limit AngleSharp attaches deeper elements as siblings, and at its default of 512 the reader lost the text
+    // of deeply nested tables. HtmlNestingGuard keeps pages well under this one, which holds where its count falls short; Copy
+    // walks the tree with its own stack.
+    private static readonly HtmlParserOptions Options = new() { IsScripting = false, DisableElementPositionTracking = true, MaximumDepth = 2 * HtmlNestingGuard.MaxDepth };
 
     /// <summary>Parses HTML text.</summary>
     public static HtmlDocument Parse(string html)
@@ -43,7 +44,7 @@ internal static class HtmlParsing
     public static HtmlDocument Parse(ReadOnlySpan<byte> bytes, string? encoding)
     {
         string fallback = encoding is not null && TextEncoding.Resolve(encoding) is { } named ? named.WebName : Utf8.IsValid(bytes) ? "UTF-8" : "windows-1252";
-        byte[] limited = HtmlNestingGuard.Limit(bytes);
+        byte[] limited = HtmlNestingGuard.Limit(bytes, TextEncoding.Resolve(fallback));
         using MemoryStream stream = new(limited, writable: false);
         HtmlDocument document = Copy(Parser(fallback).ParseDocument(stream));
         document.TagsLeftOut = limited.Length != bytes.Length;

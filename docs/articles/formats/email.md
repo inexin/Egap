@@ -62,7 +62,8 @@ The body is the part a mail program shows. Of a `multipart/alternative`, that is
 last of HTML, plain text and enriched text; a `multipart/related` part's root, with the pictures it links to by `cid:` URL
 or by `Content-Location`; and the first such body of a `multipart/mixed`, the other parts being attachments. A text part
 whose charset is missing is read as UTF-8 when it is valid UTF-8, then by an HTML body's own `<meta charset>`, and else as
-Windows-1252.
+Windows-1252. A part that says `iso-8859-1` or `us-ascii` is read as Windows-1252, and a byte order mark wins over the
+charset.
 
 ## The document
 
