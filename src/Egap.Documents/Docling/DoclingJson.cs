@@ -88,7 +88,8 @@ public static class DoclingJson
     /// <summary>
     /// Reads DoclingDocument JSON into a flow document: texts as paragraphs in the styles of their roles, list items in lists,
     /// tables with their cells and spans, pictures with the images the JSON carries, page headers and footers in each
-    /// section's header and footer, a section per page size.
+    /// section's header and footer, a section per page size. A list group inside a list nests a level further in, line
+    /// feeds become line breaks, and code is in Courier New.
     /// </summary>
     public static Egap.Documents.Document ToDocument(string json)
     {
@@ -620,7 +621,9 @@ internal static class DoclingReader
         int lastPage = sizes.Count > 0 ? sizes.Keys.Min() : 1;
         TableArea area = new();
         int maxDepth = new DocumentLimits().MaxDepth;
-        void Walk(JsonElement node, LayoutRole? within, int depth)
+        // Arrays already walked, so that a reference into one is found by its index at once.
+        Dictionary<string, JsonElement[]> arrays = new(StringComparer.Ordinal);
+        void Walk(JsonElement node, LayoutRole? within, int depth, int lists)
         {
             if (depth > maxDepth)
             {
@@ -629,7 +632,7 @@ internal static class DoclingReader
 
             foreach (JsonElement child in Children(node))
             {
-                if (Resolve(root, child) is not (JsonElement item, string path) || !read.Add(path))
+                if (Resolve(root, child, arrays) is not (JsonElement item, string path) || !read.Add(path))
                 {
                     continue;
                 }
@@ -637,11 +640,12 @@ internal static class DoclingReader
                 string pointer = item.TryGetProperty("self_ref", out JsonElement s) ? s.GetString() ?? "" : "";
                 if (pointer.StartsWith("#/groups/", StringComparison.Ordinal))
                 {
-                    Walk(item, Text(item, "label") is "list" or "ordered_list" ? LayoutRole.ListItem : within, depth + 1);
+                    bool list = Text(item, "label") is "list" or "ordered_list";
+                    Walk(item, list ? LayoutRole.ListItem : within, depth + 1, list ? lists + 1 : lists);
                     continue;
                 }
 
-                if (Element(item, pointer, sizes, lastPage, area) is (int page, LayoutElement element))
+                if (Element(item, pointer, sizes, lastPage, area, lists) is (int page, LayoutElement element))
                 {
                     if (!elements.TryGetValue(page, out List<LayoutElement>? onPage))
                     {
@@ -652,7 +656,7 @@ internal static class DoclingReader
                     lastPage = page;
                 }
 
-                Walk(item, within, depth + 1);
+                Walk(item, within, depth + 1, lists);
             }
         }
 
@@ -660,7 +664,7 @@ internal static class DoclingReader
         Dictionary<int, List<LayoutElement>> after = [];
         if (root.TryGetProperty("furniture", out JsonElement furniture))
         {
-            Walk(furniture, null, 0);
+            Walk(furniture, null, 0, 0);
             foreach ((int page, List<LayoutElement> found) in elements)
             {
                 float height = sizes.TryGetValue(page, out (float Width, float Height) size) ? size.Height : 792f;
@@ -670,7 +674,7 @@ internal static class DoclingReader
         }
 
         lastPage = sizes.Count > 0 ? sizes.Keys.Min() : 1;
-        Walk(body, null, 0);
+        Walk(body, null, 0, 0);
         foreach ((int page, List<LayoutElement> footers) in after)
         {
             elements[page].AddRange(footers);
@@ -747,7 +751,7 @@ internal static class DoclingReader
     /// goes on <paramref name="lastPage"/> with an empty box.
     /// </summary>
     private static (int Page, LayoutElement Element)? Element(JsonElement item, string pointer, Dictionary<int, (float Width, float Height)> sizes,
-        int lastPage, TableArea area)
+        int lastPage, TableArea area, int lists)
     {
         int page = lastPage;
         RectF bounds = default;
@@ -820,7 +824,7 @@ internal static class DoclingReader
         {
             LayoutRole.Heading => item.TryGetProperty("level", out JsonElement l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : 1,
             LayoutRole.Title => 0,
-            LayoutRole.ListItem => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty("egap__level", out JsonElement lv) && lv.ValueKind == JsonValueKind.Number ? lv.GetInt32() : 1,
+            LayoutRole.ListItem => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty("egap__level", out JsonElement lv) && lv.ValueKind == JsonValueKind.Number ? lv.GetInt32() : Math.Max(1, lists),
             _ => 0,
         };
         string? marker = role == LayoutRole.ListItem ? Text(item, "marker") : null;
@@ -898,7 +902,7 @@ internal static class DoclingReader
     }
 
     /// <summary>The item a JSON pointer such as <c>#/texts/3</c> names, and the pointer written one way.</summary>
-    private static (JsonElement Item, string Path)? Resolve(JsonElement root, JsonElement reference)
+    private static (JsonElement Item, string Path)? Resolve(JsonElement root, JsonElement reference, Dictionary<string, JsonElement[]> arrays)
     {
         if (!reference.TryGetProperty("$ref", out JsonElement pointer) || pointer.GetString() is not string path || !path.StartsWith("#/", StringComparison.Ordinal))
         {
@@ -917,7 +921,22 @@ internal static class DoclingReader
             }
             else if (at.ValueKind == JsonValueKind.Array && int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int i) && i < at.GetArrayLength())
             {
-                at = at[i];
+                // An array's indexer walks it from its start, so a long one is listed once and kept.
+                if (at.GetArrayLength() <= 32)
+                {
+                    at = at[i];
+                }
+                else
+                {
+                    string name = n == 1 ? parts[0] : string.Join('/', parts, 0, n);
+                    if (!arrays.TryGetValue(name, out JsonElement[]? items))
+                    {
+                        arrays[name] = items = [.. at.EnumerateArray()];
+                    }
+
+                    at = items[i];
+                }
+
                 if (part.Length > 1 && part[0] == '0')
                 {
                     parts[n] = i.ToString(CultureInfo.InvariantCulture);
