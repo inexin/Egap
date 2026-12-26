@@ -23,8 +23,6 @@ internal static class Redactor
         RedactionCounters counters = new();
         int applied = 0;
 
-        // Before anything changes, so a document left part way through is still saved whole.
-        document.MarkRedacted();
         for (int i = 0; i < document.Pages.Count; i++)
         {
             PdfPage page = document.Pages[i];
@@ -34,9 +32,10 @@ internal static class Redactor
                 continue;
             }
 
-            // Before the pages change, for the same reason.
+            // Before anything changes, so a document left part way through is still saved whole.
             if (applied == 0)
             {
+                document.MarkRedacted();
                 SourceCopy.Remove(document);
             }
 
@@ -74,7 +73,11 @@ internal static class Redactor
             Prune(page, used, counters);
         }
 
-        Finish(document, counters);
+        if (applied > 0)
+        {
+            Finish(document, counters);
+        }
+
         return new PdfRedactionResult(applied, counters.Glyphs, counters.Paths, counters.Images, counters.Forms, counters.Annotations);
     }
 
