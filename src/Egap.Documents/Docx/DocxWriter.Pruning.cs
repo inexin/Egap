@@ -11,45 +11,28 @@ internal sealed partial class DocxWriter
     // Parts that may have no relationship left to them.
     private List<string>? prunable;
 
-    /// <summary>Removes the content relationships of a part written anew that nothing in it names.</summary>
-    private void DropUnreferenced(string source, XElement root)
+    /// <summary>The content relationships of a loaded part, by id: those nothing in the part names are removed.</summary>
+    private Dictionary<string, OpcRelationship>? ContentRelationships(string source)
     {
         if (data is null)
         {
-            return;
+            return null;
         }
 
-        Dictionary<string, OpcRelationship>? unused = null;
+        Dictionary<string, OpcRelationship>? content = null;
         foreach (OpcRelationship relationship in package.RelationshipsOf(source))
         {
             if (IsContent(relationship.Type))
             {
-                (unused ??= new(StringComparer.Ordinal))[relationship.Id] = relationship;
+                (content ??= new(StringComparer.Ordinal))[relationship.Id] = relationship;
             }
         }
 
-        if (unused is null)
-        {
-            return;
-        }
+        return content;
+    }
 
-        foreach (XElement element in root.DescendantsAndSelf())
-        {
-            for (XAttribute? attribute = element.FirstAttribute; attribute is not null; attribute = attribute.NextAttribute)
-            {
-                // Most attributes are WordprocessingML's own, which never name a relationship.
-                if ((object)attribute.Name.Namespace != Ns.W)
-                {
-                    unused.Remove(attribute.Value);
-                }
-            }
-
-            if (unused.Count == 0)
-            {
-                return;
-            }
-        }
-
+    private void DropUnreferenced(string source, Dictionary<string, OpcRelationship> unused)
+    {
         bool diagramGone = false;
         foreach (OpcRelationship relationship in unused.Values)
         {

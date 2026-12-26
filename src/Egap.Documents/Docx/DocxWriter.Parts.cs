@@ -83,8 +83,7 @@ internal sealed partial class DocxWriter
         }
 
         currentPart = previous;
-        DeclarePrefixes(root);
-        DropUnreferenced(name, root);
+        FinishPart(name, root);
         package.AddXmlPart(name, WordType + (endnote ? "endnotes+xml" : "footnotes+xml"), Xml(root));
         writtenParts.Add(name);
     }
@@ -209,8 +208,7 @@ internal sealed partial class DocxWriter
         written.AddRange(data?.Unreferenced.Where(n => n.Name.LocalName == "comment").Select(n => (PositionOf(n), new XElement(n))) ?? []);
         root.Add(written.Select((w, i) => (w, i)).OrderBy(x => x.w.Index).ThenBy(x => x.i).Select(x => x.w.Element));
         currentPart = previous;
-        DeclarePrefixes(root);
-        DropUnreferenced(name, root);
+        FinishPart(name, root);
         package.AddXmlPart(name, WordType + "comments+xml", Xml(root));
         writtenParts.Add(name);
 

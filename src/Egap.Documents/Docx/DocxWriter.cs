@@ -345,8 +345,7 @@ internal sealed partial class DocxWriter
         }
 
         RemoveReplacedStories(root);
-        DeclarePrefixes(root);
-        DropUnreferenced(mainName, root);
+        FinishPart(mainName, root);
         package.AddXmlPart(mainName, mainContentType, new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root));
         if (KindOf(mainContentType) is DocxKind.Document or DocxKind.Template)
         {
@@ -641,9 +640,8 @@ internal sealed partial class DocxWriter
             XElement root = kept is { Original: { } original } ? new XElement(original.Name, original.Attributes()) : NewRoot(header ? "hdr" : "ftr");
             openFields = null;
             root.Add(WriteBlocks(story.Blocks, ensureParagraph: true));
-            DeclarePrefixes(root);
             currentPart = previous;
-            DropUnreferenced(name, root);
+            FinishPart(name, root);
             package.AddXmlPart(name, $"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml", new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root));
             writtenParts.Add(name);
             id = package.NextRelationshipId(mainName);
@@ -717,16 +715,29 @@ internal sealed partial class DocxWriter
         }
     }
 
-    /// <summary>Declares on a part's root the prefixes Egap writes with, where the file did not, so drawings stay short.</summary>
-    private static void DeclarePrefixes(XElement root)
+    /// <summary>
+    /// Declares the prefixes the markup of a part written anew needs, and removes its content relationships that nothing in it
+    /// names: one walk over the part for both.
+    /// </summary>
+    private void FinishPart(string source, XElement root)
     {
+        Dictionary<string, OpcRelationship>? unused = ContentRelationships(source);
         HashSet<XNamespace> used = [];
         foreach (XElement element in root.DescendantsAndSelf())
         {
-            used.Add(element.Name.Namespace);
-            foreach (XAttribute attribute in element.Attributes())
+            // Most names are WordprocessingML's own, which needs no prefix declared here and never names a relationship.
+            if ((object)element.Name.Namespace != Ns.W)
             {
-                used.Add(attribute.Name.Namespace);
+                used.Add(element.Name.Namespace);
+            }
+
+            for (XAttribute? attribute = element.FirstAttribute; attribute is not null; attribute = attribute.NextAttribute)
+            {
+                if ((object)attribute.Name.Namespace != Ns.W)
+                {
+                    used.Add(attribute.Name.Namespace);
+                    unused?.Remove(attribute.Value);
+                }
             }
         }
 
@@ -737,6 +748,11 @@ internal sealed partial class DocxWriter
             {
                 root.SetAttributeValue(XNamespace.Xmlns + prefix, ns.NamespaceName);
             }
+        }
+
+        if (unused is { Count: > 0 })
+        {
+            DropUnreferenced(source, unused);
         }
     }
 
