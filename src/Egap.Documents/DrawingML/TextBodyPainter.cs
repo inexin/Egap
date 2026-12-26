@@ -148,6 +148,28 @@ internal static class TextBodyPainter
             XElement?[] paragraphChain = [pPr, listLevel];
             XElement?[] runDefaults = [pPr?.Element(A + "defRPr"), listLevel?.Element(A + "defRPr")];
 
+            // Line spacing in points is the same for every line; otherwise each run's lines follow its own font and size.
+            XElement? lineSpacing = Find(paragraphChain, "lnSpc");
+            float? points = lineSpacing?.Element(A + "spcPts") is null ? null : Spacing(paragraphChain, "lnSpc", 0, 0, 1);
+            float share = (float)((DrawingNs.Percent((string?)lineSpacing?.Element(A + "spcPct")?.Attribute("val")) ?? 100000) / 100000) * (1 - spacingCut);
+            (Look Look, float Height)? measured = null;
+
+            TextStyle Spaced(Look look)
+            {
+                TextStyle style = Style(look, fonts);
+                if (points is { } fixedHeight)
+                {
+                    return style with { LineHeight = Egami.Fonts.Layout.LineHeight.Absolute(Math.Max(0, fixedHeight * (1 - spacingCut))) };
+                }
+
+                if (measured is not { } last || last.Look.Font != look.Font || last.Look.Size != look.Size || last.Look.Bold != look.Bold || last.Look.Italic != look.Italic)
+                {
+                    measured = last = (look, LineHeightOf(look, fonts));
+                }
+
+                return style with { LineHeight = Egami.Fonts.Layout.LineHeight.Multiple(Math.Max(0, share * last.Height / (style.Size ?? look.Size))) };
+            }
+
             RichTextBuilder builder = new();
             Look? first = null;
             foreach (XElement run in p.Elements())
@@ -165,7 +187,7 @@ internal static class TextBodyPainter
 
                 Look look = LookOf(run.Element(A + "rPr"), runDefaults, defaults, fontScale, theme);
                 first ??= look;
-                builder.Push(Style(look, fonts));
+                builder.Push(Spaced(look));
                 builder.Append(look.Caps ? text.ToUpperInvariant() : text);
                 builder.Pop();
             }
@@ -174,14 +196,12 @@ internal static class TextBodyPainter
             Look mark = first ?? LookOf(p.Element(A + "endParaRPr"), runDefaults, defaults, fontScale, theme);
             if (first is null)
             {
-                builder.Push(Style(mark, fonts));
+                builder.Push(Spaced(mark));
                 builder.Append("​");
                 builder.Pop();
             }
 
             float lineHeight = LineHeightOf(mark, fonts);
-            float spacing = Spacing(paragraphChain, "lnSpc", mark.Size, lineHeight, 1) ?? lineHeight;
-            spacing = Math.Max(0, spacing * (1 - spacingCut));
             float before = Spacing(paragraphChain, "spcBef", mark.Size, lineHeight, 0) ?? 0;
             float after = Spacing(paragraphChain, "spcAft", mark.Size, lineHeight, 0) ?? 0;
 
@@ -204,7 +224,7 @@ internal static class TextBodyPainter
 
             Egami.Fonts.Layout.ParagraphStyle paragraph = new()
             {
-                DefaultStyle = Style(mark, fonts) with { LineHeight = Egami.Fonts.Layout.LineHeight.Absolute(spacing) },
+                DefaultStyle = Spaced(mark),
                 Align = align,
                 Fallback = fonts.Fallback,
             };

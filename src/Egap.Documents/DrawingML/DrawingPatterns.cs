@@ -92,6 +92,12 @@ internal static class DrawingPatterns
 
     private static readonly ConcurrentDictionary<(string Name, Rgba8 Ink, Rgba8 Paper), Raster<Rgba8>> Tiles = new();
 
+    /// <summary>The most tiles kept, one for each preset and pair of colours; past it they are made afresh.</summary>
+    internal const int MostTiles = 512;
+
+    /// <summary>The tiles kept.</summary>
+    internal static int KeptTiles => Tiles.Count;
+
     /// <summary>The pattern fills read from a .ppt's own fill records (see <see cref="FromShape"/>).</summary>
     private static readonly ConditionalWeakTable<XElement, object> ShapeLaid = [];
 
@@ -167,7 +173,19 @@ internal static class DrawingPatterns
     public static Paint Paint(string? name, Rgba8 ink, Rgba8 paper, Matrix3x2 patternToLocal)
     {
         string key = Knows(name) ? name! : "pct50";
-        Raster<Rgba8> tile = Tiles.GetOrAdd((key, ink, paper), static k =>
+        if (!Tiles.TryGetValue((key, ink, paper), out Raster<Rgba8>? tile))
+        {
+            if (Tiles.Count >= MostTiles)
+            {
+                Tiles.Clear();
+            }
+
+            tile = Tiles.GetOrAdd((key, ink, paper), Make);
+        }
+
+        return new ImagePaint(tile, TileMode.Repeat, TileMode.Repeat, Nearest) { LocalMatrix = patternToLocal };
+
+        static Raster<Rgba8> Make((string Name, Rgba8 Ink, Rgba8 Paper) k)
         {
             byte[] rows = Bits[k.Name];
             bool smooth = Smoothed.Contains(k.Name);
@@ -189,8 +207,7 @@ internal static class DrawingPatterns
             }
 
             return raster;
-        });
-        return new ImagePaint(tile, TileMode.Repeat, TileMode.Repeat, Nearest) { LocalMatrix = patternToLocal };
+        }
     }
 
     /// <summary><paramref name="ink"/> over <paramref name="paper"/> at <paramref name="cover"/> of 255, each channel rounded.</summary>
