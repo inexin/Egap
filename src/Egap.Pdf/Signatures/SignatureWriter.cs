@@ -287,7 +287,7 @@ internal static class SignatureWriter
             (byte[] update, long baseLength) = document.BuildUpdate(save) ?? throw new InvalidOperationException("Adding a signature changed nothing.");
             if (guard)
             {
-                // Signing a document whose certification forbids it breaks that certification (design Q7).
+                // Signing a document whose certification forbids it breaks that certification.
                 SignatureGuard.Check(document, rewrite: false, update);
             }
 

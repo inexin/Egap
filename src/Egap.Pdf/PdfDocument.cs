@@ -956,7 +956,7 @@ public sealed partial class PdfDocument : IDisposable
     /// Saves the document to a file. An incremental save (the default) copies the original bytes and appends the changes;
     /// with no changes the file is copied byte for byte. A document that needed repair, or a <see cref="PdfSaveMode.Rewrite"/>,
     /// is written whole (hub Q8). Saving over the file the document was opened from appends the changes in place, cutting
-    /// the file back if writing fails; a rewrite over it goes through a temporary file (design Q4), as does writing over any
+    /// the file back if writing fails; a rewrite over it goes through a temporary file, as does writing over any
     /// other file that holds something, which a failed save therefore leaves as it was.
     /// </summary>
     public void Save(string path, PdfSaveOptions? options = null)

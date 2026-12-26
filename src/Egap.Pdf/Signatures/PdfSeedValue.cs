@@ -71,7 +71,7 @@ public enum PdfCertificateSeedFlags
 
 /// <summary>
 /// A signature field's seed values (<c>/SV</c>, ISO 32000-2, 12.7.5.5): constraints on how the field may be signed, honoured
-/// when signing (Phase 5 design Q7). Signing fails when a required value is not met, also one Egap cannot honour: a legal
+/// when signing. Signing fails when a required value is not met, also one Egap cannot honour: a legal
 /// attestation, <c>/LockDocument true</c>, a named appearance filter or a version above 2.
 /// </summary>
 public sealed class PdfSeedValue
