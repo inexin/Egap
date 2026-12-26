@@ -320,7 +320,7 @@ internal static partial class FormulaFunctions
             int lastRow = row == 0 ? range.Last.Row : firstRow;
             int firstColumn = column == 0 ? range.First.Column : range.First.Column + column - 1;
             int lastColumn = column == 0 ? range.Last.Column : firstColumn;
-            return EvalValue.FromArea(area.Sheet, new RangeAddress(firstRow, firstColumn, lastRow, lastColumn));
+            return context.NotedIndex(EvalValue.FromArea(area.Sheet, new RangeAddress(firstRow, firstColumn, lastRow, lastColumn)));
         }
 
         if (Grid.Of(source) is not { } grid)
@@ -402,7 +402,7 @@ internal static partial class FormulaFunctions
             return Error(CellError.Reference);
         }
 
-        return EvalValue.FromArea(source.Areas[0].Sheet, new RangeAddress((int)top, (int)left, (int)bottom, (int)right));
+        return context.Noted(EvalValue.FromArea(source.Areas[0].Sheet, new RangeAddress((int)top, (int)left, (int)bottom, (int)right)));
     }
 
     /// <summary>INDIRECT: the reference written in text, in A1 or R1C1 style, or a defined name; #REF! for anything else.</summary>
@@ -423,14 +423,14 @@ internal static partial class FormulaFunctions
         EvalValue result = FormulaEvaluator.Run(FormulaCompiler.Compile(parsed), inner);
 
         // Text can't reach a linked book that isn't open.
-        return result.Kind == EvalKind.Reference && !result.Areas.Any(area => area.Sheet.IsLinked) ? result : Error(CellError.Reference);
+        return result.Kind == EvalKind.Reference && !result.Areas.Any(area => area.Sheet.IsLinked) ? context.Noted(result) : Error(CellError.Reference);
     }
 
     /// <summary>Whether a parsed formula is only references: a cell or range, a name or a table's area, and ranges built of them.</summary>
     private static bool IsReferenceText(FormulaNode node) => node switch
     {
         ReferenceNode or NameNode or StructuredNode => true,
-        BinaryNode { Operator: BinaryOperator.Range or BinaryOperator.Intersection } binary => IsReferenceText(binary.Left) && IsReferenceText(binary.Right),
+        BinaryNode { Operator: BinaryOperator.Range or BinaryOperator.Intersection } binary => DeepFormula.HasStack && IsReferenceText(binary.Left) && IsReferenceText(binary.Right),
         _ => false,
     };
 

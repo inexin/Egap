@@ -38,13 +38,21 @@ internal sealed class PptReader
     private readonly List<MasterInfo> masters = [];
     private List<ImageData?> blips = [];
     private PptMasterStyle?[] documentStyles = new PptMasterStyle?[9];
-    private int elements;
+    private readonly Dictionary<ImageData, Egami.Pixels.Rgba8[]?> patterns = new(ReferenceEqualityComparer.Instance);
+
+    // The offsets of the persist objects read as a slide, master or notes slide: each is read for one only.
+    private readonly HashSet<int> sheets = [];
+    private long elements;
+
+    // What is left of DocumentLimits.MaxTotalSize for the round-trip parts.
+    private long roundTripBytes;
     private long nextLayoutId = 2147483648L;
 
     private PptReader(PptFile file, DocumentLimits limits)
     {
         this.file = file;
         Limits = limits;
+        roundTripBytes = limits.MaxTotalSize;
         Package = PptxPackage.Create();
         Defaults = new OfficeArtShape();
     }
@@ -70,14 +78,32 @@ internal sealed class PptReader
         return (reader, reader.Build());
     }
 
-    /// <summary>Counts an element read, against the limit on entries.</summary>
+    /// <summary>Counts <paramref name="count"/> elements read or made, against the limit on entries.</summary>
     /// <exception cref="DocumentLimitException">Past the limit.</exception>
-    public void Count()
+    public void Count(int count = 1)
     {
-        if (++elements > Limits.MaxEntries * 64)
+        elements += count;
+        if (elements > Limits.MaxEntries * 64L)
         {
-            throw new DocumentLimitException($"The presentation has more than {Limits.MaxEntries * 64} elements.");
+            throw new DocumentLimitException($"The presentation has more than {Limits.MaxEntries * 64L} elements.");
         }
+    }
+
+    /// <summary>
+    /// Opens a round-trip part; null when the bytes are not one or go past the limits, among them what is left of
+    /// <see cref="DocumentLimits.MaxTotalSize"/> for all of them together.
+    /// </summary>
+    public PptRoundTrip? RoundTrip(ReadOnlySpan<byte> bytes) => PptRoundTrip.Open(bytes, Limits, ref roundTripBytes);
+
+    /// <summary>The pixels of a picture that is 8 by 8, as a pattern fill's is, read once; else null.</summary>
+    public Egami.Pixels.Rgba8[]? PatternPixels(ImageData picture)
+    {
+        if (!patterns.TryGetValue(picture, out Egami.Pixels.Rgba8[]? pixels))
+        {
+            patterns[picture] = pixels = PptShapes.PatternPixels(picture.Bytes);
+        }
+
+        return pixels;
     }
 
     /// <summary>A picture of the blip store by its 1-based index (a pib), or null.</summary>
@@ -168,7 +194,7 @@ internal sealed class PptReader
         Dictionary<string, (string Type, string Target, bool External)> relationships = [];
         foreach ((string id, string type, string target, bool external) in trip.Relationships())
         {
-            relationships[id] = (type, target, external);
+            relationships.TryAdd(id, (type, target, external));
         }
 
         Dictionary<string, string> ids = new(StringComparer.Ordinal);
@@ -188,7 +214,7 @@ internal sealed class PptReader
             string? made = null;
             if (relationship.Type.EndsWith("/image", StringComparison.Ordinal) && !relationship.External)
             {
-                made = trip.Related(id) is { } bytes ? part.Image(bytes) : null;
+                made = trip.Part(relationship.Target) is { } bytes ? part.Image(bytes) : null;
             }
             else if (relationship.Type.EndsWith("/hyperlink", StringComparison.Ordinal) && relationship.External)
             {
@@ -351,7 +377,7 @@ internal sealed class PptReader
         foreach ((PptRecord persist, List<PptTextBlock> texts) in slides)
         {
             PptRecord container = file.Persisted((int)persist.U32(0));
-            if (container.Type != PptTypes.Slide)
+            if (container.Type != PptTypes.Slide || !sheets.Add(container.Start))
             {
                 continue;
             }
@@ -382,7 +408,7 @@ internal sealed class PptReader
         {
             number++;
             PptRecord slideAtom = container.Child(PptTypes.SlideAtom);
-            PptRecord notes = notesById.TryGetValue(slideAtom.S32(16), out PptRecord found) && found.Type == PptTypes.Notes ? found : default;
+            PptRecord notes = notesById.TryGetValue(slideAtom.S32(16), out PptRecord found) && found.Type == PptTypes.Notes && sheets.Add(found.Start) ? found : default;
             if (!notes.IsEmpty && notesMaster is null)
             {
                 notesMaster = DefaultTemplate.NotesMaster(Package);
@@ -423,7 +449,7 @@ internal sealed class PptReader
         Package.AddRelationship(main.Name, PptxNames.Office + "presProps", Package.AddXmlPart("/ppt/presProps.xml", Ct + "presProps+xml", DefaultTemplate.Parse($"<p:presentationPr {DefaultTemplate.Namespaces}/>")).Name);
         Package.AddRelationship(main.Name, PptxNames.Office + "viewProps", Package.AddXmlPart("/ppt/viewProps.xml", Ct + "viewProps+xml",
             DefaultTemplate.Parse($"<p:viewPr {DefaultTemplate.Namespaces}><p:normalViewPr><p:restoredLeft sz=\"15620\"/><p:restoredTop sz=\"94660\"/></p:normalViewPr><p:gridSpacing cx=\"76200\" cy=\"76200\"/></p:viewPr>")).Name);
-        XDocument tableStyles = document.Child(PptTypes.RoundTripCustomTableStyles12Atom) is { IsEmpty: false } styles && PptRoundTrip.Open(styles.Bytes, Limits) is { } trip && trip.Root.Name == A + "tblStyleLst"
+        XDocument tableStyles = document.Child(PptTypes.RoundTripCustomTableStyles12Atom) is { IsEmpty: false } styles && RoundTrip(styles.Bytes) is { } trip && trip.Root.Name == A + "tblStyleLst"
             ? new XDocument(trip.Root)
             : DefaultTemplate.Parse("<a:tblStyleLst xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" def=\"{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}\"/>");
         Package.AddRelationship(main.Name, PptxNames.Office + "tableStyles", Package.AddXmlPart("/ppt/tableStyles.xml", "application/vnd.openxmlformats-officedocument.drawingml.tableStyles+xml", tableStyles).Name);
@@ -643,6 +669,11 @@ internal sealed class PptReader
         {
             Count();
             PptRecord container = file.Persisted((int)persist.U32(0));
+            if (!container.IsEmpty && !sheets.Add(container.Start))
+            {
+                continue;
+            }
+
             if (container.Type == PptTypes.MainMaster)
             {
                 masters.Add(NewMaster(container, (int)persist.U32(12), texts));
@@ -699,7 +730,7 @@ internal sealed class PptReader
         master.MainMasterId = container.Child(0x041C) is { IsEmpty: false, Length: >= 4 } id ? (int)id.U32(0) : -1;
 
         XDocument? theme = null;
-        if (container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && PptRoundTrip.Open(themeAtom.Bytes, Limits) is { } trip && trip.Root.Name == A + "theme")
+        if (container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && RoundTrip(themeAtom.Bytes) is { } trip && trip.Root.Name == A + "theme")
         {
             theme = new XDocument(new XElement(trip.Root));
         }
@@ -708,12 +739,12 @@ internal sealed class PptReader
         master.ThemeName = Package.UniqueName("/ppt/theme/theme", ".xml");
         Package.AddXmlPart(master.ThemeName, DefaultTemplate.ThemeContentType, theme);
 
-        if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom && PptRoundTrip.Open(mapAtom.Bytes, Limits) is { } map && map.Root.Name == A + "clrMap")
+        if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom && RoundTrip(mapAtom.Bytes) is { } map && map.Root.Name == A + "clrMap")
         {
             master.ColorMap = map.Root;
         }
 
-        if (container.Child(PptTypes.RoundTripOArtTextStyles12Atom) is { IsEmpty: false } stylesAtom && PptRoundTrip.Open(stylesAtom.Bytes, Limits) is { } styles && styles.Root.Name == P + "txStyles")
+        if (container.Child(PptTypes.RoundTripOArtTextStyles12Atom) is { IsEmpty: false } stylesAtom && RoundTrip(stylesAtom.Bytes) is { } styles && styles.Root.Name == P + "txStyles")
         {
             master.TextStyles = new XElement(styles.Root);
         }
@@ -721,7 +752,7 @@ internal sealed class PptReader
         foreach (PptRecord layoutAtom in container.IsEmpty ? Enumerable.Empty<PptRecord>() : container.All(PptTypes.RoundTripContentMasterInfo12Atom).OrderBy(a => a.Instance))
         {
             Count();
-            if (PptRoundTrip.Open(layoutAtom.Bytes, Limits) is not { } layoutTrip || layoutTrip.Root.Name != P + "sldLayout")
+            if (RoundTrip(layoutAtom.Bytes) is not { } layoutTrip || layoutTrip.Root.Name != P + "sldLayout")
             {
                 continue;
             }

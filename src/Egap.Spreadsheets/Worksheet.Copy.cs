@@ -351,6 +351,12 @@ public sealed partial class Worksheet
                 {
                     throw new InvalidOperationException($"The table {table.Name} can't go to another sheet; Egap moves a table only on its own sheet.");
                 }
+
+                RangeAddress landing = move.Offset(table.Range);
+                if (Tables.FirstOrDefault(t => !move.Source.Contains(t.Range) && t.Range.Intersects(landing)) is { } other)
+                {
+                    throw new InvalidOperationException($"The table {table.Name} would overlap the table {other.Name}.");
+                }
             }
         }
     }

@@ -37,6 +37,8 @@ internal sealed class SlideDocumentWriter
     private int oleObjects;
     private int media;
     private int pictures;
+    private int chartCells;
+    private int chartsCut;
 
     private SlideDocumentWriter(Presentation deck, PresentationDocumentOptions options)
     {
@@ -234,8 +236,9 @@ internal sealed class SlideDocumentWriter
             return;
         }
 
-        DocumentList? numbered = null;
-        string? scheme = null;
+        // The numbered list and numbering style of each level.
+        DocumentList?[] numbered = new DocumentList?[9];
+        string?[] schemes = new string?[9];
         foreach (XElement p in bodies[0].Elements(A + "p"))
         {
             if (Text(p).Trim().Length == 0)
@@ -251,19 +254,29 @@ internal sealed class SlideDocumentWriter
             }
 
             XElement? kind = Bullets.Kind(Chain(p.Element(A + "pPr"), level, bodies, masterStyle));
+
+            // A paragraph ends the sublists under its level.
+            Array.Clear(numbered, level + 1, numbered.Length - level - 1);
             if (kind is not null)
             {
                 DocumentList list;
                 if (kind.Name.LocalName == "buAutoNum")
                 {
                     string type = (string?)kind.Attribute("type") ?? "arabicPeriod";
-                    if (numbered is null || scheme != type)
+                    if (numbered[level] is null || schemes[level] != type)
                     {
-                        numbered = document.Lists.AddNumbered();
-                        scheme = type;
+                        // A sublist of its parent's numbering style is a level of the parent's list.
+                        int parent = level - 1;
+                        while (parent >= 0 && numbered[parent] is null)
+                        {
+                            parent--;
+                        }
+
+                        numbered[level] = parent >= 0 && schemes[parent] == type ? numbered[parent] : document.Lists.AddNumbered();
+                        schemes[level] = type;
                     }
 
-                    list = numbered;
+                    list = numbered[level]!;
                 }
                 else
                 {
@@ -380,6 +393,12 @@ internal sealed class SlideDocumentWriter
         Picture inline = body.AddParagraph().AddPicture(new ImageData(part.Data, ImageData.GuessContentType(part.Data)), width, height);
         inline.Title = picture.Name.Length > 0 ? picture.Name : null;
         inline.Description = description.Length > 0 ? description : null;
+        if (picture.Element.Element(P + "blipFill")?.Element(A + "srcRect") is { } crop)
+        {
+            inline.Crop = (Cut(crop, "l"), Cut(crop, "t"), Cut(crop, "r"), Cut(crop, "b"));
+        }
+
+        static double Cut(XElement rect, string side) => Math.Clamp((PptxNames.Long(rect, side) ?? 0) / 100000.0, -10, 1);
     }
 
     /// <summary>A table with its merged cells; the first row is a header row when the table's style shows it as one.</summary>
@@ -391,9 +410,11 @@ internal sealed class SlideDocumentWriter
         }
 
         Table table = body.AddTable(0, 0);
+        int columns = source.Columns.Count;
         foreach (SlideTableRow sourceRow in source.Rows)
         {
             Row row = table.AddRow();
+            int used = 0;
             foreach (SlideTableCell cell in sourceRow.Cells)
             {
                 if (cell.IsCoveredHorizontally)
@@ -403,9 +424,12 @@ internal sealed class SlideDocumentWriter
 
                 DocumentCell target = row.AddCell();
                 SlideTableCell origin = cell.Origin;
-                if (origin.ColumnSpan > 1)
+                // A cell spans no further than the grid goes, as PowerPoint shows it.
+                int span = Math.Clamp(origin.ColumnSpan, 1, Math.Max(1, columns - used));
+                used += span;
+                if (span > 1)
                 {
-                    target.Format.GridSpan = origin.ColumnSpan;
+                    target.Format.GridSpan = span;
                 }
 
                 if (cell.IsCoveredVertically)
@@ -462,6 +486,9 @@ internal sealed class SlideDocumentWriter
     /// <summary>The most cells a chart's table takes: its rows stop there.</summary>
     private const int MaxChartCells = 1_000_000;
 
+    /// <summary>The most cells the tables of all a deck's charts take together.</summary>
+    private const int MaxDeckChartCells = 2_000_000;
+
     /// <summary>A chart as its title and a table of its data: a row per category, a column per series.</summary>
     private void WriteChart(BlockContainer body, GraphicFrame frame)
     {
@@ -500,7 +527,21 @@ internal sealed class SlideDocumentWriter
         IReadOnlyList<string?> categories = series.Select(s => Labels(s.Categories)).FirstOrDefault(l => l.Count > 0) ?? [];
         List<IReadOnlyList<string>> columns = [.. series.Select(s => Values(s.Values))];
         int rows = Math.Max(categories.Count, columns.Max(c => c.Count));
-        rows = Math.Min(rows, Math.Max(MaxChartCells / (series.Count + 1), 1));
+
+        // A chart that says how many points it has but holds none has no rows.
+        if (categories.All(c => c is null) && columns.All(c => c.All(v => v.Length == 0)))
+        {
+            rows = 0;
+        }
+
+        int fit = Math.Max(Math.Min(MaxChartCells, MaxDeckChartCells - chartCells) / (series.Count + 1) - 1, 0);
+        if (rows > fit)
+        {
+            rows = fit;
+            chartsCut++;
+        }
+
+        chartCells += (rows + 1) * (series.Count + 1);
         Table table = body.AddTable(0, 0);
         Row header = table.AddRow();
         header.Format.IsHeader = true;
@@ -614,6 +655,11 @@ internal sealed class SlideDocumentWriter
         if (media > 0)
         {
             found.Add(new ConversionWarning(ConversionWarningKind.MediaDropped, "Video and sound are left out; their poster pictures are kept.", media));
+        }
+
+        if (chartsCut > 0)
+        {
+            found.Add(new ConversionWarning(ConversionWarningKind.TableSimplified, "Charts' tables stop short of their data: a document takes no more cells of them.", chartsCut));
         }
 
         if (pictures > 0)

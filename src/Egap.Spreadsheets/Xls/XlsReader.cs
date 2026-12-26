@@ -64,7 +64,7 @@ internal static class XlsReader
         try
         {
             byte[] plain = XlsEncryption.Decrypt(data, password);
-            State state = new(book, new BiffStream(plain));
+            State state = new(book, new BiffStream(plain), limits);
             state.Read();
             state.Pivots.Finish(book, file, encrypted: !ReferenceEquals(plain, data), state.NumberFormat);
         }
@@ -74,7 +74,7 @@ internal static class XlsReader
         }
     }
 
-    private sealed class State(Workbook book, BiffStream biff)
+    private sealed class State(Workbook book, BiffStream biff, DocumentLimits limits)
     {
         private readonly XlsStyles styles = new();
         private readonly XlsLinks links = new();
@@ -121,6 +121,10 @@ internal static class XlsReader
             styles.Index(book, XlsStyles.DefaultXf);
             AddNames(sheets);
             Worksheet? after = null;
+
+            // Each sheet has a substream of its own, so together they are no longer than the stream. BOUNDSHEET records that
+            // share or overlap substreams have them read again and again, which is allowed up to twice the stream's length.
+            long read = 0;
             for (int i = 0; i < boundSheets.Count; i++)
             {
                 if (sheets[i] is { } sheet)
@@ -133,6 +137,16 @@ internal static class XlsReader
                 {
                     biff.Seek(boundSheets[i].Offset);
                     ReadChartSheet(links.SheetNames[i], boundSheets[i].State, after);
+                }
+                else
+                {
+                    continue;
+                }
+
+                read += biff.Position - boundSheets[i].Offset;
+                if (read > 2L * biff.Data.Length)
+                {
+                    throw new DocumentException("The workbook's sheets share their records: they add up to more than twice the workbook stream.");
                 }
             }
         }
@@ -165,7 +179,7 @@ internal static class XlsReader
                 }
             }
 
-            if (XlsChart.Read(records, tokens => XlsFormula.Decode(links, tokens, [], 0, 0, name: true)) is { } chart)
+            if (XlsChart.Read(records, tokens => Decode(tokens, [], 0, 0, name: true)) is { } chart)
             {
                 SheetVisibility state = visibility switch
                 {
@@ -175,6 +189,22 @@ internal static class XlsReader
                 };
                 book.ChartSheetList.Add(new ChartSheet(book, name, state, chart, after));
             }
+        }
+
+        /// <summary>The characters of formula text the load may still make: what takes <see cref="DocumentLimits.MaxTotalSize"/> bytes.</summary>
+        private long formulaText = limits.MaxTotalSize / 2;
+
+        /// <summary>A formula's text, as <see cref="XlsFormula.Decode"/> gives it, counted against the load's limit.</summary>
+        /// <exception cref="DocumentLimitException">The formulas' texts add up past the limit.</exception>
+        public string? Decode(ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, int row, int column, bool name = false)
+        {
+            string? text = XlsFormula.Decode(links, tokens, extra, row, column, name);
+            if (text is not null && (formulaText -= text.Length) < 0)
+            {
+                throw new DocumentLimitException($"The workbook's formulas add up to more than {limits.MaxTotalSize / 2} characters of text.");
+            }
+
+            return text;
         }
 
         private int? maxDigit;
@@ -191,7 +221,10 @@ internal static class XlsReader
         public int Digit => maxDigit ??= Math.Max(1, new Printing.TextMeter(book).MaxDigitWidth);
 
         /// <summary>The pictures of the workbook's blip store, read when a sheet first needs them.</summary>
-        public List<XlsDrawing.Blip?> Blips => blips ??= XlsDrawing.ReadBlips([.. drawingGroup]);
+        public List<XlsDrawing.Blip?> Blips => blips ??= XlsDrawing.ReadBlips([.. drawingGroup], limits);
+
+        /// <summary>What the shapes of all sheets have unpacked of their newer XML.</summary>
+        public XlsDrawing.MetroParts Metro { get; } = new(limits);
 
         private Worksheet AddSheet(string name)
         {
@@ -325,7 +358,9 @@ internal static class XlsReader
             List<string> sheets = [];
             for (int i = 0; i < sheetCount && record.Remaining >= 3; i++)
             {
-                sheets.Add(record.UnicodeString());
+                // Excel's sheet names are at most 31 characters; every reference to the sheet writes its name out.
+                string name = record.UnicodeString();
+                sheets.Add(name.Length > 31 ? name[..31] : name);
             }
 
             // A file has sheets or an encoded path; a DDE or OLE link has neither.
@@ -534,7 +569,7 @@ internal static class XlsReader
         {
             foreach ((string name, int sheetIndex, byte[] tokens, byte[] extra, bool builtIn, bool hidden) in names)
             {
-                if (tokens.Length == 0 || XlsFormula.Decode(links, tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
+                if (tokens.Length == 0 || Decode(tokens, extra, 0, 0, name: true) is not { Length: > 0 } formula)
                 {
                     continue;
                 }
@@ -666,7 +701,7 @@ internal static class XlsReader
                     depth--;
                     if (depth == 1 && chart is not null)
                     {
-                        objects.Chart(chart, tokens => XlsFormula.Decode(state.Links, tokens, [], 0, 0, name: true));
+                        objects.Chart(chart, tokens => state.Decode(tokens, [], 0, 0, name: true));
                         chart = null;
                     }
 
@@ -685,7 +720,7 @@ internal static class XlsReader
 
             Resolve();
             objects.Finish();
-            XlsDrawing.Add(sheet, objects, state.Blips, state.Digit);
+            XlsDrawing.Add(sheet, objects, state.Blips, state.Digit, state.Styles, state.Metro);
         }
 
         private void Record(BiffStream biff)
@@ -959,7 +994,7 @@ internal static class XlsReader
                 return;
             }
 
-            string? text = XlsFormula.Decode(state.Links, tokens, extra, row, column);
+            string? text = state.Decode(tokens, extra, row, column);
             if (awaitsString)
             {
                 awaitingString = (row, column, style, text, false, -1);
@@ -1006,7 +1041,7 @@ internal static class XlsReader
                 if (arrays.TryGetValue(cell.Anchor, out var array))
                 {
                     if (cell.Row == cell.Anchor.Row && cell.Column == cell.Anchor.Column
-                        && XlsFormula.Decode(state.Links, array.Tokens, array.Extra, cell.Row, cell.Column) is { } arrayText)
+                        && state.Decode(array.Tokens, array.Extra, cell.Row, cell.Column) is { } arrayText)
                     {
                         FormulaEntry entry = new(arrayText, cell.Result)
                         {
@@ -1018,7 +1053,7 @@ internal static class XlsReader
                 }
                 else if (SharedFormula(cell.Anchor, cell.Row, cell.Column) is { } shared)
                 {
-                    text = XlsFormula.Decode(state.Links, shared.Tokens, shared.Extra, cell.Row, cell.Column);
+                    text = state.Decode(shared.Tokens, shared.Extra, cell.Row, cell.Column);
                 }
 
                 FinishFormula(cell.Row, cell.Column, cell.Style, text, cell.Result);

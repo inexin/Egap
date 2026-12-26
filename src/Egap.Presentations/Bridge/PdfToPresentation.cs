@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 
 using Egami;
@@ -10,6 +11,7 @@ using Egami.Pixels;
 using Egap.Documents;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
+using Egap.Pdf.Content;
 using Egap.Pdf.Ocr;
 using Egap.Presentations.Pptx;
 
@@ -99,6 +101,7 @@ internal static partial class PdfToPresentation
             }
 
             TextMeasurer measurer = new();
+            StoredPictures pictures = new(options.Statistics);
             for (int i = 0; i < drafts.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -115,7 +118,7 @@ internal static partial class PdfToPresentation
                     warnings.Add(ConversionWarningKind.LayoutApproximated, "Pages of another size than the first were scaled to fit the slide and centred.");
                 }
 
-                new SlideWriter(pdf, deck, list[i], drafts[i].Scene, slides, options, warnings, measurer, scale, left, top, cancellationToken).Write();
+                new SlideWriter(pdf, deck, list[i], drafts[i].Scene, slides, options, warnings, measurer, pictures, scale, left, top, cancellationToken).Write();
             }
 
             if (options.EmbedFonts)
@@ -156,6 +159,51 @@ internal static partial class PdfToPresentation
 
         long sw = Math.Clamp((long)Math.Round(w * scale), MinSide, MaxSide), sh = Math.Clamp((long)Math.Round(h * scale), MinSide, MaxSide);
         return (sw, sh, Math.Abs(scale - 1) > 1e-9);
+    }
+
+    /// <summary>The pictures a conversion makes of stored images: each image is read once, however often it is drawn.</summary>
+    private sealed class StoredPictures(DrawingStatistics? statistics)
+    {
+        private readonly Dictionary<(object Image, PdfObject? Spaces), byte[]?> made = new(new SameImage());
+
+        /// <summary>The media part each picture's bytes went into.</summary>
+        public Dictionary<byte[], string> Parts { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>As <see cref="Stored"/>.</summary>
+        public byte[]? Of(PdfImage? image)
+        {
+            if (image is null || ((object?)image.Stream ?? image.Inline) is not object source)
+            {
+                return null;
+            }
+
+            (object, PdfObject?) key = (source, image.Resources?.Get("ColorSpace")?.Resolve());
+            if (!made.TryGetValue(key, out byte[]? bytes))
+            {
+                if (statistics is not null)
+                {
+                    statistics.ImagesRead++;
+                }
+
+                made[key] = bytes = Stored(image);
+            }
+
+            return bytes;
+        }
+    }
+
+    /// <summary>
+    /// Whether two places draw one image: one stream, or inline images of the same parameters and data (a form drawn again is
+    /// read again), under the same colour space resources, which say what a named or device colour space's samples mean.
+    /// </summary>
+    private sealed class SameImage : IEqualityComparer<(object Image, PdfObject? Spaces)>
+    {
+        public bool Equals((object Image, PdfObject? Spaces) x, (object Image, PdfObject? Spaces) y) =>
+            ReferenceEquals(x.Spaces, y.Spaces)
+            && (ReferenceEquals(x.Image, y.Image) || (x.Image is PdfInlineImage a && y.Image is PdfInlineImage b && ContentEquality.Same(a, b)));
+
+        public int GetHashCode((object Image, PdfObject? Spaces) key) =>
+            key.Image is PdfInlineImage inline ? inline.Data.Length : RuntimeHelpers.GetHashCode(key.Image);
     }
 
     /// <summary>A raster as PNG bytes.</summary>

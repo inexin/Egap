@@ -210,4 +210,30 @@ public sealed class SheetRenameTests
         stream.Position = 0;
         return Workbook.Load(stream);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APivotTableMadeInANewBookFollowsItsSource(bool rename)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        data["A1"].Value = "Region";
+        data["B1"].Value = "Units";
+        data["A2"].Value = "North";
+        data["B2"].Value = 1;
+        PivotTable table = book.Worksheets.Add("Report").PivotTables.Add("A3", "Data!A1:B2", new PivotTableOptions { Rows = { "Region" }, Values = { new PivotValueField("Units") } });
+        if (rename)
+        {
+            data.Name = "Sales";
+        }
+        else
+        {
+            data.InsertRows(0);
+        }
+
+        Assert.Equal(rename ? "Sales!A1:B2" : "Data!A2:B3", table.Source);
+        table.Refresh();
+    }
 }

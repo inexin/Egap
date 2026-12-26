@@ -125,7 +125,7 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
     {
         string? styleName = p.Attr(TextNs, "style-name");
         int lvl = Math.Clamp(level, 0, 8);
-        Dictionary<XName, string> props = ParagraphProperties(shape, styleName, lvl);
+        (Dictionary<XName, string> props, IReadOnlyDictionary<XName, string> own) = ParagraphProperties(shape, styleName, lvl);
         Dictionary<XName, string> text = TextProperties(shape, styleName, lvl);
         XElement? levelStyle = level >= 0 ? LevelStyle(listStyle, lvl) : null;
 
@@ -135,22 +135,27 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
             pPr.Add(new XAttribute("lvl", lvl));
         }
 
-        // The paragraph's own margins win over its list level's (as a slide's paragraph indent does).
         long? marginLeft = OdpValues.Emus(props.Get(FoNs, "margin-left"));
         long? textIndent = OdpValues.Emus(props.Get(FoNs, "text-indent"));
-        if ((marginLeft is null || textIndent is null) && levelStyle?.Element(StyleNs + "list-level-properties") is { } levelProperties)
+        if (levelStyle?.Element(StyleNs + "list-level-properties") is { } levelProperties)
         {
+            long? ownLeft = OdpValues.Emus(own.Get(FoNs, "margin-left"));
+            long? ownIndent = OdpValues.Emus(own.Get(FoNs, "text-indent"));
             if (levelProperties.Element(StyleNs + "list-level-label-alignment") is { } alignment)
             {
-                marginLeft ??= OdpValues.Emus(alignment.Attr(FoNs, "margin-left"));
-                textIndent ??= OdpValues.Emus(alignment.Attr(FoNs, "text-indent"));
+                // Only the paragraph's own style replaces the level's margin and indent (ODF 1.3 Part 3, 17.20).
+                marginLeft = ownLeft ?? OdpValues.Emus(alignment.Attr(FoNs, "margin-left")) ?? marginLeft;
+                textIndent = ownIndent ?? OdpValues.Emus(alignment.Attr(FoNs, "text-indent")) ?? textIndent;
             }
-            else
+            else if ((ownLeft ?? 0) == 0 && (ownIndent ?? 0) == 0)
             {
+                // The label starts space-before past the paragraph's margin and the text a label's width after that (ODF 1.3
+                // Part 3, 20.433 and 20.435). A paragraph style with a margin or indent of its own holds the whole of them, as
+                // PowerPoint writes it.
                 long before = OdpValues.Emus(levelProperties.Attr(TextNs, "space-before")) ?? 0;
                 long label = OdpValues.Emus(levelProperties.Attr(TextNs, "min-label-width")) ?? 0;
-                marginLeft ??= before + label;
-                textIndent ??= -label;
+                marginLeft = (marginLeft ?? 0) + before + label;
+                textIndent = (textIndent ?? 0) - label;
             }
         }
 
@@ -579,8 +584,11 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
         return list.HasElements ? list : null;
     }
 
-    /// <summary>A paragraph's properties: the paragraph defaults, the shape's style, its outline level's style, then the paragraph's own.</summary>
-    private Dictionary<XName, string> ParagraphProperties(Shape shape, string? styleName, int level)
+    /// <summary>
+    /// A paragraph's properties: the paragraph defaults, the shape's style, its outline level's style, then the paragraph's own,
+    /// which are also returned by themselves.
+    /// </summary>
+    private (Dictionary<XName, string> All, IReadOnlyDictionary<XName, string> Own) ParagraphProperties(Shape shape, string? styleName, int level)
     {
         XName kind = StyleNs + "paragraph-properties";
         Dictionary<XName, string> props = new(styles.Properties(part.Scope, "paragraph", null, kind));
@@ -590,8 +598,9 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
             Copy(props, styles.Own(part.Scope, "presentation", outline, kind));
         }
 
-        Copy(props, styles.Own(part.Scope, "paragraph", styleName, kind));
-        return props;
+        IReadOnlyDictionary<XName, string> own = styles.Own(part.Scope, "paragraph", styleName, kind);
+        Copy(props, own);
+        return (props, own);
     }
 
     /// <summary>A paragraph's text properties, in the same order; font sizes in percent taken against what they override.</summary>
@@ -624,6 +633,7 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
     private static Dictionary<XName, string> Layer(Dictionary<XName, string> below, IReadOnlyDictionary<XName, string> above)
     {
         Dictionary<XName, string> result = new(below);
+        OdpStyles.Override(result, (ns, local) => above.ContainsKey(ns + local));
         foreach ((XName name, string value) in above)
         {
             if (name == FoNs + "font-size" && OdpValues.Percent(value) is { } percent)

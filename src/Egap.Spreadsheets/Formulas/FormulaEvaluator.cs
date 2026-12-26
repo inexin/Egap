@@ -11,17 +11,31 @@ internal sealed class EvalContext
     /// <summary>How deeply names may refer to names before the evaluator gives up with #NAME?.</summary>
     private const int MaxNameDepth = 32;
 
+    /// <summary>The most characters of text the arrays of one evaluation may make: 134,217,728.</summary>
+    public const long MaxArrayText = 1 << 27;
+
+    /// <summary>
+    /// How many times names may be evaluated from within names in one evaluation before it gives up: a few names that use
+    /// each other twice over need no end of them when none can be kept, as with RAND.
+    /// </summary>
+    private const int MaxNestedNames = 1 << 24;
+
+    /// <summary>After this many evaluations of names within names, a name's value is kept and not worked out again.</summary>
+    private const int NamesBeforeKeeping = 64;
+
+    /// <summary>The context the evaluation started with, which holds what is counted over all of it; null for that one.</summary>
+    private EvalContext? root;
+
+    private Totals? totals;
+
     public EvalContext(Worksheet sheet, int row, int column)
     {
         Sheet = sheet;
-        Book = sheet.Workbook;
         Row = row;
         Column = column;
-        Culture = Book.Culture;
-        Date1904 = Book.Date1904;
     }
 
-    public Workbook Book { get; }
+    public Workbook Book => Sheet.Workbook;
 
     /// <summary>The sheet the formula is on; references without a sheet name are to it.</summary>
     public Worksheet Sheet { get; private init; }
@@ -31,9 +45,9 @@ internal sealed class EvalContext
 
     public int Column { get; }
 
-    public CultureInfo Culture { get; }
+    public CultureInfo Culture => Book.Culture;
 
-    public bool Date1904 { get; }
+    public bool Date1904 => Book.Date1904;
 
     /// <summary>
     /// Whether references become arrays when an operator or a value argument takes them, as in an array formula; otherwise a
@@ -51,6 +65,63 @@ internal sealed class EvalContext
 
     public int NameDepth { get; private init; }
 
+    /// <summary>
+    /// Whether ROW, COLUMN and CHOOSE give every value of a range, as in an array formula and in a name's formula, and not
+    /// only the one an ordinary formula takes.
+    /// </summary>
+    public bool TakesRanges => ArrayMode || NameDepth > 0;
+
+    /// <summary>What is counted and kept over one evaluation of a cell's formula, whichever of its contexts asks.</summary>
+    public Totals Total => Root.totals ??= new Totals();
+
+    private EvalContext Root => root ?? this;
+
+    /// <summary>Counts an evaluation of a name from within a name; false when there have been too many.</summary>
+    public bool CountNestedName() => NameDepth <= 1 || ++Total.NestedNames <= MaxNestedNames;
+
+    /// <summary>Whether the evaluation has met names within names often enough to keep their values.</summary>
+    public bool KeepsNames => Root.totals is { NestedNames: > NamesBeforeKeeping };
+
+    /// <summary>The sheet of the formula's cell, whichever sheet this context's names are on.</summary>
+    public Worksheet Home => Root.Sheet;
+
+    /// <summary>The areas INDIRECT, OFFSET and INDEX gave as the evaluation ran, or null when none.</summary>
+    public List<SheetArea>? ReadAsItRan => Root.totals?.Read;
+
+    /// <summary>Whether INDEX gave the formula's own cell.</summary>
+    public bool ReadsOwnCell => Root.totals is { OwnCell: true };
+
+    /// <summary>Notes a reference a function worked out, which the formula's text does not show.</summary>
+    public EvalValue Noted(in EvalValue value)
+    {
+        if (value.Kind == EvalKind.Reference)
+        {
+            (Total.Read ??= []).AddRange(value.Areas);
+        }
+
+        return value;
+    }
+
+    /// <summary>Notes the reference INDEX, or a range built on it, gave: the formula's own cell, or a range with it, counts as read.</summary>
+    public EvalValue NotedIndex(in EvalValue value)
+    {
+        if (value.Kind == EvalKind.Reference)
+        {
+            foreach (SheetArea area in value.Areas)
+            {
+                if (ReferenceEquals(area.Sheet, Home) && area.Range.Contains(new CellAddress(Row, Column)))
+                {
+                    Total.OwnCell = true;
+                }
+            }
+        }
+
+        return value;
+    }
+
+    /// <summary>Counts text an array's element holds; false when the evaluation's arrays hold more than <see cref="MaxArrayText"/>.</summary>
+    public bool CountArrayText(in EvalValue item) => item.Kind != EvalKind.Text || (Total.ArrayText += item.Text.Length) <= MaxArrayText;
+
     /// <summary>Compiled defined names, shared by the contexts of one evaluation.</summary>
     public Dictionary<DefinedName, CompiledFormula?> Names { get; private init; } = [];
 
@@ -65,6 +136,7 @@ internal sealed class EvalContext
         ColumnDelta = ColumnDelta,
         Wrap = Wrap,
         Names = Names,
+        root = Root,
     };
 
     /// <summary>This context in array mode, for an array argument; itself when it is in array mode already.</summary>
@@ -76,6 +148,7 @@ internal sealed class EvalContext
         Wrap = Wrap,
         NameDepth = NameDepth,
         Names = Names,
+        root = Root,
     };
 
     /// <summary>
@@ -84,7 +157,7 @@ internal sealed class EvalContext
     /// </summary>
     public EvalContext? ForText() => NameDepth >= MaxNameDepth
         ? null
-        : new EvalContext(Sheet, Row, Column) { ArrayMode = ArrayMode, NameDepth = NameDepth + 1, Names = Names };
+        : new EvalContext(Sheet, Row, Column) { ArrayMode = ArrayMode, NameDepth = NameDepth + 1, Names = Names, root = Root };
 
     /// <summary>
     /// The context for a cell's formula whose text was written for another cell, as a shared formula's cells share the text
@@ -101,11 +174,12 @@ internal sealed class EvalContext
         };
 
     /// <summary>The context for a formula that stays in its cell while its relative references move down, as a database criterion's do.</summary>
-    public static EvalContext ForMovedDown(Worksheet sheet, int row, int column, int rows, Dictionary<DefinedName, CompiledFormula?> names) =>
+    public EvalContext ForMovedDown(Worksheet sheet, int row, int column, int rows, Dictionary<DefinedName, CompiledFormula?> names) =>
         new(sheet, row, column)
         {
             RowDelta = rows,
             Names = names,
+            root = Root,
         };
 
     /// <summary>
@@ -122,7 +196,31 @@ internal sealed class EvalContext
             Wrap = true,
             NameDepth = NameDepth + 1,
             Names = Names,
+            root = Root,
         };
+
+    /// <summary>What one evaluation counts and keeps.</summary>
+    internal sealed class Totals
+    {
+        /// <summary>The calls LAMBDAs made from within LAMBDAs, weighted by depth.</summary>
+        public long Calls;
+
+        /// <summary>The calls of LAMBDAs from outside any.</summary>
+        public long TopCalls;
+
+        public long ArrayText;
+
+        /// <summary>How many names were evaluated within names.</summary>
+        public int NestedNames;
+
+        public List<SheetArea>? Read;
+
+        public bool OwnCell;
+
+        private Dictionary<(DefinedName, Worksheet, bool), EvalValue>? kept;
+
+        public Dictionary<(DefinedName, Worksheet, bool), EvalValue> Names => kept ??= [];
+    }
 }
 
 /// <summary>
@@ -133,6 +231,17 @@ internal sealed class EvalContext
 /// </summary>
 internal static class FormulaEvaluator
 {
+    /// <summary>Counts, on each thread, the calls of functions that need not give the same again: RAND and added functions.</summary>
+    [ThreadStatic]
+    private static int unrepeatable;
+
+    /// <summary>The thread's count of calls whose results may differ each time.</summary>
+    internal static int Unrepeatable
+    {
+        get => unrepeatable;
+        set => unrepeatable = value;
+    }
+
     /// <summary>Evaluates a formula as the formula of a cell and gives the cell's value.</summary>
     public static CellValue Evaluate(CompiledFormula formula, EvalContext context) => Result(Run(formula, context), context);
 
@@ -204,6 +313,11 @@ internal static class FormulaEvaluator
                 case OpCode.Binary:
                     sp--;
                     stack[sp - 1] = Binary((BinaryOperator)instruction.A, stack[sp - 1], stack[sp], context, last: instruction.B == 1);
+                    if (instruction.B == 2)
+                    {
+                        context.NotedIndex(stack[sp - 1]);
+                    }
+
                     break;
                 case OpCode.Union:
                     sp -= instruction.A - 1;
@@ -212,7 +326,7 @@ internal static class FormulaEvaluator
                 case OpCode.Call:
                     FunctionCall call = (FunctionCall)formula.Operands[instruction.A];
                     sp -= call.Count;
-                    EvalValue result = Call(call.Function, stack.AsSpan(sp, call.Count), context);
+                    EvalValue result = Call(call.Function, stack.AsSpan(sp, call.Count), context, call.Whole);
                     stack[sp++] = result;
                     break;
                 case OpCode.IfTest:
@@ -618,7 +732,7 @@ internal static class FormulaEvaluator
                 context.Names[name] = compiled;
             }
 
-            return compiled is null ? EvalValue.FromError(CellError.Name) : Run(compiled, inner);
+            return compiled is null ? EvalValue.FromError(CellError.Name) : NameValue(name, compiled, inner);
         }
 
         if (prefix?.Book is null && FindTable(context.Book, node.Name) is { } table)
@@ -631,6 +745,33 @@ internal static class FormulaEvaluator
         return prefix is null && FormulaFunctions.TryGet(FormulaCompiler.FunctionName(word), out FormulaFunction? function)
             ? EvalValue.FromLambda(new LambdaValue(function))
             : EvalValue.FromError(CellError.Name);
+    }
+
+    /// <summary>
+    /// A name's formula evaluated. A formula of a few names that each use the next twice would take billions of
+    /// evaluations, so once an evaluation has met many names within names it keeps their values; a value that came from
+    /// RAND or an added function is not kept, as it may differ each time.
+    /// </summary>
+    private static EvalValue NameValue(DefinedName name, CompiledFormula compiled, EvalContext inner)
+    {
+        if (!inner.CountNestedName())
+        {
+            return EvalValue.FromError(CellError.Number);
+        }
+
+        if (inner.KeepsNames && inner.Total.Names.TryGetValue((name, inner.Sheet, inner.ArrayMode), out EvalValue known))
+        {
+            return known;
+        }
+
+        int before = unrepeatable;
+        EvalValue value = Run(compiled, inner);
+        if (inner.KeepsNames && unrepeatable == before)
+        {
+            inner.Total.Names[(name, inner.Sheet, inner.ArrayMode)] = value;
+        }
+
+        return value;
     }
 
     internal static SheetTable? FindTable(Workbook book, string name)
@@ -757,7 +898,9 @@ internal static class FormulaEvaluator
         EvalValue a = Operand(left, context), b = Operand(right, context);
         if (a.Kind == EvalKind.Array || b.Kind == EvalKind.Array)
         {
-            return Broadcast(a, b, context, (x, y, c) => Scalar(op, x, y, c, last: false));
+            return op == BinaryOperator.Concatenate
+                ? Broadcast(a, b, context, static (x, y, c) => Scalar(BinaryOperator.Concatenate, x, y, c, last: false), newText: true)
+                : Broadcast(a, b, context, (x, y, c) => Scalar(op, x, y, c, last: false));
         }
 
         return Scalar(op, a, b, context, last);
@@ -883,7 +1026,7 @@ internal static class FormulaEvaluator
     /// Combines two values element by element: a scalar, a single row or a single column stretches to the other's size;
     /// elements past a shorter side are #N/A.
     /// </summary>
-    public static EvalValue Broadcast(in EvalValue left, in EvalValue right, EvalContext context, Func<EvalValue, EvalValue, EvalContext, EvalValue> function)
+    public static EvalValue Broadcast(in EvalValue left, in EvalValue right, EvalContext context, Func<EvalValue, EvalValue, EvalContext, EvalValue> function, bool newText = false)
     {
         (int leftRows, int leftColumns) = Size(left);
         (int rightRows, int rightColumns) = Size(right);
@@ -900,6 +1043,10 @@ internal static class FormulaEvaluator
             {
                 EvalValue x = Element(left, leftRows, leftColumns, r, c), y = Element(right, rightRows, rightColumns, r, c);
                 items[(r * columns) + c] = function(x, y, context);
+                if (newText && !context.CountArrayText(items[(r * columns) + c]))
+                {
+                    return EvalValue.FromError(CellError.Value);
+                }
             }
         }
 
@@ -952,9 +1099,10 @@ internal static class FormulaEvaluator
 
     /// <summary>
     /// Calls a function. Value arguments are taken as operands; when one of them is an array, the function runs for each
-    /// element and the results make an array.
+    /// element and the results make an array. <paramref name="whole"/> says that another function takes the result as a range
+    /// or an array, so CHOOSE with an array of indexes gives whole ranges even in an ordinary formula.
     /// </summary>
-    internal static EvalValue Call(FormulaFunction function, ReadOnlySpan<EvalValue> given, EvalContext context)
+    internal static EvalValue Call(FormulaFunction function, ReadOnlySpan<EvalValue> given, EvalContext context, bool whole = false)
     {
         EvalValue[] arguments = given.ToArray();
         int rows = 1, columns = 1;
@@ -983,9 +1131,19 @@ internal static class FormulaEvaluator
             }
         }
 
+        if (function.Unrepeatable)
+        {
+            unrepeatable++;
+        }
+
         if (!lift)
         {
             return function.Body(arguments, context);
+        }
+
+        if (function.ChoosesArgument && (whole || context.TakesRanges))
+        {
+            return ChooseArguments(arguments, context);
         }
 
         if ((long)rows * columns > EvalContext.MaxArrayCells)
@@ -1012,6 +1170,72 @@ internal static class FormulaEvaluator
                     EvalKind.Array => result.Array.Items[0],
                     EvalKind.Reference => Deref(IntersectReference(result, context)),
                     _ => result,
+                };
+                if (!context.CountArrayText(items[(r * columns) + c]))
+                {
+                    return EvalValue.FromError(CellError.Value);
+                }
+            }
+        }
+
+        return EvalValue.FromArray(new EvalArray(rows, columns, items));
+    }
+
+    /// <summary>
+    /// CHOOSE with an array of indexes: the chosen arguments are arrays too, and each element comes from the argument its
+    /// index names, at its own row and column, as in <c>CHOOSE({1,2},B1:B3,A1:A3)</c>.
+    /// </summary>
+    private static EvalValue ChooseArguments(EvalValue[] arguments, EvalContext context)
+    {
+        EvalValue index = arguments[0];
+        int[] chosen = new int[index.Array.Items.Length];
+        bool[] used = new bool[arguments.Length];
+        for (int i = 0; i < chosen.Length; i++)
+        {
+            chosen[i] = ExcelValues.TryNumber(index.Array.Items[i], context, out double number, out _) && number >= 1 && number < arguments.Length ? (int)number : 0;
+            used[chosen[i]] = true;
+        }
+
+        (int rows, int columns) = Size(index);
+        (int indexRows, int indexColumns) = (rows, columns);
+        for (int i = 1; i < arguments.Length; i++)
+        {
+            if (!used[i])
+            {
+                continue;
+            }
+
+            arguments[i] = arguments[i].Kind == EvalKind.Reference ? ToArray(arguments[i]) : arguments[i];
+            (int argumentRows, int argumentColumns) = Size(arguments[i]);
+            rows = Math.Max(rows, argumentRows);
+            columns = Math.Max(columns, argumentColumns);
+        }
+
+        if ((long)rows * columns > EvalContext.MaxArrayCells)
+        {
+            return EvalValue.FromError(CellError.Value);
+        }
+
+        EvalValue[] items = new EvalValue[rows * columns];
+        for (int r = 0; r < rows; r++)
+        {
+            for (int c = 0; c < columns; c++)
+            {
+                EvalValue at = Element(index, indexRows, indexColumns, r, c);
+                if (at.IsError || !ExcelValues.TryNumber(at, context, out double number, out _) || number < 1 || number >= arguments.Length)
+                {
+                    items[(r * columns) + c] = at.IsError ? at : EvalValue.FromError(CellError.Value);
+                    continue;
+                }
+
+                EvalValue argument = arguments[(int)number];
+                (int argumentRows, int argumentColumns) = Size(argument);
+                EvalValue item = Element(argument, argumentRows, argumentColumns, r, c);
+                items[(r * columns) + c] = item.Kind switch
+                {
+                    EvalKind.Missing => EvalValue.Blank,
+                    EvalKind.Lambda => EvalValue.FromError(CellError.Value),
+                    _ => item,
                 };
             }
         }

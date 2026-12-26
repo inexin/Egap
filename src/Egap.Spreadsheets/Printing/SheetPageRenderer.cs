@@ -8,6 +8,7 @@ using Egami.Fonts.Shaping;
 using Egami.Pixels;
 
 using Egap.Documents.Charts;
+using Egap.Documents.Layout;
 
 
 namespace Egap.Spreadsheets.Printing;
@@ -46,6 +47,9 @@ internal sealed partial class SheetPageRenderer
 
     /// <summary>Widths this close to a limit are measured again with a paragraph, which may round them the other way.</summary>
     private const double QuickMargin = 0.01;
+
+    /// <summary>A fill of more characters than this is built only for the part of the cell a page shows.</summary>
+    private const int LongFill = 32_768;
 
     private static readonly Rgba8 Black = new(0, 0, 0, 255);
     private static readonly Rgba8 White = new(255, 255, 255, 255);
@@ -226,20 +230,7 @@ internal sealed partial class SheetPageRenderer
     /// <summary>The style of a cell: its own, else its row's, else its column's, with its conditional formatting on it.</summary>
     private CellStyle StyleAt(int row, int column)
     {
-        ref readonly Storage.CellRecord record = ref sheet.Store.Get(row, column);
-        int index = record.Style;
-        if (record.IsVacant)
-        {
-            if (sheet.RowRecords.TryGetValue(row, out RowRecord? rowRecord) && rowRecord.Style >= 0)
-            {
-                index = rowRecord.Style;
-            }
-            else if (sheet.ColumnSpans.Find(column) is { Style: >= 0 } span)
-            {
-                index = span.Style;
-            }
-        }
-
+        int index = SheetPaginator.StyleIndex(sheet, row, column);
         CellStyle style = index >= 0 && index < book.Styles.Count ? book.Styles[index] : CellStyle.Default;
         if (Pivots() is { } pivots)
         {
@@ -253,14 +244,8 @@ internal sealed partial class SheetPageRenderer
     private void ForEachCell(Segment rowSegment, Segment columnSegment, Action<int, int, RectF, RangeAddress?> draw)
     {
         double y = rowSegment.Start;
-        for (int r = rowSegment.First; r <= rowSegment.Last; r++)
+        for (int r = rowSegment.First; grid.ShownRow(ref r, rowSegment.Last, out double height); r++)
         {
-            double height = grid.Row(r);
-            if (height <= 0)
-            {
-                continue;
-            }
-
             double x = columnSegment.Start - columnSegment.Skip;
             for (int c = columnSegment.First; c <= columnSegment.Last; c++)
             {
@@ -295,15 +280,8 @@ internal sealed partial class SheetPageRenderer
 
     private int FirstVisibleRow(int first, int last)
     {
-        for (int r = first; r < last; r++)
-        {
-            if (grid.Row(r) > 0)
-            {
-                return r;
-            }
-        }
-
-        return last;
+        int r = first;
+        return grid.ShownRow(ref r, last - 1, out _) ? r : last;
     }
 
     private int FirstVisibleColumn(int first, int last)
@@ -329,14 +307,8 @@ internal sealed partial class SheetPageRenderer
         float bottom = (float)(rowSegment.Start + rowSegment.Size);
         double y = rowSegment.Start;
         canvas.DrawLine(new Vector2(left, top), new Vector2(right, top), stroke, color);
-        for (int r = rowSegment.First; r <= rowSegment.Last; r++)
+        for (int r = rowSegment.First; grid.ShownRow(ref r, rowSegment.Last, out double height); r++)
         {
-            double height = grid.Row(r);
-            if (height <= 0)
-            {
-                continue;
-            }
-
             y += height;
             canvas.DrawLine(new Vector2(left, (float)y), new Vector2(right, (float)y), stroke, color);
         }
@@ -585,9 +557,19 @@ internal sealed partial class SheetPageRenderer
                     canvas.Save();
                     canvas.ClipRect(Rect(column.Start, row.Start, column.Size, row.Size));
                     Begin(t => t.BeginFigure(page, drawing));
-                    canvas.DrawImage(image, Rect(left, top, width, height));
-                    End();
-                    canvas.Restore();
+                    try
+                    {
+                        canvas.DrawImage(image, Rect(left, top, width, height));
+                    }
+                    catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
+                    {
+                        // Loading reads only the header: a picture whose pixels cannot be decoded is left out too.
+                    }
+                    finally
+                    {
+                        End();
+                        canvas.Restore();
+                    }
                 }
             }
         }
@@ -623,14 +605,8 @@ internal sealed partial class SheetPageRenderer
         foreach (Segment row in rows)
         {
             double y = row.Start;
-            for (int r = row.First; r <= row.Last; r++)
+            for (int r = row.First; grid.ShownRow(ref r, row.Last, out double height); r++)
             {
-                double height = grid.Row(r);
-                if (height <= 0)
-                {
-                    continue;
-                }
-
                 RectF rect = Rect(0, y, headingWidth, height);
                 canvas.StrokeRect(rect, stroke, line);
                 Centered((r + 1).ToString(CultureInfo.InvariantCulture), rect, style);

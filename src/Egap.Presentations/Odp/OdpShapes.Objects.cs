@@ -135,6 +135,9 @@ internal sealed partial class OdpShapes
         static double? Length(string value) => value == "auto" ? 0 : OdpValues.Points(value);
     }
 
+    /// <summary>The longest side of a slide (56 inches) in EMUs.</summary>
+    private const long MaxExtent = 51206400;
+
     /// <summary>
     /// A table frame (draw:frame with table:table) as a graphic frame with a:tbl: its columns and rows, merged cells, each
     /// cell's fill, borders, margins, anchoring and text, and the PowerPoint table style its template names.
@@ -142,6 +145,7 @@ internal sealed partial class OdpShapes
     private XElement Table(XElement frame, XElement table)
     {
         List<long> columns = [];
+        List<string?> columnStyles = [];
         foreach (XElement column in table.Descendants(TableNs + "table-column"))
         {
             if (column.Ancestors(TableNs + "table").First() != table)
@@ -152,10 +156,14 @@ internal sealed partial class OdpShapes
             int repeat = Math.Clamp(int.TryParse(column.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 1000);
             long width = OdpValues.Emus(styles.Properties(part.Scope, "table-column", column.Attr(TableNs, "style-name"), StyleNs + "table-column-properties")
                 .Get(StyleNs, "column-width")) ?? 0;
+
+            // No column is wider than the largest slide, so that the widths can be added up.
+            width = Math.Clamp(width, 0, MaxExtent);
             for (int i = 0; i < repeat && columns.Count < 1000; i++)
             {
                 part.Context.Count();
                 columns.Add(width);
+                columnStyles.Add(column.Attr(TableNs, "default-cell-style-name"));
             }
         }
 
@@ -279,12 +287,16 @@ internal sealed partial class OdpShapes
         {
             long height = OdpValues.Emus(styles.Properties(part.Scope, "table-row", rows[r].Attr(TableNs, "style-name"), StyleNs + "table-row-properties")
                 .Get(StyleNs, "row-height") ?? styles.Properties(part.Scope, "table-row", rows[r].Attr(TableNs, "style-name"), StyleNs + "table-row-properties").Get(StyleNs, "min-row-height")) ?? 0;
+            height = Math.Clamp(height, 0, MaxExtent);
+            string? rowStyle = rows[r].Attr(TableNs, "default-cell-style-name");
             rowsHeight += height;
             XElement tr = new(A + "tr", new XAttribute("h", height));
             for (int c = 0; c < columnCount; c++)
             {
                 (XElement cell, bool covered) = grid[r][c];
-                XElement tc = covered ? new XElement(A + "tc") : Cell(cell);
+                // A cell without a style takes its row's default, else its column's (ODF 1.3 Part 3, 19.619).
+                XElement tc = covered ? new XElement(A + "tc")
+                    : Cell(cell, cell.Attr(TableNs, "style-name") ?? rowStyle ?? (c < columnStyles.Count ? columnStyles[c] : null));
                 if (!covered)
                 {
                     if (int.TryParse(cell.Attr(TableNs, "number-columns-spanned"), out int across) && across > 1)
@@ -328,9 +340,8 @@ internal sealed partial class OdpShapes
     }
 
     /// <summary>A table cell (a:tc): its text, then its margins, anchoring, borders and fill.</summary>
-    private XElement Cell(XElement cell)
+    private XElement Cell(XElement cell, string? styleName)
     {
-        string? styleName = cell.Attr(TableNs, "style-name");
         IReadOnlyDictionary<XName, string> props = styles.Properties(part.Scope, "table-cell", styleName, StyleNs + "table-cell-properties");
         IReadOnlyDictionary<XName, string> graphic = styles.Properties(part.Scope, "table-cell", styleName, StyleNs + "graphic-properties");
         List<XElement> paragraphs = text.Paragraphs(cell, "table-cell", styleName);

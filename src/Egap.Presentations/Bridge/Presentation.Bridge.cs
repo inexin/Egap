@@ -10,14 +10,14 @@ public sealed partial class Presentation
     /// heading (Heading 1, or "Slide n" when it has none) and its content in reading order: the placeholders by type (title,
     /// subtitle, then the rest by index), then the other shapes top to bottom and left to right, groups taken apart. Text keeps
     /// its paragraphs, bullets and numbering as lists at their levels, bold, italic and web links; tables keep their merged cells
-    /// and header row; pictures keep their alternative text; a chart becomes its title and a table of its data; SmartArt its
+    /// and header row; pictures keep their crop and alternative text; a chart becomes its title and a table of its data; SmartArt its
     /// text as a list by the diagram's levels; and notes follow, marked as notes. Dates, footers and slide numbers are left out.
     /// </summary>
     /// <param name="options">Notes and hidden slides; null for notes in and hidden slides out.</param>
     public Document ToDocument(PresentationDocumentOptions? options = null) => ToDocument(out _, options);
 
     /// <summary>The deck as a document, reporting what it could not hold. See <see cref="ToDocument(PresentationDocumentOptions?)"/>.</summary>
-    /// <param name="warnings">What was left out: OLE objects, media and pictures in formats a document cannot hold.</param>
+    /// <param name="warnings">What was left out: OLE objects, media, pictures in formats a document cannot hold and the rows of charts' tables past what a document takes.</param>
     /// <param name="options">Notes and hidden slides; null for notes in and hidden slides out.</param>
     public Document ToDocument(out IReadOnlyList<ConversionWarning> warnings, PresentationDocumentOptions? options = null) =>
         SlideDocumentWriter.Build(this, options ?? PresentationDocumentOptions.Default, out warnings);
@@ -28,7 +28,7 @@ public sealed partial class Presentation
     /// stood, its lines breaking where the PDF's do, with its runs' fonts (mapped to names an editor knows), sizes, bold,
     /// italic, underline, colour and character spacing, its list markers as bullets or numbers, and turned text at its angle.
     /// Stored images become pictures with their bytes kept (a JPEG stays a JPEG), turned and cropped as drawn and with their
-    /// soft masks; a fill or an image over the whole page becomes the slide's background; link annotations become
+    /// soft masks; an opaque fill or image over the whole page becomes the slide's background; link annotations become
     /// hyperlinks on their text. Drawings are lines, rectangles, ellipses and freeforms, figures groups of them (or pictures
     /// drawn from the page when too large), their text in text boxes over them. Tables are PowerPoint tables with their
     /// merged cells, borders and fills (<see cref="PdfToPresentationOptions.Tables"/>). Fonts are named, and embedded only when

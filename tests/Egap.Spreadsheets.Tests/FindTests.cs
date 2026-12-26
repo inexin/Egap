@@ -140,4 +140,19 @@ public sealed class FindTests
 
     /// <summary>A cell as Excel's Range.Formula gives it: a formula with its =, a number in full, else the value's text.</summary>
     private static string Formula(Cell cell) => cell.Formula is { } formula ? "=" + formula : cell.Value.ToString();
+
+    [Theory]
+    [InlineData(43832.5, "yyyy-mm-dd hh:mm", "2020", "2021", 44198.5)]
+    [InlineData(0.5, "h:mm", "12:00", "6:00", 0.75)]
+    [InlineData(43832.0, "d/m/yyyy", "2020", "2021", 44198.0)]
+    public void ReplacingInADateOrTimeKeepsANumber(double number, string format, string what, string with, double expected)
+    {
+        Worksheet sheet = Workbook.Create().Worksheets[0];
+        sheet["A1"].Value = number;
+        sheet["A1"].NumberFormat = format;
+        Assert.Equal(1, sheet.Replace(what, with));
+        Assert.Equal(CellValueKind.Number, sheet["A1"].Value.Kind);
+        Assert.Equal(expected, sheet["A1"].Value.Number, 9);
+        Assert.Equal(format, sheet["A1"].NumberFormat);
+    }
 }

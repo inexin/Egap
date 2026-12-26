@@ -10,7 +10,7 @@ public sealed partial class Workbook
     /// The workbook as a document: a section per visible sheet, with the sheet's name as a heading and a table of its values as
     /// displayed. Formulas show the value they hold now; hidden rows and columns, and rows and columns that show nothing, are
     /// left out, and the layout finds column widths from the text. Merged cells stay merged; bold, italic, alignment and links
-    /// carry over. A sheet is cut off at two million table cells, with a warning.
+    /// carry over. A sheet is cut off at two million table cells, and the workbook at four million, with a warning.
     /// </summary>
     public Document ToDocument() => ToDocument(out _);
 

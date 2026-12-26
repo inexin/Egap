@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 
+using Egap.Spreadsheets.Xlsb;
+
 namespace Egap.Spreadsheets.Xls;
 
 /// <summary>A SUPBOOK record ([MS-XLS] 2.4.271): the workbook itself, another file, or the add-in functions.</summary>
@@ -65,7 +67,8 @@ internal static class XlsFormula
     /// <summary>
     /// The text of a formula's tokens <paramref name="tokens"/>, with the extra data of its arrays and memory areas in
     /// <paramref name="extra"/>. A cell <paramref name="row"/>, <paramref name="column"/> is where relative references of a
-    /// shared formula count from. Null for tokens it cannot read: those the file has broken, and table and structured references.
+    /// shared formula count from. Null for tokens it cannot read: those the file has broken, table and structured references,
+    /// and text past <see cref="XlsbFormula.MaxText"/> characters.
     /// </summary>
     public static string? Decode(XlsLinks links, ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, int row, int column, bool name = false)
     {
@@ -81,7 +84,8 @@ internal static class XlsFormula
 
     private static string? DecodeCore(XlsLinks links, ReadOnlySpan<byte> tokens, ReadOnlySpan<byte> extra, int row, int column, bool name)
     {
-        Stack<string> stack = new();
+        // Each operand is a string, or the pieces of a longer one.
+        Stack<object> stack = new();
         int at = 0;
         int extraAt = 0;
 
@@ -103,25 +107,25 @@ internal static class XlsFormula
                     return null;
                 case >= 0x03 and <= 0x11:
                     {
-                        string right = stack.Pop(), left = stack.Pop();
-                        stack.Push(left + spaces + Operator(kind) + right);
+                        object right = stack.Pop(), left = stack.Pop();
+                        stack.Push(XlsbFormula.Join(left, spaces.Length == 0 ? Operator(kind) : spaces + Operator(kind), right));
                         spaces = "";
                         break;
                     }
 
                 case 0x12:
-                    stack.Push(spaces + "+" + stack.Pop());
+                    stack.Push(XlsbFormula.Join(spaces + "+", stack.Pop()));
                     spaces = "";
                     break;
                 case 0x13:
-                    stack.Push(spaces + "-" + stack.Pop());
+                    stack.Push(XlsbFormula.Join(spaces + "-", stack.Pop()));
                     spaces = "";
                     break;
                 case 0x14:
-                    stack.Push(stack.Pop() + "%");
+                    stack.Push(XlsbFormula.Join(stack.Pop(), "%"));
                     break;
                 case 0x15:
-                    stack.Push("(" + stack.Pop() + ")");
+                    stack.Push(XlsbFormula.Join("(", stack.Pop(), ")"));
                     break;
                 case 0x16:
                     stack.Push(string.Empty);
@@ -147,7 +151,7 @@ internal static class XlsFormula
 
                         if ((options & 0x10) != 0)
                         {
-                            stack.Push("SUM(" + stack.Pop() + ")");
+                            stack.Push(XlsbFormula.Join("SUM(", stack.Pop(), ")"));
                         }
 
                         // Spaces before the next token (0) or before the formula (6); line breaks and the spaces about
@@ -199,8 +203,8 @@ internal static class XlsFormula
                         if (number == 255)
                         {
                             // A user-defined or add-in function: the first argument is its name.
-                            string call = Call(string.Empty, stack, count - 1);
-                            stack.Push(XlsFunctions.CallName(stack.Pop()) + call);
+                            object call = Call(string.Empty, stack, count - 1);
+                            stack.Push(XlsbFormula.Join(XlsFunctions.CallName(XlsbFormula.Text(stack.Pop())), call));
                         }
                         else if (XlsFunctions.Function(number) is { } function)
                         {
@@ -287,12 +291,12 @@ internal static class XlsFormula
 
             if (spaces.Length > 0 && stack.Count > 0)
             {
-                stack.Push(spaces + stack.Pop());
+                stack.Push(XlsbFormula.Join(spaces, stack.Pop()));
                 spaces = "";
             }
         }
 
-        return stack.Count == 1 ? stack.Pop() : null;
+        return stack.Count == 1 && XlsbFormula.Length(stack.Peek()) <= XlsbFormula.MaxText ? XlsbFormula.Text(stack.Pop()) : null;
     }
 
     internal static string Operator(int kind) => kind switch
@@ -314,21 +318,33 @@ internal static class XlsFormula
         _ => ":",
     };
 
-    internal static string Call(string name, Stack<string> stack, int count)
+#pragma warning disable CA1859 // The result is a string or pieces: an operand of either kind.
+    private static object Call(string name, Stack<object> stack, int count)
     {
         if (count < 0 || count > stack.Count)
         {
             throw new InvalidOperationException("A function takes more arguments than the formula has.");
         }
 
-        string[] arguments = new string[count];
+        object[] arguments = new object[count];
+        long length = name.Length + 1 + Math.Max(count, 1);
         for (int i = count - 1; i >= 0; i--)
         {
             arguments[i] = stack.Pop();
+            length += XlsbFormula.Length(arguments[i]);
         }
 
-        return name + "(" + string.Join(',', arguments) + ")";
+        object list = count == 0 ? string.Empty : arguments[0];
+        for (int i = 1; i < count; i++)
+        {
+            list = XlsbFormula.Join(list, ",", arguments[i]);
+        }
+
+        return length <= XlsbFormula.MaxText
+            ? XlsbFormula.Join(name + "(", list, ")")
+            : throw new InvalidDataException("A formula's text is too long.");
     }
+#pragma warning restore CA1859
 
     /// <summary>A cell reference ([MS-XLS] 2.5.198.84 and 2.5.198.88): row, then column with its relative flags.</summary>
     private static string Cell(ReadOnlySpan<byte> data, bool shared, int baseRow, int baseColumn)
@@ -490,6 +506,11 @@ internal static class XlsFormula
                         at += 8;
                         break;
                 }
+
+                if (text.Length > XlsbFormula.MaxText)
+                {
+                    throw new InvalidDataException("An array constant's text is too long.");
+                }
             }
         }
 
@@ -513,7 +534,7 @@ internal static class XlsFormula
     private static string Characters(ReadOnlySpan<byte> data, ref int at, int count)
     {
         bool wide = (data[at++] & 0x01) != 0;
-        StringBuilder text = new(count);
+        StringBuilder text = new(Math.Min(count, data.Length));
         for (int i = 0; i < count; i++)
         {
             text.Append(wide ? (char)BinaryPrimitives.ReadUInt16LittleEndian(data[(at + (i * 2))..]) : (char)data[at + i]);

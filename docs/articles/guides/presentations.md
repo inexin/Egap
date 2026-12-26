@@ -596,13 +596,15 @@ section: its title as a Heading 1 (or "Slide n" when it has none), then its cont
 type (title, subtitle, then the rest by index) and the other shapes top to bottom and left to right, groups taken apart.
 
 - Text keeps its paragraphs, and its bullets and numbering as lists at their levels, with bold, italic, underline, line
-  breaks and web links; an equation becomes its text in a line.
-- Tables keep their merged cells and their header row.
-- Pictures keep their alternative text; a picture in a format a document cannot hold leaves its alternative text as a
+  breaks and web links; an equation becomes its text in a line. A numbered list goes on after a sublist.
+- Tables keep their merged cells (none wider than the table) and their header row.
+- Pictures keep their crop and their alternative text; a picture in a format a document cannot hold leaves its alternative text as a
   caption, with a warning.
 - A chart becomes its title as PowerPoint shows it ("Chart Title" or the series name when the file asks only for a
   title), as a caption, and a table of its data: a row per category, a column per series. The table takes the first 255
-  series, stops its rows where the [drawn chart](charts.md#drawing) stops its points, and holds about a million cells at most.
+  series, stops its rows where the [drawn chart](charts.md#drawing) stops its points, and has no rows when the chart
+  holds no points. A table holds about a million cells at most and a deck's chart tables two million together; a table cut
+  short is reported as a warning.
 - SmartArt becomes its text, as a bulleted list by the diagram's levels.
 - The notes follow each slide under a Notes heading (Heading 2), in the `Slide Notes` paragraph style.
 
@@ -647,12 +649,15 @@ talk.Save("talk.md");     // with Egap.Documents.Markdown registered
 take the first page's size as it is shown (its rotation applied); a page of another size is scaled to fit and centred. On
 each slide, in the order the page paints them:
 
-- the page's colour, and an image painted first over the whole page (such as a scan), are the slide's background;
+- the page's colour, and an image painted first over the whole page (such as a scan), are the slide's background when
+  they are opaque, unclipped and unblended; whatever is painted over them is drawn over it;
 - each stored image is a picture with its bytes kept (a JPEG stays a JPEG; other images become PNG with their soft masks
-  as transparency), turned, flipped and cropped to the page as it is drawn;
+  as transparency), turned, flipped, see-through and cropped to the page and to rectangular clips as it is drawn; an image
+  under another clip or a blend mode is a picture of the page over the part that shows;
 - painted paths are shapes: rectangles, rounded rectangles, ellipses and lines as preset shapes, anything else as a
   freeform, with their fill and outline: colours through the PDF's colour spaces (spot colours and ICC ones too) and
-  their alpha, outline widths, dashes, caps and joins;
+  their alpha, outline widths, dashes, caps and joins; a shape a clip hides is left out, and one a clip or blend mode
+  changes in a way shapes cannot hold is a picture;
 - axial shadings, and radial ones centred in their shape, are gradient fills, whether painted with `sh` through a clip or
   as a shading pattern; a tiling pattern that is one of PowerPoint's own preset patterns (a two-colour tile as PowerPoint
   writes its pattern fills to PDF) is that preset in its colours;
@@ -661,7 +666,8 @@ each slide, in the order the page paints them:
   default). A larger figure is one picture of the page over its box, without its text: SVG, which scales cleanly, with a
   PNG beside it at `FigureResolution` (200 dpi by default) for viewers without SVG. A drawing shapes cannot hold (a
   blend mode or soft mask, a clip of another shape that cuts it, a pattern of another kind, a nonzero fill PowerPoint
-  would fill otherwise) is a PNG picture of its box. A slide holds no more than 2,000 shapes, counting those in groups,
+  would fill otherwise, or one of more than 20,000 parts) is a PNG picture of its box. A slide with more than 64 clipped or
+  blended shapes has its drawings as one picture, and past 64 such images the rest are placed as stored. A slide holds no more than 2,000 shapes, counting those in groups,
   so PowerPoint stays quick: past that its largest figures are pictures, and if the shapes outside figures are still too
   many, the page's drawings are one picture under the text;
 
@@ -677,7 +683,8 @@ A table the layout analysis finds is a PowerPoint table when the page draws it w
 row for each of its grid's, set where the page's rules and fills lie, cells merged as they span, each cell's lines as
 paragraphs set in from the cell's sides as on the page, the rules along the cells' edges as their borders and the
 rectangles that cover whole cells as their fills (translucent fills laid over each other become the one colour they
-make). Its rules and fills are then not shapes of their own. Text that only lines up in a grid, such as boxes each drawn
+make). Its rules and fills are then not shapes of their own, but for a fill with a picture or drawing over it, which
+stays a shape under them. Text that only lines up in a grid, such as boxes each drawn
 round with an outline, stays in text boxes, and so does a table inside a cell or with turned text. `Tables = false` makes
 every table text boxes over its drawn rules, as before.
 

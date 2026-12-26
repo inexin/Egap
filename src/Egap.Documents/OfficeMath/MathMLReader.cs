@@ -648,7 +648,8 @@ internal static class MathMLReader
         MathObject matrix = new(MathKind.Matrix);
         foreach (List<MathRow> row in rows)
         {
-            while (fill && row.Count < columns)
+            // A row left short still gets one cell: Office Math has no row without one.
+            while ((fill && row.Count < columns) || row.Count == 0)
             {
                 row.Add(new MathRow());
             }
