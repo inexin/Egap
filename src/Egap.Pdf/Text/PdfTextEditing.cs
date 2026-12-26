@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using System.Text.RegularExpressions;
 
 using Egami.Drawing;
 using Egami.Fonts;
 using Egami.Pixels;
 
+using Egap.Pdf.Images;
 using Egap.Pdf.Redaction;
+using Egap.Pdf.Rendering;
 using Egap.Pdf.Text;
 
 namespace Egap.Pdf;
@@ -88,9 +91,11 @@ public sealed partial class PdfDocument
 
     /// <summary>
     /// Replaces a phrase with other text wherever it is shown. Each match's glyphs are removed from the content for real,
-    /// and the new text is written where the match began, in the same font, size, colour and rendering mode (invisible OCR
-    /// text stays invisible), when that font has a glyph for every character of it. Otherwise the match is written in
-    /// <see cref="PdfReplaceOptions.FallbackFont"/>, or left as it was with a warning. Text after the match does not move.
+    /// and the new text takes their place, in the same font, size and graphics state (colour, opacity, clip, layer, tags and
+    /// rendering mode, so invisible OCR text stays invisible), when that font has a glyph for every character of it.
+    /// Otherwise the match is written over the page in <see cref="PdfReplaceOptions.FallbackFont"/> with its colour and
+    /// opacity, or left as it was with a warning, as it also is when it is in a layer or written vertically. A match that
+    /// takes part of a ligature keeps the ligature's other letters. Text after the match does not move.
     /// Where anything is replaced, the editable copy a hybrid PDF carries is removed, as redaction removes it.
     /// </summary>
     /// <example>
@@ -141,46 +146,63 @@ internal static class TextReplacer
         {
             PdfPage page = document.Pages[index];
             PdfTextPage text = TextCollector.ReadWithDetails(page, find.Text ?? PdfTextOptions.Default, out Dictionary<PdfTextGlyph, GlyphDetails> details);
-            List<(PdfTextMatch Match, string NewText)> found = [];
+            List<Edit> found = [];
             foreach (TextSearch.Block block in TextSearch.Blocks(text.Lines))
             {
-                foreach (Match m in TextSearch.Matches(pattern, block.Text))
-                {
-                    if (m.Length > 0 && TextSearch.ToMatch(index, block, m.Index, m.Length) is { } match)
-                    {
-                        found.Add((match, m.Result(replacement)));
-                    }
-                }
+                Group(index, block, pattern, replacement, found);
             }
 
-            List<(PdfTextMatch Match, Action<PdfPage> Write)> planned = [];
-            foreach ((PdfTextMatch match, string newText) in found)
+            List<Edit> planned = [];
+            Dictionary<PdfMatrix, TextInsertion> insertions = [];
+            List<Action<PdfPage>> overlays = [];
+            foreach (Edit edit in found)
             {
-                PdfTextGlyph first = match.Glyphs[0];
+                string matched = edit.Matches[0].Text;
+                bool rightToLeft = RightToLeftOrder.IsRightToLeft(matched);
+
+                // Right-to-left text is anchored at its rightmost glyph, other text where the match starts.
+                PdfTextGlyph first = rightToLeft ? Rightmost(edit.Glyphs, details) : edit.Glyphs[0];
+                void Skip(string why)
+                {
+                    foreach (PdfTextMatch match in edit.Matches)
+                    {
+                        skipped.Add(match);
+                        warnings.Add(new PdfWarning(PdfWarningCode.TextNotReplaced, $"\"{match.Text}\" on page {index + 1} was left as it was: {why}."));
+                    }
+                }
+
                 if (!details.TryGetValue(first, out GlyphDetails detail))
                 {
                     // A glyph made of a whole /ActualText span has no one matrix to write at.
-                    skipped.Add(match);
-                    warnings.Add(new PdfWarning(PdfWarningCode.TextNotReplaced, $"\"{match.Text}\" on page {index + 1} was left as it was: it is marked-content replacement text, not glyphs."));
+                    Skip("it is marked-content replacement text, not glyphs");
                 }
-                else if (Encode(first, detail, newText, encoders) is { } codes)
+                else if (Encode(first, detail, Visual(edit.NewText), encoders) is { } codes)
                 {
-                    planned.Add((match, p => WriteInFont(p, first, detail, codes)));
+                    insertions[detail.Matrix] = new TextInsertion(codes, rightToLeft);
+                    planned.Add(edit);
                 }
-                else if (options.FallbackFont is { } fallback && (!Unseen(detail) || Content.EmbeddedFont.CanEmbed(fallback)))
+                else if (options.FallbackFont is null)
                 {
-                    planned.Add((match, p => WriteInFallback(p, first, detail, newText, fallback)));
+                    Skip($"its font has no glyph for some of \"{edit.NewText}\", and no fallback font was given");
                 }
-                else if (options.FallbackFont is not null)
+                else if (Unseen(detail) && !Content.EmbeddedFont.CanEmbed(options.FallbackFont))
                 {
                     // A font that cannot be embedded is drawn as outlines, which would show.
-                    skipped.Add(match);
-                    warnings.Add(new PdfWarning(PdfWarningCode.TextNotReplaced, $"\"{match.Text}\" on page {index + 1} was left as it was: it is invisible text, and the fallback font's licence does not allow embedding it."));
+                    Skip("it is invisible text, and the fallback font's licence does not allow embedding it");
+                }
+                else if (detail.InLayer)
+                {
+                    Skip("it is in a layer, which the fallback font would be written outside of");
+                }
+                else if (first.Font?.GetVerticalMetrics(first.Code) is not null)
+                {
+                    Skip("it is written vertically, and the fallback font writes across");
                 }
                 else
                 {
-                    skipped.Add(match);
-                    warnings.Add(new PdfWarning(PdfWarningCode.TextNotReplaced, $"\"{match.Text}\" on page {index + 1} was left as it was: its font has no glyph for some of \"{newText}\", and no fallback font was given."));
+                    Typeface fallback = options.FallbackFont;
+                    overlays.Add(p => WriteInFallback(p, first, detail, edit.NewText, fallback, rightToLeft));
+                    planned.Add(edit);
                 }
             }
 
@@ -195,33 +217,167 @@ internal static class TextReplacer
                 SourceCopy.Remove(document);
             }
 
-            RemoveGlyphs(document, page, [.. planned.SelectMany(p => p.Match.Glyphs)]);
-            foreach ((PdfTextMatch match, Action<PdfPage> write) in planned)
+            RemoveGlyphs(document, page, [.. planned.SelectMany(e => e.Glyphs)], details, insertions);
+            foreach (Action<PdfPage> write in overlays)
             {
                 write(page);
-                replaced.Add(match);
             }
+
+            replaced.AddRange(planned.SelectMany(e => e.Matches));
         }
 
         return new PdfReplaceResult(replaced, skipped, warnings);
     }
 
-    /// <summary>
-    /// Removes the glyphs from the page's content, and nothing else: each is redacted through an area a little narrower than
-    /// its box, and a glyph goes only when most of its box is covered, so a kerned neighbour stays.
-    /// </summary>
-    private static void RemoveGlyphs(PdfDocument document, PdfPage page, IReadOnlyList<PdfTextGlyph> glyphs)
+    /// <summary>A run of new text for the glyphs it replaces: one match, or several that share a glyph.</summary>
+    private sealed class Edit
     {
-        List<PdfRectangle> areas = [];
+        public List<PdfTextMatch> Matches { get; } = [];
+
+        public List<PdfTextGlyph> Glyphs { get; } = [];
+
+        public string NewText { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Adds a block's matches as edits. A match that starts or ends inside a glyph of several characters (a ligature) takes
+    /// the whole glyph, so its other characters are written again with the new text.
+    /// </summary>
+    private static void Group(int pageIndex, TextSearch.Block block, Regex pattern, string replacement, List<Edit> edits)
+    {
+        Edit? edit = null;
+        int written = 0, end = 0;
+        StringBuilder text = new();
+        foreach (Match m in TextSearch.Matches(pattern, block.Text))
+        {
+            if (m.Length == 0 || TextSearch.ToMatch(pageIndex, block, m.Index, m.Length) is not { } match)
+            {
+                continue;
+            }
+
+            int from = m.Index, to = m.Index + m.Length;
+            while (from > 0 && block.Glyphs[from] is { } glyph && ReferenceEquals(block.Glyphs[from - 1], glyph))
+            {
+                from--;
+            }
+
+            while (to < block.Text.Length && block.Glyphs[to - 1] is { } last && ReferenceEquals(block.Glyphs[to], last))
+            {
+                to++;
+            }
+
+            if (edit is null || from >= end)
+            {
+                Close();
+                edit = new Edit();
+                edits.Add(edit);
+                written = from;
+            }
+
+            text.Append(block.Text, written, m.Index - written).Append(m.Result(replacement));
+            written = m.Index + m.Length;
+            end = Math.Max(end, to);
+            edit.Matches.Add(match);
+            foreach (PdfTextGlyph glyph in match.Glyphs)
+            {
+                if (edit.Glyphs.Count == 0 || !ReferenceEquals(edit.Glyphs[^1], glyph))
+                {
+                    edit.Glyphs.Add(glyph);
+                }
+            }
+        }
+
+        Close();
+
+        void Close()
+        {
+            if (edit is null)
+            {
+                return;
+            }
+
+            if (end > written)
+            {
+                text.Append(block.Text, written, end - written);
+            }
+
+            edit.NewText = text.ToString();
+            text.Clear();
+        }
+    }
+
+    /// <summary>The glyph furthest along the baseline of the first glyph's line.</summary>
+    private static PdfTextGlyph Rightmost(List<PdfTextGlyph> glyphs, Dictionary<PdfTextGlyph, GlyphDetails> details)
+    {
+        PdfTextGlyph first = glyphs[0], rightmost = first;
+        double dx = first.End.X - first.Origin.X, dy = first.End.Y - first.Origin.Y;
+        double length = Math.Sqrt((dx * dx) + (dy * dy));
+        if (length == 0)
+        {
+            return first;
+        }
+
+        (dx, dy) = (dx / length, dy / length);
+        double furthest = (first.End.X * dx) + (first.End.Y * dy);
+        foreach (PdfTextGlyph glyph in glyphs)
+        {
+            double across = Math.Abs(((glyph.Origin.Y - first.Origin.Y) * dx) - ((glyph.Origin.X - first.Origin.X) * dy));
+            double along = (glyph.End.X * dx) + (glyph.End.Y * dy);
+            if (across <= first.FontSize * 0.5 && along > furthest && details.ContainsKey(glyph))
+            {
+                (rightmost, furthest) = (glyph, along);
+            }
+        }
+
+        return rightmost;
+    }
+
+    /// <summary>Text in the order its glyphs are shown from left to right (right-to-left text turned around).</summary>
+    private static string Visual(string text)
+    {
+        if (!RightToLeftOrder.IsRightToLeft(text))
+        {
+            return text;
+        }
+
+        List<string> elements = [];
+        TextElementEnumerator e = StringInfo.GetTextElementEnumerator(text);
+        while (e.MoveNext())
+        {
+            elements.Add(e.GetTextElement());
+        }
+
+        return string.Concat(RightToLeftOrder.Logical(elements, element => element));
+    }
+
+    /// <summary>
+    /// Removes exactly these glyphs from the page's content, and nothing else, putting each insertion's codes where its
+    /// glyph was.
+    /// </summary>
+    private static void RemoveGlyphs(PdfDocument document, PdfPage page, List<PdfTextGlyph> glyphs,
+        Dictionary<PdfTextGlyph, GlyphDetails> details, Dictionary<PdfMatrix, TextInsertion> insertions)
+    {
+        // The areas lead the redaction into the forms that draw the glyphs; a glyph is known by where it is shown, and one
+        // without a place of its own (in replacement text) by its box.
+        List<PdfRectangle> areas = [], boxes = [];
+        HashSet<PdfMatrix> shown = [];
         foreach (PdfTextGlyph glyph in glyphs)
         {
             PdfRectangle box = glyph.Box.Normalize();
-            double inset = box.Width * 0.1;
-            areas.Add(new PdfRectangle(box.Left + inset, box.Bottom, box.Right - inset, box.Top));
+            areas.Add(box);
+            if (details.TryGetValue(glyph, out GlyphDetails detail))
+            {
+                shown.Add(detail.Matrix);
+            }
+            else
+            {
+                double inset = box.Width * 0.1;
+                boxes.Add(new PdfRectangle(box.Left + inset, box.Bottom, box.Right - inset, box.Top));
+            }
         }
 
         PdfRedactionOptions textOnly = new() { Images = PdfRedactImages.None, Paths = PdfRedactPaths.None, GlyphOverlap = 0.5 };
-        Redactor.RedactContent(document, page, areas, textOnly);
+        Redactor.RedactContent(document, page, areas, textOnly, new TextEdit(shown, boxes, insertions));
     }
 
     /// <summary>The new text as codes of the glyph's own font, when it can show every character; null when it cannot.</summary>
@@ -304,93 +460,23 @@ internal static class TextReplacer
         return map;
     }
 
-    private static void WriteInFont(PdfPage page, PdfTextGlyph glyph, GlyphDetails detail, byte[] codes)
-    {
-        // A font written directly in the resources is copied: a PDF object lives in one container.
-        PdfName font = page.AddResource("Font", detail.FontResource is PdfDictionary direct ? direct.Clone() : detail.FontResource!);
-        PdfContentWriter content = new();
-        content.Save();
-        FillColor(page, content, glyph.Color);
-        PdfMatrix m = detail.Matrix;
-        content.BeginText().Font(font, 1).TextRenderMode(detail.RenderMode).TextMatrix(m.A, m.B, m.C, m.D, m.E, m.F).ShowText(codes, hex: true).EndText();
-        content.Restore();
-        page.AddContent(content.ToArray());
-    }
-
     /// <summary>Whether the render mode paints nothing, as the text layer over a scan is written.</summary>
     private static bool Unseen(GlyphDetails detail) => detail.RenderMode is 3 or 7;
 
-    private static void WriteInFallback(PdfPage page, PdfTextGlyph glyph, GlyphDetails detail, string text, Typeface face)
+    private static void WriteInFallback(PdfPage page, PdfTextGlyph glyph, GlyphDetails detail, string text, Typeface face, bool rightToLeft)
     {
         PdfMatrix m = detail.Matrix;
+        Font font = new(face, 1);
+
+        // Right-to-left text ends where its rightmost glyph did.
+        float at = rightToLeft && glyph.Font is { } own ? (float)(own.GetWidth(glyph.Code) / 1000) - font.MeasureText(text).Advance : 0;
+        RgbaF32 color = new ColorCache(ColorContext.ForDocument(page.Document, useOutputIntent: true))
+            .ToRgb(glyph.Color, page.Resources, Egami.Colors.RenderingIntent.RelativeColorimetric) ?? new RgbaF32(0, 0, 0, 1);
         using PdfCanvas canvas = new(page, new PdfCanvasOptions { Coordinates = PdfCanvasCoordinates.Pdf });
         canvas.InvisibleText = Unseen(detail);
 
         // Glyph space is y down on the canvas and y up in PDF text space: flip, then the match's own text matrix.
         canvas.Concat(new Matrix3x2((float)m.A, (float)m.B, (float)-m.C, (float)-m.D, (float)m.E, (float)m.F));
-        canvas.DrawText(text, Vector2.Zero, new Font(face, 1), new SolidPaint(ToRgba(glyph.Color)));
-    }
-
-    private static void FillColor(PdfPage page, PdfContentWriter content, PdfColor color)
-    {
-        IReadOnlyList<double> c = color.Components;
-        switch (color.Space)
-        {
-            case PdfName { Value: "DeviceGray" } when c.Count == 1:
-                content.Gray(c[0]);
-                break;
-            case PdfName { Value: "DeviceRGB" } when c.Count == 3:
-                content.Rgb(c[0], c[1], c[2]);
-                break;
-            case PdfName { Value: "DeviceCMYK" } when c.Count == 4:
-                content.Cmyk(c[0], c[1], c[2], c[3]);
-                break;
-            case PdfName:
-                content.Gray(0);
-                break;
-            default:
-                if (color.Pattern is null && c.Count > 0)
-                {
-                    content.ColorSpace(ColorSpaceName(page, color.Space)).Color([.. c]);
-                }
-                else
-                {
-                    content.Gray(0);
-                }
-
-                break;
-        }
-    }
-
-    /// <summary>
-    /// The name of a colour space in the page's resources: the one that has it, or else a copy added under a new name, as the
-    /// array belongs where it was written.
-    /// </summary>
-    private static PdfName ColorSpaceName(PdfPage page, PdfObject space)
-    {
-        if (page.Resources?.Get<PdfDictionary>("ColorSpace") is PdfDictionary spaces)
-        {
-            foreach ((PdfName name, PdfObject value) in spaces.Entries)
-            {
-                if (ReferenceEquals(value.Resolve(), space))
-                {
-                    return name;
-                }
-            }
-        }
-
-        return page.AddResource("ColorSpace", space is PdfArray array ? array.Clone() : space);
-    }
-
-    private static RgbaF32 ToRgba(PdfColor color)
-    {
-        IReadOnlyList<double> c = color.Components;
-        return c.Count switch
-        {
-            1 => new RgbaF32((float)c[0], (float)c[0], (float)c[0], 1),
-            3 => new RgbaF32((float)c[0], (float)c[1], (float)c[2], 1),
-            4 => new RgbaF32((float)((1 - c[0]) * (1 - c[3])), (float)((1 - c[1]) * (1 - c[3])), (float)((1 - c[2]) * (1 - c[3])), 1),
-            _ => new RgbaF32(0, 0, 0, 1),
-        };
+        canvas.DrawText(text, new Vector2(at, 0), font, new SolidPaint(new RgbaF32(color.R, color.G, color.B, color.A * (float)detail.Alpha)));
     }
 }
