@@ -5,11 +5,18 @@ namespace Egap.Pdf;
 /// <summary>Tagging while drawing (Phase 5 task 18, design Q14).</summary>
 public sealed partial class PdfCanvas
 {
+    /// <summary>The first element tagged inside the layer being recorded, which gets the image the layer is drawn as.</summary>
+    private PdfStructureElement? recordedTag;
+
     /// <summary>
     /// Starts content that belongs to a structure element: the drawing until <see cref="EndTag"/> is marked with the
     /// element's type and the page's next marked-content id, and the element records that content, so the structure tree
     /// and the parent tree lead to it.
     /// </summary>
+    /// <remarks>
+    /// Inside a layer the element refers to the content through the layer's own stream. A layer with a filter is drawn as an
+    /// image, which becomes the content of the first element tagged inside it.
+    /// </remarks>
     /// <example>
     /// <code>
     /// PdfStructureElement heading = pdf.Structure.Add(PdfStructureType.Document).Add(PdfStructureType.H1);
@@ -27,9 +34,25 @@ public sealed partial class PdfCanvas
             throw new InvalidOperationException("Tagging is for page content; a form XObject's content is tagged where the form is used.");
         }
 
+        // In a layer that is being recorded nothing is written yet; inside a soft mask's drawing nothing is page content.
+        if (recorder is not null || frames.Any(f => f.Layer is null))
+        {
+            recordedTag ??= recorder is null ? null : element;
+            BeginMarkedContent(new MarkedContent(Tag(element.Type.Name)));
+            return;
+        }
+
         int mcid = Page.Document.Structure.NextMcid(Page);
         BeginMarkedContent(new MarkedContent(Tag(element.Type.Name)) { NodeId = mcid });
-        element.AddMarkedContent(Page, mcid);
+        if (frames.TryPeek(out Frame? layer))
+        {
+            // A layer's content is a stream of its own: the element refers to it through that stream, not the page's.
+            (layer.Tagged ??= []).Add(Page.Document.Structure.AddStreamContent(element, Page, mcid));
+        }
+        else
+        {
+            element.AddMarkedContent(Page, mcid);
+        }
     }
 
     /// <summary>

@@ -61,12 +61,31 @@ public sealed partial class PdfCanvas : Canvas
     /// <summary>Whether the canvas draws a form XObject's content (an appearance stream) rather than a page's.</summary>
     private bool formTarget;
 
+    /// <summary>
+    /// The bounds of the current clip when a canvas in PDF coordinates has a crop box that reaches left of or below the origin:
+    /// the base canvas's clip starts at (0, 0) and leaves that part out. <see langword="null"/> otherwise.
+    /// </summary>
+    private RectF? pdfClip;
+    private readonly Stack<RectF>? pdfClips;
+
+    /// <summary>The bounds of what can still be drawn, in device coordinates.</summary>
+    private RectF ClipArea => pdfClip ?? DeviceClipBounds;
+
+    /// <summary>How many of the canvas's units make an inch: 72, or a page writer's resolution.</summary>
+    private float UnitsPerInch { get; init; } = 72;
+
     /// <summary>Starts drawing on a page.</summary>
     /// <param name="page">The page; its existing content is kept.</param>
     /// <param name="options">How to draw; <see cref="PdfCanvasOptions.Default"/> when <see langword="null"/>.</param>
     public PdfCanvas(PdfPage page, PdfCanvasOptions? options = null)
         : this(page, options ?? PdfCanvasOptions.Default, Layout(page ?? throw new ArgumentNullException(nameof(page)), options ?? PdfCanvasOptions.Default))
     {
+        PdfRectangle crop = page.CropBox;
+        if (this.options.Coordinates == PdfCanvasCoordinates.Pdf && (crop.Left < 0 || crop.Bottom < 0))
+        {
+            pdfClip = new RectF((float)crop.Left, (float)crop.Bottom, (float)crop.Width, (float)crop.Height);
+            pdfClips = new Stack<RectF>();
+        }
     }
 
     private PdfCanvas(PdfPage page, PdfCanvasOptions options, (float Width, float Height, PdfMatrix Base) layout)
@@ -123,7 +142,7 @@ public sealed partial class PdfCanvas : Canvas
         }
 
         double toPoints = 72.0 / resolution;
-        return new PdfCanvas(page, options, ((float)(width / toPoints), (float)(height / toPoints), PdfMatrix.Scale(toPoints, toPoints) * pageBase));
+        return new PdfCanvas(page, options, ((float)(width / toPoints), (float)(height / toPoints), PdfMatrix.Scale(toPoints, toPoints) * pageBase)) { UnitsPerInch = resolution };
     }
 
     /// <summary>The matrix from a default canvas's space (points, y down from the displayed page's top left) to the page's user space.</summary>
@@ -161,6 +180,7 @@ public sealed partial class PdfCanvas : Canvas
 
         CloseGroup();
         content.Save();
+        SavePdfClip();
     }
 
     /// <inheritdoc/>
@@ -174,6 +194,45 @@ public sealed partial class PdfCanvas : Canvas
 
         CloseGroup();
         content.Restore();
+        RestorePdfClip();
+    }
+
+    private void SavePdfClip()
+    {
+        if (pdfClip is RectF clip)
+        {
+            pdfClips!.Push(clip);
+        }
+    }
+
+    private void RestorePdfClip()
+    {
+        if (pdfClips is { Count: > 0 } clips)
+        {
+            pdfClip = clips.Pop();
+        }
+    }
+
+    /// <summary>Keeps <see cref="pdfClip"/> to what a clip leaves, given the bounds of an intersecting clip in device coordinates.</summary>
+    private void NarrowPdfClip(RectF bounds)
+    {
+        if (pdfClip is RectF clip)
+        {
+            pdfClip = clip.Intersect(bounds);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnDrawPaint(Paint paint)
+    {
+        if (pdfClip is not RectF area)
+        {
+            base.OnDrawPaint(paint);
+        }
+        else if (!area.IsEmpty && Matrix3x2.Invert(Matrix, out Matrix3x2 inverse))
+        {
+            OnDrawPath(DrawingPath.Rect(area).Transform(inverse), null, paint);
+        }
     }
 
     /// <inheritdoc/>
@@ -198,6 +257,11 @@ public sealed partial class PdfCanvas : Canvas
             Vector2 a = Vector2.Transform(new Vector2(rect.Left, rect.Top), Matrix);
             Vector2 b = Vector2.Transform(new Vector2(rect.Right, rect.Bottom), Matrix);
             content.Rectangle(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y)).Clip().EndPath();
+            if (pdfClip is not null)
+            {
+                NarrowPdfClip(RectF.FromPoints([a, b]));
+            }
+
             return;
         }
 
@@ -218,8 +282,11 @@ public sealed partial class PdfCanvas : Canvas
         if (op == ClipOp.Difference)
         {
             // PDF clips only to the inside of a path: the outside is the bounds that could still be drawn, less the path.
-            RectF bounds = DeviceClipBounds;
-            device = DrawingPath.Rect(bounds).Op(device, PathOp.Difference);
+            device = DrawingPath.Rect(ClipArea).Op(device, PathOp.Difference);
+        }
+        else if (pdfClip is not null)
+        {
+            NarrowPdfClip(device.IsEmpty ? RectF.Empty : device.Bounds);
         }
 
         if (device.IsEmpty)
@@ -580,7 +647,7 @@ public sealed partial class PdfCanvas : Canvas
             throw new NotSupportedException($"PDF cannot express {what}.");
         }
 
-        Fallback(c => draw(c, paint), what, options.FallbackDpi / 72f);
+        Fallback(c => draw(c, paint), what, options.FallbackDpi / UnitsPerInch);
     }
 
     // The closures of a fallback draw are made here, not in the draw calls, so a call that needs none allocates none.

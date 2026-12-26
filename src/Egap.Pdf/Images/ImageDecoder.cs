@@ -45,7 +45,7 @@ internal static class ImageDecoder
         }
 
         (Samples samples, ImageColorSpace space, double[] decode, double max, byte[]? alpha, double[]? matte) = ready;
-        bool keep = !options.ConvertColor && space.Family is ColorFamily.Gray or ColorFamily.Rgb or ColorFamily.Cmyk && matte is null;
+        bool keep = !options.ConvertColor && space.Family is ColorFamily.Gray or ColorFamily.Rgb or ColorFamily.Cmyk && space.UnitRange && matte is null;
         return keep ? Native(samples, space, decode, alpha) : Srgb(samples, space, decode, max, alpha, matte);
     }
 
@@ -200,7 +200,8 @@ internal static class ImageDecoder
         {
             if (d.Get("SMask")?.Resolve() is PdfStream soft && soft.Dictionary.GetName("Subtype")?.Value == "Image")
             {
-                alpha = MaskAlpha(new PdfImage(soft, image.Resources), width, height, options, stencil: false);
+                // A soft mask's samples are alpha, not colour: no default colour space and no profile of the document's.
+                alpha = MaskAlpha(new PdfImage(soft, null), width, height, options with { Colors = new ColorContext() }, stencil: false);
                 matte = Numbers(soft.Dictionary.Get<PdfArray>("Matte"));
             }
             else if (d.Get("Mask")?.Resolve() is PdfStream mask)
@@ -526,7 +527,7 @@ internal static class ImageDecoder
                 int components = image.IsStencilMask ? 1 : ComponentCount(image, d);
                 return (new Samples(width, height, components, bits, data), null, null);
             case "DCTDecode":
-                return (FromRaster(Jpeg(data, minimum)), null, null);
+                return (FromRaster(Jpeg(data, FilterChain.CodecParameters(d)?.GetInt("ColorTransform"), minimum)), null, null);
             case "JBIG2Decode":
                 Jbig2Globals? globals = FilterChain.CodecParameters(d)?.Get("JBIG2Globals")?.Resolve() is PdfStream g ? Jbig2Globals.Parse(g.GetDecodedBytes()) : null;
                 Raster bilevel = Raster.Load(data, Jbig2Format.Info, options: new Jbig2ReaderOptions { Globals = globals });
@@ -544,16 +545,72 @@ internal static class ImageDecoder
     /// A JPEG's components as stored: gray, RGB (YCbCr converted) or CMYK samples, by its frame header's component count; data
     /// before the start-of-image marker is skipped, as pdf.js does.
     /// </summary>
-    private static Raster Jpeg(byte[] data, Size? minimum = null)
+    private static Raster Jpeg(byte[] data, long? colorTransform, Size? minimum = null)
     {
         int start = data.AsSpan().IndexOf((byte[])[0xFF, 0xD8, 0xFF]);
         ReadOnlyMemory<byte> jpeg = start > 0 ? data.AsMemory(start) : data;
-        return FrameComponents(jpeg.Span) switch
+        int components = FrameComponents(jpeg.Span);
+        if (colorTransform is 0 or 1 && components is 3 or 4 && !HasAdobeMarker(jpeg.Span))
+        {
+            jpeg = WithAdobeMarker(jpeg.Span, colorTransform == 0 ? (byte)0 : components == 3 ? (byte)1 : (byte)2);
+        }
+
+        return components switch
         {
             1 => Raster.Load<Gray8>(jpeg, JpegFormat.Info, options: Reduced(minimum)),
             4 => StoredCmyk(Raster.Load<Cmyk8>(jpeg, JpegFormat.Info, options: Reduced(minimum))),
             _ => Raster.Load<Rgb8>(jpeg, JpegFormat.Info, options: Reduced(minimum)),
         };
+    }
+
+    /// <summary>Whether a JPEG has an Adobe APP14 segment before its first scan, which says how its components are stored.</summary>
+    private static bool HasAdobeMarker(ReadOnlySpan<byte> jpeg)
+    {
+        int at = 2;
+        while (at + 4 <= jpeg.Length)
+        {
+            if (jpeg[at] != 0xFF)
+            {
+                at++;
+                continue;
+            }
+
+            byte marker = jpeg[at + 1];
+            if (marker is 0xFF or 0x01 or (>= 0xD0 and <= 0xD7))
+            {
+                at += marker == 0xFF ? 1 : 2;
+                continue;
+            }
+
+            if (marker == 0xDA)
+            {
+                break;
+            }
+
+            int length = BinaryPrimitives.ReadUInt16BigEndian(jpeg[(at + 2)..]);
+            if (marker == 0xEE && length >= 14 && at + 9 <= jpeg.Length && jpeg.Slice(at + 4, 5).SequenceEqual("Adobe"u8))
+            {
+                return true;
+            }
+
+            at += 2 + length;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The JPEG with an Adobe APP14 segment after its start marker, saying what <c>/ColorTransform</c> says (7.4.8), which
+    /// applies only to a JPEG without one.
+    /// </summary>
+    private static byte[] WithAdobeMarker(ReadOnlySpan<byte> jpeg, byte transform)
+    {
+        ReadOnlySpan<byte> segment = [0xFF, 0xEE, 0, 14, (byte)'A', (byte)'d', (byte)'o', (byte)'b', (byte)'e', 0, 100, 0, 0, 0, 0, transform];
+        byte[] marked = new byte[jpeg.Length + segment.Length];
+        jpeg[..2].CopyTo(marked);
+        segment.CopyTo(marked.AsSpan(2));
+        jpeg[2..].CopyTo(marked.AsSpan(2 + segment.Length));
+        return marked;
     }
 
     private static ReaderOptions? Reduced(Size? minimum)
@@ -624,7 +681,11 @@ internal static class ImageDecoder
         if (d.Get("ColorSpace") is not null)
         {
             Raster stored = Raster.Load(data, Jpeg2000Format.Info, options: new Jpeg2000ReaderOptions { Components = Jpeg2000Components.Raw, MinimumSize = minimum });
-            return (FromRaster(stored) with { SourceBits = Math.Min(8, JpxPrecision(data)) }, null, null);
+            Jpeg2000Channel? opacity = smaskInData is 1 or 2 && stored.Metadata.FormatDetails is Jpeg2000Details details
+                ? details.Channels.Cast<Jpeg2000Channel?>().FirstOrDefault(c => c!.Value.Type is Jpeg2000ChannelType.Opacity or Jpeg2000ChannelType.PremultipliedOpacity)
+                : null;
+            Samples raw = FromRaster(stored) with { SourceBits = Math.Min(8, JpxPrecision(data)) };
+            return (raw, null, opacity is { } channel ? Opacity(raw, channel.Channel, smaskInData == 2 && !IsIndexed(d)) : null);
         }
 
         Raster raster = Raster.Load(data, Jpeg2000Format.Info, options: new Jpeg2000ReaderOptions { MinimumSize = minimum });
@@ -654,6 +715,40 @@ internal static class ImageDecoder
         }
 
         return (new Samples(rgba.Width, rgba.Height, 3, 8, samples), new RgbOnly(), hasAlpha && smaskInData != 0 || hasAlpha && d.Get("SMask") is null ? alpha : null);
+    }
+
+    private static bool IsIndexed(PdfDictionary d)
+    {
+        return d.Get("ColorSpace")?.Resolve() is PdfArray { Count: > 0 } space && space.GetName(0)?.Value is "Indexed" or "I";
+    }
+
+    /// <summary>
+    /// One 8-bit component of the samples as alpha; with <paramref name="premultiplied"/> colour, the other components are
+    /// divided by it where they are (<c>/SMaskInData 2</c>). Null when the samples have no such component.
+    /// </summary>
+    private static byte[]? Opacity(Samples samples, int channel, bool premultiplied)
+    {
+        int n = samples.Components;
+        if (channel < 0 || channel >= n || samples.Bits != 8)
+        {
+            return null;
+        }
+
+        byte[] alpha = new byte[samples.Width * samples.Height];
+        byte[] data = samples.Data;
+        for (int i = 0; i < alpha.Length; i++)
+        {
+            int a = alpha[i] = data[(i * n) + channel];
+            for (int c = 0; premultiplied && a > 0 && c < n; c++)
+            {
+                if (c != channel)
+                {
+                    data[(i * n) + c] = (byte)Math.Min(255, ((data[(i * n) + c] * 255) + (a / 2)) / a);
+                }
+            }
+        }
+
+        return alpha;
     }
 
     /// <summary>The first component's precision in a JPEG 2000 codestream's SIZ marker, or 8.</summary>
@@ -743,6 +838,12 @@ internal static class ImageDecoder
                     return Pack(rgb, 3, (p, c) => c == 0 ? p.R : c == 1 ? p.G : p.B);
                 case Raster<Cmyk8> cmyk:
                     return Pack(cmyk, 4, (p, c) => c == 0 ? p.C : c == 1 ? p.M : c == 2 ? p.Y : p.K);
+                case Raster<GrayAlpha8> grayAlpha:
+                    return Pack(grayAlpha, 2, (p, c) => c == 0 ? p.L : p.A);
+                case Raster<GrayAlpha16> grayAlpha:
+                    return Pack(grayAlpha, 2, (p, c) => (byte)((c == 0 ? p.L : p.A) >> 8));
+                case Raster<Cmyk16> cmyk:
+                    return Pack(cmyk, 4, (p, c) => (byte)((c == 0 ? p.C : c == 1 ? p.M : c == 2 ? p.Y : p.K) >> 8));
                 default:
                     using (Raster<Rgb8> converted = raster.As<Rgb8>())
                     {

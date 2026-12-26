@@ -74,17 +74,28 @@ internal sealed class TextCollector : PdfContentWalker
 
         // The glyph's advance by the font's ascent and descent, in text space units of one em, mapped to the page.
         PdfMatrix m = glyph.Matrix;
-        double ascent = font is { Ascent: not 0 } f1 ? f1.Ascent : DefaultAscent;
-        double descent = font is { Descent: not 0 } f2 ? f2.Descent : DefaultDescent;
         double advance = glyph.Width / 1000;
-        PdfPoint origin = m.Transform(new PdfPoint(0, 0));
-        PdfPoint end = m.Transform(new PdfPoint(advance, 0));
-        PdfRectangle box = m.Transform(new PdfRectangle(0, Math.Min(descent, 0) / 1000, Math.Max(advance, 0), Math.Max(ascent, 0) / 1000));
+        PdfPoint origin, end;
+        PdfRectangle box;
+        double dx, dy;
+        if (font is { IsVertical: true })
+        {
+            (origin, end, box, dx, dy) = Vertical(font.GetVerticalMetrics(glyph.Code)!.Value, m, advance);
+        }
+        else
+        {
+            double ascent = font is { Ascent: not 0 } f1 ? f1.Ascent : DefaultAscent;
+            double descent = font is { Descent: not 0 } f2 ? f2.Descent : DefaultDescent;
+            origin = m.Transform(new PdfPoint(0, 0));
+            end = m.Transform(new PdfPoint(advance, 0));
+            box = m.Transform(new PdfRectangle(0, Math.Min(descent, 0) / 1000, Math.Max(advance, 0), Math.Max(ascent, 0) / 1000));
+            (dx, dy) = Unit(m.A, m.B);
+        }
+
         double size = Math.Sqrt(Math.Abs((m.A * m.D) - (m.B * m.C)));
-        (double dx, double dy) = Unit(m.A, m.B);
         double space = font is not null && !font.IsComposite && font.GetWidth(32) is > 0 and var w ? w : 250;
         Item item = new(new PdfTextGlyph(text, box, font, size, State.FillColor, glyph.Code) { Origin = origin, End = end }, dx, dy, size, space / 1000 * size);
-        details?.Add(item.Glyph, new GlyphDetails(m, State.TextRenderMode, FontResource()));
+        details?.Add(item.Glyph, new GlyphDetails(m, (byte)Math.Clamp(State.TextRenderMode, 0, byte.MaxValue), FontResource(), (float)State.FillAlpha, MarkedContent.Any(c => c.OptionalContent is not null)));
         if (spans.Count > 0 && spans.Peek() is List<Item> span)
         {
             span.Add(item);
@@ -228,7 +239,23 @@ internal sealed class TextCollector : PdfContentWalker
     /// <summary>Splits a line's glyphs into words at spaces and wide gaps and adds the line when it has any.</summary>
     private static void AddLine(List<PdfTextLine> lines, List<Item> line, PdfTextOptions options)
     {
+        List<Item> shown = line;
         line = RightToLeftOrder.Logical(line, i => i.Glyph.Text);
+
+        // A right-to-left line is read against the order it is shown in, so its gaps are found between neighbours as shown.
+        bool[]? apart = null;
+        Dictionary<Item, int>? places = null;
+        if (!ReferenceEquals(line, shown))
+        {
+            apart = new bool[shown.Count];
+            places = new Dictionary<Item, int>(shown.Count, ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < shown.Count; i++)
+            {
+                places[shown[i]] = i;
+                apart[i] = i > 0 && Apart(shown[i - 1], shown[i], options);
+            }
+        }
+
         List<PdfTextWord> words = [];
         List<PdfTextGlyph> word = [];
         Item? previous = null;
@@ -246,14 +273,10 @@ internal sealed class TextCollector : PdfContentWalker
                 continue;
             }
 
-            if (previous is Item p && word.Count > 0)
+            if (previous is Item p && word.Count > 0 && (apart is null ? Gap(p, item, options) : AnyBetween(apart, places![p], places[item])))
             {
-                double gap = ((item.Glyph.Origin.X - p.Glyph.End.X) * p.Dx) + ((item.Glyph.Origin.Y - p.Glyph.End.Y) * p.Dy);
-                if (gap > options.WordGap * Math.Max(p.SpaceWidth, p.Size * 0.1))
-                {
-                    words.Add(new PdfTextWord(word));
-                    word = [];
-                }
+                words.Add(new PdfTextWord(word));
+                word = [];
             }
 
             word.Add(item.Glyph);
@@ -271,9 +294,49 @@ internal sealed class TextCollector : PdfContentWalker
         }
     }
 
+    /// <summary>A vertical glyph runs down from its vertical origin, half its width either side (9.7.4.3).</summary>
+    private static (PdfPoint Origin, PdfPoint End, PdfRectangle Box, double Dx, double Dy) Vertical(PdfVerticalMetrics vertical, PdfMatrix m, double width)
+    {
+        double x = vertical.OriginX / 1000, top = vertical.OriginY / 1000, bottom = top + (vertical.Advance / 1000);
+        (double dx, double dy) = Unit(-m.C, -m.D);
+        return (m.Transform(new PdfPoint(x, top)), m.Transform(new PdfPoint(x, bottom)),
+            m.Transform(new PdfRectangle(x - (width / 2), Math.Min(top, bottom), x + (width / 2), Math.Max(top, bottom))), dx, dy);
+    }
+
+    /// <summary>Whether a word ends between a glyph and the next one along the direction of writing.</summary>
+    private static bool Gap(Item p, Item next, PdfTextOptions options)
+    {
+        double gap = ((next.Glyph.Origin.X - p.Glyph.End.X) * p.Dx) + ((next.Glyph.Origin.Y - p.Glyph.End.Y) * p.Dy);
+        return gap > options.WordGap * Math.Max(p.SpaceWidth, p.Size * 0.1);
+    }
+
+    /// <summary>Whether two neighbours as shown are a word gap apart, whichever of them comes first along the line.</summary>
+    private static bool Apart(Item a, Item b, PdfTextOptions options)
+    {
+        double forward = ((b.Glyph.Origin.X - a.Glyph.End.X) * a.Dx) + ((b.Glyph.Origin.Y - a.Glyph.End.Y) * a.Dy);
+        double backward = ((a.Glyph.Origin.X - b.Glyph.End.X) * a.Dx) + ((a.Glyph.Origin.Y - b.Glyph.End.Y) * a.Dy);
+        return Math.Max(forward, backward) > options.WordGap * Math.Max(a.SpaceWidth, a.Size * 0.1);
+    }
+
+    private static bool AnyBetween(bool[] apart, int first, int second)
+    {
+        for (int i = Math.Min(first, second) + 1; i <= Math.Max(first, second); i++)
+        {
+            if (apart[i])
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A glyph with what layout needs: its direction of writing, size and space width in user space.</summary>
     private sealed record Item(PdfTextGlyph Glyph, double Dx, double Dy, double Size, double SpaceWidth);
 }
 
-/// <summary>A glyph's text rendering matrix (text space, font size included, to default user space), its rendering mode (<c>Tr</c>) and its font as the resources hold it.</summary>
-internal readonly record struct GlyphDetails(PdfMatrix Matrix, int RenderMode, PdfObject? FontResource);
+/// <summary>
+/// A glyph's text rendering matrix (text space, font size included, to default user space), its rendering mode (<c>Tr</c>),
+/// its font as the resources hold it, its fill opacity and whether it is in optional content.
+/// </summary>
+internal readonly record struct GlyphDetails(PdfMatrix Matrix, byte RenderMode, PdfObject? FontResource, float Alpha, bool InLayer);

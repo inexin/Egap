@@ -1049,9 +1049,11 @@ public sealed partial class PdfDocument
                 return;
             }
 
-            string font = PageDrawing.AddResource(page, PdfName.Get("Font"), Ocr.GlyphlessFont.For(page.Document)).Value;
+            Ocr.GlyphlessFont glyphs = Ocr.GlyphlessFont.For(page.Document);
+            string font = PageDrawing.AddResource(page, PdfName.Get("Font"), glyphs.Reference).Value;
             content.Append("BT 3 Tr\n");
-            PdfOcrLayer.WriteLevelLines(content, font, lines);
+            PdfOcrLayer.WriteLevelLines(content, font, glyphs, lines);
+            glyphs.Save();
             content.Append("ET\n");
         }
 

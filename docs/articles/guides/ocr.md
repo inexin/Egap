@@ -71,4 +71,12 @@ minutes.Save("minutes.docx");
 ## An existing hOCR or ALTO file
 
 When the OCR has already been run elsewhere, `PdfOcrLayer.AddHocr` and `AddAlto` add its words to a page, mapped onto the
-page's crop box; `PdfOcrLayer.AddResult` adds an engine's result through an image-to-page matrix you give.
+page's crop box as the page shows it; `PdfOcrLayer.AddResult` adds an engine's result through an image-to-page matrix you
+give.
+
+A page turned by its `/Rotate` is taken this way:
+
+- Turned 90 or 270: the file may describe the page as shown or the picture as the page stores it. The one whose shape is
+  nearer the file's page shape is used. A square page or file counts as shown.
+- Turned 180: the file describes the page as shown. Words read from the upside-down stored picture would land turned
+  about.

@@ -24,6 +24,9 @@ public sealed partial class PdfXfa
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PdfStream, XElement?> Templates = [];
 
+    /// <summary>The documents whose fields are being filled many at a time, with their data parsed; see <see cref="Batch"/>.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PdfDocument, DataBatch> Batches = [];
+
     private readonly PdfDocument document;
 
     internal PdfXfa(PdfDocument document)
@@ -84,12 +87,14 @@ public sealed partial class PdfXfa
 
     /// <summary>
     /// The value the data holds for a field, by the field's fully qualified name; <see langword="null"/> when the data has no
-    /// element for it.
+    /// element for it. A list box's several selections are given a line each.
     /// </summary>
     public string? GetDataValue(string fieldName)
     {
         ArgumentNullException.ThrowIfNull(fieldName);
-        return Datasets() is XDocument datasets && Find(datasets, fieldName, create: false) is XElement element ? element.Value : null;
+        return Datasets() is XDocument datasets && Find(datasets, fieldName, create: false) is XElement element
+            ? Selections(element) is { } several ? string.Join('\n', several) : element.Value
+            : null;
     }
 
     /// <summary>
@@ -131,7 +136,16 @@ public sealed partial class PdfXfa
         {
             foreach (PdfField field in document.Form.GetTerminalFields())
             {
-                if (Find(datasets, field.FullName, create: false) is XElement element && !element.HasElements)
+                if (Find(datasets, field.FullName, create: false) is not XElement element)
+                {
+                    continue;
+                }
+
+                if (field is PdfListBoxField list)
+                {
+                    Import(list, Selections(element) ?? (element.HasElements ? null : [element.Value]));
+                }
+                else if (!element.HasElements)
                 {
                     (string On, string? Off, string? Neutral)? items = CheckItems(field);
                     if (element.Value != Current(field, items))
@@ -145,6 +159,22 @@ public sealed partial class PdfXfa
         document.Form.Dictionary!.Remove("XFA");
         document.Catalog.Remove("NeedsRendering");
         return true;
+    }
+
+    /// <summary>
+    /// Until the returned object is disposed, the document's data is parsed once, changed in place and written once, at the
+    /// end, so filling many fields does not read and write the whole of it for each.
+    /// </summary>
+    internal static IDisposable Batch(PdfDocument document)
+    {
+        if (Batches.TryGetValue(document, out _))
+        {
+            return new DataBatch(null);
+        }
+
+        DataBatch batch = new(document);
+        Batches.Add(document, batch);
+        return batch;
     }
 
     /// <summary>Writes a field's value into the data, after a setter changed it.</summary>
@@ -161,7 +191,12 @@ public sealed partial class PdfXfa
         if (Find(datasets, field.FullName, create: xfaName) is XElement element)
         {
             element.RemoveNodes();
-            if (Current(field, CheckItems(field)) is string value)
+            if (field is PdfListBoxField { Values: { Count: > 1 } selected })
+            {
+                // Several selections are a <value> element each.
+                element.Add(selected.Select(v => new XElement("value", XmlText(v))));
+            }
+            else if (Current(field, CheckItems(field)) is string value)
             {
                 element.Value = XmlText(value);
             }
@@ -184,6 +219,28 @@ public sealed partial class PdfXfa
             PdfChoiceField choice => choice.Values.Count > 0 ? choice.Values[0] : null,
             _ => null,
         };
+    }
+
+    /// <summary>The <c>&lt;value&gt;</c> children that hold a list box's several selections; null when the element is not such.</summary>
+    private static List<string>? Selections(XElement element)
+    {
+        return element.HasElements && element.Elements().All(e => e.Name.LocalName == "value") ? [.. element.Elements().Select(e => e.Value)] : null;
+    }
+
+    /// <summary>Selects what the data holds, when the list box can take all of it and it is not selected already.</summary>
+    private static void Import(PdfListBoxField list, List<string>? values)
+    {
+        if (values is null)
+        {
+            return;
+        }
+
+        values = [.. values.Where(v => v.Length > 0).Distinct()];
+        HashSet<string> options = new(list.Options.Select(o => o.ExportValue), StringComparer.Ordinal);
+        if (!list.Values.ToHashSet().SetEquals(values) && values.All(options.Contains) && (values.Count <= 1 || list.IsMultiSelect))
+        {
+            list.Select(values, updateData: false);
+        }
     }
 
     /// <summary>Sets a field from the data without writing the data back.</summary>
@@ -338,6 +395,22 @@ public sealed partial class PdfXfa
 
     private XDocument? Datasets()
     {
+        if (Batches.TryGetValue(document, out DataBatch? batch))
+        {
+            if (!batch.Read)
+            {
+                batch.Datasets = ReadDatasets();
+                batch.Read = true;
+            }
+
+            return batch.Datasets;
+        }
+
+        return ReadDatasets();
+    }
+
+    private XDocument? ReadDatasets()
+    {
         try
         {
             return GetDatasets() is string xml ? Load(xml) : null;
@@ -441,6 +514,12 @@ public sealed partial class PdfXfa
 
     private void WriteDatasets(XDocument datasets)
     {
+        if (Batches.TryGetValue(document, out DataBatch? batch))
+        {
+            batch.Changed = true;
+            return;
+        }
+
         string xml = datasets.Root!.ToString(SaveOptions.DisableFormatting);
         switch (Value)
         {
@@ -496,6 +575,29 @@ public sealed partial class PdfXfa
         return bytes is [0xEF, 0xBB, 0xBF, ..] ? Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3) : Encoding.UTF8.GetString(bytes);
     }
 
-    [GeneratedRegex(@"^(?<name>[^\[]*)(\[(?<index>\d{1,9})\])?$")]
+    /// <summary>The data of one document while its fields are filled; the outermost one writes it when disposed.</summary>
+    private sealed class DataBatch(PdfDocument? document) : IDisposable
+    {
+        public XDocument? Datasets { get; set; }
+
+        public bool Read { get; set; }
+
+        public bool Changed { get; set; }
+
+        public void Dispose()
+        {
+            if (document is null || !Batches.Remove(document))
+            {
+                return;
+            }
+
+            if (Changed && Datasets is not null)
+            {
+                new PdfXfa(document).WriteDatasets(Datasets);
+            }
+        }
+    }
+
+    [GeneratedRegex(@"^(?<name>[^\[]*)(\[(?<index>[0-9]{1,9})\])?$")]
     private static partial Regex PartPattern();
 }

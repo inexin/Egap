@@ -74,11 +74,17 @@ public sealed class PdfAnnotationCollection : IReadOnlyList<PdfAnnotation>
     public PdfPopupAnnotation AddPopup(PdfMarkupAnnotation parent, PdfRectangle rectangle, bool open = false)
     {
         ArgumentNullException.ThrowIfNull(parent);
-        if (parent.Reference is null || !Contains(parent))
+        if (parent.Reference is null || !Lists(parent.Dictionary))
         {
             throw new ArgumentException("The popup's annotation must be stored on this page.", nameof(parent));
         }
 
+        return StorePopup(parent, rectangle, open);
+    }
+
+    /// <summary><see cref="AddPopup"/> for an annotation known to be on the page, such as one just added.</summary>
+    internal PdfPopupAnnotation StorePopup(PdfMarkupAnnotation parent, PdfRectangle rectangle, bool open)
+    {
         if (parent.Popup is PdfPopupAnnotation old)
         {
             RemoveEntries(new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { old.Dictionary });
@@ -205,6 +211,23 @@ public sealed class PdfAnnotationCollection : IReadOnlyList<PdfAnnotation>
     IEnumerator IEnumerable.GetEnumerator()
     {
         return GetEnumerator();
+    }
+
+    /// <summary>Whether <c>/Annots</c> lists the dictionary.</summary>
+    private bool Lists(PdfDictionary dictionary)
+    {
+        if (page.Dictionary.Get<PdfArray>(AnnotsKey) is PdfArray annots)
+        {
+            for (int i = 0; i < annots.Count; i++)
+            {
+                if (ReferenceEquals(annots.Get(i), dictionary))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool Points(PdfAnnotation annotation, PdfName key, HashSet<PdfDictionary> targets)

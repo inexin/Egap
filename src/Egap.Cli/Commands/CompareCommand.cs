@@ -81,6 +81,11 @@ internal static class CompareCommand
 
             string? markupPath = result.GetValue(markup) is { } m ? session.ResolvePath(m) : null;
             string? imageFolder = result.GetValue(diffImages) is { } d ? session.ResolvePath(d) : null;
+            session.Claim([oldInput, newInput]);
+            if (markupPath is not null)
+            {
+                OutputOptions.RefuseInput(session, markupPath, result.GetValue(markup)!);
+            }
             PdfCompareOptions options = PdfCompareOptions.Default with
             {
                 Text = !result.GetValue(visualOnly),

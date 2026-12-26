@@ -86,7 +86,7 @@ internal static class AttachCommands
         SecretOptions password = new("password", "password that opens encrypted inputs");
         Option<string?> output = new("--output", "-o") { Description = "The folder to write into; with several inputs, a template such as out/{name}/.", HelpName = "folder", Required = true };
         Option<string[]> names = new("--name") { Description = "Extract only this attachment; give it more than once.", HelpName = "name", AllowMultipleArgumentsPerToken = false };
-        Command command = new("extract", "Write embedded files out, each under its own name, byte for byte.");
+        Command command = new("extract", "Write embedded files out, each under its own name, byte for byte. A file already there is kept and the new one numbered.");
         inputs.AddTo(command);
         command.Options.Add(output);
         command.Options.Add(names);
@@ -108,9 +108,10 @@ internal static class AttachCommands
                 using PdfDocument document = PdfInput.Open(session, file, secret);
                 string target = session.ResolvePath(folder.Resolve(file, "pdf"));
                 List<string> written = [];
+                Dictionary<string, int> numbers = new(OutputOptions.PathComparer);
                 foreach (string name in wanted)
                 {
-                    if (!document.Attachments.TryGet(name, out _))
+                    if (!document.Attachments.Any(a => a.FileName == name || a.Name == name))
                     {
                         throw new InvalidOperationException($"There is no attachment '{name}'; egap attach list shows them.");
                     }
@@ -132,8 +133,13 @@ internal static class AttachCommands
                     }
 
                     byte[] bytes = attachment.GetBytes() ?? throw new InvalidOperationException($"The attachment '{attachment.FileName}' has no data.");
-                    string path = Path.Combine(target, safe);
-                    Output.Write(session, path, stream => stream.Write(bytes));
+                    string wantedPath = Path.Combine(target, safe);
+                    string path = OutputOptions.WriteNew(session, wantedPath, bytes, numbers);
+                    if (path != wantedPath)
+                    {
+                        session.Warn($"{file.Display}: {wantedPath} is taken; written to {path}");
+                    }
+
                     written.Add(path);
                 }
 
@@ -164,6 +170,8 @@ internal static class AttachCommands
             PdfInvoice invoice = PdfInvoice.Read(document) ?? throw new InvalidOperationException($"{files[0].Display} carries no ZUGFeRD or Factur-X invoice.");
             session.Info($"{files[0].Display}: {invoice.Standard}{(invoice.Profile is { } profile ? $" {profile}" : string.Empty)}, {invoice.FileName}");
             string path = result.GetValue(output) is { } o ? session.ResolvePath(o) : "-";
+            session.Claim(files);
+            OutputOptions.RefuseInput(session, path, result.GetValue(output) ?? path);
             Output.Write(session, path, stream => stream.Write(invoice.Xml));
             return ExitCodes.Success;
         });
@@ -210,6 +218,10 @@ internal sealed class AttachEdit : Edit
             string full = session.ResolvePath(file);
             return (name ?? Path.GetFileName(full), File.ReadAllBytes(full), new DateTimeOffset(File.GetLastWriteTimeUtc(full), TimeSpan.Zero));
         })];
+        if (attachments.GroupBy(a => a.Name, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new UsageException($"Two --file values are named {twice.Key}, and one would replace the other; rename one, or add them in two steps with --name.");
+        }
         string? description = result.GetValue(_description), mime = result.GetValue(_mime);
         PdfAttachmentRelationship? relationship = result.GetValue(_relationship) is { } r ? AttachCommands.Relationship(r) : null;
         return (document, _) =>
@@ -255,7 +267,17 @@ internal sealed class DetachEdit : Edit
             {
                 if (!document.Attachments.Remove(name))
                 {
-                    throw new InvalidOperationException($"There is no attachment '{name}'; egap attach list shows them.");
+                    // attach list shows file names, which may differ from the names the file keys them by.
+                    List<string> keys = [.. document.Attachments.Where(a => a.FileName == name).Select(a => a.Name)];
+                    if (keys.Count == 0)
+                    {
+                        throw new InvalidOperationException($"There is no attachment '{name}'; egap attach list shows them.");
+                    }
+
+                    foreach (string key in keys)
+                    {
+                        document.Attachments.Remove(key);
+                    }
                 }
             }
 

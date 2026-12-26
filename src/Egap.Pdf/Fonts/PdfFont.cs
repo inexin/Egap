@@ -559,10 +559,11 @@ public sealed class PdfFont
     {
         switch (unicodeCodes)
         {
-            case "UTF16" when code <= 0xFFFF && code is not (>= 0xD800 and <= 0xDFFF):
+            case "UTF16" when code is >= 0 and <= 0xFFFF and not (>= 0xD800 and <= 0xDFFF):
                 return ((char)code).ToString();
             case "UTF16":
-                int high = code >> 16, low = code & 0xFFFF;
+                // A surrogate pair is a four-byte code, which fills the int up to its sign bit.
+                int high = (int)((uint)code >> 16), low = code & 0xFFFF;
                 return char.IsSurrogatePair((char)high, (char)low) ? new string([(char)high, (char)low]) : null;
             case "UTF32" when code is > 0 and <= 0x10FFFF and (< 0xD800 or > 0xDFFF):
                 return char.ConvertFromUtf32(code);

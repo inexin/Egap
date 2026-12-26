@@ -18,6 +18,11 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// <summary>The most forms redacted in one run, and the most operations walked in them; forms past it are removed.</summary>
     private const int MaxFormWalks = 20_000, MaxFormOperations = 20_000_000;
 
+    /// <summary>Exactly which glyphs go and what takes their place; null for the glyphs the areas cover.</summary>
+    public TextEdit? Edit { get; init; }
+
+    private List<List<PdfRectangle>>? apart;
+
     /// <summary>The forms being redacted, so one that draws itself is not entered again.</summary>
     private readonly HashSet<PdfStream> open = new(ReferenceEqualityComparer.Instance);
 
@@ -30,7 +35,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// </summary>
     public PdfContent? Redact(PdfContent content, PdfDictionary? resources, PdfGraphicsState state, PdfDictionary owner, int depth)
     {
-        Recorder recorder = new(areas, options, visible);
+        Recorder recorder = new(areas, options, visible) { Edit = Edit };
         recorder.Walk(content, resources, state, document.Options);
         if (!recorder.Touched)
         {
@@ -205,6 +210,17 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         return result;
     }
 
+    /// <summary>
+    /// For each operation of the content that shows text, the operations that move as far and show none: a <c>TJ</c> of
+    /// displacements, so text after it stays where it was.
+    /// </summary>
+    public static Dictionary<int, List<PdfOperation>> WithoutText(PdfDocument document, PdfContent content, PdfDictionary? resources)
+    {
+        Recorder recorder = new([], PdfRedactionOptions.Default, null);
+        recorder.Walk(content, resources, new PdfGraphicsState(PdfMatrix.Identity), document.Options);
+        return recorder.Glyphs.GroupBy(g => g.Operation).ToDictionary(g => g.Key, g => RewriteText(content[g.Key], [.. g.Select(h => h with { Covered = true })]));
+    }
+
     /// <summary>The box the state's clips leave, or null when none bounds it.</summary>
     private static PdfRectangle? ClipBounds(PdfGraphicsState state)
     {
@@ -304,6 +320,32 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// The text operation without its covered glyphs: one <c>TJ</c> whose displacements stand where the removed glyphs were,
     /// so every kept glyph stays where it was. <c>'</c> and <c>"</c> keep their line move and spacing as operations of their own.
     /// </summary>
+    /// <summary>How far showing a glyph moves the text position (9.4.4), in the thousandths of the font size TJ counts in.</summary>
+    internal static double Advance(PdfGraphicsState state, PdfFont metrics, PdfGlyph glyph)
+    {
+        double spacing = state.CharacterSpacing + (glyph.IsWordSpace ? state.WordSpacing : 0);
+        if (metrics.GetVerticalMetrics(glyph.Code) is { } vertical)
+        {
+            return state.FontSize == 0 ? 0 : ((vertical.Advance / 1000 * state.FontSize) + spacing) / state.FontSize * 1000;
+        }
+
+        return state.FontSize == 0 ? glyph.Width : glyph.Width + (spacing / state.FontSize * 1000);
+    }
+
+    /// <summary>How far showing a string of codes moves the text position, in TJ units.</summary>
+    private static double Advance(PdfGraphicsState state, PdfFont metrics, byte[] codes)
+    {
+        double advance = 0;
+        for (int i = 0; i < codes.Length;)
+        {
+            int code = metrics.ReadCode(codes, i, out int length);
+            i += length;
+            advance += Advance(state, metrics, new PdfGlyph(code, length, metrics.GetWidth(code), PdfMatrix.Identity, length == 1 && code == 32));
+        }
+
+        return advance;
+    }
+
     private static List<PdfOperation> RewriteText(PdfOperation operation, List<GlyphHit> glyphs)
     {
         List<PdfOperation> result = [];
@@ -379,7 +421,19 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 {
                     // Where the glyph's advance went: a displacement of the same size (9.4.3), in thousandths of the font size.
                     FlushKept();
-                    pending -= glyph.Advance;
+                    if (glyph.Insertion is { } insertion)
+                    {
+                        // The new text starts where the glyph did, or ends where it did, and the pen then goes on as if only
+                        // the glyph had been removed.
+                        pending += insertion.AnchorRight ? glyph.InsertedAdvance - glyph.Advance : 0;
+                        FlushPending();
+                        rewritten.Add(PdfString.FromBytes(insertion.Codes, hex: true));
+                        pending = (insertion.AnchorRight ? glyph.Advance - glyph.InsertedAdvance : 0) + glyph.InsertedAdvance - glyph.Advance;
+                    }
+                    else
+                    {
+                        pending -= glyph.Advance;
+                    }
                 }
                 else
                 {
@@ -407,7 +461,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
     /// <summary>
     /// A clip that leaves the areas out, in the user space of <paramref name="ctm"/>: a rectangle far beyond the page with each
-    /// area cut out by the even-odd rule.
+    /// area cut out by the even-odd rule. Areas that overlap go in clips of their own, which intersect, as the rule would
+    /// put back what two of them share.
     /// </summary>
     private List<PdfOperation> ExclusionClip(PdfMatrix ctm)
     {
@@ -418,27 +473,54 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         }
 
         PdfRectangle far = inverse.Transform(new PdfRectangle(-100_000, -100_000, 100_000, 100_000));
-        clip.Add(new PdfOperation("re", Number(far.Left), Number(far.Bottom), Number(far.Width), Number(far.Height)));
-        foreach (PdfRectangle area in areas)
+        foreach (List<PdfRectangle> group in ApartGroups())
         {
-            // Each corner mapped on its own, as the current space may be turned or skewed against the page.
-            PdfPoint[] corners =
-            [
-                inverse.Transform(new PdfPoint(area.Left, area.Bottom)), inverse.Transform(new PdfPoint(area.Right, area.Bottom)),
-                inverse.Transform(new PdfPoint(area.Right, area.Top)), inverse.Transform(new PdfPoint(area.Left, area.Top)),
-            ];
-            clip.Add(new PdfOperation("m", Number(corners[0].X), Number(corners[0].Y)));
-            for (int i = 1; i < 4; i++)
+            clip.Add(new PdfOperation("re", Number(far.Left), Number(far.Bottom), Number(far.Width), Number(far.Height)));
+            foreach (PdfRectangle area in group)
             {
-                clip.Add(new PdfOperation("l", Number(corners[i].X), Number(corners[i].Y)));
+                // Each corner mapped on its own, as the current space may be turned or skewed against the page.
+                PdfPoint[] corners =
+                [
+                    inverse.Transform(new PdfPoint(area.Left, area.Bottom)), inverse.Transform(new PdfPoint(area.Right, area.Bottom)),
+                    inverse.Transform(new PdfPoint(area.Right, area.Top)), inverse.Transform(new PdfPoint(area.Left, area.Top)),
+                ];
+                clip.Add(new PdfOperation("m", Number(corners[0].X), Number(corners[0].Y)));
+                for (int i = 1; i < 4; i++)
+                {
+                    clip.Add(new PdfOperation("l", Number(corners[i].X), Number(corners[i].Y)));
+                }
+
+                clip.Add(new PdfOperation("h"));
             }
 
-            clip.Add(new PdfOperation("h"));
+            clip.Add(new PdfOperation("W*"));
+            clip.Add(new PdfOperation("n"));
         }
 
-        clip.Add(new PdfOperation("W*"));
-        clip.Add(new PdfOperation("n"));
         return clip;
+    }
+
+    /// <summary>The areas in as few groups as a first fit finds with no two of a group overlapping, found once.</summary>
+    private List<List<PdfRectangle>> ApartGroups()
+    {
+        if (apart is not null)
+        {
+            return apart;
+        }
+
+        apart = [];
+        foreach (PdfRectangle area in areas)
+        {
+            List<PdfRectangle>? group = apart.Find(g => !g.Exists(other => Overlaps(area, other)));
+            if (group is null)
+            {
+                apart.Add(group = []);
+            }
+
+            group.Add(area);
+        }
+
+        return apart;
     }
 
     /// <summary>
@@ -553,7 +635,13 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     }
 
     /// <summary>One glyph found: its operation, where it is, whether an area covers it, and its advance in TJ units.</summary>
-    internal sealed record GlyphHit(int Operation, PdfGlyph Glyph, bool Covered, double Advance);
+    internal sealed record GlyphHit(int Operation, PdfGlyph Glyph, bool Covered, double Advance)
+    {
+        /// <summary>New text shown where this glyph was, and its advance in TJ units.</summary>
+        public TextInsertion? Insertion { get; init; }
+
+        public double InsertedAdvance { get; init; }
+    }
 
     /// <summary>A form drawn by an operation, with the graphics state it inherits, its matrix applied.</summary>
     internal sealed record FormHit(PdfStream Form, PdfName Name, PdfGraphicsState State);
@@ -579,6 +667,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     {
         private int index = -1;
         private int pathStart = -1;
+
+        public TextEdit? Edit { get; init; }
 
         public List<GlyphHit> Glyphs { get; } = [];
 
@@ -644,7 +734,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             PdfDictionary? font = state.Font;
             PdfFont metrics = font is null ? PdfFont.FromDictionary([]) : PdfFont.FromDictionary(font);
             PdfRectangle box;
-            double advance;
+            double advance = ContentRedactor.Advance(state, metrics, glyph);
             if (metrics.GetVerticalMetrics(glyph.Code) is { } vertical)
             {
                 // A vertical glyph hangs below its vertical origin, half its width either side (9.7.4.3). The matrix has the
@@ -652,20 +742,23 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 double half = glyph.Width / 2000;
                 double top = vertical.OriginY / 1000, x = vertical.OriginX / 1000;
                 box = glyph.Matrix.Transform(new PdfRectangle(x - half, top + (vertical.Advance / 1000), x + half, top));
-                double spacing = state.CharacterSpacing + (glyph.IsWordSpace ? state.WordSpacing : 0);
-                double move = (vertical.Advance / 1000 * state.FontSize) - spacing;
-                advance = state.FontSize == 0 ? 0 : move / state.FontSize * 1000;
             }
             else
             {
                 (double ascent, double descent) = Extent(metrics, glyph.Code);
                 box = glyph.Matrix.Transform(new PdfRectangle(0, descent, glyph.Width / 1000, ascent));
-                double spacing = state.CharacterSpacing + (glyph.IsWordSpace ? state.WordSpacing : 0);
-                advance = state.FontSize == 0 ? glyph.Width : glyph.Width + (spacing / state.FontSize * 1000);
             }
 
-            bool covered = areas.Any(a => Covers(a, box, options.GlyphOverlap)) || InHidden();
-            Glyphs.Add(new GlyphHit(index, glyph, covered, advance));
+            bool covered = InHidden() || (Edit is null
+                ? areas.Any(a => Covers(a, box, options.GlyphOverlap))
+                : Edit.Shown.Contains(glyph.Matrix) || Edit.Boxes.Any(a => Covers(a, box, options.GlyphOverlap)));
+            GlyphHit hit = new(index, glyph, covered, advance);
+            if (covered && Edit is not null && Edit.Insertions.TryGetValue(glyph.Matrix, out TextInsertion? insertion))
+            {
+                hit = hit with { Insertion = insertion, InsertedAdvance = Advance(state, metrics, insertion.Codes) };
+            }
+
+            Glyphs.Add(hit);
         }
 
         protected override void OnPaintPath(PdfPath path, PdfPathPaint paint)
@@ -738,7 +831,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 return;
             }
 
-            PdfImage? drawn = image is not null ? new PdfImage(image, Resources) : inlineImage is not null ? new PdfImage(inlineImage, Resources) : null;
+            PdfImage? drawn = image is not null ? new PdfImage(image, Resources) : inlineImage is not null ? new PdfImage(inlineImage, Resources, ReadOptions) : null;
             if (drawn is not null)
             {
                 Images[index] = new ImageHit(drawn, name, State.Matrix);
@@ -838,13 +931,23 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// <summary>Whether at least <paramref name="share"/> of the box lies inside the area; 0 means any overlap at all.</summary>
     internal static bool Covers(PdfRectangle area, PdfRectangle box, double share)
     {
+        // A box with no width or height (a combining mark, a glyph squeezed flat) counts on the area's edge too, where a
+        // mark at the end of its word lies.
+        if (box.Right - box.Left <= 0 || box.Top - box.Bottom <= 0)
+        {
+            const double Edge = 0.001;
+            return area.Left - Edge <= box.Right && box.Left <= area.Right + Edge && area.Bottom - Edge <= box.Top && box.Bottom <= area.Top + Edge
+                && (box.Right - box.Left > 0 ? area.Left < box.Right && box.Left < area.Right : true)
+                && (box.Top - box.Bottom > 0 ? area.Bottom < box.Top && box.Bottom < area.Top : true);
+        }
+
         if (!Overlaps(area, box))
         {
             return false;
         }
 
         double size = (box.Right - box.Left) * (box.Top - box.Bottom);
-        if (share <= 0 || size <= 0)
+        if (share <= 0)
         {
             return true;
         }
@@ -859,6 +962,15 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     }
 }
 
+/// <summary>
+/// The glyphs a text replacement removes, by the matrix each is shown with, or by its box where it has none, and the codes
+/// that take their place, by the matrix of the glyph they stand in for.
+/// </summary>
+internal sealed record TextEdit(IReadOnlySet<PdfMatrix> Shown, IReadOnlyList<PdfRectangle> Boxes, IReadOnlyDictionary<PdfMatrix, TextInsertion> Insertions);
+
+/// <summary>Codes of the removed glyph's font to show in its place; with <paramref name="AnchorRight"/>, ending where it ended.</summary>
+internal sealed record TextInsertion(byte[] Codes, bool AnchorRight);
+
 /// <summary>What a redaction run removed, counted as it goes.</summary>
 internal sealed class RedactionCounters
 {
@@ -871,6 +983,9 @@ internal sealed class RedactionCounters
     public int Forms { get; set; }
 
     public int Annotations { get; set; }
+
+    /// <summary>The fields of the widgets removed, looked up through one walk of the form.</summary>
+    public Forms.WidgetFields? Fields { get; set; }
 
     /// <summary>The forms walked and the operations in them, against the run's budget.</summary>
     public int FormWalks { get; set; }

@@ -12,6 +12,12 @@ internal static class Redactor
     /// <summary>Applies the redaction annotations <paramref name="which"/> chooses, all of them when it is null.</summary>
     public static PdfRedactionResult Apply(PdfDocument document, PdfRedactionOptions options, Func<PdfRedactAnnotation, bool>? which = null)
     {
+        // Refused before anything is changed, as rendering would refuse it part way through.
+        if (options.RasterizeDpi is double resolution && !(resolution > 0 && double.IsFinite(resolution)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), resolution, "The resolution to rasterize at must be a positive number.");
+        }
+
         // Text drawn since the last save needs its font subsets written, so its glyphs' widths are known.
         document.WrittenResources.Finish();
         RedactionCounters counters = new();
@@ -75,7 +81,7 @@ internal static class Redactor
     /// Removes what the areas cover from a page's content and the forms it draws, as applying redaction annotations does,
     /// without touching the page's annotations or drawing overlays; the document must then be saved whole.
     /// </summary>
-    public static void RedactContent(PdfDocument document, PdfPage page, IReadOnlyList<PdfRectangle> areas, PdfRedactionOptions options)
+    public static void RedactContent(PdfDocument document, PdfPage page, IReadOnlyList<PdfRectangle> areas, PdfRedactionOptions options, TextEdit? edit = null)
     {
         if (areas.Count == 0)
         {
@@ -86,7 +92,7 @@ internal static class Redactor
         document.MarkRedacted();
         RedactionCounters counters = new();
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
-        Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters), used);
+        Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters) { Edit = edit }, used);
         Prune(page, used, counters);
         Finish(document, counters);
     }

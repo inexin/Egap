@@ -10,6 +10,8 @@ namespace Egap.Cli.Host;
 /// </summary>
 internal sealed class SecretOptions
 {
+    private static readonly Lock Asking = new();
+
     private readonly string _what;
 
     /// <summary>Creates the three options for <paramref name="name"/>, such as <c>password</c>, describing it as <paramref name="what"/>.</summary>
@@ -76,30 +78,42 @@ internal sealed class SecretOptions
             return null;
         }
 
-        session.Console.Error.Write($"{label}: ");
-        StringBuilder text = new();
-        while (true)
-        {
-            ConsoleKeyInfo key = Console.ReadKey(intercept: true);
-            if (key.Key == ConsoleKey.Enter)
-            {
-                break;
-            }
+        return Ask(session.Console.Error, label, () => Console.ReadKey(intercept: true));
+    }
 
-            if (key.Key == ConsoleKey.Backspace)
+    /// <summary>
+    /// Writes the label and reads keys up to Enter. One question at a time: the files of a batch open on several threads,
+    /// and there is one keyboard.
+    /// </summary>
+    internal static string Ask(TextWriter error, string label, Func<ConsoleKeyInfo> read)
+    {
+        lock (Asking)
+        {
+            error.Write($"{label}: ");
+            StringBuilder text = new();
+            while (true)
             {
-                if (text.Length > 0)
+                ConsoleKeyInfo key = read();
+                if (key.Key == ConsoleKey.Enter)
                 {
-                    text.Length--;
+                    break;
+                }
+
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (text.Length > 0)
+                    {
+                        text.Length--;
+                    }
+                }
+                else if (!char.IsControl(key.KeyChar))
+                {
+                    text.Append(key.KeyChar);
                 }
             }
-            else if (!char.IsControl(key.KeyChar))
-            {
-                text.Append(key.KeyChar);
-            }
-        }
 
-        session.Console.Error.WriteLine();
-        return text.ToString();
+            error.WriteLine();
+            return text.ToString();
+        }
     }
 }

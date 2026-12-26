@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -14,6 +15,8 @@ namespace Egap.Pdf.Content;
 /// </summary>
 internal sealed class ContentParser
 {
+    private static readonly SearchValues<byte> HexBytes = SearchValues.Create("0123456789ABCDEFabcdef \0\t\n\f\r"u8);
+    private static readonly SearchValues<byte> Ascii85Bytes = SearchValues.Create("!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuz \0\t\n\f\r"u8);
     /// <summary>How many bytes after a candidate <c>EI</c> must look like content for the search to accept it.</summary>
     private const int EndCheckLength = 64;
 
@@ -278,18 +281,55 @@ internal sealed class ContentParser
             return (int)(dataStart + length);
         }
 
+        // An ASCII filter's data says itself where it ends, and EI may follow with no white space between.
+        (PdfName? first, int filters) = (parameters.Get("F") ?? parameters.Get("Filter")) switch
+        {
+            PdfName name => (name, 1),
+            PdfArray { Count: > 0 } array => (array.GetName(0), array.Count),
+            _ => (null, 0),
+        };
+        SearchValues<byte>? alphabet = first?.Value switch
+        {
+            "A85" or "ASCII85Decode" => Ascii85Bytes,
+            "AHx" or "ASCIIHexDecode" => HexBytes,
+            _ => null,
+        };
+        if (alphabet is not null)
+        {
+            // Only where the filter's own bytes run up to its marker and EI touches it: with white space between, the search
+            // below finds it.
+            ReadOnlySpan<byte> marker = alphabet == HexBytes ? ">"u8 : "~>"u8;
+            int found = data.AsSpan(dataStart, end - dataStart).IndexOfAnyExcept(alphabet);
+            int markerEnd = dataStart + found + marker.Length;
+            if (found >= 0 && data.AsSpan(dataStart + found, end - dataStart - found).StartsWith(marker)
+                && markerEnd < end && data[markerEnd] == 'E' && IsEndAt(markerEnd, out int past) && !HasEndBefore(dataStart, markerEnd))
+            {
+                position = past;
+                return markerEnd;
+            }
+        }
+
+        // A JPEG ends with its own marker, after which EI needs no white space either.
+        bool jpeg = filters == 1 && first?.Value is "DCT" or "DCTDecode";
+        int? unspaced = null;
         for (int i = dataStart; i + 1 < end; i++)
         {
-            if (data[i] == 'E' && data[i + 1] == 'I' && (i == dataStart || CharClass.IsWhiteSpace(data[i - 1]))
-                && (i + 2 == end || !CharClass.IsRegular(data[i + 2])) && LooksLikeContent(i + 2))
+            if (data[i] == 'E' && data[i + 1] == 'I' && (i + 2 == end || !CharClass.IsRegular(data[i + 2])) && LooksLikeContent(i + 2))
             {
+                if (i != dataStart && !CharClass.IsWhiteSpace(data[i - 1]) && !(jpeg && i - dataStart >= 2 && data[i - 2] == 0xFF && data[i - 1] == 0xD9))
+                {
+                    // Taken only when no EI stands after white space: filtered data may hold these two letters.
+                    unspaced ??= first is null ? null : i;
+                    continue;
+                }
+
                 if (known is not null)
                 {
                     Warn("An inline image's data is not as long as its parameters say; its end was found by searching.", start, PdfWarningCode.MalformedInlineImage);
                 }
 
                 position = i + 2;
-                int dataEnd = i > dataStart ? i - 1 : i;
+                int dataEnd = i > dataStart && CharClass.IsWhiteSpace(data[i - 1]) ? i - 1 : i;
                 if (dataEnd > dataStart && data[dataEnd] == '\n' && data[dataEnd - 1] == '\r')
                 {
                     dataEnd--;
@@ -299,10 +339,30 @@ internal sealed class ContentParser
             }
         }
 
+        if (unspaced is int close)
+        {
+            position = close + 2;
+            return close;
+        }
+
         EndedOpen = true;
         Warn("An inline image has no EI; its data runs to the end of the content.", start, PdfWarningCode.MalformedInlineImage);
         position = end;
         return end;
+    }
+
+    /// <summary>Whether an <c>EI</c> after white space that content follows stands before <paramref name="limit"/>.</summary>
+    private bool HasEndBefore(int dataStart, int limit)
+    {
+        for (int i = dataStart + 1; i + 1 < limit; i++)
+        {
+            if (data[i] == 'E' && data[i + 1] == 'I' && CharClass.IsWhiteSpace(data[i - 1]) && !CharClass.IsRegular(data[i + 2]) && LooksLikeContent(i + 2))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether white space and then <c>EI</c> follow <paramref name="offset"/>, and where after <c>EI</c> reading goes on.</summary>

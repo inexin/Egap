@@ -391,8 +391,12 @@ internal sealed class FieldFont
 {
     private readonly Func<byte, double> width;
 
-    private FieldFont(PdfName resourceName, PdfObject dictionary, Func<byte, double> width, double ascent, double descent)
+    /// <summary>Whether the font's <c>/Widths</c> give a code a glyph to draw; null when the font states no widths.</summary>
+    private readonly Func<byte, bool>? has;
+
+    private FieldFont(PdfName resourceName, PdfObject dictionary, Func<byte, double> width, double ascent, double descent, Func<byte, bool>? has = null)
     {
+        this.has = has;
         ResourceName = resourceName;
         Dictionary = dictionary;
         this.width = width;
@@ -416,7 +420,7 @@ internal sealed class FieldFont
     public static FieldFont? Resolve(PdfDocument document, PdfName? name, string text)
     {
         PdfDictionary? fonts = document.Form.DefaultResources?.Get<PdfDictionary>("Font");
-        if (name is not null && fonts?.Get<PdfDictionary>(name) is PdfDictionary own && Own(name, fonts[name]!, own) is FieldFont field && FieldFont.Encode(text) is not null)
+        if (name is not null && fonts?.Get<PdfDictionary>(name) is PdfDictionary own && Own(name, fonts[name]!, own) is FieldFont field && FieldFont.Encode(text) is byte[] codes && field.Covers(codes))
         {
             return field;
         }
@@ -435,6 +439,25 @@ internal sealed class FieldFont
     public static byte[]? Encode(string text)
     {
         return WinAnsiEncoding.TryEncode(text);
+    }
+
+    /// <summary>
+    /// Whether every code has a width above 0 among the font's <c>/Widths</c>: a subset holds no glyph outside them.
+    /// </summary>
+    public bool Covers(ReadOnlySpan<byte> codes)
+    {
+        if (has is not null)
+        {
+            foreach (byte code in codes)
+            {
+                if (!has(code))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The width of one code, in thousandths of the font size.</summary>
@@ -489,7 +512,8 @@ internal sealed class FieldFont
         if (font.Get<PdfArray>("Widths") is PdfArray widths && font.GetInt("FirstChar") is long first)
         {
             double missing = descriptor?.GetNumber("MissingWidth") ?? 0;
-            return new FieldFont(name, stored, code => Metric(code - first is long i and >= 0 && i < widths.Count && widths.GetNumber((int)i) is double w ? w : missing), ascent, descent);
+            return new FieldFont(name, stored, code => Metric(code - first is long i and >= 0 && i < widths.Count && widths.GetNumber((int)i) is double w ? w : missing), ascent, descent,
+                code => code - first is long i and >= 0 && i < widths.Count && widths.GetNumber((int)i) is > 0);
         }
 
         return standard is { IsSymbolic: false } ? new FieldFont(name, stored, code => standard.Width(code), ascent, descent) : null;

@@ -13,7 +13,7 @@ Show what PDFs are: version, pages and sizes, encryption, signatures, PDF/A clai
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
@@ -31,7 +31,7 @@ Convert between formats by the output's extension: HTML, Markdown, DOCX, DOC, RT
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | HTML, Markdown, DOCX, DOC, RTF, XSL-FO, text, image, DjVu, PostScript, EPS, XPS, PDF, workbook or PowerPoint files, globs (\*, ?, \*\*), or folders with --recursive. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -113,7 +113,7 @@ Calculate every formula of workbooks again and save them with the results. Warns
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | XLSX, XLSM, XLTX or XLTM files, globs (\*, ?, \*\*), or folders with --recursive. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -128,10 +128,10 @@ Read a range of cells from workbooks, as tab-separated text or JSON. Nothing is 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | XLSX, XLSM, XLTX, XLTM, CSV or TSV files, globs (\*, ?, \*\*), or folders with --recursive. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
-| `--range <range>`, `-r` | The cells, such as A1:C10, 'Sheet 2'!A1:C10 or Sheet2; the first visible sheet's used range by default. |
+| `--range <range>` | The cells, such as A1:C10, 'Sheet 2'!A1:C10 or Sheet2; the first visible sheet's used range by default. |
 | `--formulas` | Also give each cell's formula. |
 | `--shown` | Give values as the cells show them, formatted, instead of as they are. |
 | `--calculate` | Calculate every formula first, instead of reading the values the file saved. |
@@ -147,7 +147,7 @@ Write the text of PDF pages or a deck's slides: to standard output, or with -o t
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -169,7 +169,7 @@ Render PDF pages or a deck's slides to images, one file per page, named by a tem
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -213,7 +213,7 @@ Split PDFs into one file per page, per range, or every N pages, named by a templ
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -235,7 +235,7 @@ Select, reorder, rotate, delete and insert pages, and set page labels, applied i
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -263,7 +263,7 @@ Encrypt with AES-256: a user password to open the file, an owner password for fu
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -293,7 +293,7 @@ Remove the encryption, given the owner password (or the user password when the f
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -320,7 +320,7 @@ Show the document information, and with --xmp and --outline the XMP packet and t
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--json` | Write JSON (schema 1, docs/schemas/egap-metadata-1.json) instead of text. |
@@ -339,7 +339,7 @@ Set document information fields, the XMP packet or the outline (bookmarks).
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -372,7 +372,7 @@ Remove the document information and every XMP packet, the document's and each ob
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -395,7 +395,7 @@ Make PDFs smaller: a preset (lossless, print, ebook, screen) and its settings, s
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -429,7 +429,7 @@ Lay pages out on sheets: --nup 2x1, --booklet, --poster A4, --grid 3 or --fit A4
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -469,7 +469,7 @@ Stamp pages with text, page numbers, a watermark, an image, a barcode or Bates n
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -553,7 +553,7 @@ Remove text by phrase or pattern, and areas by rectangle, for real; the file is 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -585,7 +585,7 @@ Strip hidden data: JavaScript and actions, attachments, metadata, hidden layers,
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -613,7 +613,7 @@ List the form fields: name, kind, value, choices, and whether each is read-only 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--json` | Write JSON (schema 1, docs/schemas/egap-form-1.json); its values can be edited and given to form fill. |
@@ -630,7 +630,7 @@ Fill form fields from a JSON file or --set name=value; --flatten fixes the value
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -656,7 +656,7 @@ Draw form fields into the page and remove them from the form, so the values can 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -680,7 +680,7 @@ Set form fields back to their default values.
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -704,7 +704,7 @@ Write the values of form fields as FDF, XFDF, XML or tab-delimited text: to stan
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -723,7 +723,7 @@ Fill form fields from FDF, XFDF, XML or tab-delimited text; names the form does 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -753,7 +753,7 @@ Write the comments of PDFs as FDF or XFDF: to standard output, or with -o to a f
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -772,7 +772,7 @@ Add the comments of an FDF or XFDF file to their pages; comments already there b
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -800,7 +800,7 @@ List the embedded files: name, size, type, relationship and description.
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
@@ -816,7 +816,7 @@ Embed files in PDFs; --relationship makes them PDF/A-3 associated files.
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -839,12 +839,12 @@ Embed files in PDFs; --relationship makes them PDF/A-3 associated files.
 
 `egap attach extract <inputs>... [options]`
 
-Write embedded files out, each under its own name, byte for byte.
+Write embedded files out, each under its own name, byte for byte. A file already there is kept and the new one numbered.
 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <folder>`, `-o` | The folder to write into; with several inputs, a template such as out/{name}/. |
@@ -862,7 +862,7 @@ Remove embedded files by name.
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -890,7 +890,7 @@ Embed a ZUGFeRD or Factur-X e-invoice XML and the PDF/A-3 metadata it needs.
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -935,7 +935,7 @@ Make a PDF portfolio: the input's pages become the cover and the files given are
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -963,7 +963,7 @@ List a portfolio: its view, columns, sort order and folders, and each file with 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--password <text>` | The password that opens encrypted inputs. Prefer --password-env or --password-file: a value here lands in shell history. |
@@ -974,12 +974,12 @@ List a portfolio: its view, columns, sort order and folders, and each file with 
 
 `egap portfolio extract <inputs>... [options]`
 
-Write a portfolio's files out, byte for byte, in folders as the portfolio has them.
+Write a portfolio's files out, byte for byte, in folders as the portfolio has them. A file already there is kept and the new one numbered.
 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <folder>`, `-o` | The folder to write into, the portfolio's folders below it; with several inputs, a template such as out/{name}/. |
@@ -996,7 +996,7 @@ Sign PDFs: PAdES B-B to B-LTA from a PFX, a PEM certificate and key, or the cert
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -1035,7 +1035,7 @@ Check every signature of PDFs: integrity, chain, timestamp, revocation and what 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--trust <file>` | A root certificate to trust, PEM or DER; give it more than once. |
@@ -1061,7 +1061,7 @@ Check PDFs against PDF/A or, with --ua, PDF/UA; exit code 1 when a clause is not
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--level <level>` | The PDF/A level to check against: 1b, 2a, 2b, 2u, 3a, 3b, 3u, 4 or 4f; the file's claim by default. |
@@ -1080,7 +1080,7 @@ Convert to PDF/A: embed fonts, add an output intent and XMP, remove what PDF/A f
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -1108,7 +1108,7 @@ Make scanned pages searchable: run an OCR program (Tesseract or any that writes 
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -1142,7 +1142,7 @@ Add an invisible, searchable text layer from hOCR or ALTO files (from Tesseract,
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -1168,7 +1168,7 @@ Tidy scans and prints: --grayscale, --remove-blank-pages, --deskew and --text-to
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -1215,7 +1215,7 @@ Check PDFs for print: output intent, color spaces, image resolution, fonts, tran
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--profile <profile>` | The checks: pdf-x4 (the default), sheetfed-coated, web-offset or newspaper. |
@@ -1241,7 +1241,7 @@ Check PDFs against a PDF/X level; exit code 1 when a clause is not met.
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--level <level>` | The PDF/X level: x-1a, x-3, x-4 (the default), x-4p, x-5g, x-5pg, x-5n, x-6, x-6p or x-6n. |
@@ -1259,7 +1259,7 @@ Convert to PDF/X: an output intent, colors in its CMYK where the level needs it,
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -1289,7 +1289,7 @@ Render each page as one gray image per ink (cyan, magenta, yellow, black and eac
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <folder>`, `-o` | The folder for the plates, written as <name>-<page>-<plate>.png. |
@@ -1314,7 +1314,7 @@ Convert RGB, Lab, gray and ICC colors to the output intent's CMYK, or another CM
 | Argument or option | What it does |
 | --- | --- |
 | `<inputs>` | PDF files, globs (\*, ?, \*\*) expanded the same way in every shell, folders with --recursive, or - for standard input. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
+| `--recursive`, `-r` | Take every file the command reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
 | `--output <path>`, `-o` | Where to write: a file, a folder, a template with {name}, {ext}, {dir}, {index} and {format}, or - for standard output. |
@@ -1348,7 +1348,7 @@ Run steps over PDFs, separated by +: 'egap run in.pdf pages --rotate 90:1 + meta
 | `--save-workflow <file>` | Write the steps to a JSON workflow file, then run them unless --dry-run. |
 | `--dry-run` | Print the steps and the files each input would write, and stop. |
 | `--list` | List every step with its options; --list <step> shows one. |
-| `--recursive`, `-r` | Take every file egap reads in folders given as inputs. |
+| `--recursive`, `-r` | Take every PDF in folders given as inputs. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 for one per processor. |
 | `--in-place` | Allow a save to replace its input. |
 | `--fail-fast` | Stop at the first file that fails. |
