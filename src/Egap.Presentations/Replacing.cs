@@ -439,6 +439,7 @@ public abstract partial class SlideBase
 
         if (gone is null)
         {
+            BreakLines(paragraph, edits);
             return;
         }
 
@@ -457,5 +458,48 @@ public abstract partial class SlideBase
         }
 
         paragraph.ReplaceNodes(nodes);
+        BreakLines(paragraph, edits);
+    }
+
+    /// <summary>A line break a replacement brought is written as <c>a:br</c> between runs of the same formatting.</summary>
+    private static void BreakLines(XElement paragraph, List<(int Start, int Length, string Replacement)> edits)
+    {
+        if (!edits.Exists(e => e.Replacement.Contains(ControlChar.LineBreak)))
+        {
+            return;
+        }
+
+        bool broke = false;
+        List<XNode> nodes = [];
+        foreach (XNode node in paragraph.Nodes())
+        {
+            if (node is not XElement { Name.LocalName: "r" } run || run.Element(PptxNames.A + "t")?.Value is not { } text
+                || !text.Contains(ControlChar.LineBreak))
+            {
+                nodes.Add(node);
+                continue;
+            }
+
+            broke = true;
+            XElement? formatting = run.Element(PptxNames.A + "rPr");
+            string[] lines = text.Split(ControlChar.LineBreak);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i > 0)
+                {
+                    nodes.Add(new XElement(PptxNames.A + "br", formatting is null ? null : new XElement(formatting)));
+                }
+
+                if (lines[i].Length > 0)
+                {
+                    nodes.Add(new XElement(PptxNames.A + "r", formatting is null ? null : new XElement(formatting), new XElement(PptxNames.A + "t", lines[i])));
+                }
+            }
+        }
+
+        if (broke)
+        {
+            paragraph.ReplaceNodes(nodes);
+        }
     }
 }

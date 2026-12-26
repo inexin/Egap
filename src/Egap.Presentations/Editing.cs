@@ -105,7 +105,7 @@ public sealed partial class Presentation
     }
 
     /// <summary>Adds the slide list entry, the presentation's relationship and the model's slide for a slide part already in the package.</summary>
-    private Slide AddSlideEntry(int index, string name, SlideLayout? layout)
+    private Slide AddSlideEntry(int index, string name, SlideLayout? layout, bool lastSection = false)
     {
         string rid = Package.AddRelationship(main.Part.Name, PptxNames.SlideRelationship, name);
         XElement list = main.Root.Element(PptxNames.P + "sldIdLst") ?? AddList();
@@ -127,7 +127,7 @@ public sealed partial class Presentation
         main.MarkChanged();
         Slide slide = new(this, Package.Xml(Package.GetPart(name)!), layout, entry);
         Slides.List.Insert(index, slide);
-        Sections.SlideAdded(slide, index);
+        Sections.SlideAdded(slide, index, lastSection);
         return slide;
 
         XElement AddList()

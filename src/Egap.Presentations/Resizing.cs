@@ -109,8 +109,14 @@ public sealed partial class Presentation
             {
                 if (shape.Element(PptxNames.P + "txBody") is { } body)
                 {
-                    SizeRuns(body, defaults);
+                    SizeRuns(body, defaults, endMarks: false);
                 }
+            }
+
+            // A table's cells take the default style too; an empty one's size holds its row's height.
+            foreach (XElement body in root.Descendants(PptxNames.A + "tbl").Descendants(PptxNames.A + "txBody"))
+            {
+                SizeRuns(body, defaults, endMarks: true);
             }
         }
 
@@ -171,7 +177,7 @@ public sealed partial class Presentation
     }
 
     /// <summary>Gives each run of a text box without a size its default size: the box's own list style's, or the presentation's.</summary>
-    private static void SizeRuns(XElement body, long[] defaults)
+    private static void SizeRuns(XElement body, long[] defaults, bool endMarks)
     {
         XElement? list = body.Element(PptxNames.A + "lstStyle");
         foreach (XElement paragraph in body.Elements(PptxNames.A + "p"))
@@ -179,8 +185,10 @@ public sealed partial class Presentation
             int level = (int)Math.Clamp(PptxNames.Long(paragraph.Element(PptxNames.A + "pPr"), "lvl") ?? 0, 0, 8);
             long size = PptxNames.Long(list?.Element(PptxNames.A + $"lvl{level + 1}pPr")?.Element(PptxNames.A + "defRPr"), "sz")
                 ?? PptxNames.Long(paragraph.Element(PptxNames.A + "pPr")?.Element(PptxNames.A + "defRPr"), "sz") ?? defaults[level];
+            bool any = false;
             foreach (XElement run in paragraph.Elements().Where(e => e.Name == PptxNames.A + "r" || e.Name == PptxNames.A + "fld"))
             {
+                any = true;
                 XElement? properties = run.Element(PptxNames.A + "rPr");
                 if (properties is null)
                 {
@@ -194,6 +202,21 @@ public sealed partial class Presentation
                     properties.SetAttributeValue("sz", PptxNames.Text(size));
                 }
             }
+
+            if (endMarks && !any)
+            {
+                XElement? end = paragraph.Element(PptxNames.A + "endParaRPr");
+                if (end is null)
+                {
+                    end = new XElement(PptxNames.A + "endParaRPr");
+                    paragraph.Add(end);
+                }
+
+                if (end.Attribute("sz") is null)
+                {
+                    end.SetAttributeValue("sz", PptxNames.Text(size));
+                }
+            }
         }
     }
 
@@ -205,6 +228,11 @@ public sealed partial class Presentation
     {
         foreach (XElement element in drawing.Root.Descendants())
         {
+            if (element.Name.LocalName is "xfrm" or "txXfrm" && scale.X != scale.Y && Turned(element))
+            {
+                Move(element, scale with { Dx = 0, Dy = 0 });
+            }
+
             if (element.Name.Namespace != PptxNames.A)
             {
                 continue;
@@ -212,6 +240,8 @@ public sealed partial class Presentation
 
             switch (element.Name.LocalName)
             {
+                case "off" or "ext" when scale.X != scale.Y && element.Parent is { Name.LocalName: "xfrm" or "txXfrm" } frame && Turned(frame):
+                    break;
                 case "off" or "chOff":
                     ScaleAll([element], "x", scale.X);
                     ScaleAll([element], "y", scale.Y);
@@ -281,8 +311,31 @@ public sealed partial class Presentation
         return shape.Elements().FirstOrDefault(e => e.Name.LocalName == "xfrm");
     }
 
+    /// <summary>Whether a transform turns its box nearer to a quarter turn than to upright or upside down.</summary>
+    private static bool Turned(XElement frame)
+    {
+        const long HalfTurn = 10_800_000;
+        long turn = (((PptxNames.Long(frame, "rot") ?? 0) % HalfTurn) + HalfTurn) % HalfTurn;
+        return turn > HalfTurn / 4 && turn < HalfTurn * 3 / 4;
+    }
+
     private static void Move(XElement frame, Scale scale)
     {
+        // The offset and size are of the box before it is turned: a turned box's width runs down the slide and its height
+        // across it, about a centre that moves as the slide does.
+        if (scale.X != scale.Y && Turned(frame) && frame.Element(PptxNames.A + "off") is { } from && frame.Element(PptxNames.A + "ext") is { } size
+            && PptxNames.Long(size, "cx") is long cx && PptxNames.Long(size, "cy") is long cy)
+        {
+            double x = (((PptxNames.Long(from, "x") ?? 0) + (cx / 2.0)) * scale.X) + scale.Dx;
+            double y = (((PptxNames.Long(from, "y") ?? 0) + (cy / 2.0)) * scale.Y) + scale.Dy;
+            double width = cx * scale.Y, height = cy * scale.X;
+            Set(from, "x", x - (width / 2));
+            Set(from, "y", y - (height / 2));
+            Set(size, "cx", width);
+            Set(size, "cy", height);
+            return;
+        }
+
         if (frame.Element(PptxNames.A + "off") is { } offset)
         {
             Set(offset, "x", (PptxNames.Long(offset, "x") ?? 0) * scale.X + scale.Dx);
