@@ -1118,58 +1118,21 @@ internal sealed partial class OdtWriter
     /// </summary>
     private static XElement? PageNumberWithOffset(Field field, string result)
     {
-        StringBuilder before = new(), inner = new(), after = new();
-        int nested = 0;
-        bool met = false, separated = false;
-        foreach (Node node in field.CodeNodes)
-        {
-            switch (node)
-            {
-                case FieldStart when !met:
-                    met = true;
-                    nested++;
-                    break;
-                case FieldSeparator when nested > 0:
-                    separated = true;
-                    break;
-                case FieldEnd when nested > 0:
-                    nested--;
-                    break;
-                case Run run when nested == 0 && (met ? after : before).Length < 64:
-                    (met ? after : before).Append(run.Text);
-                    break;
-                case Run run when nested > 0 && !separated && inner.Length < 64:
-                    inner.Append(run.Text);
-                    break;
-                case Run:
-                    break;
-                default:
-                    return null;
-            }
-        }
-
-        if (!met || before.ToString().Trim() != "=" || inner.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var word, ..]
-            || !word.Equals("PAGE", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        string[] parts = after.ToString().Replace("\\*", " \\* ", StringComparison.Ordinal).Replace("+", " + ", StringComparison.Ordinal)
-            .Replace("-", " - ", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2 || parts[0] is not ("+" or "-") || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int offset))
+        if (PageFormula.Parse(field) is not (int offset, string switches))
         {
             return null;
         }
 
         string? format = null;
-        for (int i = 2; i < parts.Length; i += 2)
+        string[] words = switches.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < words.Length; i += 2)
         {
-            if (parts[i] != "\\*" || i + 1 >= parts.Length)
+            if (words[i] != "\\*" || i + 1 >= words.Length)
             {
                 return null;
             }
 
-            format = parts[i + 1] switch
+            format = words[i + 1] switch
             {
                 "roman" => "i",
                 "ROMAN" => "I",
@@ -1180,12 +1143,15 @@ internal sealed partial class OdtWriter
             };
         }
 
-        offset = parts[0] == "-" ? -offset : offset;
+        // A field read from ODF keeps the page it selected, which its sum alone does not say.
+        int selected = field.Start.HasExtensions && field.Start.Extensions.Get<OdtExtension>(OdtExtension.Format)?.SelectedPage is { } kept
+            ? kept
+            : offset is 1 or -1 ? offset : 0;
         XElement element = new(TextNs + "page-number",
-            new XAttribute(TextNs + "select-page", offset == -1 ? "previous" : offset == 1 ? "next" : "current"));
-        if (offset is not (1 or -1))
+            new XAttribute(TextNs + "select-page", selected == -1 ? "previous" : selected == 1 ? "next" : "current"));
+        if (offset != selected)
         {
-            element.Add(new XAttribute(TextNs + "page-adjust", Int(offset)));
+            element.Add(new XAttribute(TextNs + "page-adjust", Int(offset - selected)));
         }
 
         if (format is not null)

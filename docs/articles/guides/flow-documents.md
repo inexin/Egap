@@ -269,7 +269,8 @@ label.Save("label.docx");
 `Document.UpdateFields` recomputes every field Egap understands, and `Field.Update` one of them: DATE, TIME and the other
 dates, document properties (AUTHOR, TITLE, DOCPROPERTY and the rest), DOCVARIABLE, FILENAME, REF, NOTEREF, SEQ, STYLEREF, HYPERLINK,
 IF, formulas, TOC, INDEX and, with a resolver you give, INCLUDETEXT. Fields are updated in the order Word updates them, nested fields before the field that holds them, so
-an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout;
+an IF or a formula reads their new results. Page fields (PAGE, NUMPAGES, SECTIONPAGES, PAGEREF) are filled in by layout,
+and so is a formula that adds to or takes from the page number, such as `{ = { PAGE } - 1 }`;
 locked fields and fields Egap does not know keep the result they have, as does a DOCPROPERTY field naming a property the
 document does not have (Company or Pages, which only Word holds, say). A field with more than 64 levels of fields inside it
 is not read as a field; Word stops at 20. A field's `\*` format (`Upper`, `ROMAN`, `CardText`
