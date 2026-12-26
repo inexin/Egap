@@ -5,11 +5,17 @@ namespace Egap.Pdf.IO;
 /// </summary>
 internal sealed class WarningLog(bool strict)
 {
-    /// <summary>The most warnings kept; after that one <see cref="PdfWarningCode.TooManyWarnings"/> is added and the rest dropped.</summary>
+    /// <summary>
+    /// The most warnings kept; after that one <see cref="PdfWarningCode.TooManyWarnings"/> is added and the rest dropped,
+    /// but for <see cref="PdfWarningCode.SignatureInvalidated"/>, which a caller stops a save by: those are kept, up to as
+    /// many again.
+    /// </summary>
     public const int MaxWarnings = 10_000;
 
     private readonly List<PdfWarning> warnings = [];
     private readonly Lock gate = new();
+    private int kept;
+    private int broken;
 
     public bool Strict { get; } = strict;
 
@@ -28,7 +34,16 @@ internal sealed class WarningLog(bool strict)
     }
 
     /// <summary>Whether further warnings are dropped, so that a long loop need not make their messages.</summary>
-    public bool IsFull => !Strict && Count > MaxWarnings;
+    public bool IsFull
+    {
+        get
+        {
+            lock (gate)
+            {
+                return !Strict && kept > MaxWarnings;
+            }
+        }
+    }
 
     /// <summary>Records a repair, or throws a <see cref="PdfException"/> in strict mode.</summary>
     public void Add(PdfWarningCode code, string message, long? offset = null, int? objectNumber = null)
@@ -40,12 +55,22 @@ internal sealed class WarningLog(bool strict)
 
         lock (gate)
         {
-            if (warnings.Count < MaxWarnings)
+            if (code == PdfWarningCode.SignatureInvalidated)
             {
+                if (broken < MaxWarnings)
+                {
+                    broken++;
+                    warnings.Add(new PdfWarning(code, message, offset, objectNumber));
+                }
+            }
+            else if (kept < MaxWarnings)
+            {
+                kept++;
                 warnings.Add(new PdfWarning(code, message, offset, objectNumber));
             }
-            else if (warnings.Count == MaxWarnings)
+            else if (kept == MaxWarnings)
             {
+                kept++;
                 warnings.Add(new PdfWarning(PdfWarningCode.TooManyWarnings, $"More than {MaxWarnings} warnings; the rest were dropped."));
             }
         }

@@ -63,7 +63,7 @@ internal static class RunCommand
         command.Options.Add(new Option<string?>("--save-workflow") { Description = "Write the steps to a JSON workflow file, then run them unless --dry-run.", HelpName = "file" });
         command.Options.Add(new Option<bool>("--dry-run") { Description = "Print the steps and the files each input would write, and stop." });
         command.Options.Add(new Option<bool>("--list") { Description = "List every step with its options; --list <step> shows one." });
-        command.Options.Add(new Option<bool>("--recursive", "-r") { Description = "Take every file egap reads in folders given as inputs." });
+        command.Options.Add(new Option<bool>("--recursive", "-r") { Description = "Take every PDF in folders given as inputs." });
         command.Options.Add(new Option<int>("--jobs", "-j") { Description = "How many files to work on at once; 0 for one per processor.", HelpName = "count" });
         command.Options.Add(new Option<bool>("--in-place") { Description = "Allow a save to replace its input." });
         command.Options.Add(new Option<bool>("--fail-fast") { Description = "Stop at the first file that fails." });
@@ -137,6 +137,7 @@ internal static class RunCommand
         }
 
         List<InputFile> files = Globber.Expand(session, inputs, options.ContainsKey("-r"));
+        session.Claim(files);
         Dictionary<SaveStep, OutputTemplate> templates = [];
         foreach (SaveStep save in plan.OfType<SaveStep>())
         {

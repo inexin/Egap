@@ -1,7 +1,10 @@
 using System.CommandLine;
+using System.Text.RegularExpressions;
 
 using Egami;
 using Egami.Barcodes;
+using Egami.Pixels;
+using Egami.Svg;
 
 using Egap.Pdf;
 
@@ -12,7 +15,7 @@ namespace Egap.Cli.Host;
 /// the same in both: text with placeholders, page numbers, a watermark, an image, a barcode or Bates numbers, with its
 /// placement and look.
 /// </summary>
-internal sealed class StampOptions
+internal sealed partial class StampOptions
 {
     private readonly Option<string?> _text = new("--text") { Description = "Text with {page}, {total-pages}, {label}, {date}, {time}, {title} and {file}, such as \"Page {page} of {total-pages}\".", HelpName = "template" };
     private readonly Option<bool> _pageNumbers = new("--page-numbers") { Description = "\"Page {page} of {total-pages}\" at the bottom centre." };
@@ -128,7 +131,7 @@ internal sealed class StampOptions
         double width = result.GetValue(_width) is { } w ? Values.Points(w, "--width") : throw new UsageException("An image or barcode stamp needs --width, such as 40mm.");
         if (result.GetValue(_image) is { } file)
         {
-            Raster image = Raster.Load(session.ResolvePath(file));
+            Raster image = Picture(session.ResolvePath(file), width);
             double height = result.GetValue(_height) is { } h ? Values.Points(h, "--height") : width * image.Height / image.Width;
             return PdfStamp.Image(image, width, height);
         }
@@ -143,6 +146,39 @@ internal sealed class StampOptions
         Barcode barcode = Barcode.Create(format, spec[(colon + 1)..]);
         double barHeight = result.GetValue(_height) is { } bh ? Values.Points(bh, "--height") : format is BarcodeFormat.Qr or BarcodeFormat.DataMatrix or BarcodeFormat.Aztec ? width : width / 3;
         return PdfStamp.Barcode(barcode, width, barHeight);
+    }
+
+    /// <summary>
+    /// The stamp with <c>{file}</c> filled from the input's name. A document opened from memory (<c>--in-place</c>) or made
+    /// by <c>convert</c> carries no file name of its own.
+    /// </summary>
+    public static PdfStamp ForFile(PdfStamp stamp, InputFile input)
+    {
+        if (stamp.Template is not { } template || input.Path is not { } path)
+        {
+            return stamp;
+        }
+
+        // A brace in the file's name is doubled, so that it is not read as a placeholder.
+        string name = Path.GetFileName(path).Replace("{", "{{", StringComparison.Ordinal);
+        string filled = FilePlaceholder().Replace(template, match => match.Value == "{{" ? match.Value : name);
+        return filled == template ? stamp : stamp with { Template = filled };
+    }
+
+    [GeneratedRegex(@"\{\{|\{file(?::[^}]*)?\}")]
+    private static partial Regex FilePlaceholder();
+
+    /// <summary>An image file's pixels; an SVG drawing is drawn at 300 dpi for the width it is stamped at.</summary>
+    private static Raster Picture(string path, double width)
+    {
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".svg" or ".svgz"))
+        {
+            return Raster.Load(path);
+        }
+
+        using FileStream stream = File.OpenRead(path);
+        int pixels = (int)Math.Clamp(Math.Round(width * 300 / 72), 1, 8192);
+        return SvgDocument.Load(stream).Rasterize<Rgba8>(new SvgRenderOptions { Width = pixels });
     }
 
     private static StampAnchor Anchor(string text)

@@ -19,7 +19,7 @@ internal static class CellsCommand
     public static Command Create(EgapSession session)
     {
         InputOptions inputs = new("XLSX, XLSM, XLTX, XLTM, CSV or TSV files, globs (*, ?, **), or folders with --recursive.");
-        Option<string?> range = new("--range", "-r") { Description = "The cells, such as A1:C10, 'Sheet 2'!A1:C10 or Sheet2; the first visible sheet's used range by default.", HelpName = "range" };
+        Option<string?> range = new("--range") { Description = "The cells, such as A1:C10, 'Sheet 2'!A1:C10 or Sheet2; the first visible sheet's used range by default.", HelpName = "range" };
         Option<bool> formulas = new("--formulas") { Description = "Also give each cell's formula." };
         Option<bool> shown = new("--shown") { Description = "Give values as the cells show them, formatted, instead of as they are." };
         Option<bool> calculate = new("--calculate") { Description = "Calculate every formula first, instead of reading the values the file saved." };
@@ -35,6 +35,7 @@ internal static class CellsCommand
         command.SetAction(result =>
         {
             BatchOptions batch = inputs.Batch(session, result);
+            session.Takes = EgapSession.Sheets;
             List<InputFile> files = inputs.Expand(session, result);
             int most = result.GetValue(maxCells);
             if (most <= 0)

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net.Sockets;
 
 using Egap.Documents;
 using Egap.Documents.Layout;
@@ -40,8 +41,31 @@ for (int i = 0; i < args.Length; i++)
     }
 }
 
+if (port is < 0 or > 65535)
+{
+    Console.Error.WriteLine($"egap-preview: --port {port} is not a port; give one from 0 to 65535.");
+    return 2;
+}
+
+if (file is not null && !Directory.Exists(Path.GetDirectoryName(Path.GetFullPath(file))))
+{
+    Console.Error.WriteLine($"egap-preview: the folder of '{file}' does not exist.");
+    return 2;
+}
+
 PreviewState state = new();
-using PreviewServer server = new(state, port);
+PreviewServer started;
+try
+{
+    started = new PreviewServer(state, port);
+}
+catch (SocketException e)
+{
+    Console.Error.WriteLine($"egap-preview: port {port} cannot be used ({e.Message}); choose another with --port.");
+    return 1;
+}
+
+using PreviewServer server = started;
 Console.WriteLine($"egap-preview on {server.Address} (Ctrl+C to stop)");
 using FilePreview? watcher = file is null ? null : new FilePreview(state, Path.GetFullPath(file), dpi);
 if (open)
@@ -82,12 +106,18 @@ namespace Egap.Preview
         private readonly double dpi;
         private readonly FileSystemWatcher watcher;
         private readonly Timer settle;
+        private readonly Func<byte[], byte[]> package;
+        private readonly Lock gate = new();
+        private bool rendering;
+        private bool again;
 
-        public FilePreview(PreviewState state, string path, double dpi)
+        /// <summary>Shows a file; <paramref name="package"/> makes the pages from its bytes, when not the usual way.</summary>
+        public FilePreview(PreviewState state, string path, double dpi, Func<byte[], byte[]>? package = null)
         {
             this.state = state;
             this.path = path;
             this.dpi = dpi;
+            this.package = package ?? Package;
             Render();
             watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path)) { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName };
 
@@ -99,18 +129,89 @@ namespace Egap.Preview
             watcher.EnableRaisingEvents = true;
         }
 
+        /// <summary>
+        /// Draws the file, one drawing at a time. A call while one runs leaves it to that one to draw once more, so an
+        /// older version is never shown after a newer one.
+        /// </summary>
         public void Render()
+        {
+            lock (gate)
+            {
+                if (rendering)
+                {
+                    again = true;
+                    return;
+                }
+
+                rendering = true;
+            }
+
+            bool done = false;
+            try
+            {
+                while (!done)
+                {
+                    Draw();
+                    lock (gate)
+                    {
+                        done = !again;
+                        again = false;
+                        rendering = !done;
+                    }
+                }
+            }
+            finally
+            {
+                if (!done)
+                {
+                    lock (gate)
+                    {
+                        rendering = false;
+                    }
+                }
+            }
+        }
+
+        private void Draw()
         {
             string name = Path.GetFileName(path);
             try
             {
-                Document document = Document.Load(path);
-                state.Update(DocumentPreview.Package(document, new LayoutOptions(), dpi, name));
+                state.Update(package(ReadShared(path)));
             }
             catch (Exception e) when (e is IOException or DocumentException or NotSupportedException or UnauthorizedAccessException or InvalidDataException or FormatException)
             {
                 state.Set([], name, e.Message);
             }
+        }
+
+        /// <summary>
+        /// The file's bytes, read beside an editor that keeps it open for writing (Word does), retried for a moment while
+        /// one locks it whole or swaps it.
+        /// </summary>
+        private static byte[] ReadShared(string path)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using MemoryStream bytes = new();
+                    file.CopyTo(bytes);
+                    return bytes.ToArray();
+                }
+                catch (IOException) when (attempt < 5 && File.Exists(path))
+                {
+                    Thread.Sleep(100);
+                }
+            }
+        }
+
+        private byte[] Package(byte[] bytes)
+        {
+            Document document = Document.Load(bytes, Path.GetExtension(path), out _, null, Path.GetDirectoryName(path));
+            document.FileName = path;
+            return DocumentPreview.Package(document, new LayoutOptions(), dpi, Path.GetFileName(path));
         }
 
         public void Dispose()

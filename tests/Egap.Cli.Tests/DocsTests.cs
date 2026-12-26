@@ -31,6 +31,29 @@ public sealed partial class DocsTests
     }
 
     [Fact]
+    public void NoCommandHasTwoOptionsOfOneName()
+    {
+        EgapSession session = new(new CliConsole(() => Stream.Null, () => Stream.Null, TextWriter.Null, TextWriter.Null), ".", _ => null);
+        List<string> problems = [];
+        Check(Cli.CreateRoot(session), []);
+        Assert.True(problems.Count == 0, string.Join(" || ", problems));
+
+        void Check(Command command, Option[] inherited)
+        {
+            Option[] options = [.. inherited, .. command.Options];
+            problems.AddRange(options
+                .SelectMany(option => option.Aliases.Append(option.Name).Distinct(StringComparer.Ordinal))
+                .GroupBy(name => name, StringComparer.Ordinal)
+                .Where(names => names.Count() > 1)
+                .Select(names => $"{command.Name}: {names.Key}"));
+            foreach (Command child in command.Subcommands)
+            {
+                Check(child, [.. inherited, .. command.Options.Where(option => option.Recursive)]);
+            }
+        }
+    }
+
+    [Fact]
     public void EveryExampleInTheDocsParses()
     {
         // Cli.Run parses with the invariant culture, so 0.2 is a number whatever the machine's culture.
