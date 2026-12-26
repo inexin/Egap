@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -10,7 +12,7 @@ namespace Egap.Spreadsheets.Xlsx;
 /// The one way the package reads XML from a file: no DTDs (so no entity expansion), no external resolver, and a character
 /// cap from <see cref="DocumentLimits.MaxPartSize"/>. Every part, the streaming reader's too, goes through here.
 /// </summary>
-internal static class SafeXml
+internal static partial class SafeXml
 {
     /// <summary>Reader settings that refuse DTDs and entity expansion and cap the characters read.</summary>
     public static XmlReaderSettings Settings(DocumentLimits limits, bool closeInput = true) => new()
@@ -50,4 +52,37 @@ internal static class SafeXml
             return null;
         }
     }
+
+    /// <summary>
+    /// A VML drawing part's XML, or null when it cannot be read. Excel leaves <c>br</c> elements in text boxes unclosed; a
+    /// part that is not well-formed is read again with those closed.
+    /// </summary>
+    public static XDocument? TryLoadVml(OpcPart part, DocumentLimits limits)
+    {
+        if (TryLoad(part) is { } document)
+        {
+            return document;
+        }
+
+        using StreamReader text = new(new MemoryStream(part.Data, writable: false), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        string content = text.ReadToEnd();
+        if (content.Contains("</br", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            XDocument repaired = Load(Encoding.UTF8.GetBytes(UnclosedBreak().Replace(content, "<br$1/>")), limits);
+            StrictNamespaces.ToTransitional(repaired, limits.MaxDepth);
+            return repaired;
+        }
+        catch (Exception e) when (e is XmlException or DocumentException)
+        {
+            return null;
+        }
+    }
+
+    [GeneratedRegex("<br((?:\\s[^<>]*?)?)(?<!/)>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10000)]
+    private static partial Regex UnclosedBreak();
 }

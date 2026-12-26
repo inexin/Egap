@@ -173,6 +173,15 @@ public sealed class SheetDrawing
 
     internal bool ImageChanged { get; set; }
 
+    /// <summary>
+    /// The further pictures and charts of a group read from an XLS file, each by the stand-in relationship id the group's
+    /// XML names it with.
+    /// </summary>
+    internal List<(string Id, byte[]? Image, string? ContentType, Chart? Chart)>? GroupParts { get; set; }
+
+    /// <summary>The drawing's charts: its own, or those in a group.</summary>
+    internal IEnumerable<Chart> Charts => Chart is { } own ? [own] : GroupParts?.Where(part => part.Chart is not null).Select(part => part.Chart!) ?? [];
+
     /// <summary>What the model held when the file was read, to tell whether the part can be written back as it was.</summary>
     internal string? ReadState { get; set; }
 

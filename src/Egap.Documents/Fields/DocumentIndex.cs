@@ -481,13 +481,15 @@ internal static class DocumentIndex
             return "";
         }
 
-        string first = text[..1];
-        if (!char.IsLetter(first[0]))
+        // A whole character: a surrogate pair is one.
+        string first = text[..FirstLength(text)];
+        if (!char.IsLetter(first, 0))
         {
             return first;
         }
 
-        string plain = first.Normalize(System.Text.NormalizationForm.FormD)[..1];
+        string decomposed = first.Normalize(System.Text.NormalizationForm.FormD);
+        string plain = decomposed[..FirstLength(decomposed)];
         if (plain != first && compare.Compare(plain, first, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0)
         {
             return plain.ToUpperInvariant();
@@ -510,6 +512,11 @@ internal static class DocumentIndex
         }
 
         return first.ToUpperInvariant();
+    }
+
+    private static int FirstLength(string text)
+    {
+        return char.IsSurrogatePair(text, 0) ? 2 : 1;
     }
 
     /// <summary>Whether the sort order reads <paramref name="letter"/> as a plain Latin letter with a mark, as Ø in English, which keeps its own heading.</summary>

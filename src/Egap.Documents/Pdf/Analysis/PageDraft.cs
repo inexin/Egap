@@ -23,6 +23,9 @@ internal sealed class BlockDraft(LayoutRole role, List<PageLine> lines)
     /// <summary>A list item's marker as written (a bullet, "1.", "a)"), or null.</summary>
     public string? Marker { get; set; }
 
+    /// <summary>The glyphs of a tagged list item's label, which the list numbers in their stead; null without tags.</summary>
+    public HashSet<PageGlyph>? Label { get; set; }
+
     /// <summary>How sure the analysis is of the role and grouping, from 0 to 1; tags give 1.</summary>
     public double Confidence { get; set; } = 1;
 

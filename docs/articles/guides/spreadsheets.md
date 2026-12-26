@@ -79,9 +79,10 @@ book.Save("salaries-2007.xlsx", new WorkbookSaveOptions { Password = "secret", E
 formula is read from the tokens Excel keeps it as and written in Excel's syntax, the way Excel shows it, shared and array
 formulas included, with the result Excel last calculated. Cell values, shared strings, cell styles and number formats, the
 palette, merged cells, column widths, row heights, hidden and grouped rows and columns, hidden sheets, named ranges, print
-ranges and links to other files with the values the workbook keeps for them are read too, and so are notes, hyperlinks
-with their tooltips, pictures, shapes and groups, embedded charts, chart sheets and pivot tables. A workbook read from
-XLS saves as XLSX, objects included; Egap does not write XLS.
+ranges and links to other files with the values the workbook keeps for them are read too, and so are print settings with
+headers and footers, margins and page breaks, each sheet's view with its zoom and frozen panes, AutoFilters (not filters by
+color), notes, hyperlinks with their tooltips, pictures, shapes and groups with their flips and rotation, embedded charts,
+chart sheets and pivot tables. A workbook read from XLS saves as XLSX, objects included; Egap does not write XLS.
 
 ```csharp
 using Egap.Spreadsheets;
@@ -110,8 +111,9 @@ syntax, the way Excel writes it in an XLSX file, shared, array and dynamic array
 tables included, with the result Excel last calculated. A formula longer than Excel allows keeps that result and no
 formula. Cell values and rich text, cell styles, differential formats and
 number formats, merged cells, column widths, row heights, hidden and grouped rows and columns, sheet views, hidden sheets,
-defined names, links to other files with the values the workbook keeps for them, hyperlinks, notes, data validation,
-conditional formats, tables, sheet protection, print settings and the theme are read, and so are pictures, shapes and
+defined names, links to other files with the values and names the workbook keeps for them, DDE and OLE links,
+hyperlinks, notes, data validation, conditional formats, AutoFilters, tables and custom table styles, sheet protection and
+editable ranges, print settings with headers and footers, and the theme are read, and so are pictures, shapes and
 charts, which an XLSB keeps as DrawingML parts as an XLSX does. An encrypted XLSB opens with `WorkbookLoadOptions.Password`.
 
 ```csharp
@@ -182,7 +184,9 @@ Workbook again = Workbook.Load("budget.ods", new WorkbookLoadOptions { Password 
 count, part and total size, compression ratio, XML depth) so a hostile file cannot use up memory; a file that goes past a
 limit throws a `DocumentLimitException`, and one that is not a workbook a `DocumentException`, both from Egap.Documents.
 `MaxTotalSize` also bounds the work of XLSX and XLSB files that name one part many times, and the formula text an XLSB
-or XLS may hold. It bounds the pictures an XLS keeps compressed too, as `MaxPartSize` and `MaxCompressionRatio` do. A file
+or XLS may hold. It bounds the pictures an XLS keeps compressed too, as `MaxPartSize` and `MaxCompressionRatio` do, and how many
+cells the charts read between them when they are filled, one for every 1,024 bytes (2,097,152 by default); past that a chart
+keeps the values it has. A file
 in which two sheets name the same part, or an XLS whose sheets share more records than twice its size, is not a workbook.
 Rows and cells past Excel's last row and column are left out.
 An ODS file's groups and header sections of rows and columns may nest as deep as XML may, and it may repeat hidden,

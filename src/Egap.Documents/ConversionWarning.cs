@@ -65,6 +65,12 @@ public enum ConversionWarningKind
 
     /// <summary>An encrypted file that holds no integrity record, read without checking its content against one.</summary>
     IntegrityNotChecked,
+
+    /// <summary>
+    /// Tracked changes the document model does not list, such as a table's or a section's properties, inserted or deleted
+    /// cells and a paragraph mark's formatting: a reader keeps them in the document.
+    /// </summary>
+    TrackedChangesKept,
 }
 
 /// <summary>One kind of thing a writer left out, with how many times it happened.</summary>

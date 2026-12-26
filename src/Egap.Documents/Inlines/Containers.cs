@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using Egap.Documents.Charts;
 using Egap.Documents.Docx;
 
@@ -454,8 +456,8 @@ public enum IslandKind
 /// </summary>
 public sealed class Island : Inline
 {
-    private Chart? chartModel;
-    private bool chartRead;
+    // Set once, whole, so that readers on other threads see either nothing or the chart.
+    private StrongBox<Chart?>? chart;
 
     /// <summary>An island holding <paramref name="markup"/> in <paramref name="format"/>, not yet in a paragraph.</summary>
     public Island(Document document, IslandKind kind, string format, string markup)
@@ -489,8 +491,7 @@ public sealed class Island : Inline
         Width = width;
         Height = height;
         Text = "";
-        chartModel = chart;
-        chartRead = true;
+        this.chart = new StrongBox<Chart?>(chart);
         NewChart = true;
     }
 
@@ -512,13 +513,14 @@ public sealed class Island : Inline
     {
         get
         {
-            if (!chartRead)
+            if (Volatile.Read(ref chart) is { } read)
             {
-                chartRead = true;
-                chartModel = ChartPart is { } part ? Chart.Read(part) : null;
+                return read.Value;
             }
 
-            return chartModel;
+            // Read before it is published; of two threads that read at once, the first one's chart is the chart.
+            StrongBox<Chart?> made = new(ChartPart is { } part ? Chart.Read(part) : null);
+            return (Interlocked.CompareExchange(ref chart, made, null) ?? made).Value;
         }
     }
 
@@ -532,7 +534,7 @@ public sealed class Island : Inline
     internal bool IsChartCopy { get; init; }
 
     /// <summary>The chart as it was read, if anyone has asked for it.</summary>
-    internal Chart? LoadedChart => chartRead ? chartModel : null;
+    internal Chart? LoadedChart => Volatile.Read(ref chart)?.Value;
 
     /// <summary>The format the markup is in, such as "docx".</summary>
     public string Format { get; }

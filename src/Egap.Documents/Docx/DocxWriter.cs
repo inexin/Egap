@@ -79,8 +79,33 @@ internal sealed partial class DocxWriter
         DocxWriter writer = new(document, regenerate);
         writer.mainContentType = kind is { } k ? ContentTypeOf(k) : writer.data?.MainContentType ?? MainContentType;
         writer.WriteAll();
+        writer.AcceptUnlistedChanges();
         writer.package.Save(stream);
         return writer.warnings.ToList();
+    }
+
+    /// <summary>
+    /// After all revisions were accepted, takes the tracked changes the model does not list out of every part, those
+    /// written back as read among them.
+    /// </summary>
+    private void AcceptUnlistedChanges()
+    {
+        if (!document.UnlistedChangesAccepted || data is null)
+        {
+            return;
+        }
+
+        package.ChangeXmlParts(data.Package, part =>
+        {
+            if (!part.ContentType.Contains("wordprocessingml", StringComparison.OrdinalIgnoreCase) && !part.ContentType.Contains("ms-word", StringComparison.OrdinalIgnoreCase)
+                || !part.ContentType.EndsWith("+xml", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            XDocument xml = part.LoadXml();
+            return xml.Root is { } root && UnlistedChanges.Accept(root) ? xml : null;
+        });
     }
 
     private void WriteAll()

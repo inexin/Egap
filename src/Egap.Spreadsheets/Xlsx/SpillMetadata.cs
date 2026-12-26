@@ -20,6 +20,9 @@ internal static class SpillMetadata
     {
         XNamespace ns = XlsxNames.MainUri;
         XDocument document = existing is null ? new XDocument(new XElement(ns + "metadata", new XAttribute(XNamespace.Xmlns + "xda", Dynamic))) : SafeXml.Load(existing, new DocumentLimits());
+
+        // A Strict workbook's part is read as the transitional one the rest of the package is saved as.
+        StrictNamespaces.ToTransitional(document, new DocumentLimits().MaxDepth);
         XElement root = document.Root!;
 
         XElement types = Child(root, ns + "metadataTypes", atStart: true);

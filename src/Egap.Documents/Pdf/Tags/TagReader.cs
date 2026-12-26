@@ -45,7 +45,7 @@ internal static class TagReader
 
             bool counts = !glyph.IsSpace;
             total += counts ? 1 : 0;
-            TagNode? node = index.Find(page, glyph.Mcid);
+            TagNode? node = index.Find(page, content, glyph.Mcid);
             if (node is null)
             {
                 draft.Unplaced.Add(glyph);
@@ -94,9 +94,15 @@ internal static class TagReader
 
         Dictionary<TagNode, TableDraft> tables = [];
         Dictionary<TagNode, FigureDraft> figures = [];
+        Dictionary<TagNode, (Kind Kind, TagNode Owner, LayoutRole Role, int Level)> owners = [];
+        foreach (var target in targets.Values)
+        {
+            owners.TryAdd(target.Owner, target);
+        }
+
         foreach ((TagNode owner, List<PageGlyph> glyphs) in owned.OrderBy(o => o.Key.Order))
         {
-            (Kind kind, _, LayoutRole role, int level) = targets.Values.First(t => t.Owner == owner);
+            (Kind kind, _, LayoutRole role, int level) = owners[owner];
             List<PageLine> lines = PageReader.Lines(glyphs);
             switch (kind)
             {
@@ -104,12 +110,14 @@ internal static class TagReader
                     // An element with nothing but spaces on this page has no block.
                     break;
                 case Kind.Block:
+                    HashSet<PageGlyph>? label = role == LayoutRole.ListItem ? Label(owner, glyphs, index, page, content) : null;
                     draft.Blocks.Add(new BlockDraft(role, lines)
                     {
                         Order = owner.Order,
                         Level = level,
                         Tag = owner,
-                        Marker = role == LayoutRole.ListItem ? Marker(owner, glyphs, index, page) : null,
+                        Label = label,
+                        Marker = label is null ? null : string.Concat(glyphs.Where(label.Contains).Select(g => g.Text)),
                     });
                     break;
                 case Kind.Cell:
@@ -124,6 +132,7 @@ internal static class TagReader
         // the page, text or not, and in it every row with marked content here (an empty cell still marks its paragraph).
         HashSet<TagNode> here = [.. index.OnPage(page)];
         Dictionary<TagNode, CellDraft> cellOf = [];
+        Dictionary<TagNode, List<TagNode>> rowsHere = RowsOf(here);
         foreach (TagNode table in here.Select(n => n.Ancestors().FirstOrDefault(a => a.Type is "TD" or "TH")).OfType<TagNode>()
             .Select(TableOf).OfType<TagNode>().Distinct().OrderBy(t => t.Order))
         {
@@ -132,7 +141,7 @@ internal static class TagReader
                 continue;
             }
 
-            TableDraft? built = BuildTable(table, owned, here, index, cellOf, out bool tooLarge);
+            TableDraft? built = BuildTable(table, rowsHere.GetValueOrDefault(table) ?? [], owned, here, index, cellOf, out bool tooLarge);
             if (tooLarge)
             {
                 return new(null, "a table's cells span too many rows and columns", coverage);
@@ -142,6 +151,15 @@ internal static class TagReader
             {
                 tables[table] = built;
                 draft.Tables.Add(built);
+            }
+        }
+
+        // Text of a cell that no table takes (a cell outside any row, or outside any table) is read from the layout.
+        foreach ((TagNode owner, List<PageGlyph> glyphs) in owned.OrderBy(o => o.Key.Order))
+        {
+            if (owners[owner].Kind == Kind.Cell && !cellOf.ContainsKey(owner))
+            {
+                draft.Unplaced.AddRange(glyphs);
             }
         }
 
@@ -158,7 +176,7 @@ internal static class TagReader
         // Figures also hold the images and paths tagged inside them.
         foreach (PageImage image in content.Images.Where(i => !i.IsArtifact))
         {
-            if (FigureNode(index.Find(page, image.Mcid)) is TagNode figure)
+            if (FigureNode(index.Find(page, content, image.Mcid)) is TagNode figure)
             {
                 FigureFor(figure, figures, draft).Images.Add(image);
             }
@@ -166,7 +184,7 @@ internal static class TagReader
 
         foreach (PagePath path in content.Paths.Where(p => !p.IsArtifact))
         {
-            if (FigureNode(index.Find(page, path.Mcid)) is TagNode figure)
+            if (FigureNode(index.Find(page, content, path.Mcid)) is TagNode figure)
             {
                 FigureFor(figure, figures, draft).Paths.Add(path);
             }
@@ -271,33 +289,79 @@ internal static class TagReader
         return figure;
     }
 
-    /// <summary>A list item's marker: the text of its Lbl, when the label is on this page.</summary>
-    private static string? Marker(TagNode item, List<PageGlyph> glyphs, TagIndex index, PdfPage page)
+    /// <summary>A list item's label: the glyphs of its Lbl, when the label is on this page.</summary>
+    private static HashSet<PageGlyph>? Label(TagNode item, List<PageGlyph> glyphs, TagIndex index, PdfPage page, PageContent content)
     {
-        string label = string.Concat(glyphs.Where(g => !g.IsSpace && index.Find(page, g.Mcid)?.Ancestors().TakeWhile(n => n != item).Any(n => n.Type == "Lbl") == true)
-            .Select(g => g.Text));
-        return label.Length > 0 ? label : null;
+        HashSet<PageGlyph> label = new(glyphs.Where(g => !g.IsSpace && index.Find(page, content, g.Mcid)?.Ancestors().TakeWhile(n => n != item).Any(n => n.Type == "Lbl") == true),
+            ReferenceEqualityComparer.Instance);
+        return label.Count > 0 ? label : null;
+    }
+
+    /// <summary>For each table with marked content among <paramref name="here"/>, the rows that content is in, in document order.</summary>
+    private static Dictionary<TagNode, List<TagNode>> RowsOf(HashSet<TagNode> here)
+    {
+        Dictionary<TagNode, List<TagNode>> rows = [];
+        HashSet<TagNode> seen = [];
+        foreach (TagNode node in here)
+        {
+            for (TagNode? above = node; above is not null && seen.Add(above); above = above.Parent)
+            {
+                if (above.Type == "TR" && TableOf(above) is TagNode table)
+                {
+                    if (!rows.TryGetValue(table, out List<TagNode>? list))
+                    {
+                        rows[table] = list = [];
+                    }
+
+                    list.Add(above);
+                }
+            }
+        }
+
+        foreach (List<TagNode> list in rows.Values)
+        {
+            list.Sort((a, b) => a.Order.CompareTo(b.Order));
+        }
+
+        return rows;
+    }
+
+    /// <summary>A row's cells (TH, TD), also inside grouping elements in the row.</summary>
+    private static IEnumerable<TagNode> CellsOf(TagNode row)
+    {
+        foreach (TagNode child in row.Children)
+        {
+            if (child.Type is "TD" or "TH")
+            {
+                yield return child;
+            }
+            else if (child.Type is not ("Table" or "TR"))
+            {
+                foreach (TagNode cell in CellsOf(child))
+                {
+                    yield return cell;
+                }
+            }
+        }
     }
 
     /// <summary>
     /// A table from its rows (TR, also inside THead, TBody and TFoot) and cells (TH, TD) with the spans their Table attributes
-    /// give, keeping only the rows that have marked content on this page; rows count from 0 on each page.
+    /// give, keeping only the rows that have marked content on this page (<paramref name="rows"/>); rows count from 0 on each page.
     /// </summary>
-    private static TableDraft? BuildTable(TagNode table, Dictionary<TagNode, List<PageGlyph>> owned, HashSet<TagNode> here, TagIndex index,
+    private static TableDraft? BuildTable(TagNode table, List<TagNode> rows, Dictionary<TagNode, List<PageGlyph>> owned, HashSet<TagNode> here, TagIndex index,
         Dictionary<TagNode, CellDraft> cellOf, out bool tooLarge)
     {
         tooLarge = false;
         long allowed = index.SpanAllowance, spanned = 0;
-        List<TagNode> rows = [.. table.DescendantsAndSelf().Where(n => n.Type == "TR" && TableOf(n) == table)];
         List<CellDraft> cells = [];
         List<TagNode?> rowTags = [];
         HashSet<int> pieces = [];
         HashSet<(int, int)> taken = [];
         int row = 0, columns = 0;
-        for (int at = 0; at < rows.Count; at++)
+        foreach (TagNode tr in rows)
         {
-            TagNode tr = rows[at];
-            List<TagNode> rowCells = [.. tr.Children.Where(c => c.Type is "TD" or "TH")];
+            List<TagNode> rowCells = [.. CellsOf(tr)];
             if (!rowCells.Any(c => c.DescendantsAndSelf().Any(n => owned.ContainsKey(n) || here.Contains(n))))
             {
                 continue;
@@ -314,7 +378,7 @@ internal static class TagReader
                 (int rowSpan, int colSpan) = Spans(cell.Element);
 
                 // A cell reaches no further down than the table's rows do.
-                rowSpan = Math.Min(rowSpan, rows.Count - at);
+                rowSpan = Math.Min(rowSpan, index.RowsFrom(table, tr));
                 spanned += ((long)rowSpan * colSpan) - 1;
                 if (column + colSpan > MaxColumns || spanned > allowed)
                 {

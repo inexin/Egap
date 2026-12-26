@@ -181,7 +181,18 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
             return layout.Pages;
         }
 
-        IEnumerable<PageLayout> chosen = options.Pages is null ? layout.Pages : options.Pages.Resolve(layout.Pages.Count).Distinct().Select(i => layout.Pages[i]);
+        IEnumerable<PageLayout> chosen = layout.Pages;
+        if (options.Pages is { } range)
+        {
+            List<int> indices = [.. range.Resolve(layout.Pages.Count).Distinct()];
+            if (options.EmbedSource && indices.Count > 0 && indices.Count < layout.Pages.Count)
+            {
+                throw new ArgumentException($"The page range '{range}' leaves pages out, and the embedded source would still hold them: write every page, or do not embed the source.", nameof(options));
+            }
+
+            chosen = indices.Select(i => layout.Pages[i]);
+        }
+
         if (options.BlankPages == BlankPageMode.Omit)
         {
             chosen = chosen.Where(p => !p.IsInserted);
@@ -380,66 +391,11 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         return merged;
     }
 
-    /// <summary>The address and the <c>\l</c> location of a HYPERLINK field's code.</summary>
+    /// <summary>The address and the <c>\l</c> location of a HYPERLINK field's code, its quotes and escapes taken off.</summary>
     internal static (string? Address, string? Anchor) ParseHyperlink(string code)
     {
-        List<string> words = [];
-        StringBuilder word = new();
-        bool quoted = false;
-        bool any = false;
-        foreach (char c in code)
-        {
-            if (c == '"')
-            {
-                quoted = !quoted;
-                any = true;
-            }
-            else if (char.IsWhiteSpace(c) && !quoted)
-            {
-                Flush();
-            }
-            else
-            {
-                word.Append(c);
-                any = true;
-            }
-        }
-
-        Flush();
-        string? address = null;
-        string? anchor = null;
-        for (int i = 1; i < words.Count; i++)
-        {
-            if (words[i].Equals("\\l", StringComparison.OrdinalIgnoreCase) && i + 1 < words.Count)
-            {
-                anchor = words[++i];
-            }
-            else if (words[i].StartsWith('\\'))
-            {
-                // \o, \t and \n take an argument or none; only \o and \t's arguments are skipped.
-                if (words[i] is "\\o" or "\\t" or "\\O" or "\\T")
-                {
-                    i++;
-                }
-            }
-            else
-            {
-                address ??= words[i];
-            }
-        }
-
-        return (address, anchor);
-
-        void Flush()
-        {
-            if (any)
-            {
-                words.Add(word.ToString());
-            }
-
-            word.Clear();
-            any = false;
-        }
+        FieldCode parsed = FieldCode.Parse(code);
+        return (parsed.Arguments.FirstOrDefault(), parsed.Switch("\\L") is { Length: > 0 } anchor ? anchor : null);
     }
 
     /// <summary>The document's own outline (an XSL-FO bookmark tree), each entry going to the bookmark it names.</summary>
@@ -530,7 +486,7 @@ internal sealed class PdfExporter(DocumentLayout layout, PdfExportOptions option
         {
             bool allowed = options.Conformance switch
             {
-                PdfAConformance.None or PdfAConformance.PdfA3b or PdfAConformance.PdfA3u or PdfAConformance.PdfA4f => true,
+                PdfAConformance.None or PdfAConformance.PdfA3a or PdfAConformance.PdfA3b or PdfAConformance.PdfA3u or PdfAConformance.PdfA4f => true,
                 _ => false,
             };
             if (!allowed)

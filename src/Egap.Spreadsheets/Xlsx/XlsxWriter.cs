@@ -131,6 +131,9 @@ internal static class XlsxWriter
             }
         }
 
+        // Where the tabs the file opened on are now, when the sheets have been moved about.
+        OpenTabs? openTabs = source is null ? null : FindOpenTabs(book, source);
+
         // Worksheets.
         StringMap strings = new(book.SharedStrings);
         Dictionary<Worksheet, string> sheetIds = [];
@@ -222,7 +225,7 @@ internal static class XlsxWriter
                 }
             }
 
-            Add(new OutPart(name, XlsxNames.WorksheetType, WorksheetPartWriter.Write(sheet, strings, objects, spillMark), rels));
+            Add(new OutPart(name, XlsxNames.WorksheetType, WorksheetPartWriter.Write(sheet, strings, objects, spillMark, selected: sheet == openTabs?.Select), rels));
             workbookRels.Add(new OpcRelationship(id, XlsxNames.WorksheetRelationship, RelativeTarget(workbookName, name), false, name));
         }
 
@@ -244,13 +247,15 @@ internal static class XlsxWriter
                 string linkName = FreeSheetName(parts, "/xl/externalLinks/externalLink");
                 string linkId = NextId();
                 linkIds.Add(linkId);
-                List<OpcRelationship> linkRels = [new OpcRelationship("rId1", XlsxNames.ExternalLinkPathRelationship, external.Target ?? "", true, external.Target ?? "")];
+                List<OpcRelationship> linkRels = external.DataLink is null
+                    ? [new OpcRelationship("rId1", XlsxNames.ExternalLinkPathRelationship, external.Target ?? "", true, external.Target ?? "")]
+                    : external.OleSource is { } oleFile ? [new OpcRelationship("rId1", XlsxNames.OleObjectRelationship, oleFile, true, oleFile)] : [];
                 Add(new OutPart(linkName, XlsxNames.ExternalLinkType, OpcPackageWriter.Serialize(ExternalLinkPart(external)), linkRels));
                 workbookRels.Add(new OpcRelationship(linkId, XlsxNames.ExternalLinkRelationship, RelativeTarget(workbookName, linkName), false, linkName));
             }
         }
 
-        XDocument workbookXml = WorkbookPart(book, sheetIds, linkIds, newChartSheets, pivotCaches);
+        XDocument workbookXml = WorkbookPart(book, sheetIds, linkIds, newChartSheets, pivotCaches, openTabs);
         if (book.SlicersIfLoaded is { } slicers)
         {
             // Slicer caches name their pivot tables by the sheets' tab ids, which the workbook part has just given out.
@@ -424,7 +429,7 @@ internal static class XlsxWriter
                 new XElement(xdr + "clientData"))));
     }
 
-    private static XDocument WorkbookPart(Workbook book, Dictionary<Worksheet, string> sheetIds, List<string> linkIds, Dictionary<ChartSheet, string> newChartSheets, List<(int CacheId, string RelationshipId)> pivotCaches)
+    private static XDocument WorkbookPart(Workbook book, Dictionary<Worksheet, string> sheetIds, List<string> linkIds, Dictionary<ChartSheet, string> newChartSheets, List<(int CacheId, string RelationshipId)> pivotCaches, OpenTabs? tabs)
     {
         XNamespace ns = XlsxNames.Main;
         WorkbookSource? source = book.Source;
@@ -586,9 +591,72 @@ internal static class XlsxWriter
             }
         }
 
+        if (tabs is { } open)
+        {
+            // By the sheet's identity, so that a sheet inserted, moved or removed does not change which tab is open.
+            int PlaceOfId(int id) => sheets.Elements().ToList().FindIndex(e => XlsxNames.Int((string?)e.Attribute("sheetId"), 0) == id);
+            int active = open.Active is { } shown ? positions[shown] : open.ActiveId > 0 ? PlaceOfId(open.ActiveId) : -1;
+            int first = open.FirstId > 0 ? PlaceOfId(open.FirstId) : -1;
+            XElement? view = root.Element(ns + "bookViews")?.Element(ns + "workbookView");
+            if (view is null && active > 0)
+            {
+                view = new XElement(ns + "workbookView");
+                WorkbookOrder.Place(root, new XElement(ns + "bookViews", view));
+            }
+
+            if (view is not null && active >= 0 && (active > 0 || view.Attribute("activeTab") is not null))
+            {
+                view.SetAttributeValue("activeTab", XlsxNames.Integer(active));
+            }
+
+            if (view is not null && first >= 0)
+            {
+                view.SetAttributeValue("firstSheet", XlsxNames.Integer(first));
+            }
+        }
+
         WriteCalculation(book, root);
 
         return new XDocument(root);
+    }
+
+    /// <summary>
+    /// The tab a file opened on: the worksheet, or the sheet id of another kind of sheet; the sheet id of the first tab it
+    /// showed, or 0; and the worksheet to mark selected because it takes the place of one that is gone or hidden.
+    /// </summary>
+    private readonly record struct OpenTabs(Worksheet? Active, int ActiveId, int FirstId, Worksheet? Select);
+
+    private static OpenTabs FindOpenTabs(Workbook book, WorkbookSource source)
+    {
+        XElement root = source.WorkbookXml.Root!;
+        XNamespace ns = root.Name.Namespace;
+        List<XElement> file = [.. root.Element(ns + "sheets")?.Elements(ns + "sheet") ?? []];
+        XElement? view = root.Element(ns + "bookViews")?.Element(ns + "workbookView");
+        int IdAt(int place) => (uint)place < (uint)file.Count ? XlsxNames.Int((string?)file[place].Attribute("sheetId"), 0) : 0;
+        int active = Math.Max(0, XlsxNames.Int((string?)view?.Attribute("activeTab"), 0));
+        int activeId = IdAt(active);
+        int first = XlsxNames.Int((string?)view?.Attribute("firstSheet"), 0);
+        int firstId = first > 0 ? IdAt(first) : 0;
+
+        List<Worksheet> sheets = [.. book.Worksheets];
+        static bool Shown(Worksheet sheet) => sheet.Visibility == SheetVisibility.Visible;
+        Worksheet? held = activeId > 0 ? sheets.Find(s => s.Source?.SheetId == activeId) : null;
+        if (held is not null && Shown(held))
+        {
+            // Kept, unless code has unselected it and selected another.
+            Worksheet? other = held.View.Selected ? null : sheets.Find(s => Shown(s) && s.View.Selected);
+            return new(other ?? held, 0, firstId, null);
+        }
+
+        if (held is null && source.KeptSheets.Any(k => XlsxNames.Int((string?)k.Element.Attribute("sheetId"), 0) == activeId && k.Element.Attribute("state") is null))
+        {
+            return new(null, activeId, firstId, null);
+        }
+
+        // Gone or hidden: the first selected sheet, else the one nearest its place.
+        Worksheet? next = sheets.Find(s => Shown(s) && s.View.Selected)
+            ?? sheets.Skip(Math.Min(active, sheets.Count - 1)).FirstOrDefault(Shown) ?? sheets.FindLast(Shown);
+        return new(next, 0, firstId, next);
     }
 
     /// <summary>
@@ -644,6 +712,17 @@ internal static class XlsxWriter
     private static XDocument ExternalLinkPart(ExternalBook external)
     {
         XNamespace ns = XlsxNames.Main;
+        if (external.DataLink is { } link)
+        {
+            XElement made = new(link);
+            if (external.OleSource is not null)
+            {
+                made.Add(new XAttribute(XlsxNames.R + "id", "rId1"));
+            }
+
+            return new XDocument(new XElement(ns + "externalLink", new XAttribute(XNamespace.Xmlns + "r", XlsxNames.RUri), made));
+        }
+
         XElement names = new(ns + "sheetNames");
         XElement data = new(ns + "sheetDataSet");
         for (int index = 0; index < external.MadeSheets.Count; index++)
@@ -692,8 +771,13 @@ internal static class XlsxWriter
         }
 
         return new XDocument(new XElement(ns + "externalLink", new XAttribute(XNamespace.Xmlns + "r", XlsxNames.RUri),
-            new XElement(ns + "externalBook", new XAttribute(XlsxNames.R + "id", "rId1"), names, data)));
+            new XElement(ns + "externalBook", new XAttribute(XlsxNames.R + "id", "rId1"), names, DefinedNames(external, ns), data)));
     }
+
+    private static XElement? DefinedNames(ExternalBook external, XNamespace ns) => external.MadeNames.Count == 0 ? null : new XElement(ns + "definedNames",
+        external.MadeNames.Select(n => new XElement(ns + "definedName", new XAttribute("name", XlsxNames.Encode(n.Name)),
+            n.RefersTo is { } refersTo ? new XAttribute("refersTo", "=" + XlsxNames.Encode(refersTo)) : null,
+            n.Sheet is { } sheet ? new XAttribute("sheetId", XlsxNames.Integer(sheet)) : null)));
 
     /// <summary>A part's XML as UTF-8 without a byte order mark, as Excel writes its parts.</summary>
     private static byte[] XmlBytes(XDocument document)
@@ -781,7 +865,7 @@ internal static class WorksheetPartWriter
 
     private static readonly XNamespace Ns = XlsxNames.Main;
 
-    public static byte[] Write(Worksheet sheet, StringMap strings, List<(string Name, XElement Element)>? objects = null, int spillMark = 0)
+    public static byte[] Write(Worksheet sheet, StringMap strings, List<(string Name, XElement Element)>? objects = null, int spillMark = 0, bool selected = false)
     {
         SheetSource? source = sheet.Source;
         List<(double Rank, XElement? Element)> elements = [];
@@ -795,7 +879,7 @@ internal static class WorksheetPartWriter
 
         Add("sheetPr", SheetProperties(sheet));
         Add("dimension", new XElement(Ns + "dimension", new XAttribute("ref", sheet.UsedRange?.Address.ToString() ?? "A1")));
-        Add("sheetViews", SheetViews(sheet));
+        Add("sheetViews", SheetViews(sheet, selected));
         Add("sheetFormatPr", SheetFormat(sheet));
         Add("cols", Columns(sheet));
         elements.Add((WorksheetOrder.Rank("sheetData"), null));
@@ -813,13 +897,10 @@ internal static class WorksheetPartWriter
             Add(name, element);
         }
 
-        if (source is not null)
-        {
-            // A kept element the objects write again (a drawing the reader could not read, when a picture is added) gives way.
-            HashSet<string> written = [.. (objects ?? []).Select(o => o.Name)];
-            elements.AddRange(source.Kept.Where(k => !(XlsxNames.IsMain(k.Element.Name.NamespaceName) && written.Contains(k.Element.Name.LocalName)))
-                .Select(k => (k.Rank, (XElement?)k.Element)));
-        }
+        // A kept element the objects write again (a drawing the reader could not read, when a picture is added) gives way.
+        HashSet<string> written = [.. (objects ?? []).Select(o => o.Name)];
+        elements.AddRange(sheet.Kept.Where(k => !(XlsxNames.IsMain(k.Element.Name.NamespaceName) && written.Contains(k.Element.Name.LocalName)))
+            .Select(k => (k.Rank, (XElement?)k.Element)));
 
         using MemoryStream output = new();
         using (XmlWriter writer = XmlWriter.Create(output, Settings))
@@ -886,7 +967,7 @@ internal static class WorksheetPartWriter
 
     private static XElement? SheetProperties(Worksheet sheet)
     {
-        XElement element = Patch(sheet.Source?.SheetProperties, "sheetPr");
+        XElement element = Patch(sheet.Source?.SheetProperties ?? sheet.ConvertedProperties, "sheetPr");
         element.Element(Ns + "tabColor")?.Remove();
         if (sheet.TabColor is { } color)
         {
@@ -912,7 +993,7 @@ internal static class WorksheetPartWriter
         return element.HasAttributes || element.HasElements ? element : null;
     }
 
-    private static XElement SheetViews(Worksheet sheet)
+    private static XElement SheetViews(Worksheet sheet, bool selected)
     {
         SheetView model = sheet.View;
         XElement views = Patch(sheet.Source?.SheetViews, "sheetViews");
@@ -928,7 +1009,7 @@ internal static class WorksheetPartWriter
         Set(view, "showZeros", Flag(model.ShowZeros, true));
         Set(view, "showFormulas", Flag(model.ShowFormulas, false));
         Set(view, "rightToLeft", Flag(model.RightToLeft, false));
-        Set(view, "tabSelected", Flag(model.Selected, false));
+        Set(view, "tabSelected", Flag(model.Selected || selected, false));
         Set(view, "zoomScale", model.ZoomScale == 100 ? null : XlsxNames.Integer(model.ZoomScale));
         if (sheet.Source?.SheetViews is null || (model.FrozenRows, model.FrozenColumns) != model.SourceFrozen)
         {
@@ -953,6 +1034,8 @@ internal static class WorksheetPartWriter
                     element.Add(new XAttribute("ySplit", XlsxNames.Integer(model.FrozenRows)));
                 }
 
+                // The view's own first cell is where the frozen part starts: a scrolled position would hide the rows above it.
+                view.SetAttributeValue("topLeftCell", null);
                 element.Add(
                     new XAttribute("topLeftCell", new CellAddress(model.FrozenRows, model.FrozenColumns).ToString()),
                     new XAttribute("activePane", pane),
@@ -966,13 +1049,11 @@ internal static class WorksheetPartWriter
 
     private static XElement SheetFormat(Worksheet sheet)
     {
-        XElement element = Patch(sheet.Source?.SheetFormat, "sheetFormatPr");
+        XElement element = Patch(sheet.Source?.SheetFormat ?? sheet.ConvertedFormat, "sheetFormatPr");
         double height = sheet.DefaultRowHeight ?? XlsxNamesDefaults.RowHeight(element);
         Set(element, "defaultRowHeight", XlsxNames.Number(height));
-        if (sheet.Source?.SheetFormat is null && sheet.DefaultRowHeight is not null)
-        {
-            Set(element, "customHeight", "1");
-        }
+        // Without customHeight Excel takes the default height from the normal font, whatever the file says.
+        Set(element, "customHeight", sheet.DefaultRowHeight is not null && !sheet.DefaultRowFollowsFont ? "1" : null);
 
         Set(element, "defaultColWidth", sheet.DefaultColumnWidth is { } width ? XlsxNames.Number(width) : null);
         int rowOutline = sheet.RowRecords.Values.Select(r => r.OutlineLevel).DefaultIfEmpty(0).Max();
@@ -1319,7 +1400,9 @@ internal static class WorksheetPartWriter
 
         WriteExtras(writer, sheet, row, column, attributes: true);
         bool typed = formula is not null && record.Kind == CellKind.Formula && !sheet.Formulas.IsRead((int)record.Payload);
-        if (typed && spillMark > 0 && sheet.IsDynamic(formula!))
+        // A cell an XLSX file marked keeps its own mark; one typed, or read from a file that marks them otherwise, takes this one.
+        if (spillMark > 0 && formula is not null && sheet.IsDynamic(formula)
+            && (typed || !(sheet.CellExtras.TryGetValue(Worksheet.Key(row, column), out XElement? held) && held.Attribute("cm") is not null)))
         {
             writer.WriteAttributeString("cm", XlsxNames.Integer(spillMark));
         }

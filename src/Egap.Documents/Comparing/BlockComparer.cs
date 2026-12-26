@@ -1639,8 +1639,12 @@ internal sealed partial class BlockComparer
                 == (b.Bold, b.Italic, b.Underline, b.UnderlineColor, b.Strikethrough, b.DoubleStrikethrough, b.AllCaps, b.SmallCaps, b.Hidden, b.Overline)
             && (a.Size, a.Color, a.Highlight, a.VerticalPosition, a.Position, a.Spacing, a.Scale, a.FontAscii, a.FontEastAsia, a.FontComplexScript)
                 == (b.Size, b.Color, b.Highlight, b.VerticalPosition, b.Position, b.Spacing, b.Scale, b.FontAscii, b.FontEastAsia, b.FontComplexScript)
-            && Equals(a.Shading, b.Shading) && Equals(a.Border, b.Border) && Equals(a.Emboss, b.Emboss) && Equals(a.Imprint, b.Imprint)
-            && Equals(a.Outline, b.Outline) && Equals(a.Shadow, b.Shadow);
+            && (a.BoldComplexScript, a.ItalicComplexScript, a.SizeComplexScript, a.FontHighAnsi, a.Kerning, a.WordSpacing)
+                == (b.BoldComplexScript, b.ItalicComplexScript, b.SizeComplexScript, b.FontHighAnsi, b.Kerning, b.WordSpacing)
+            && (a.RightToLeft, a.ComplexScript, a.SpecialHidden, a.Emphasis, a.CombineUpright)
+                == (b.RightToLeft, b.ComplexScript, b.SpecialHidden, b.Emphasis, b.CombineUpright)
+            && Equals(a.Features, b.Features) && Equals(a.Shading, b.Shading) && Equals(a.Border, b.Border) && Equals(a.Emboss, b.Emboss)
+            && Equals(a.Imprint, b.Imprint) && Equals(a.Outline, b.Outline) && Equals(a.Shadow, b.Shadow);
     }
 
     /// <summary>Whether two formats set the same properties to the same values (lists only as being set or not).</summary>
@@ -1673,8 +1677,15 @@ internal sealed partial class BlockComparer
                 == (b.Alignment, b.LeftIndent, b.RightIndent, b.FirstLineIndent, b.SpaceBefore, b.SpaceAfter, b.LineSpacing, b.LineSpacingRule, b.OutlineLevel)
             && (a.KeepWithNext, a.KeepTogether, a.PageBreakBefore, a.ContextualSpacing, a.Bidi, a.List is null, a.ListLevel)
                 == (b.KeepWithNext, b.KeepTogether, b.PageBreakBefore, b.ContextualSpacing, b.Bidi, b.List is null, b.ListLevel)
-            && a.TabStops.SequenceEqual(b.TabStops) && Equals(a.Shading, b.Shading) && Equals(a.BorderTop, b.BorderTop)
-            && Equals(a.BorderBottom, b.BorderBottom) && Equals(a.BorderLeft, b.BorderLeft) && Equals(a.BorderRight, b.BorderRight);
+            && (a.SpaceBeforeAuto, a.SpaceAfterAuto, a.WidowControl, a.SuppressLineNumbers, a.SuppressAutoHyphens, a.SnapToGrid, a.MirrorIndents)
+                == (b.SpaceBeforeAuto, b.SpaceAfterAuto, b.WidowControl, b.SuppressLineNumbers, b.SuppressAutoHyphens, b.SnapToGrid, b.MirrorIndents)
+            && (a.Kinsoku, a.OverflowPunctuation, a.TopLinePunctuation, a.AutoSpaceEastAsianText, a.AutoSpaceEastAsianDigits, a.WordBreak, a.MaxLines)
+                == (b.Kinsoku, b.OverflowPunctuation, b.TopLinePunctuation, b.AutoSpaceEastAsianText, b.AutoSpaceEastAsianDigits, b.WordBreak, b.MaxLines)
+            && (a.Kashida, a.HyphenCharacter, a.HyphenationMinWordLength, a.HyphenationMinBefore, a.HyphenationMinAfter, a.LineFill)
+                == (b.Kashida, b.HyphenCharacter, b.HyphenationMinWordLength, b.HyphenationMinBefore, b.HyphenationMinAfter, b.LineFill)
+            && a.TabStops.SequenceEqual(b.TabStops) && Equals(a.Shading, b.Shading) && Equals(a.Frame, b.Frame) && Equals(a.BorderTop, b.BorderTop)
+            && Equals(a.BorderBottom, b.BorderBottom) && Equals(a.BorderLeft, b.BorderLeft) && Equals(a.BorderRight, b.BorderRight)
+            && Equals(a.BorderBetween, b.BorderBetween) && Equals(a.BorderBar, b.BorderBar);
     }
 
     /// <summary>

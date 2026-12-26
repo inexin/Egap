@@ -49,6 +49,7 @@ invoice.Save("invoice.docx");
 
 The page's `Header()`, `Content()` and `Footer()` each return the container to fill. Set the page's size, margins and text
 style before them: what goes into a container takes the settings in force when it was asked for.
+Each `Page` has only the header, footer and letterhead it declares; none carries over to the next.
 
 ## Containers
 

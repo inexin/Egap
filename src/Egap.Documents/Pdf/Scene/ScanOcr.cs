@@ -28,7 +28,7 @@ internal sealed class ScanOcr : IDisposable
     /// <summary>The note links of the pages analysed again.</summary>
     public List<Roles.NoteLink> Notes { get; }
 
-    /// <summary>The pages the engine failed on, with why.</summary>
+    /// <summary>The pages the engine failed on or did not read, with why.</summary>
     public List<PdfOcrPageReport> Failed { get; }
 
     /// <summary>
@@ -50,10 +50,11 @@ internal sealed class ScanOcr : IDisposable
         try
         {
             PdfPageRange scanned = PdfPageRange.Parse(string.Join(",", scans.Select(index => index + 1)));
-            PdfOcrOptions ocr = options with { Mode = PdfOcrMode.Skip, Pages = scanned, PdfA = null, AllowInvalidatingSignatures = true };
+            // Force: a scan can carry a stamp or page number as text; the engine's words on it are not added twice.
+            PdfOcrOptions ocr = options with { Mode = PdfOcrMode.Force, Pages = scanned, PdfA = null, AllowInvalidatingSignatures = true };
             PdfOcrReport report = await PdfOcr.MakeSearchableAsync(copy, engine, ocr, cancellationToken).ConfigureAwait(false);
             HashSet<int> read = [.. report.Pages.Where(p => p.Words > 0).Select(p => p.PageIndex)];
-            List<PdfOcrPageReport> failed = [.. report.Pages.Where(p => p.Status == PdfOcrPageStatus.Failed)];
+            List<PdfOcrPageReport> failed = [.. report.Pages.Where(p => p.Status is PdfOcrPageStatus.Failed or PdfOcrPageStatus.Skipped)];
             (List<PageDraft> again, List<Roles.NoteLink> notes) = PdfLayoutAnalyzer.Drafts(copy, indices, layout, cancellationToken);
             foreach (PageDraft draft in again.Where(d => read.Contains(d.Content.Index)))
             {

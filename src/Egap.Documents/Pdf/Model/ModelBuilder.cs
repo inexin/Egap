@@ -82,7 +82,7 @@ internal sealed partial class ModelBuilder
             document.Properties.Title = Clean(title);
         }
 
-        List<SectionPlan> plans = SectionPlanner.Plan(pages, Items);
+        List<SectionPlan> plans = SectionPlanner.Plan(pages, Items, SectionStarts());
         List<(BlockDraft, Frame)> framed = [.. plans.SelectMany(s => s.Items).Where(i => i.Item is BlockDraft).Select(i => ((BlockDraft)i.Item, i.Frame))];
         framed.AddRange(Furniture().Select(b => (b, Body(plans, b))));
         framed.AddRange(linked.Select(b => (b, Body(plans, b))));
@@ -262,14 +262,26 @@ internal sealed partial class ModelBuilder
         }
 
         Paragraph paragraph = new(document) { Style = entry.Style };
+        List<PageLine> shown = block.Lines;
         int skip = 0;
         bool list = false;
         if (block.Role == LayoutRole.ListItem && block.Marker is string text && ListBuilder.Parse(text, true) is Marker marker)
         {
             PageLine first = block.Lines[0];
-            double textLeft = first.Words.Count > 1 ? first.Words[1].Box.Left : first.Box.Left;
-            lists.Add(paragraph, marker, Math.Max(block.Level, 1) - 1, first.Box.Left - frame.Left, textLeft - frame.Left);
-            skip = 1;
+            double markerLeft = first.Box.Left, textLeft = first.Words.Count > 1 ? first.Words[1].Box.Left : first.Box.Left;
+            if (block.Label is HashSet<PageGlyph> label)
+            {
+                // Tags say which glyphs are the label, wherever it is drawn: those are left out, and no other.
+                shown = Without(block.Lines, label);
+                markerLeft = PageBox.Around(label.Select(g => g.Box)).Left;
+                textLeft = shown.Count > 0 ? shown[0].Box.Left : first.Box.Left;
+            }
+            else
+            {
+                skip = 1;
+            }
+
+            lists.Add(paragraph, marker, Math.Max(block.Level, 1) - 1, markerLeft - frame.Left, textLeft - frame.Left);
             list = true;
         }
         else if (block.Role is not (LayoutRole.Text or LayoutRole.Footnote))
@@ -288,7 +300,7 @@ internal sealed partial class ModelBuilder
             skip = MarkerWords(block);
         }
 
-        writer.Write(paragraph, block.Lines, entry.Font, skip, block.Role == LayoutRole.Code);
+        writer.Write(paragraph, shown, entry.Font, skip, block.Role == LayoutRole.Code);
         body.Blocks.Add(paragraph);
         TakeFloats(paragraph);
         written.Add(new(pageOf.TryGetValue(block, out PageDraft? page) ? page.Content.Index : 0, block.Box, paragraph));
@@ -299,6 +311,31 @@ internal sealed partial class ModelBuilder
             last = paragraph;
             lastTable = null;
         }
+    }
+
+    /// <summary>Lines without <paramref name="glyphs"/>, leaving out the words and lines that held nothing else.</summary>
+    private static List<PageLine> Without(IReadOnlyList<PageLine> lines, HashSet<PageGlyph> glyphs)
+    {
+        List<PageLine> kept = [];
+        foreach (PageLine line in lines)
+        {
+            List<PageWord> words = [];
+            foreach (PageWord word in line.Words)
+            {
+                List<PageGlyph> own = [.. word.Glyphs.Where(g => !glyphs.Contains(g))];
+                if (own.Count > 0)
+                {
+                    words.Add(own.Count == word.Glyphs.Count ? word : new PageWord(own));
+                }
+            }
+
+            if (words.Count > 0)
+            {
+                kept.Add(new PageLine(words));
+            }
+        }
+
+        return kept;
     }
 
     /// <summary>

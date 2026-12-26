@@ -31,7 +31,7 @@ internal static class TaggedGrids
             }
 
             rules ??= RuledTables.Merge(RuledTables.Rules(content.Paths));
-            if (!Glyphs(table).Any(g => !g.IsSpace))
+            if (!Glyphs(table).Any(g => !g.IsSpace) && table.Cells.All(c => c.Tables.Count == 0))
             {
                 empty ??= EmptyGrids(rules, content);
                 TableDraft? grid = empty.FirstOrDefault(g => g.Rows == table.Rows);
