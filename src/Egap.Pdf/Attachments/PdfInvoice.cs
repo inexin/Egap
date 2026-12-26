@@ -149,14 +149,7 @@ public sealed record PdfInvoice(byte[] Xml, string FileName, PdfInvoiceStandard 
         PdfAttachmentRelationship relationship = options.Relationship
             ?? (profile is PdfInvoiceProfile.Minimum or PdfInvoiceProfile.BasicWL ? PdfAttachmentRelationship.Data : PdfAttachmentRelationship.Alternative);
 
-        foreach (string legacy in (ReadOnlySpan<string>)["factur-x.xml", "xrechnung.xml", "zugferd-invoice.xml", "ZUGFeRD-invoice.xml"])
-        {
-            document.Attachments.Remove(legacy);
-        }
-
-        DateTimeOffset now = document.Clock.GetUtcNow();
-        document.Attachments.Add(fileName, bytes, relationship, "text/xml", "Factur-X/ZUGFeRD invoice", now);
-
+        // The document is converted first: when it cannot be, its invoice stays as it is.
         PdfAReport report = document.Conformance is PdfAConformance.PdfA3a or PdfAConformance.PdfA3b or PdfAConformance.PdfA3u
             ? PdfAConverter.Convert(document, document.Conformance)
             : PdfAConverter.Convert(document, options.Conformance);
@@ -164,6 +157,10 @@ public sealed record PdfInvoice(byte[] Xml, string FileName, PdfInvoiceStandard 
         {
             return report;
         }
+
+        RemoveInvoices(document);
+        DateTimeOffset now = document.Clock.GetUtcNow();
+        document.Attachments.Add(fileName, bytes, relationship, "text/xml", "Factur-X/ZUGFeRD invoice", now);
 
         document.Metadata.EditXmp(packet =>
         {
@@ -185,7 +182,8 @@ public sealed record PdfInvoice(byte[] Xml, string FileName, PdfInvoiceStandard 
 
     /// <summary>
     /// The e-invoice a document carries, Factur-X or ZUGFeRD 1.0 to 2.3: found by the file name the document's XMP names,
-    /// else by the standard file names; null when there is none.
+    /// else by the standard file names; null when there is none. A file name is an attachment's key or its file
+    /// specification's name, among the embedded files and the associated files.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     public static PdfInvoice? Read(PdfDocument document)
@@ -194,7 +192,7 @@ public sealed record PdfInvoice(byte[] Xml, string FileName, PdfInvoiceStandard 
         XmpPacket? packet = document.Metadata.ReadXmp();
         foreach ((XNamespace ns, PdfInvoiceStandard standard) in (ReadOnlySpan<(XNamespace, PdfInvoiceStandard)>)[(FacturXSchema, PdfInvoiceStandard.FacturX), (Zugferd20Schema, PdfInvoiceStandard.Zugferd20), (Zugferd10Schema, PdfInvoiceStandard.Zugferd10)])
         {
-            if (packet?.GetText(ns + "DocumentFileName") is { Length: > 0 } name && document.Attachments.TryGet(name, out PdfAttachment attachment) && BytesOf(attachment) is byte[] bytes)
+            if (packet?.GetText(ns + "DocumentFileName") is { Length: > 0 } name && Find(document, name) is PdfAttachment attachment && BytesOf(attachment) is byte[] bytes)
             {
                 PdfInvoiceProfile? profile = LevelOf(packet.GetText(ns + "ConformanceLevel")) ?? (Parse(bytes) is { } xml ? ProfileOf(xml) : null);
                 return new PdfInvoice(bytes, name, standard, profile);
@@ -203,13 +201,72 @@ public sealed record PdfInvoice(byte[] Xml, string FileName, PdfInvoiceStandard 
 
         foreach ((string name, PdfInvoiceStandard standard) in (ReadOnlySpan<(string, PdfInvoiceStandard)>)[("factur-x.xml", PdfInvoiceStandard.FacturX), ("xrechnung.xml", PdfInvoiceStandard.FacturX), ("zugferd-invoice.xml", PdfInvoiceStandard.Zugferd20), ("ZUGFeRD-invoice.xml", PdfInvoiceStandard.Zugferd10)])
         {
-            if (document.Attachments.TryGet(name, out PdfAttachment attachment) && BytesOf(attachment) is byte[] bytes)
+            if (Find(document, name) is PdfAttachment attachment && BytesOf(attachment) is byte[] bytes)
             {
                 return new PdfInvoice(bytes, name, standard, Parse(bytes) is { } xml ? ProfileOf(xml) : null);
             }
         }
 
         return null;
+    }
+
+    /// <summary>The names an e-invoice's XML goes by.</summary>
+    private static readonly string[] InvoiceNames = ["factur-x.xml", "xrechnung.xml", "zugferd-invoice.xml", "ZUGFeRD-invoice.xml"];
+
+    /// <summary>
+    /// The attachment with a name: by its key, else by its file specification's file name among the embedded files and then
+    /// the associated files, as the keys of the name tree are free text.
+    /// </summary>
+    private static PdfAttachment? Find(PdfDocument document, string name)
+    {
+        if (document.Attachments.TryGet(name, out PdfAttachment attachment))
+        {
+            return attachment;
+        }
+
+        return document.Attachments.FirstOrDefault(a => a.FileName == name)
+            ?? AssociatedFiles(document).FirstOrDefault(a => a.FileName == name);
+    }
+
+    private static IEnumerable<PdfAttachment> AssociatedFiles(PdfDocument document)
+    {
+        if (document.Catalog.Get<PdfArray>("AF") is not PdfArray associated)
+        {
+            yield break;
+        }
+
+        foreach (PdfObject item in associated)
+        {
+            if (item.Resolve() is PdfDictionary spec)
+            {
+                yield return new PdfAttachment(spec.GetText("UF") ?? spec.GetText("F") ?? "", spec, item as PdfReference);
+            }
+        }
+    }
+
+    /// <summary>Removes every invoice, found as <see cref="Read"/> finds one, from the embedded and the associated files.</summary>
+    private static void RemoveInvoices(PdfDocument document)
+    {
+        foreach (string name in InvoiceNames)
+        {
+            document.Attachments.Remove(name);
+        }
+
+        foreach (PdfAttachment other in document.Attachments.Where(a => InvoiceNames.Contains(a.FileName)).ToList())
+        {
+            document.Attachments.Remove(other.Name);
+        }
+
+        if (document.Catalog.Get<PdfArray>("AF") is PdfArray associated)
+        {
+            for (int i = associated.Count - 1; i >= 0; i--)
+            {
+                if (associated.Get(i) is PdfDictionary spec && InvoiceNames.Contains(spec.GetText("UF") ?? spec.GetText("F")))
+                {
+                    associated.RemoveAt(i);
+                }
+            }
+        }
     }
 
     /// <summary>The XMP <c>fx:ConformanceLevel</c> value of a profile.</summary>

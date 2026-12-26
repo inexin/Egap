@@ -74,6 +74,14 @@ public sealed class CryptFilterTests
     }
 
     [Fact]
+    public void AVersion4KeyIs128BitsWhenNoLengthIsGiven()
+    {
+        using PdfDocument opened = PdfDocument.Open(Version4File("V2", null, keyBytes: 16));
+
+        Assert.Single(opened.Pages);
+    }
+
+    [Fact]
     public void AesKeysAre128BitsWhateverTheLengthSays()
     {
         byte[] file = Version4File("AESV2", 5, keyBytes: 5);
@@ -137,7 +145,7 @@ public sealed class CryptFilterTests
     /// <paramref name="keyBytes"/> bytes, with <paramref name="method"/> and /Length <paramref name="length"/>, and one
     /// stream, the metadata.
     /// </summary>
-    private static byte[] Version4File(string method, int length, int keyBytes, string streamFilter = "")
+    private static byte[] Version4File(string method, int? length, int keyBytes, string streamFilter = "")
     {
         byte[] padding = Convert.FromHexString("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A");
         byte[] owner = new byte[32];
@@ -165,7 +173,7 @@ public sealed class CryptFilterTests
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
             .Stream(4, streamFilter, new byte[32])
-            .Object(5, $"<< /Filter /Standard /V 4 /R 4 /Length 40 /CF << /StdCF << /CFM /{method} /Length {length} >>{extra} >> "
+            .Object(5, $"<< /Filter /Standard /V 4 /R 4 {(length is null ? "" : "/Length 40")} /CF << /StdCF << /CFM /{method} {(length is null ? "" : $"/Length {length}")} >>{extra} >> "
                 + $"/StmF /StdCF /StrF /StdCF /P {permissions} /O <{Convert.ToHexString(owner)}> /U <{Convert.ToHexString(user)}{new string('0', 32)}> >>");
         long xref = file.XrefTable($"/Root 1 0 R /Encrypt 5 0 R /Size 6 /ID [<{Convert.ToHexString(Id)}> <{Convert.ToHexString(Id)}>]");
         return file.StartXref(xref).ToArray();

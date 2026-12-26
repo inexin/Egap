@@ -353,6 +353,83 @@ public sealed partial class TreeTests
         Assert.Equal(2, ((PdfDictionary)a).GetInt("D"));
     }
 
+    [Fact]
+    public void AKeyOutsideWrongLimitsIsStillFound()
+    {
+        FileBuilder file = new FileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "<< /Kids [4 0 R 5 0 R] >>")
+            .Object(4, "<< /Limits [(a) (b)] /Names [(a) 1 (b) 2 (c) 3] >>")
+            .Object(5, "<< /Limits [(m) (n)] /Names [(m) 4 (n) 5] >>");
+        using PdfDocument pdf = PdfDocument.Open(file.StartXref(file.XrefTable("/Size 6 /Root 1 0 R")).ToArray());
+        NameTree tree = NewNameTree(pdf, pdf.Objects.Get(3) as PdfDictionary);
+
+        Assert.False(tree.TryGet(Key("z"), out _));
+        Assert.Empty(pdf.Warnings);
+        Assert.True(tree.TryGet(Key("c"), out PdfObject value));
+        Assert.Equal(new PdfInteger(3), value);
+        Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedTree);
+    }
+
+    [Fact]
+    public void EditsThroughNewViewsDoNotReadTheTreeAgain()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference root = pdf.Objects.Add(new PdfDictionary());
+        PdfDictionary dictionary = (PdfDictionary)pdf.Objects[root];
+        for (int i = 0; i < 4000; i++)
+        {
+            new NameTree(dictionary, pdf.Objects, pdf.Log).Set(Key($"k{i:D5}"), i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 200; i++)
+        {
+            pdf.Objects.Add(new PdfDictionary());
+            new NameTree(dictionary, pdf.Objects, pdf.Log).Set(Key($"k{i:D5}x"), i);
+        }
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 4 << 20);
+        Assert.Equal(4200, CheckWellFormed(dictionary).Count);
+        Assert.Empty(pdf.Warnings);
+
+        // A change from outside to a node is still seen.
+        PdfDictionary kid = dictionary.Get<PdfArray>("Kids")!.Get<PdfDictionary>(0)!;
+        kid["Limits"] = new PdfArray([Key("zz"), Key("zz")]);
+        new NameTree(dictionary, pdf.Objects, pdf.Log).Set(Key("k00000y"), 1);
+        Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedTree);
+        Assert.Equal(4201, CheckWellFormed(dictionary).Count);
+    }
+
+    [Fact]
+    public void ALeafWhoseArrayIsItsOwnObjectIsEditedInPlace()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference names = pdf.Objects.Add(new PdfArray([Key("a"), new PdfDictionary { ["D"] = 1 }]));
+        NameTree tree = NewNameTree(pdf, new PdfDictionary { ["Names"] = names });
+
+        Assert.True(tree.TryGet(Key("a"), out PdfObject value));
+        Assert.True(tree.Remove(Key("a")));
+        tree.Set(Key("b"), value);
+
+        Assert.Equal(["b"], tree.Entries().Select(e => KeyText(e.Key)));
+        Assert.Empty(pdf.Warnings);
+    }
+
+    [Fact]
+    public void AValueHeldAcrossARebuildCanBeMoved()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        NameTree tree = NewNameTree(pdf, new PdfDictionary { ["Names"] = new PdfArray([Key("b"), new PdfDictionary { ["D"] = 2 }, Key("a"), 1]) });
+        Assert.True(tree.TryGet(Key("b"), out PdfObject value));
+
+        Assert.True(tree.Remove(Key("b")));
+        tree.Set(Key("c"), value);
+
+        Assert.Equal(["a", "c"], tree.Entries().Select(e => KeyText(e.Key)));
+    }
+
     [GeneratedRegex(@"\d+ 0 obj")]
     private static partial Regex ObjectHeader();
 }

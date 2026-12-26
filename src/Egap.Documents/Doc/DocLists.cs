@@ -184,6 +184,9 @@ internal sealed class DocLists
                     if (level is not null && list is not null)
                     {
                         level.FillLevel(list.Overrides[ilvl].CreateLevel());
+
+                        // With its own level, the override's iStartAt is undefined ([MS-DOC] 2.9.133): the level's counts.
+                        start = level.Start;
                     }
                 }
 
@@ -223,7 +226,10 @@ internal sealed class DocLists
         int after = anld[2];
         bool wide = !context.Word6;
         int textAt = 20;
-        string text = Text(anld, textAt, before + after, wide);
+        int ftc = BinaryPrimitives.ReadUInt16LittleEndian(anld.AsSpan(6));
+        string? font = ftc < context.Fonts.Count && context.Fonts[ftc] is { Length: > 0 } named ? named : null;
+        int codePage = font is not null && context.FontCodePages.TryGetValue(font, out int own) ? own : context.CodePage;
+        string text = wide ? Text(anld, textAt, before + after) : DocCodePages.Decode(codePage, anld.AsSpan(textAt, Math.Clamp(before + after, 0, anld.Length - textAt)));
         string prefix = text[..Math.Min(before, text.Length)];
         string suffix = text[Math.Min(before, text.Length)..];
         ListDefinition definition = document.Lists.AddDefinition(definitions.Count + numbers.Count + 1);
@@ -233,8 +239,7 @@ internal sealed class DocLists
         listLevel.NumberStyle = bullet ? NumberStyle.Bullet : WordProperties.NumberStyleOf(nfc);
         listLevel.LevelText = bullet ? prefix + suffix : prefix + "%1" + suffix;
         listLevel.StartAt = Math.Max(0, (int)BinaryPrimitives.ReadInt16LittleEndian(anld.AsSpan(10)));
-        int ftc = BinaryPrimitives.ReadUInt16LittleEndian(anld.AsSpan(6));
-        if (ftc < context.Fonts.Count && context.Fonts[ftc] is { Length: > 0 } font)
+        if (font is not null)
         {
             listLevel.RunFormat.FontAscii = font;
             listLevel.RunFormat.FontHighAnsi = font;
@@ -245,18 +250,18 @@ internal sealed class DocLists
         return list;
     }
 
-    private static string Text(byte[] anld, int at, int count, bool wide)
+    private static string Text(byte[] anld, int at, int count)
     {
         StringBuilder text = new(count);
         for (int i = 0; i < count; i++)
         {
-            int offset = at + (wide ? 2 * i : i);
-            if (offset + (wide ? 2 : 1) > anld.Length)
+            int offset = at + (2 * i);
+            if (offset + 2 > anld.Length)
             {
                 break;
             }
 
-            text.Append(wide ? (char)BinaryPrimitives.ReadUInt16LittleEndian(anld.AsSpan(offset)) : (char)anld[offset]);
+            text.Append((char)BinaryPrimitives.ReadUInt16LittleEndian(anld.AsSpan(offset)));
         }
 
         return text.ToString();

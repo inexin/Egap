@@ -186,8 +186,11 @@ public sealed class VerificationTests
         Assert.Contains(report.Problems, p => p.Contains("byte range", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void TheOldRsaSha1FormatVerifiesWithAWarning()
+    [Theory]
+    [InlineData("SHA1")]
+    [InlineData("SHA256")]
+    [InlineData("SHA512")]
+    public void TheOldRsaSha1FormatVerifiesWithAWarning(string digest)
     {
         (X509Certificate2 certificate, AsymmetricAlgorithm key) = CmsTests.SelfSigned("rsa");
         using (certificate)
@@ -196,14 +199,14 @@ public sealed class VerificationTests
             string cert = "<" + Convert.ToHexString(certificate.RawData) + ">";
             byte[] file = SignedFiles.Signed(contents: new byte[264], signatureEntries: $"/Cert {cert}");
             file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(file).Replace("/ETSI.CAdES.detached", "/adbe.x509.rsa_sha1 ", StringComparison.Ordinal));
-#pragma warning disable CA5350 // The old format is SHA-1 by definition; this test makes one to read.
-            Fill(file, range => Octets(((RSA)key).SignHash(SHA1.HashData(range), HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1)));
-#pragma warning restore CA5350
+            HashAlgorithmName hash = new(digest);
+            Fill(file, range => Octets(((RSA)key).SignData(range, hash, RSASignaturePadding.Pkcs1)));
             using PdfDocument pdf = PdfDocument.Open(file);
             PdfSignatureReport report = Assert.Single(pdf.Signatures).Verify(new PdfVerifyOptions { TrustAnchors = [certificate] });
             Assert.Equal(PdfVerdict.Valid, report.Integrity);
             Assert.Equal(PdfVerdict.Valid, report.Chain);
-            Assert.Contains(report.Warnings, w => w.Contains("SHA-1", StringComparison.Ordinal));
+            Assert.Equal(digest, report.DigestAlgorithm);
+            Assert.Equal(digest == "SHA1", report.Warnings.Any(w => w.Contains("SHA-1", StringComparison.Ordinal)));
         }
     }
 

@@ -102,10 +102,15 @@ public abstract class PdfRevocationSource
         return revoked ?? good ?? unknown ?? stale;
     }
 
+    /// <summary>How long before the time checked an answer that names no next update may have been issued.</summary>
+    private static readonly TimeSpan MaxAgeWithoutNextUpdate = TimeSpan.FromHours(24);
+
     /// <summary>Whether the answer is not out of date at <paramref name="time"/>.</summary>
     internal static bool Covers(RevocationAnswer answer, DateTimeOffset time)
     {
-        return !(answer.NextUpdate is { } next && next < time && answer.ThisUpdate < time);
+        return answer.NextUpdate is { } next
+            ? !(next < time && answer.ThisUpdate < time)
+            : answer.ThisUpdate >= time - MaxAgeWithoutNextUpdate;
     }
 
     private static RevocationData Newer(RevocationData data, RevocationData? other)

@@ -30,10 +30,12 @@ The reader follows the RTF 1.9.1 specification and what Word 2007 and later writ
 - Text in any code page: `\ansicpg`, each font's `\fcharset` and `\cpg`, Unicode characters (`\u` with `\uc`) and
   binary data (`\bin`).
 - Tables, nested tables (`\itap`) and cells merged across (`\clmgf`, `\clmrg`) and down (`\clvmgf`, `\clvmrg`). The grid
-  comes from the cells' edges.
+  comes from the cells' edges; a row that starts right of the leftmost edge, or ends left of the rightmost, skips the grid
+  columns there (`RowFormat.GridBefore` and `GridAfter`), and the writer writes such rows so.
 - Sections with their page setup, columns and page numbering; headers and footers, first-page and even-page ones too.
 - Footnotes and endnotes, with their own marks.
 - Fields as Word writes them (`\fldinst` and `\fldrslt`), bookmarks and hyperlinks, which are `HYPERLINK` fields.
+  Index entries (`\xe`) and contents entries (`\tc`, `\tcn`) are `XE` and `TC` fields.
 - Comments with their ranges, authors, initials, dates and replies, and tracked insertions, deletions and formatting
   changes with their authors and dates.
 - Pictures in PNG, JPEG, EMF, WMF and device-independent bitmaps, with their size, scale and cropping.
@@ -51,7 +53,8 @@ document's extension data under the format name `rtf`.
 ## Writing
 
 `RtfFormat.Save` writes a document to a path or a stream, and `Document.Save` writes RTF for a path ending in `.rtf`. Both
-return the `ConversionWarning`s for what RTF could not hold.
+return the `ConversionWarning`s for what RTF could not hold. The document is written out before the file at the path is
+opened, so a save that fails while writing it leaves an existing file as it was.
 
 ```csharp
 using Egap.Documents;

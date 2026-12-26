@@ -49,6 +49,18 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
         ChangeCount++;
     }
 
+    /// <summary>The indirect object an array or dictionary is part of, or null when it is in none.</summary>
+    internal static IndirectEntry? OwnerOf(PdfObject value)
+    {
+        object? at = value;
+        while (at is IContainer container)
+        {
+            at = container.Parent;
+        }
+
+        return at as IndirectEntry;
+    }
+
     /// <summary>The number of objects, loaded or not.</summary>
     public int Count
     {
@@ -196,7 +208,7 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
             }
 
             entry.Detach();
-            ChangeCount++;
+            entry.ChangedAt = ++ChangeCount;
             return true;
         }
     }
@@ -408,6 +420,9 @@ internal sealed class IndirectEntry(PdfObjectTable table, int number, int genera
 
     public EntryState State { get; set; }
 
+    /// <summary>The table's change count when the object last changed.</summary>
+    public long ChangedAt { get; set; }
+
     public void Attach(PdfObject value)
     {
         Containment.Bind(value, this);
@@ -421,7 +436,11 @@ internal sealed class IndirectEntry(PdfObjectTable table, int number, int genera
 
     public void MarkChanged()
     {
-        (Reference.Resolver as PdfObjectTable)?.CountChange();
+        if (Reference.Resolver is PdfObjectTable owner)
+        {
+            owner.CountChange();
+            ChangedAt = owner.ChangeCount;
+        }
         if (State == EntryState.Unchanged)
         {
             State = EntryState.Changed;

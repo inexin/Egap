@@ -35,9 +35,11 @@ internal static class Predictor
     {
         // Each row is a filter type byte and rowLength bytes; a short last row is decoded as far as it goes.
         long rows = (data.Length + rowLength) / (rowLength + 1L);
-        DecodeOutput output = new(context with { EncodedLength = Math.Max(context.EncodedLength, data.Length) }, (int)Math.Min(rows * rowLength, int.MaxValue));
-        byte[] previous = new byte[rowLength];
-        byte[] row = new byte[rowLength];
+        DecodeOutput output = new(context with { EncodedLength = Math.Max(context.EncodedLength, data.Length) }, (int)Math.Min(rows * rowLength, data.Length));
+        // No row holds more bytes than the data, whatever /Columns says.
+        int held = Math.Min(rowLength, Math.Max(0, data.Length - 1));
+        byte[] previous = new byte[held];
+        byte[] row = new byte[held];
         bool warned = false;
         for (int at = 0; at < data.Length; at += rowLength + 1)
         {

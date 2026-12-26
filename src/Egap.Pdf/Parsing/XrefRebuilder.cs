@@ -14,23 +14,105 @@ internal static class XrefRebuilder
     public static XrefTable Rebuild(PdfSource source, PdfReadOptions options, WarningLog log, IObjectResolver references)
     {
         ObjectScanner scanner = ObjectScanner.Scan(source, options);
+        XrefTable table = InFile(scanner);
+
+        // Warnings from this look are dropped; loading the objects reports them again.
+        WarningLog quiet = new(strict: false);
+        Look look = new(source, options, quiet, references);
+        Contents contents = Examine(scanner, look, source);
+
+        // The newest trailer wins key by key: classic trailers, then cross-reference streams, newest first.
+        for (int i = scanner.Trailers.Count - 1; i >= 0; i--)
+        {
+            long start = scanner.Trailers[i] + "trailer"u8.Length;
+            long next = i + 1 < scanner.Trailers.Count ? scanner.Trailers[i + 1] : source.Length;
+            PdfObject value = look.Trailer(start, next);
+            if (value is PdfDictionary trailer)
+            {
+                Merge(trailer, table.Trailer);
+            }
+        }
+
+        foreach (PdfDictionary dictionary in Enumerable.Reverse(contents.XrefStreams))
+        {
+            Merge(dictionary, table.Trailer);
+        }
+
+        // Object streams are read once the trailer says whether, and how, they are encrypted.
+        PdfReference? root = table.Trailer["Root"] as PdfReference;
+        PdfObject? storedRoot = AddStoredObjects(contents.ObjectStreams, table, table.Trailer, look, options, quiet, root?.ObjectNumber);
+
+        if (contents.Catalog is int found && !RootIsCatalog(table, storedRoot, source, options, references))
+        {
+            table.Trailer.SetParsed("Root", new PdfReference(found, scanner.Objects[found].Generation, references));
+        }
+
+        log.Add(PdfWarningCode.XrefRebuilt, $"The cross-reference could not be used; it was rebuilt from the {table.Count} objects found by scanning the file.");
+        return table;
+    }
+
+    /// <summary>
+    /// For a cross-reference that read with damage: adds the objects a scan finds that it does not list at all, those in
+    /// object streams included, keeping every entry it does have.
+    /// </summary>
+    public static void FillGaps(PdfSource source, XrefTable table, PdfReadOptions options, WarningLog log, IObjectResolver references)
+    {
+        ObjectScanner scanner = ObjectScanner.Scan(source, options);
+        XrefTable scanned = InFile(scanner);
+        WarningLog quiet = new(strict: false);
+        Look look = new(source, options, quiet, references);
+        Contents contents = Examine(scanner, look, source);
+        AddStoredObjects(contents.ObjectStreams, scanned, table.Trailer, look, options, quiet, null);
+
+        int added = 0;
+        foreach ((int number, XrefEntry entry) in scanned.Entries.Where(e => e.Value.Kind == XrefEntryKind.InFile).OrderBy(e => e.Key))
+        {
+            if (table.AddIfAbsent(number, entry))
+            {
+                added++;
+            }
+        }
+
+        foreach ((int number, XrefEntry entry) in scanned.Entries.Where(e => e.Value.Kind == XrefEntryKind.InObjectStream).OrderBy(e => e.Key))
+        {
+            // Only from the version of the object stream that the table reads.
+            int stream = (int)entry.Offset;
+            if (table.TryGet(stream, out XrefEntry holder) && holder.Kind == XrefEntryKind.InFile && holder.Offset == scanner.Objects[stream].Offset && table.AddIfAbsent(number, entry))
+            {
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            log.Add(PdfWarningCode.XrefRebuilt, $"The damaged cross-reference left out {added} objects found by scanning the file; they were added.");
+        }
+    }
+
+    private static XrefTable InFile(ObjectScanner scanner)
+    {
         XrefTable table = new();
         foreach ((int number, (long offset, int generation)) in scanner.Objects)
         {
             table.Set(number, new XrefEntry(XrefEntryKind.InFile, offset, generation));
         }
 
-        // Look inside each object once: object streams add their objects, cross-reference streams their trailer keys, and
-        // the newest catalog is remembered. Warnings from this look are dropped; loading the objects reports them again.
-        WarningLog quiet = new(strict: false);
-        List<PdfDictionary> xrefStreams = [];
+        return table;
+    }
+
+    /// <summary>
+    /// What a look inside each object finds: the object streams, the cross-reference streams' dictionaries and the newest
+    /// catalog.
+    /// </summary>
+    private static Contents Examine(ObjectScanner scanner, Look look, PdfSource source)
+    {
+        Contents contents = new([], [], null);
         int? catalog = null;
-        Look look = new(source, options, quiet, references);
         using IEnumerator<KeyValuePair<int, (long Offset, int Generation)>> found = scanner.Objects.OrderBy(o => o.Value.Offset).GetEnumerator();
         bool more = found.MoveNext();
         while (more)
         {
-            (int number, (long offset, _)) = found.Current;
+            (int number, (long offset, int generation)) = found.Current;
             more = found.MoveNext();
             long next = more ? found.Current.Value.Offset : source.Length;
             PdfObject value;
@@ -50,83 +132,99 @@ internal static class XrefRebuilder
                     catalog = number;
                     break;
                 case "XRef":
-                    xrefStreams.Add(dictionary);
+                    contents.XrefStreams.Add(dictionary);
                     break;
                 case "ObjStm" when value is PdfStream stream:
-                    AddStoredObjects(stream, number, table, options, quiet);
+                    contents.ObjectStreams.Add((number, generation, offset, stream));
                     break;
             }
         }
 
-        // The newest trailer wins key by key: classic trailers, then cross-reference streams, newest first.
-        for (int i = scanner.Trailers.Count - 1; i >= 0; i--)
-        {
-            long start = scanner.Trailers[i] + "trailer"u8.Length;
-            long next = i + 1 < scanner.Trailers.Count ? scanner.Trailers[i + 1] : source.Length;
-            PdfObject value = look.Trailer(start, next);
-            if (value is PdfDictionary trailer)
-            {
-                Merge(trailer, table.Trailer);
-            }
-        }
-
-        foreach (PdfDictionary dictionary in Enumerable.Reverse(xrefStreams))
-        {
-            Merge(dictionary, table.Trailer);
-        }
-
-        if (catalog is int root && !RootIsCatalog(table, source, options, references))
-        {
-            table.Trailer.SetParsed("Root", new PdfReference(root, scanner.Objects[root].Generation, references));
-        }
-
-        log.Add(PdfWarningCode.XrefRebuilt, $"The cross-reference could not be used; it was rebuilt from the {table.Count} objects found by scanning the file.");
-        return table;
+        return contents with { Catalog = catalog };
     }
 
     /// <summary>
-    /// For a cross-reference that read with damage: adds the objects a scan finds that it does not list at all, keeping
-    /// every entry it does have.
+    /// Adds the objects of the object streams, given in file order. Of an object written both directly and in an object
+    /// stream, the later in the file wins.
     /// </summary>
-    public static void FillGaps(PdfSource source, XrefTable table, PdfReadOptions options, WarningLog log)
+    /// <returns>The object <paramref name="wanted"/> when it was found in one.</returns>
+    private static PdfObject? AddStoredObjects(List<(int Number, int Generation, long Offset, PdfStream Stream)> streams, XrefTable table, PdfDictionary trailer,
+        Look look, PdfReadOptions options, WarningLog quiet, int? wanted)
     {
-        ObjectScanner scanner = ObjectScanner.Scan(source, options);
-        int added = 0;
-        foreach ((int number, (long offset, int generation)) in scanner.Objects.OrderBy(o => o.Key))
+        if (streams.Count == 0)
         {
-            if (table.AddIfAbsent(number, new XrefEntry(XrefEntryKind.InFile, offset, generation)))
+            return null;
+        }
+
+        Security.StandardSecurityHandler? security = OpenEncryption(table, trailer, look, options, quiet);
+        PdfObject? found = null;
+        foreach ((int streamNumber, int generation, long streamOffset, PdfStream stream) in streams)
+        {
+            StoredObject?[] stored;
+            try
             {
-                added++;
+                if (security is not null)
+                {
+                    Security.ObjectDecryption.Decrypt(stream, streamNumber, generation, security);
+                }
+
+                stored = ObjectStreamReader.Read(stream, streamNumber, options, quiet, new ForwardingResolver());
+            }
+            catch (PdfException e) when (e is not PdfLimitException)
+            {
+                continue;
+            }
+
+            for (int index = 0; index < stored.Length; index++)
+            {
+                if (stored[index] is StoredObject item && (!table.TryGet(item.ObjectNumber, out XrefEntry existing) || existing.Kind != XrefEntryKind.InFile || existing.Offset < streamOffset))
+                {
+                    table.Set(item.ObjectNumber, new XrefEntry(XrefEntryKind.InObjectStream, streamNumber, index));
+                    if (item.ObjectNumber == wanted)
+                    {
+                        found = item.Value;
+                    }
+                }
+            }
+
+            if (table.Count > options.MaxObjects)
+            {
+                throw new PdfLimitException(nameof(PdfReadOptions.MaxObjects), $"The file holds more than {options.MaxObjects} objects.");
             }
         }
 
-        if (added > 0)
-        {
-            log.Add(PdfWarningCode.XrefRebuilt, $"The damaged cross-reference left out {added} objects found by scanning the file; they were added.");
-        }
+        return found;
     }
 
-    private static void AddStoredObjects(PdfStream stream, int streamNumber, XrefTable table, PdfReadOptions options, WarningLog quiet)
+    /// <summary>
+    /// The security handler of an encrypted file, or null when there is none or it cannot be opened; opening the objects then
+    /// reports why.
+    /// </summary>
+    private static Security.StandardSecurityHandler? OpenEncryption(XrefTable table, PdfDictionary trailer, Look look, PdfReadOptions options, WarningLog quiet)
     {
-        StoredObject?[] stored;
         try
         {
-            stored = ObjectStreamReader.Read(stream, streamNumber, options, quiet, new ForwardingResolver());
+            PdfDictionary? encrypt = trailer["Encrypt"] as PdfDictionary;
+            if (trailer["Encrypt"] is PdfReference reference && table.TryGet(reference.ObjectNumber, out XrefEntry entry) && entry.Kind == XrefEntryKind.InFile)
+            {
+                encrypt = look.Object(entry.Offset, entry.Offset) as PdfDictionary;
+            }
+
+            if (encrypt is null)
+            {
+                return null;
+            }
+
+            byte[] firstId = (trailer.Get<PdfArray>("ID") is { Count: > 0 } ids ? ids.Get<PdfString>(0)?.Bytes.ToArray() : null) ?? [];
+            return Security.StandardSecurityHandler.Open(encrypt, firstId, options.Password, quiet);
         }
         catch (PdfException e) when (e is not PdfLimitException)
         {
-            return;
-        }
-
-        for (int index = 0; index < stored.Length; index++)
-        {
-            // An object written directly in the file wins over one in an object stream.
-            if (stored[index] is StoredObject found && (!table.TryGet(found.ObjectNumber, out XrefEntry existing) || existing.Kind != XrefEntryKind.InFile))
-            {
-                table.Set(found.ObjectNumber, new XrefEntry(XrefEntryKind.InObjectStream, streamNumber, index));
-            }
+            return null;
         }
     }
+
+    private sealed record Contents(List<PdfDictionary> XrefStreams, List<(int Number, int Generation, long Offset, PdfStream Stream)> ObjectStreams, int? Catalog);
 
     /// <summary>
     /// Parses what the scan found. Each parse may run past the next header or trailer, as a string or stream that holds
@@ -188,21 +286,32 @@ internal static class XrefRebuilder
     }
 
     /// <summary>Whether the trailer's /Root points at an object found by the scan that is a catalog.</summary>
-    private static bool RootIsCatalog(XrefTable table, PdfSource source, PdfReadOptions options, IObjectResolver references)
+    private static bool RootIsCatalog(XrefTable table, PdfObject? stored, PdfSource source, PdfReadOptions options, IObjectResolver references)
     {
-        if (table.Trailer["Root"] is not PdfReference root || !table.TryGet(root.ObjectNumber, out XrefEntry entry) || entry.Kind != XrefEntryKind.InFile)
+        if (table.Trailer["Root"] is not PdfReference root || !table.TryGet(root.ObjectNumber, out XrefEntry entry))
+        {
+            return false;
+        }
+
+        if (entry.Kind == XrefEntryKind.InObjectStream)
+        {
+            return IsCatalog(stored);
+        }
+
+        if (entry.Kind != XrefEntryKind.InFile)
         {
             return false;
         }
 
         try
         {
-            PdfObject value = new ObjectParser(new Lexer(new SourceReader(source), new WarningLog(strict: false)), options, references).ParseIndirectObject(entry.Offset).Value;
-            return value is PdfDictionary dictionary && (dictionary.GetName("Type")?.Value == "Catalog" || dictionary.ContainsKey("Pages"));
+            return IsCatalog(new ObjectParser(new Lexer(new SourceReader(source), new WarningLog(strict: false)), options, references).ParseIndirectObject(entry.Offset).Value);
         }
         catch (PdfException e) when (e is not PdfLimitException)
         {
             return false;
         }
+
+        static bool IsCatalog(PdfObject? value) => value is PdfDictionary dictionary && (dictionary.GetName("Type")?.Value == "Catalog" || dictionary.ContainsKey("Pages"));
     }
 }

@@ -15,31 +15,79 @@ internal static class FlateFilter
     {
         byte[] data = input.ToArray();
         bool header = HasZlibHeader(data);
-        (DecodeOutput output, bool damaged) = Inflate(data, zlib: header, context);
-        if (!header || (damaged && output.Length == 0))
+        DecodeOutput output;
+        bool damaged;
+        bool broken = false;
+        if (header)
         {
-            // No zlib header, or nothing came out: try raw Deflate, with and without skipping a two-byte header, and keep the best.
-            foreach (int skip in header ? [0, 2] : (int[])[0])
+            using Input source = new(data, 0, slowFrom: long.MaxValue);
+            (output, damaged) = Inflate(data, source, zlib: true, context);
+            if (damaged)
             {
-                (DecodeOutput raw, bool rawDamaged) = Inflate(data.AsSpan(skip).ToArray(), zlib: false, context);
-                if (raw.Length > output.Length || (raw.Length == output.Length && damaged && !rawDamaged))
+                // The same Deflate data without the wrapper: a wrong checksum does not stop it, and it is read up to the damage.
+                broken = true;
+                TryRaw(data, 2, context, ref output, ref damaged);
+                if (output.Length == 0)
                 {
-                    (output, damaged) = (raw, rawDamaged);
+                    // The header may only look like one.
+                    TryRaw(data, 0, context, ref output, ref damaged);
                 }
             }
-
-            if (!header)
+        }
+        else
+        {
+            (output, damaged) = Recover(data, 0, context);
+            if (damaged || output.Length == 0)
             {
-                context.Warn(PdfWarningCode.DamagedFilterData, "Flate data has no valid zlib header; it was read as raw Deflate.");
+                // A header with a wrong check value or a preset dictionary bit: skip it.
+                TryRaw(data, 2, context, ref output, ref damaged);
             }
+
+            context.Warn(PdfWarningCode.DamagedFilterData, "Flate data has no valid zlib header; it was read as raw Deflate.");
         }
 
         if (damaged)
         {
             context.Warn(PdfWarningCode.DamagedFilterData, $"Flate data is damaged; the {output.Length} bytes decoded before the damage were kept.");
         }
+        else if (broken)
+        {
+            context.Warn(PdfWarningCode.DamagedFilterData, $"Flate data is damaged; {output.Length} bytes were read without its checksum.");
+        }
 
         return output.ToArray();
+    }
+
+    /// <summary>Takes what raw Deflate from <paramref name="skip"/> gives when it is more, or as much without damage.</summary>
+    private static void TryRaw(byte[] data, int skip, DecodeContext context, ref DecodeOutput output, ref bool damaged)
+    {
+        if (data.Length <= skip)
+        {
+            return;
+        }
+
+        (DecodeOutput raw, bool rawDamaged) = Recover(data, skip, context);
+        if (raw.Length > output.Length || (raw.Length == output.Length && damaged && !rawDamaged))
+        {
+            (output, damaged) = (raw, rawDamaged);
+        }
+    }
+
+    /// <summary>
+    /// Inflates raw Deflate from <paramref name="skip"/>. The call that meets damage gives nothing, so damaged data is read
+    /// again with its last chunk of input fed a byte at a time.
+    /// </summary>
+    private static (DecodeOutput Output, bool Damaged) Recover(byte[] data, int skip, DecodeContext context)
+    {
+        using Input source = new(data, skip, slowFrom: long.MaxValue);
+        (DecodeOutput output, bool damaged) = Inflate(data, source, zlib: false, context);
+        if (damaged)
+        {
+            using Input slowly = new(data, skip, source.LastRead);
+            (output, damaged) = Inflate(data, slowly, zlib: false, context);
+        }
+
+        return (output, damaged);
     }
 
     /// <summary>The Deflate level for <see cref="Encode(ReadOnlySpan{byte})"/>.</summary>
@@ -94,10 +142,9 @@ internal static class FlateFilter
         return data.Length >= 2 && (data[0] & 0x0F) == 8 && (data[0] >> 4) <= 7 && ((data[0] << 8) | data[1]) % 31 == 0 && (data[1] & 0x20) == 0;
     }
 
-    private static (DecodeOutput Output, bool Damaged) Inflate(byte[] data, bool zlib, DecodeContext context)
+    private static (DecodeOutput Output, bool Damaged) Inflate(byte[] data, Input source, bool zlib, DecodeContext context)
     {
         DecodeOutput output = new(context, data.Length * 4);
-        using MemoryStream source = new(data, writable: false);
         using Stream inflater = zlib ? new ZLibStream(source, CompressionMode.Decompress) : new DeflateStream(source, CompressionMode.Decompress);
         try
         {
@@ -128,6 +175,48 @@ internal static class FlateFilter
         catch (InvalidDataException)
         {
             return (output, true);
+        }
+    }
+
+    /// <summary>
+    /// The compressed bytes from <c>start</c>, handed out one at a time from <c>slowFrom</c> on. It notes where the last
+    /// piece handed out began.
+    /// </summary>
+    private sealed class Input : MemoryStream
+    {
+        private readonly byte[] data;
+        private readonly int start;
+        private readonly long slowFrom;
+
+        public Input(byte[] data, int start, long slowFrom)
+            : base(data, start, data.Length - start, writable: false)
+        {
+            this.data = data;
+            this.start = start;
+            this.slowFrom = slowFrom;
+        }
+
+        public long LastRead { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            long at = Position;
+            int count = (int)Math.Min(buffer.Length, at >= slowFrom ? 1 : slowFrom - at);
+            count = (int)Math.Min(count, Length - at);
+            if (count <= 0)
+            {
+                return 0;
+            }
+
+            data.AsSpan(start + (int)at, count).CopyTo(buffer);
+            Position = at + count;
+            LastRead = at;
+            return count;
         }
     }
 }

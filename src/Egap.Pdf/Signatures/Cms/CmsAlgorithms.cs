@@ -141,8 +141,10 @@ internal static class CmsAlgorithms
                             return false;
                         }
 
-                        // .NET verifies PSS with the salt as long as the hash, which RFC 4055 recommends and signers use.
-                        return salt == HashSize(hash) && rsa.VerifyData(data, signature, hash, RSASignaturePadding.Pss);
+                        // .NET verifies PSS with the salt as long as the hash, which RFC 4055 recommends; other lengths are checked here.
+                        return salt == HashSize(hash)
+                            ? rsa.VerifyData(data, signature, hash, RSASignaturePadding.Pss)
+                            : RsaPublicOperation.VerifyPss(rsa, Hash(hash, data), signature, hash, salt);
                     }
 
                 case CmsOids.EcdsaWithSha1 or CmsOids.EcdsaWithSha256 or CmsOids.EcdsaWithSha384 or CmsOids.EcdsaWithSha512:
@@ -192,7 +194,14 @@ internal static class CmsAlgorithms
                 case "RSA-PSS":
                     {
                         using RSA? rsa = certificate.GetRSAPublicKey();
-                        return rsa is not null && ReadPss(algorithm.Parameters) is (_, int salt) && salt == HashSize(digest) && rsa.VerifyHash(hash, signature, digest, RSASignaturePadding.Pss);
+                        if (rsa is null || ReadPss(algorithm.Parameters) is not (_, int salt))
+                        {
+                            return false;
+                        }
+
+                        return salt == HashSize(digest)
+                            ? rsa.VerifyHash(hash, signature, digest, RSASignaturePadding.Pss)
+                            : RsaPublicOperation.VerifyPss(rsa, hash, signature, digest, salt);
                     }
 
                 case "ECDSA":

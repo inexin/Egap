@@ -5,12 +5,15 @@ namespace Egap.Pdf.Signatures;
 
 /// <summary>
 /// Honours a signature field's seed values when signing it (Phase 5 design Q7; ISO 32000-2, 12.7.5.5): each value whose
-/// flag makes it required must be met, or signing stops before anything is written. Values that are only suggestions are
-/// left to the caller.
+/// flag makes it required must be met, or signing stops before anything is written; that includes a required value Egap
+/// cannot honour. Values that are only suggestions are left to the caller.
 /// </summary>
 internal static class SeedValueCheck
 {
     private static readonly string[] KeyUsageBits = ["digitalSignature", "nonRepudiation", "keyEncipherment", "dataEncipherment", "keyAgreement", "keyCertSign", "cRLSign", "encipherOnly", "decipherOnly"];
+
+    /// <summary>The newest seed value dictionary version Egap follows: that of PDF 1.7.</summary>
+    private const int SupportedVersion = 2;
 
     /// <exception cref="ArgumentException">The options or the signer do not meet a required seed value.</exception>
     public static void Check(PdfSeedValue? seed, PdfSignOptions options)
@@ -62,6 +65,7 @@ internal static class SeedValueCheck
             unmet.Add("revocation information embedded (B-LT or B-LTA)");
         }
 
+        CheckUnsupported(seed, unmet);
         if (seed.Certificate is { } constraints && options.Signer is { } signer)
         {
             CheckCertificate(constraints, signer, unmet);
@@ -70,6 +74,31 @@ internal static class SeedValueCheck
         if (unmet.Count > 0)
         {
             throw new ArgumentException($"The field's seed values require {string.Join("; ", unmet)}.", nameof(options));
+        }
+    }
+
+    /// <summary>The required values Egap has no way to honour.</summary>
+    private static void CheckUnsupported(PdfSeedValue seed, List<string> unmet)
+    {
+        PdfDictionary dictionary = seed.Dictionary;
+        if (seed.Flags.HasFlag(PdfSeedValueFlags.Version) && dictionary.Get("V") is PdfInteger or PdfReal && dictionary.GetNumber("V") > SupportedVersion)
+        {
+            unmet.Add($"seed values of version {dictionary.GetNumber("V")}, newer than Egap follows");
+        }
+
+        if (seed.Flags.HasFlag(PdfSeedValueFlags.LegalAttestation) && seed.LegalAttestations.Count > 0)
+        {
+            unmet.Add("a legal attestation, which Egap cannot write");
+        }
+
+        if (seed.Flags.HasFlag(PdfSeedValueFlags.LockDocument) && dictionary.GetName("LockDocument")?.Value == "true")
+        {
+            unmet.Add("the document locked, which Egap cannot do");
+        }
+
+        if (seed.Flags.HasFlag(PdfSeedValueFlags.AppearanceFilter) && dictionary.Get("AppearanceFilter") is PdfString or PdfName)
+        {
+            unmet.Add("a named appearance, which Egap does not have");
         }
     }
 
@@ -86,6 +115,11 @@ internal static class SeedValueCheck
             unmet.Add("a certificate issued by one of the issuers it names, with that issuer in the chain");
         }
 
+        if (seed.Flags.HasFlag(PdfCertificateSeedFlags.SubjectDN) && seed.Dictionary.Get<PdfArray>("SubjectDN") is { Count: > 0 } names && !HasSubjectName(certificate, names))
+        {
+            unmet.Add("a certificate with one of the subject names it lists");
+        }
+
         if (seed.Flags.HasFlag(PdfCertificateSeedFlags.Policy) && seed.Policies.Count > 0 && !Policies(certificate).Intersect(seed.Policies).Any())
         {
             unmet.Add($"a certificate under one of the policies {string.Join(", ", seed.Policies)}");
@@ -95,6 +129,68 @@ internal static class SeedValueCheck
         {
             unmet.Add($"a certificate whose key usage matches {string.Join(" or ", seed.KeyUsage)} ({string.Join(", ", KeyUsageBits)})");
         }
+    }
+
+    /// <summary>Whether the certificate's subject has every attribute of one of the listed names (ISO 32000-2, Table 238).</summary>
+    private static bool HasSubjectName(X509Certificate2 certificate, PdfArray names)
+    {
+        HashSet<(string Type, string Value)> subject = [];
+        try
+        {
+            AsnReader name = new AsnReader(certificate.SubjectName.RawData, AsnEncodingRules.DER).ReadSequence();
+            while (name.HasData)
+            {
+                AsnReader relative = name.ReadSetOf(skipSortOrderValidation: true);
+                while (relative.HasData)
+                {
+                    AsnReader attribute = relative.ReadSequence();
+                    string type = attribute.ReadObjectIdentifier();
+                    Asn1Tag tag = attribute.PeekTag();
+                    if (tag.TagClass == TagClass.Universal)
+                    {
+                        subject.Add((type, attribute.ReadCharacterString((UniversalTagNumber)tag.TagValue).ToUpperInvariant()));
+                    }
+                }
+            }
+        }
+        catch (Exception e) when (e is AsnContentException or ArgumentException)
+        {
+            // What was read before the damage counts.
+        }
+
+        for (int i = 0; i < names.Count; i++)
+        {
+            if (names.Get<PdfDictionary>(i) is { Count: > 0 } wanted
+                && wanted.Keys.All(key => wanted.GetText(key.Value) is { } value && subject.Contains((AttributeType(key.Value), value.ToUpperInvariant()))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The OID of a subject attribute given by its short name; anything else is taken to be an OID already.</summary>
+    private static string AttributeType(string name)
+    {
+        return name.ToUpperInvariant() switch
+        {
+            "CN" => "2.5.4.3",
+            "SN" => "2.5.4.4",
+            "SERIALNUMBER" => "2.5.4.5",
+            "C" => "2.5.4.6",
+            "L" => "2.5.4.7",
+            "S" or "ST" => "2.5.4.8",
+            "STREET" => "2.5.4.9",
+            "O" => "2.5.4.10",
+            "OU" => "2.5.4.11",
+            "T" or "TITLE" => "2.5.4.12",
+            "G" or "GIVENNAME" => "2.5.4.42",
+            "DC" => "0.9.2342.19200300.100.1.25",
+            "UID" => "0.9.2342.19200300.100.1.1",
+            "E" or "EMAIL" or "EMAILADDRESS" => "1.2.840.113549.1.9.1",
+            _ => name.StartsWith("OID.", StringComparison.OrdinalIgnoreCase) ? name[4..] : name,
+        };
     }
 
     /// <summary>The policy OIDs of the certificate's certificate policies extension (RFC 5280, 4.2.1.4).</summary>

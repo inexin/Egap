@@ -49,7 +49,10 @@ internal sealed partial class DocReader
         this.data = data;
         this.fib = fib;
         this.limits = limits;
-        context = new DocContext(fib.IsWord6, [], warnings);
+        context = new DocContext(fib.IsWord6, [], warnings)
+        {
+            CodePage = fib.IsMac ? DocCodePages.MacRoman : DocCodePages.OfLanguage(fib.Lid),
+        };
     }
 
     /// <summary>
@@ -113,6 +116,7 @@ internal sealed partial class DocReader
 
             DocReader reader = new(word, table, data, fib, limits) { fileLength = bytes.Length };
             reader.ReadDocument();
+            reader.ReadSummary(file);
             warnings = reader.warnings.ToList();
             return reader.document;
         }
@@ -134,10 +138,10 @@ internal sealed partial class DocReader
         }
 
         text = DocText.Read(word, fib, Table(DocTable.Clx), (int)all, warnings);
-        context.Fonts = DocFonts.Read(Table(DocTable.SttbfFfn), fib.IsWord6, limits.MaxEntries);
+        context.Fonts = DocFonts.Read(Table(DocTable.SttbfFfn), fib.IsWord6, limits.MaxEntries, context.CodePage, context.FontCodePages);
         chpx = DocFkp.Read(word, Table(DocTable.PlcfBteChpx), paragraphs: false, fib.IsWord6, warnings);
         papx = DocFkp.Read(word, Table(DocTable.PlcfBtePapx), paragraphs: true, fib.IsWord6, warnings);
-        styles = DocStyles.Read(Table(DocTable.Stshf), fib.IsWord6, warnings);
+        styles = DocStyles.Read(Table(DocTable.Stshf), fib.IsWord6, context.CodePage, warnings);
         lists = fib.IsWord6
             ? DocLists.Read(document, context, [], (0, 0), (0, 0), limits.MaxEntries)
             : DocLists.Read(document, context, table, fib.Pair(DocTable.PlfLst), fib.Pair(DocTable.PlfLfo), limits.MaxEntries);
@@ -208,6 +212,7 @@ internal sealed partial class DocReader
                 DocProperties.ApplySep(sep, word.AsSpan((int)fcSepx + 2, (int)Math.Min(cb, word.Length - fcSepx - 2)), context);
             }
 
+            DocProperties.SetColumns(sep);
             sections.Add((end, sep));
         }
 
@@ -216,6 +221,7 @@ internal sealed partial class DocReader
             sections.Add((ccpMain, sections.Count > 0 ? sections[^1].Sep : DocProperties.DefaultSep()));
         }
 
+        ReadNoteNumbering(sections);
         HeaderStories headers = ReadHeaderStories();
         int start = 0;
         for (int i = 0; i < sections.Count; i++)
@@ -650,9 +656,46 @@ internal sealed partial class DocReader
         return found;
     }
 
-    private static string Latin(ReadOnlySpan<byte> bytes)
+    /// <summary>A Word 6 file's 8-bit string.</summary>
+    private string Latin(ReadOnlySpan<byte> bytes)
     {
-        return Encoding.Latin1.GetString(bytes);
+        return DocCodePages.Decode(context.CodePage, bytes);
+    }
+
+    /// <summary>
+    /// Decodes a Word 6 run's 8-bit characters in its font's code page: the text was first read as Windows-1252. A
+    /// character of two bytes takes the first one's place, and the second is left empty.
+    /// </summary>
+    private void DecodeRun(int cp, int end, DocChp chp, int paragraphStyle)
+    {
+        string? font = chp.Format.FontAscii
+            ?? (chp.Style >= 0 ? styles.Resolved(chp.Style).FontAscii : null)
+            ?? styles.Resolved(paragraphStyle).FontAscii
+            ?? document.Styles.DefaultRunFormat.FontAscii;
+        int codePage = font is not null && context.FontCodePages.TryGetValue(font, out int own) ? own : context.CodePage;
+        int index = text.PieceAt(cp);
+        if (codePage == DocCodePages.Western || index < 0 || !text.Pieces[index].Compressed)
+        {
+            return;
+        }
+
+        DocPiece piece = text.Pieces[index];
+        end = Math.Min(end, piece.CpEnd);
+        ReadOnlySpan<byte> bytes = word.AsSpan((int)(piece.Fc + (cp - piece.Cp)), end - cp);
+        char[] table = DocCodePages.Table(codePage);
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (DocCodePages.IsLeadByte(codePage, bytes[i]) && i + 1 < bytes.Length && DocCodePages.Pair(codePage, bytes.Slice(i, 2)) is { } pair)
+            {
+                text.Chars[cp + i] = pair;
+                text.Chars[cp + i + 1] = '\0';
+                i++;
+            }
+            else
+            {
+                text.Chars[cp + i] = table[bytes[i]];
+            }
+        }
     }
 
     /// <summary>A PLC's CPs ([MS-DOC] 2.2.2): n + 1 of them, then n data elements of <paramref name="size"/> bytes.</summary>

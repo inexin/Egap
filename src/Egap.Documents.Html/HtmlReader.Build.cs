@@ -16,6 +16,9 @@ internal sealed partial class HtmlReader
         /// <summary>The width the flow's blocks get, in points, for percentages.</summary>
         public double Width { get; } = width;
 
+        /// <summary>The widest a picture may be: the flow's width, but in a table cell the table's, as a cell grows to fit.</summary>
+        public double Room { get; init; } = width;
+
         public Paragraph? Current { get; set; }
 
         /// <summary>The paragraph's inlines new content goes to (the paragraph's, or a link's in it).</summary>
@@ -65,6 +68,9 @@ internal sealed partial class HtmlReader
         public int? HeadingLevel { get; set; }
 
         public ListState? Lists { get; set; }
+
+        /// <summary>Whether a box inside has taken this one's label or heading with its first paragraph.</summary>
+        public bool Started { get; set; }
     }
 
     /// <summary>The list an ol or ul belongs to (one model list per outermost list) and the level it is at.</summary>
@@ -119,7 +125,7 @@ internal sealed partial class HtmlReader
     /// </summary>
     private void FinishHyphenation()
     {
-        if (!hyphenated.Exists(p => p.Auto))
+        if (!hyphenated.Exists(p => p.Auto) && !document.Settings.AutoHyphenation)
         {
             return;
         }
@@ -369,7 +375,18 @@ internal sealed partial class HtmlReader
     /// <summary>A MathML equation (<c>&lt;math&gt;</c>): an equation island that lays out, and writes back, as math.</summary>
     private void Equation(HtmlElement element, Flow flow, Frame frame)
     {
+        bool flattened = false, cut = false;
         System.Xml.Linq.XElement math = ToXml(element, 0);
+        if (flattened)
+        {
+            Warn(ConversionWarningKind.FormattingDropped, "HTML formatting inside equations, kept as its text");
+        }
+
+        if (cut)
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Equations nested deeper than they are read, kept as their text");
+        }
+
         Island island = new(document, IslandKind.Math, "html", math.ToString(System.Xml.Linq.SaveOptions.DisableFormatting))
         {
             Text = Documents.OfficeMath.UnicodeMath.Write(Documents.OfficeMath.MathMLReader.Read(math)),
@@ -377,7 +394,7 @@ internal sealed partial class HtmlReader
         Target(flow, frame, currentLink).Add(island);
         flow.AtLineStart = false;
 
-        static System.Xml.Linq.XElement ToXml(HtmlElement element, int depth)
+        System.Xml.Linq.XElement ToXml(HtmlElement element, int depth)
         {
             System.Xml.Linq.XElement xml = new(System.Xml.Linq.XNamespace.Get(element.NamespaceUri) + element.LocalName);
             foreach (CssAttribute attribute in element.AttributeList)
@@ -400,10 +417,48 @@ internal sealed partial class HtmlReader
                     case HtmlElement inner when depth < 64 && inner.NamespaceUri == HtmlElement.MathMLNamespace && IsName(inner.LocalName):
                         xml.Add(ToXml(inner, depth + 1));
                         break;
+                    case HtmlElement inner:
+                        // HTML elements (in mtext, mi and the like) and what lies too deep: their text is the equation's.
+                        if (inner.NamespaceUri == HtmlElement.MathMLNamespace)
+                        {
+                            cut = true;
+                        }
+                        else
+                        {
+                            flattened = true;
+                        }
+
+                        AddTextOf(xml, inner);
+                        break;
                 }
             }
 
             return xml;
+        }
+
+        // The text under an element, in order, scripts and styles left out; with a stack of its own, however deep it is.
+        static void AddTextOf(System.Xml.Linq.XElement xml, HtmlElement element)
+        {
+            StringBuilder text = new();
+            Stack<HtmlNode> work = new([element]);
+            while (work.Count > 0)
+            {
+                switch (work.Pop())
+                {
+                    case HtmlText t:
+                        text.Append(t.Data);
+                        break;
+                    case HtmlElement { LocalName: not ("script" or "style") } e:
+                        for (int i = e.Children.Count - 1; i >= 0; i--)
+                        {
+                            work.Push(e.Children[i]);
+                        }
+
+                        break;
+                }
+            }
+
+            xml.Add(XmlText(text.ToString()));
         }
 
         // What XML cannot hold (control characters, lone surrogates) is left out.
@@ -579,14 +634,23 @@ internal sealed partial class HtmlReader
     {
         ContentControl group = new(document) { Paging = new GroupPaging { KeepTogether = true } };
         group.Properties.Kind = ContentControlKind.Group;
-        List<Block> moved = [.. blocks.Skip(first)];
-        foreach (Block block in moved)
+        MoveBlocks(blocks, first, group.Blocks);
+        blocks.Add(group);
+    }
+
+    /// <summary>Moves the blocks from <paramref name="first"/> on, taken from the end so that none is shifted along.</summary>
+    private static void MoveBlocks(NodeCollection<Block> from, int first, NodeCollection<Block> to)
+    {
+        List<Block> moved = [.. from.Skip(first)];
+        for (int i = from.Count - 1; i >= first; i--)
         {
-            blocks.Remove(block);
-            group.Blocks.Add(block);
+            from.RemoveAt(i);
         }
 
-        blocks.Add(group);
+        foreach (Block block in moved)
+        {
+            to.Add(block);
+        }
     }
 
     /// <summary>
@@ -701,7 +765,14 @@ internal sealed partial class HtmlReader
         {
             Group(flow.Container.Blocks, firstBlock);
         }
-        flow.PendingSpace = (borderBottom is null ? paddingBottom : 0) + Math.Max(0, marginBottom) + Math.Min(0, marginBottom);
+        // The last child's bottom margin goes through the box where nothing separates it from the box's own (CSS 2 8.3.1),
+        // and stays inside its bottom padding or border otherwise. An empty box with a border keeps its margins apart.
+        double trailing = flow.PendingSpace;
+        bool through = frame.Paragraphs.Count > 0 || firstBlock < flow.Container.Blocks.Count || (borderTop is null && borderBottom is null);
+        double inside = through && borderBottom is not null ? Math.Max(0, trailing) : 0;
+        flow.PendingSpace = !through || borderBottom is not null ? marginBottom
+            : paddingBottom > 0 ? Math.Max(0, trailing) + paddingBottom + marginBottom
+            : Collapse(trailing, marginBottom);
 
         // The box's borders on its paragraphs: top on the first, bottom on the last, the sides on all.
         if (frame.Paragraphs.Count > 0)
@@ -713,7 +784,7 @@ internal sealed partial class HtmlReader
 
             if (borderBottom is not null)
             {
-                frame.Paragraphs[^1].Format.BorderBottom = borderBottom with { Space = paddingBottom };
+                frame.Paragraphs[^1].Format.BorderBottom = borderBottom with { Space = paddingBottom + inside };
             }
 
             foreach (Paragraph paragraph in frame.Paragraphs)
@@ -913,7 +984,8 @@ internal sealed partial class HtmlReader
             NewParagraph(flow, frame);
         }
 
-        if (link != flow.TargetLink)
+        // A ruby holds no link: the whole ruby is in one (see AddRuby).
+        if (link != flow.TargetLink && flow.Target != rubyBase)
         {
             if (link is null)
             {
@@ -1038,7 +1110,7 @@ internal sealed partial class HtmlReader
         // The nearest heading or list item among the boxes it is in.
         for (Frame? f = frame; f is not null; f = f.Parent)
         {
-            if (f.HeadingLevel is { } level && f.Paragraphs.Count == 0)
+            if (f.HeadingLevel is { } level && f.Paragraphs.Count == 0 && !f.Started)
             {
                 paragraph.Style = (ParagraphStyle)document.Styles.AddBuiltIn(BuiltInStyle.Heading1 + (level - 1));
                 format.OutlineLevel = level - 1;
@@ -1050,7 +1122,7 @@ internal sealed partial class HtmlReader
         {
             if (f.Item is { } item)
             {
-                if (f.Paragraphs.Count == 0)
+                if (f.Paragraphs.Count == 0 && !f.Started)
                 {
                     paragraph.SetList(item.List, item.Level);
                     format.LeftIndent = start;
