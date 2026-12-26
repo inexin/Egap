@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
@@ -48,7 +49,7 @@ internal static class EmbeddedWorkbook
         PptxPackage workbook;
         try
         {
-            workbook = workbookPart is null ? NewWorkbook() : PptxPackage.Read(new MemoryStream(workbookPart.Data, writable: false), package.Limits);
+            workbook = workbookPart is null ? NewWorkbook(SheetsNamed(chart)) : PptxPackage.Read(new MemoryStream(workbookPart.Data, writable: false), package.Limits);
         }
         catch (DocumentException)
         {
@@ -87,7 +88,41 @@ internal static class EmbeddedWorkbook
         chartPart.MarkChanged();
     }
 
-    /// <summary>Gives each series' name, categories and values cells, and writes what the chart caches into them.</summary>
+    /// <summary>Excel's longest sheet name.</summary>
+    private const int MaxSheetName = 31;
+
+    /// <summary>The most sheets a new workbook is made with for the cells a chart already names.</summary>
+    private const int MaxNewSheets = 32;
+
+    private static readonly SearchValues<char> SheetNameForbidden = SearchValues.Create("[]:*?/\\");
+
+    /// <summary>
+    /// The sheets the chart's references name, so that a chart copied from a workbook or a document finds its cells in the
+    /// workbook made for it; <c>Sheet1</c> when it names none.
+    /// </summary>
+    private static List<string> SheetsNamed(Chart chart)
+    {
+        List<string> names = [];
+        foreach (ChartSeries s in chart.Series)
+        {
+            foreach (string? reference in References(s))
+            {
+                if (names.Count < MaxNewSheets && Range.Parse(reference) is { Sheet: { Length: > 0 and <= MaxSheetName } name }
+                    && !name.AsSpan().ContainsAny(SheetNameForbidden) && OpcPackageWriter.XmlSafe(name) == name
+                    && !names.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        return names.Count > 0 ? names : ["Sheet1"];
+    }
+
+    /// <summary>The cells a series names: its name's, and those of its categories, values and bubble sizes.</summary>
+    private static IEnumerable<string?> References(ChartSeries series) => series.Data().Select(d => d.Reference).Prepend(series.NameReference);
+
+    /// <summary>Gives each series' name, categories, values and bubble sizes cells, and writes what the chart caches into them.</summary>
     private static void Lay(Chart chart, Book book)
     {
         IReadOnlyList<ChartSeries> series = chart.Series;
@@ -97,7 +132,7 @@ internal static class EmbeddedWorkbook
         int nextColumn = 2;
         foreach (ChartSeries s in series)
         {
-            foreach (string? reference in new[] { s.NameReference, s.Values.Reference, s.Categories.Reference })
+            foreach (string? reference in References(s))
             {
                 if (Range.Parse(reference) is { } range)
                 {
@@ -157,6 +192,17 @@ internal static class EmbeddedWorkbook
 
             Write(book, values);
 
+            // A bubble chart's sizes are a third set of numbers, in a column of their own after the values.
+            if (s.Data().Skip(2).FirstOrDefault() is { } sizes)
+            {
+                if (sizes.Reference is null && sizes.Count > 0)
+                {
+                    sizes.Reference = OwnColumn(sizes.Count);
+                }
+
+                Write(book, sizes);
+            }
+
             // Series that share their categories' cells share them in the chart too: the first series' (whose categories
             // the axis shows) are written, and the others take the cells and labels they now hold.
             if (categories.Reference is { } categoryCells && writtenCategories.TryGetValue(categoryCells, out ChartData? written))
@@ -180,6 +226,7 @@ internal static class EmbeddedWorkbook
             if (Range.Parse(s.NameReference) is { } nameCell && book.Sheet(nameCell.Sheet) is { } sheet)
             {
                 sheet.Set(nameCell.Left, nameCell.Top, s.Name);
+                sheet.Covered(nameCell with { Right = nameCell.Left, Bottom = nameCell.Top });
             }
         }
 
@@ -218,7 +265,10 @@ internal static class EmbeddedWorkbook
 
         int count = data.Count;
         IReadOnlyList<IReadOnlyList<string?>> levels = data.TextLevels;
-        bool across = range.Top == range.Bottom && range.Left != range.Right && levels.Count <= 1;
+        // Labels in levels fill a block: the side as long as there are levels holds them, so the data runs along the other.
+        bool across = levels.Count > 1
+            ? range.Bottom - range.Top + 1 == levels.Count && range.Right - range.Left + 1 != levels.Count
+            : range.Top == range.Bottom && range.Left != range.Right;
         int length = across ? range.Right - range.Left + 1 : range.Bottom - range.Top + 1;
         if (count > 0 && count != length)
         {
@@ -238,12 +288,12 @@ internal static class EmbeddedWorkbook
                 continue;
             }
 
-            // Labels in levels fill the columns from the right, innermost first.
+            // Labels in levels fill the columns from the right, or the rows from the bottom, innermost first.
             for (int level = 0; level < Math.Max(1, levels.Count); level++)
             {
                 string? text = level < levels.Count && i < levels[level].Count ? levels[level][i] : null;
-                (int column, int row) = across ? (range.Left + i, range.Top) : (range.Right - level, range.Top + i);
-                if (column >= range.Left)
+                (int column, int row) = across ? (range.Left + i, range.Bottom - level) : (range.Right - level, range.Top + i);
+                if (column >= range.Left && row >= range.Top)
                 {
                     sheet.Set(column, row, text);
                 }
@@ -253,16 +303,22 @@ internal static class EmbeddedWorkbook
         sheet.Covered(range);
     }
 
-    /// <summary>A workbook as PowerPoint makes one for a new chart: one sheet, Sheet1, empty.</summary>
-    private static PptxPackage NewWorkbook()
+    /// <summary>A workbook as PowerPoint makes one for a new chart: empty sheets of the names given.</summary>
+    private static PptxPackage NewWorkbook(List<string> names)
     {
         PptxPackage package = PptxPackage.Create();
         XDocument workbook = new(new XElement(S + "workbook", new XAttribute(XNamespace.Xmlns + "r", PptxNames.R.NamespaceName),
-            new XElement(S + "sheets", new XElement(S + "sheet", new XAttribute("name", "Sheet1"), new XAttribute("sheetId", "1"), new XAttribute(PptxNames.R + "id", "rId1")))));
+            new XElement(S + "sheets", names.Select((name, i) => new XElement(S + "sheet", new XAttribute("name", name),
+                new XAttribute("sheetId", PptxNames.Text(i + 1)), new XAttribute(PptxNames.R + "id", "rId" + PptxNames.Text(i + 1)))))));
         package.AddXmlPart("/xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", workbook);
         package.AddRelationship("/", OfficeDocument, "/xl/workbook.xml", "rId1", external: false);
-        package.AddXmlPart("/xl/worksheets/sheet1.xml", SheetContentType, new XDocument(new XElement(S + "worksheet", new XElement(S + "sheetData"))));
-        package.AddRelationship("/xl/workbook.xml", WorksheetRelationship, "/xl/worksheets/sheet1.xml", "rId1", external: false);
+        for (int i = 1; i <= names.Count; i++)
+        {
+            string part = "/xl/worksheets/sheet" + PptxNames.Text(i) + ".xml";
+            package.AddXmlPart(part, SheetContentType, new XDocument(new XElement(S + "worksheet", new XElement(S + "sheetData"))));
+            package.AddRelationship("/xl/workbook.xml", WorksheetRelationship, part, "rId" + PptxNames.Text(i), external: false);
+        }
+
         XDocument styles = new(new XElement(S + "styleSheet",
             new XElement(S + "fonts", new XAttribute("count", "1"), new XElement(S + "font", new XElement(S + "sz", new XAttribute("val", "11")), new XElement(S + "name", new XAttribute("val", "Calibri")))),
             new XElement(S + "fills", new XAttribute("count", "2"), new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "none"))),
@@ -271,7 +327,7 @@ internal static class EmbeddedWorkbook
             new XElement(S + "cellStyleXfs", new XAttribute("count", "1"), new XElement(S + "xf", new XAttribute("numFmtId", "0"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"))),
             new XElement(S + "cellXfs", new XAttribute("count", "1"), new XElement(S + "xf", new XAttribute("numFmtId", "0"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0")))));
         package.AddXmlPart("/xl/styles.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml", styles);
-        package.AddRelationship("/xl/workbook.xml", PptxNames.Office + "styles", "/xl/styles.xml", "rId2", external: false);
+        package.AddRelationship("/xl/workbook.xml", PptxNames.Office + "styles", "/xl/styles.xml", "rId" + PptxNames.Text(names.Count + 1), external: false);
         return package;
     }
 
@@ -445,6 +501,7 @@ internal static class EmbeddedWorkbook
     private sealed class Sheet(PptxPackage package, string name, XmlPart xml, Book book)
     {
         private readonly Dictionary<XElement, Numbered> cellsOf = [];
+        private readonly List<Range> read = [];
         private (int Left, int Top, int Right, int Bottom)? covered;
         private Numbered? rows;
 
@@ -453,6 +510,7 @@ internal static class EmbeddedWorkbook
         /// <summary>Notes the cells the chart reads, for a table over them to cover.</summary>
         public void Covered(Range range)
         {
+            read.Add(range);
             covered = covered is { } c
                 ? (Math.Min(c.Left, range.Left), Math.Min(c.Top, range.Top), Math.Max(c.Right, range.Right), Math.Max(c.Bottom, range.Bottom))
                 : (range.Left, range.Top, range.Right, range.Bottom);
@@ -463,7 +521,6 @@ internal static class EmbeddedWorkbook
 
         public void Set(int column, int row, string? text)
         {
-            Covered(new Range(Name, column, row, column, row));
             Set(column, row, text is null ? null : cell =>
             {
                 cell.SetAttributeValue("t", "inlineStr");
@@ -579,7 +636,10 @@ internal static class EmbeddedWorkbook
             }
         }
 
-        /// <summary>A table that holds the chart's data grows or shrinks to cover it, its columns named from its header row.</summary>
+        /// <summary>
+        /// A table that holds the chart's data grows or shrinks to cover it, its columns named from its header row. A table
+        /// the chart reads nothing of stays as it is, as do columns it does not read, and no table grows into another.
+        /// </summary>
         public void Finish()
         {
             if (covered is not { } area)
@@ -589,21 +649,51 @@ internal static class EmbeddedWorkbook
 
             XElement? dimension = xml.Root.Element(S + "dimension");
             dimension?.SetAttributeValue("ref", "A1:" + Range.Column(Math.Max(area.Right, 1)) + area.Bottom.ToString(CultureInfo.InvariantCulture));
+            List<(XmlPart Part, Range Cells)> tables = [];
             foreach (OpcRelationship link in package.Relationships(xml.Part.Name).Where(r => !r.External && OpcRelationshipTypes.Same(r.Type, TableRelationship)))
             {
-                if (package.GetPart(link.TargetName) is not { } part)
+                if (package.GetPart(link.TargetName) is { } part && package.Xml(part) is var found
+                    && Range.Parse("x!" + ((string?)found.Root.Attribute("ref") ?? "")) is { } cells)
+                {
+                    tables.Add((found, cells));
+                }
+            }
+
+            for (int t = 0; t < tables.Count; t++)
+            {
+                (XmlPart table, Range old) = tables[t];
+                HashSet<int> columnsRead = [];
+                foreach (Range range in read.Where(r => Meet(r, old)))
+                {
+                    for (int column = Math.Max(range.Left, old.Left); column <= Math.Min(range.Right, old.Right); column++)
+                    {
+                        columnsRead.Add(column);
+                    }
+                }
+
+                if (columnsRead.Count == 0)
                 {
                     continue;
                 }
 
-                XmlPart table = package.Xml(part);
-                if (Range.Parse("x!" + ((string?)table.Root.Attribute("ref") ?? "")) is not { } old)
+                // The table keeps its top left corner and its header row; it reaches to the data's far corner, but loses no
+                // column, and no row while it holds a column that is not the chart's.
+                int bottom = Math.Max(old.Top + 1, area.Bottom);
+                Range grown = old with
                 {
-                    continue;
+                    Right = Math.Max(old.Right, area.Right),
+                    Bottom = columnsRead.Count == old.Right - old.Left + 1 ? bottom : Math.Max(old.Bottom, bottom),
+                };
+                if (Crowds(grown, t))
+                {
+                    grown = grown with { Right = old.Right };
+                    if (Crowds(grown, t))
+                    {
+                        grown = grown with { Bottom = Math.Min(grown.Bottom, old.Bottom) };
+                    }
                 }
 
-                // The table keeps its top left corner and its header row; it reaches to the data's far corner.
-                Range grown = old with { Right = Math.Max(old.Left, area.Right), Bottom = Math.Max(old.Top + 1, area.Bottom) };
+                tables[t] = (table, grown);
                 string reference = Range.Column(grown.Left) + grown.Top.ToString(CultureInfo.InvariantCulture) + ":" + Range.Column(grown.Right) + grown.Bottom.ToString(CultureInfo.InvariantCulture);
                 table.Root.SetAttributeValue("ref", reference);
                 table.Root.Element(S + "autoFilter")?.SetAttributeValue("ref", reference);
@@ -634,7 +724,12 @@ internal static class EmbeddedWorkbook
                 columns.SetAttributeValue("count", count.ToString(CultureInfo.InvariantCulture));
                 table.MarkChanged();
             }
+
+            bool Crowds(Range cells, int self) => tables.Where((other, i) => i != self && Meet(cells, other.Cells) && !Meet(tables[self].Cells, other.Cells)).Any();
         }
+
+        private static bool Meet(Range one, Range other) =>
+            one.Left <= other.Right && other.Left <= one.Right && one.Top <= other.Bottom && other.Top <= one.Bottom;
 
         private static string Unique(HashSet<string> names, string name)
         {

@@ -27,9 +27,10 @@ A signature or timestamp is added to the saved file, not to the document it was 
 keep the original bytes. Open `redacted.pdf` and sign that.
 
 `RedactText` finds a phrase or a regular expression and redacts every match in one call; `MarkRedactions` only adds the
-marks, so they can be checked in a viewer before `ApplyRedactions`. `ReplaceText` swaps one text for another in the same
-font, size and colour. Where that font, often an embedded subset, has no glyph for a character of the new text, the match
-is left as it was with a warning, unless you give a fallback font.
+marks, so they can be checked in a viewer before `ApplyRedactions`. `ReplaceText` swaps one text for another in its place,
+in the same font and size, with the same colour, opacity, layer and tags. Where that font, often an embedded subset, has no
+glyph for a character of the new text, the match is left as it was with a warning, unless you give a fallback font, which
+keeps the colour and opacity.
 
 ```csharp
 using Egap.Pdf;

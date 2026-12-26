@@ -23,6 +23,12 @@ internal sealed partial class SlideRenderer
     /// <summary>The parts of a table style, in the order they apply: a later part wins where it says something.</summary>
     internal static readonly string[] TableParts = ["wholeTbl", "band1V", "band2V", "band1H", "band2H", "lastCol", "firstCol", "lastRow", "firstRow", "seCell", "swCell", "neCell", "nwCell"];
 
+    /// <summary>
+    /// The most squares of the grid a table is drawn with, spans counted: far past any real table (PowerPoint's own stop at
+    /// 75 by 75), and it bounds what a small file of long spans can ask for.
+    /// </summary>
+    private const long MaxTableSquares = 1_000_000;
+
     private void DrawTable(GraphicFrame frame, SlideTable table, RectF rect)
     {
         XElement tbl = table.Element;
@@ -36,36 +42,54 @@ internal sealed partial class SlideRenderer
         }
 
         bool rtl = PptxNames.Bool(tblPr, "rtl");
-        float[] widths = [.. table.Columns.Select(c => (float)(c.Width / ShapeTransform.EmusPerPoint))];
-        float[] heights = [.. table.Rows.Select(r => (float)((PptxNames.Long(r.Element, "h") ?? 0) / ShapeTransform.EmusPerPoint))];
+        float[] widths = [.. table.Columns.Select(c => (float)(c.Width / (double)ShapeTransform.EmusPerPoint))];
+        float[] heights = [.. table.Rows.Select(r => (float)((PptxNames.Long(r.Element, "h") ?? 0) / (double)ShapeTransform.EmusPerPoint))];
         TableLook look = new(tblPr, rows, columns);
         string owner = frame.Owner.PartName;
         ShapePaintContext context = Context(owner);
 
-        // Each block of cells, its text frame, and the room its text needs.
+        // Each block of cells, its text frame, and the room its text needs. A square of the grid belongs to one cell: a span
+        // stops before a square an earlier cell has, and a cell that starts in one is not drawn.
         List<TableCellDraw> cells = [];
+        int[] takenToRow = new int[columns];
+        long squares = 0;
         for (int r = 0; r < rows; r++)
         {
             for (int c = 0; c < table.Rows[r].Cells.Count && c < columns; c++)
             {
                 SlideTableCell cell = table.Rows[r].Cells[c];
-                if (cell.IsCoveredHorizontally || cell.IsCoveredVertically)
+                if (cell.IsCoveredHorizontally || cell.IsCoveredVertically || takenToRow[c] > r)
                 {
                     continue;
                 }
 
-                int rowSpan = Math.Min(cell.RowSpan, rows - r), columnSpan = Math.Min(cell.ColumnSpan, columns - c);
+                int rowSpan = Math.Min(cell.RowSpan, rows - r), columnSpan = 1, wanted = Math.Min(cell.ColumnSpan, columns - c);
+                while (columnSpan < wanted && takenToRow[c + columnSpan] <= r)
+                {
+                    columnSpan++;
+                }
+
+                squares += (long)rowSpan * columnSpan;
+                if (squares > MaxTableSquares)
+                {
+                    break;
+                }
+
+                takenToRow.AsSpan(c, columnSpan).Fill(r + rowSpan);
                 cells.Add(new TableCellDraw(cell.Element, r, c, rowSpan, columnSpan, Resolve(style, look, cell.Element, r, c, rowSpan, columnSpan, Theme)));
             }
         }
 
+        // The columns' left edges, from which a cell's width comes at once however many it spans.
+        float[] xs = new float[columns + 1], ys = new float[rows + 1];
+        for (int c = 0; c < columns; c++)
+        {
+            xs[c + 1] = xs[c] + widths[c];
+        }
+
         foreach (TableCellDraw cell in cells.OrderBy(c => c.RowSpan))
         {
-            float width = 0;
-            for (int c = cell.Column; c < cell.Column + cell.ColumnSpan; c++)
-            {
-                width += widths[c];
-            }
+            float width = cell.ColumnSpan == 1 ? widths[cell.Column] : xs[cell.Column + cell.ColumnSpan] - xs[cell.Column];
 
             cell.Frame = CellFrame(cell, owner);
 
@@ -82,12 +106,6 @@ internal sealed partial class SlideRenderer
             {
                 heights[cell.Row + cell.RowSpan - 1] += need - have;
             }
-        }
-
-        float[] xs = new float[columns + 1], ys = new float[rows + 1];
-        for (int c = 0; c < columns; c++)
-        {
-            xs[c + 1] = xs[c] + widths[c];
         }
 
         for (int r = 0; r < rows; r++)
@@ -119,7 +137,7 @@ internal sealed partial class SlideRenderer
             }
         }
 
-        DrawTableBorders(cells, rows, columns, Box, rtl, context);
+        DrawTableBorders(cells, Box, column => rtl ? rect.X + xs[columns] - xs[column] : rect.X + xs[column], row => rect.Y + ys[row], rtl, context);
 
         foreach (TableCellDraw cell in cells)
         {
@@ -131,7 +149,7 @@ internal sealed partial class SlideRenderer
     /// Draws each edge of the grid once: where two cells meet, the border of the one whose setting ranks higher (its own over
     /// its style's, a later style part over an earlier), and the diagonals of the cells that have them.
     /// </summary>
-    private void DrawTableBorders(List<TableCellDraw> cells, int rows, int columns, Func<TableCellDraw, RectF> box, bool rtl, ShapePaintContext context)
+    private void DrawTableBorders(List<TableCellDraw> cells, Func<TableCellDraw, RectF> box, Func<int, float> x, Func<int, float> y, bool rtl, ShapePaintContext context)
     {
         // Each grid edge's border, kept by rank: vertical edges by (row, x index), horizontal by (y index, column).
         Dictionary<(int, int), (TableBorder Border, int Rank)> vertical = [];
@@ -151,41 +169,17 @@ internal sealed partial class SlideRenderer
             }
         }
 
-        // Where each edge runs: from the cells' boxes, so merged and right-to-left tables come out right.
-        Dictionary<int, float> rowTop = [], rowBottom = [], columnLeft = [], columnRight = [];
-        foreach (TableCellDraw cell in cells)
-        {
-            RectF b = box(cell);
-            if (cell.RowSpan == 1)
-            {
-                rowTop[cell.Row] = b.Top;
-                rowBottom[cell.Row] = b.Bottom;
-            }
-
-            if (cell.ColumnSpan == 1)
-            {
-                columnLeft[cell.Column] = b.Left;
-                columnRight[cell.Column] = b.Right;
-            }
-        }
-
-        float X(int edge) => edge < columns ? (rtl ? columnRight.GetValueOrDefault(edge) : columnLeft.GetValueOrDefault(edge)) : (rtl ? columnLeft.GetValueOrDefault(columns - 1) : columnRight.GetValueOrDefault(columns - 1));
-        float Y(int edge) => edge < rows ? rowTop.GetValueOrDefault(edge) : rowBottom.GetValueOrDefault(rows - 1);
-
+        // Each edge runs between the grid's lines, so an edge is placed even in a column or row where every cell spans.
         foreach (KeyValuePair<(int, int), (TableBorder Border, int Rank)> pair in horizontal)
         {
             (int edge, int column) = pair.Key;
-            float y = Y(edge);
-            float a = rtl ? columnRight.GetValueOrDefault(column) : columnLeft.GetValueOrDefault(column);
-            float b = rtl ? columnLeft.GetValueOrDefault(column) : columnRight.GetValueOrDefault(column);
-            StrokeBorder(pair.Value.Border, new Vector2(a, y), new Vector2(b, y), context);
+            StrokeBorder(pair.Value.Border, new Vector2(x(column), y(edge)), new Vector2(x(column + 1), y(edge)), context);
         }
 
         foreach (KeyValuePair<(int, int), (TableBorder Border, int Rank)> pair in vertical)
         {
             (int row, int edge) = pair.Key;
-            float x = X(edge);
-            StrokeBorder(pair.Value.Border, new Vector2(x, rowTop.GetValueOrDefault(row)), new Vector2(x, rowBottom.GetValueOrDefault(row)), context);
+            StrokeBorder(pair.Value.Border, new Vector2(x(edge), y(row)), new Vector2(x(edge), y(row + 1)), context);
         }
 
         foreach (TableCellDraw cell in cells)
@@ -266,6 +260,12 @@ internal sealed partial class SlideRenderer
             {
                 result.Fill = fill;
                 result.FillPlaceholder = placeholder;
+            }
+            else if (tcStyle?.Element(A + "fill")?.Element(A + "noFill") is not null)
+            {
+                // A part that says no fill clears an earlier part's.
+                result.Fill = null;
+                result.FillPlaceholder = null;
             }
 
             if (tcStyle?.Element(A + "tcBdr") is { } borders)

@@ -267,7 +267,7 @@ or chart fills the box. What takes the placeholder's place keeps its id, name an
 
 `Presentation.Find` and `Replace` search the text of every slide and notes page, inside groups, table cells and SmartArt,
 by text with `FindOptions` (match case, whole words) or by a `Regex`. A replacement that spans runs takes the first run's
-formatting; a match over a field (a slide number or date) is left alone. `Slide.Find` and `Replace` search one slide.
+formatting; a match over a field (a slide number or date) is left alone. A `\v` in a replacement becomes a line break. `Slide.Find` and `Replace` search one slide.
 
 `PictureShape.ReplaceImage` shows another image in a picture and keeps its position, size, crop and effects, as Change
 Picture does. `Description` is the alternative text, and `Decorative` marks a shape screen readers pass by.
@@ -301,7 +301,8 @@ deck.Save("results.pptx");
 `GraphicFrame.Chart` is a chart frame's chart in Egap.Documents' chart model, the one Egap.Spreadsheets and Word documents
 use: its plots, series, values, categories, axes, titles and formats. Change it in place. `ChartPlot.ChangeType` changes a
 plot's type within its family (column, bar, line, area and radar; pie and doughnut). `Shapes.AddChart` adds a copy of a
-chart made with `Chart.Create`, and `FillPlaceholder` puts one in a placeholder's place.
+chart made with `Chart.Create` or taken from elsewhere, and `FillPlaceholder` puts one in a placeholder's place. A chart
+copied within one presentation keeps its pictures and drawings.
 
 PowerPoint keeps a chart's data in a workbook inside the deck, which Edit Data opens. On save, Egap writes the chart's
 values into it: series without cells get them in PowerPoint's layout (categories down column A, each series' name at the
@@ -364,7 +365,8 @@ takes a comment (with its replies) away.
 
 `Presentation.Sections` groups the slides in named runs, as PowerPoint's slide sorter shows them. `Sections.Add(name)` adds
 a section at the end, `Add(name, slide)` one starting at a slide, `MoveSlide` moves a slide into a section, and `Remove`
-merges a section's slides into the one before it. Slides added, moved and removed stay in step with their sections.
+merges a section's slides into the one before it. Slides added, moved and removed stay in step with their sections;
+`Slides.Add` puts its slide in the last one.
 
 ```csharp
 using Egap.Presentations;
@@ -431,7 +433,8 @@ Egap keeps transitions and animations and lets you edit them; it does not play t
 and 2013, and Morph), `Speed` or `DurationMilliseconds`, `Direction`, `AdvanceOnClick` and `AdvanceAfterMilliseconds`, and
 the `SoundName` of a sound it plays. Setting it replaces the transition and null removes it. Effects newer than PowerPoint
 2007, and durations, are written as PowerPoint writes them, with a fade for older readers. Change a transition you read
-with a `with` expression, so that its sound and the effect's own settings stay.
+with a `with` expression, so that its sound and the effect's own settings stay. A transition given to another slide brings
+its sound.
 
 `Slide.Timing` lists the slide's animation effects in the order the show plays them: the shape each animates, its kind
 (`Entrance`, `Exit`, `Emphasis`, `MotionPath` and the rest), PowerPoint's preset number and variant, what starts it, its

@@ -85,7 +85,7 @@ internal static class BlipAdjustments
         blip.Elements().Where(e => e.Name.Namespace == A && Names.Contains(e.Name.LocalName)).Take(MostChanges);
 
     private static double Fraction(XElement element, string name, double fallback) =>
-        DrawingNs.Double((string?)element.Attribute(name)) is { } value ? value / 100000 : fallback;
+        DrawingNs.Percent((string?)element.Attribute(name)) is { } value ? value / 100000 : fallback;
 
     /// <summary>A pixel's luma by Rec. 709's weights on its encoded values, as PowerPoint greys pictures.</summary>
     private static double Luma(Rgba8 p) => ((0.2126 * p.R) + (0.7152 * p.G) + (0.0722 * p.B)) / 255;

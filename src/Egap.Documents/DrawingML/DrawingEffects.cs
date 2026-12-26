@@ -100,7 +100,7 @@ internal static class DrawingEffects
     private static float Points(XElement element, string name) => (float)((DrawingNs.Double((string?)element.Attribute(name)) ?? 0) / DrawingNs.EmuPerPoint);
 
     private static double Fraction(XElement element, string name, double fallback) =>
-        DrawingNs.Double((string?)element.Attribute(name)) is { } value ? value / 100000 : fallback;
+        DrawingNs.Percent((string?)element.Attribute(name)) is { } value ? value / 100000 : fallback;
 
     private static double Degrees(XElement element, string name) => (DrawingNs.Double((string?)element.Attribute(name)) ?? 0) / 60000;
 

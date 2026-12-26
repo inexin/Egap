@@ -49,7 +49,8 @@ public sealed partial class Presentation
     /// <summary>
     /// Replaces every occurrence of <paramref name="find"/> on the slides and their notes pages with
     /// <paramref name="replacement"/>, also where the text crosses run boundaries: the replacement takes the formatting of
-    /// the first run a match touches, and runs it empties go. Shapes whose text shrinks to fit have it fitted again on save.
+    /// the first run a match touches, and runs it empties go. A <c>\v</c> in the replacement becomes a line break. Shapes whose
+    /// text shrinks to fit have it fitted again on save.
     /// </summary>
     /// <returns>How many occurrences were replaced.</returns>
     /// <exception cref="ArgumentException">The text to find is null or empty.</exception>
@@ -439,6 +440,7 @@ public abstract partial class SlideBase
 
         if (gone is null)
         {
+            BreakLines(paragraph, edits);
             return;
         }
 
@@ -457,5 +459,48 @@ public abstract partial class SlideBase
         }
 
         paragraph.ReplaceNodes(nodes);
+        BreakLines(paragraph, edits);
+    }
+
+    /// <summary>A line break a replacement brought is written as <c>a:br</c> between runs of the same formatting.</summary>
+    private static void BreakLines(XElement paragraph, List<(int Start, int Length, string Replacement)> edits)
+    {
+        if (!edits.Exists(e => e.Replacement.Contains(ControlChar.LineBreak)))
+        {
+            return;
+        }
+
+        bool broke = false;
+        List<XNode> nodes = [];
+        foreach (XNode node in paragraph.Nodes())
+        {
+            if (node is not XElement { Name.LocalName: "r" } run || run.Element(PptxNames.A + "t")?.Value is not { } text
+                || !text.Contains(ControlChar.LineBreak))
+            {
+                nodes.Add(node);
+                continue;
+            }
+
+            broke = true;
+            XElement? formatting = run.Element(PptxNames.A + "rPr");
+            string[] lines = text.Split(ControlChar.LineBreak);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i > 0)
+                {
+                    nodes.Add(new XElement(PptxNames.A + "br", formatting is null ? null : new XElement(formatting)));
+                }
+
+                if (lines[i].Length > 0)
+                {
+                    nodes.Add(new XElement(PptxNames.A + "r", formatting is null ? null : new XElement(formatting), new XElement(PptxNames.A + "t", lines[i])));
+                }
+            }
+        }
+
+        if (broke)
+        {
+            paragraph.ReplaceNodes(nodes);
+        }
     }
 }

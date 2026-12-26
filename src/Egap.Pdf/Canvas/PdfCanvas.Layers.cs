@@ -77,7 +77,7 @@ public sealed partial class PdfCanvas
     private void BeginForm(LayerOptions? layer, RectF bounds)
     {
         CloseGroup();
-        frames.Push(new Frame(content, formResources, layer, bounds));
+        frames.Push(new Frame(content, formResources, layer, bounds, markedContent));
         content = new PdfContentWriter();
         formResources = [];
     }
@@ -111,6 +111,23 @@ public sealed partial class PdfCanvas
         return form;
     }
 
+    /// <summary>
+    /// Drops the forms begun since there were <paramref name="depth"/> of them, after drawing into them threw: what follows is
+    /// written where it was before.
+    /// </summary>
+    private void DiscardForms(int depth)
+    {
+        while (frames.Count > depth)
+        {
+            Frame frame = frames.Pop();
+            content.Release();
+            content = frame.Content;
+            formResources = frame.Resources;
+            markedContent = frame.MarkedContent;
+            group = null;
+        }
+    }
+
     /// <inheritdoc/>
     protected override void OnSaveLayer(LayerOptions options)
     {
@@ -125,7 +142,7 @@ public sealed partial class PdfCanvas
         {
             // Recorded from here to the matching restore, then drawn through Egami's raster canvas.
             CloseGroup();
-            recorder = new PictureRecorder(new RectF(0, 0, Width, Height));
+            recorder = new PictureRecorder(pdfClip ?? new RectF(0, 0, Width, Height));
             recorder.SetMatrix(Matrix);
             recordedLayer = options;
             recordedMatrix = Matrix;
@@ -133,9 +150,23 @@ public sealed partial class PdfCanvas
             return;
         }
 
-        PdfDictionary? mask = options.Mask is SoftMask soft ? MaskGroup(soft) : null;
-        BeginForm(options, DeviceClipBounds);
-        frames.Peek().Mask = mask;
+        SavePdfClip();
+        if (options.Bounds is RectF limit)
+        {
+            NarrowPdfClip(limit.IsEmpty ? RectF.Empty : Map(limit, Matrix));
+        }
+
+        // The layer is begun even when its mask's drawing throws, so that the matching restore has a layer to end.
+        PdfDictionary? mask = null;
+        try
+        {
+            mask = options.Mask is SoftMask soft ? MaskGroup(soft) : null;
+        }
+        finally
+        {
+            BeginForm(options, ClipArea);
+            frames.Peek().Mask = mask;
+        }
 
         // Warned once the layer is begun, so that in strict mode the throw leaves a layer for the matching restore to end.
         if (options.Backdrop is not null)
@@ -165,6 +196,15 @@ public sealed partial class PdfCanvas
             recorder = null;
             LayerOptions layer = recordedLayer!;
             Matrix3x2 start = recordedMatrix;
+
+            // What was tagged inside the layer is now one image: it becomes the content of the first element tagged in it.
+            PdfStructureElement? tagged = recordedTag;
+            recordedTag = null;
+            if (tagged is not null)
+            {
+                BeginTag(tagged);
+            }
+
             Fallback(
                 c =>
                 {
@@ -179,6 +219,11 @@ public sealed partial class PdfCanvas
                 },
                 "a layer filter",
                 1);
+            if (tagged is not null)
+            {
+                EndTag();
+            }
+
             foreach (Raster image in recordedImages)
             {
                 image.Dispose();
@@ -191,13 +236,28 @@ public sealed partial class PdfCanvas
         Frame frame = frames.Peek();
         LayerOptions options = frame.Layer!;
         PdfDictionary? mask = frame.Mask;
-        PdfStream form = EndForm(new PdfDictionary
+        PdfDictionary group = new()
         {
             ["S"] = PdfName.Get("Transparency"),
             ["CS"] = PdfName.Get("DeviceRGB"),
             ["I"] = PdfBoolean.Get(options.Isolated),
-        });
-        PdfName name = AddResource("XObject", Page.Document.Objects.Add(form));
+        };
+        if (options.Knockout)
+        {
+            group["K"] = PdfBoolean.True;
+        }
+
+        PdfReference reference = Page.Document.Objects.Add(EndForm(group));
+        if (frame.Tagged is { } tags)
+        {
+            foreach (PdfDictionary marked in tags)
+            {
+                marked["Stm"] = reference;
+            }
+        }
+
+        RestorePdfClip();
+        PdfName name = AddResource("XObject", reference);
         content.Save();
         if (options.Opacity < 1 || options.BlendMode != BlendMode.SourceOver || mask is not null)
         {
@@ -231,15 +291,24 @@ public sealed partial class PdfCanvas
     /// </summary>
     private PdfDictionary MaskGroup(SoftMask mask)
     {
-        BeginForm(null, DeviceClipBounds);
-        int count = Save();
+        int depth = frames.Count;
+        BeginForm(null, ClipArea);
         try
         {
-            mask.Draw(this);
+            int count = Save();
+            try
+            {
+                mask.Draw(this);
+            }
+            finally
+            {
+                RestoreToCount(count);
+            }
         }
-        finally
+        catch
         {
-            RestoreToCount(count);
+            DiscardForms(depth);
+            throw;
         }
 
         bool luminosity = mask.Kind == SoftMaskKind.Luminosity;
@@ -497,7 +566,7 @@ public sealed partial class PdfCanvas
         content.Save();
         if (alpha)
         {
-            RectF local = Map(DeviceClipBounds, Matrix3x2.Invert(Matrix, out Matrix3x2 inverse) ? inverse : Matrix3x2.Identity);
+            RectF local = Map(ClipArea, Matrix3x2.Invert(Matrix, out Matrix3x2 inverse) ? inverse : Matrix3x2.Identity);
             PdfStream mask = new(new PdfDictionary
             {
                 ["Type"] = PdfName.Get("XObject"),
@@ -678,8 +747,14 @@ public sealed partial class PdfCanvas
     }
 
     /// <summary>What was being written when a form began: its writer and resources, and the layer, bounds and mask of the form.</summary>
-    private sealed class Frame(PdfContentWriter content, Dictionary<string, PdfDictionary>? resources, LayerOptions? layer, RectF bounds)
+    private sealed class Frame(PdfContentWriter content, Dictionary<string, PdfDictionary>? resources, LayerOptions? layer, RectF bounds, int markedContent)
     {
+        /// <summary>How deep in marked content the writer was when the form began.</summary>
+        public int MarkedContent { get; } = markedContent;
+
+        /// <summary>The marked-content references to this form's content, which name the form once it is written.</summary>
+        public List<PdfDictionary>? Tagged { get; set; }
+
         public PdfContentWriter Content { get; } = content;
 
         public Dictionary<string, PdfDictionary>? Resources { get; } = resources;

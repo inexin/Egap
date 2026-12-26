@@ -128,7 +128,7 @@ public sealed partial class PdfCanvas
             // Other paints: the glyphs become the clip (render mode 7) and the paint fills it, as Skia's PDF backend does.
             restoreAfterDraw = false;
             content.Restore();
-            if (!BeginShaded(paint, null))
+            if (!BeginShaded(paint, null, outline: bold))
             {
                 UnsupportedGlyphs(run, origin, paint);
                 return;

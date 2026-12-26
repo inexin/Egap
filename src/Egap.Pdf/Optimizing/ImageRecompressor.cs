@@ -95,6 +95,13 @@ internal static class ImageRecompressor
         PdfStream stream = image.Stream!;
         bool resample = width < image.Width || height < image.Height;
         int quality = settings.JpegQuality;
+
+        // A JPEG 2000 image that carries its own transparency is left as it is: new samples would not have it.
+        if (image.ImageCodec?.Value == "JPXDecode" && (stream.Dictionary.GetInt("SMaskInData") ?? 0) != 0)
+        {
+            return null;
+        }
+
         try
         {
             if (image.ImageCodec?.Value == "DCTDecode" && JpegOptimizer.Quality(image.DecodeFilters().Data) is int had)

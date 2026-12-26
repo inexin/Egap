@@ -99,8 +99,8 @@ public sealed class SlideSectionCollection : IReadOnlyList<SlideSection>
         else
         {
             current.AddAfterSelf(section);
-            XElement ids = section.Element(PptxNames.P14 + "sldIdLst")!;
-            List<XElement> moved = [.. current.Element(PptxNames.P14 + "sldIdLst")!.Elements(PptxNames.P14 + "sldId")
+            XElement ids = IdList(section);
+            List<XElement> moved = [.. IdList(current).Elements(PptxNames.P14 + "sldId")
                 .SkipWhile(e => PptxNames.UInt(e, "id") != firstSlide.SlideId)];
             moved.ForEach(e => e.Remove());
             ids.Add(moved);
@@ -131,11 +131,11 @@ public sealed class SlideSectionCollection : IReadOnlyList<SlideSection>
         ids.ForEach(e => e.Remove());
         if (neighbour is not null)
         {
-            neighbour.Element(PptxNames.P14 + "sldIdLst")!.Add(ids);
+            IdList(neighbour).Add(ids);
         }
         else if (element.ElementsAfterSelf(PptxNames.P14 + "section").FirstOrDefault() is { } next)
         {
-            next.Element(PptxNames.P14 + "sldIdLst")!.AddFirst(ids);
+            IdList(next).AddFirst(ids);
         }
 
         element.Remove();
@@ -186,7 +186,7 @@ public sealed class SlideSectionCollection : IReadOnlyList<SlideSection>
         }
 
         presentation.MoveSlide(slide, index);
-        section.Element.Element(PptxNames.P14 + "sldIdLst")!.Add(IdEntry(slide));
+        IdList(section.Element).Add(IdEntry(slide));
         presentation.Main.MarkChanged();
     }
 
@@ -202,8 +202,24 @@ public sealed class SlideSectionCollection : IReadOnlyList<SlideSection>
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    /// <summary>Puts a slide just added at <paramref name="index"/> into the section of the slide before it.</summary>
-    internal void SlideAdded(Slide slide, int index)
+    /// <summary>A section's list of slides, which a file may leave out when it has none; made then.</summary>
+    private static XElement IdList(XElement section)
+    {
+        XElement? list = section.Element(PptxNames.P14 + "sldIdLst");
+        if (list is null)
+        {
+            list = new XElement(PptxNames.P14 + "sldIdLst");
+            section.AddFirst(list);
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Puts a slide just added at <paramref name="index"/> into the section of the slide before it, or into the last section
+    /// when <paramref name="lastSection"/>.
+    /// </summary>
+    internal void SlideAdded(Slide slide, int index, bool lastSection = false)
     {
         if (Elements.FirstOrDefault() is not { } first)
         {
@@ -213,13 +229,17 @@ public sealed class SlideSectionCollection : IReadOnlyList<SlideSection>
         XElement entry = IdEntry(slide);
         Slide? before = index > 0 ? presentation.Slides[index - 1] : null;
         XElement? beforeEntry = before is null ? null : Entries.FirstOrDefault(e => PptxNames.UInt(e, "id") == before.SlideId);
-        if (beforeEntry is not null)
+        if (lastSection)
+        {
+            IdList(Elements.Last()).Add(entry);
+        }
+        else if (beforeEntry is not null)
         {
             beforeEntry.AddAfterSelf(entry);
         }
         else
         {
-            first.Element(PptxNames.P14 + "sldIdLst")!.AddFirst(entry);
+            IdList(first).AddFirst(entry);
         }
 
         presentation.Main.MarkChanged();

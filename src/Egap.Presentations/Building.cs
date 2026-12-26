@@ -12,12 +12,12 @@ public sealed partial class Presentation
     /// <summary>The placeholder types a new slide leaves to its layout and master: they show only when the slide turns them on.</summary>
     private static readonly string[] HeaderFooterTypes = ["dt", "ftr", "sldNum", "hdr"];
 
-    internal Slide InsertSlide(int index, SlideLayout layout)
+    internal Slide InsertSlide(int index, SlideLayout layout, bool lastSection = false)
     {
         string name = Package.UniqueName("/ppt/slides/slide", ".xml");
         Package.AddXmlPart(name, DefaultTemplate.Ct + "slide+xml", DefaultTemplate.Slide());
         Package.AddRelationship(name, PptxNames.SlideLayoutRelationship, layout.PartName);
-        Slide slide = AddSlideEntry(index, name, layout);
+        Slide slide = AddSlideEntry(index, name, layout, lastSection);
         CopyPlaceholders(slide, layout);
         return slide;
     }

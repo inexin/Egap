@@ -29,23 +29,16 @@ internal static class DictionaryWords
         return Rune.TryGetRuneAt(text, at, out Rune rune) && UnicodeData.GetLineBreakClass(rune.Value) == LineBreakClass.ComplexContext;
     }
 
-    /// <summary>Whether a word, as the dictionaries segment <paramref name="text"/>, starts or ends at <paramref name="index"/>.</summary>
-    public static bool IsBoundary(string text, int index)
+    /// <summary>Where the words the dictionaries find in a text start, in order.</summary>
+    private static List<int> Starts(string text)
     {
-        if (index <= 0 || index >= text.Length)
-        {
-            return true;
-        }
-
+        List<int> starts = [];
         foreach (TextSegment segment in TextSegmenter.Words(text, null))
         {
-            if (segment.Start >= index)
-            {
-                return segment.Start == index;
-            }
+            starts.Add(segment.Start);
         }
 
-        return false;
+        return starts;
     }
 
     /// <summary>A whole-word pattern whose dictionary-checked edges <see cref="WholeWords"/> tests after each match.</summary>
@@ -55,9 +48,12 @@ internal static class DictionaryWords
         /// <summary>The matches in <paramref name="text"/> whose checked edges fall on word boundaries.</summary>
         public IEnumerable<Match> WholeWords(string text)
         {
+            // The text is segmented once, when the first edge is checked.
+            List<int>? starts = null;
+            bool IsBoundary(int index) => index <= 0 || index >= text.Length || (starts ??= Starts(text)).BinarySearch(index) >= 0;
             for (Match match = Match(text); match.Success;)
             {
-                if ((!checkStart || IsBoundary(text, match.Index)) && (!checkEnd || IsBoundary(text, match.Index + match.Length)))
+                if ((!checkStart || IsBoundary(match.Index)) && (!checkEnd || IsBoundary(match.Index + match.Length)))
                 {
                     yield return match;
                     match = match.NextMatch();

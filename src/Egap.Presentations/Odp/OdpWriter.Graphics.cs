@@ -102,10 +102,10 @@ internal sealed partial class OdpWriter
             // From a centre: ODF's start colour is at the edge, its end colour at the centre.
             XElement? to = path.Element(A + "fillToRect");
             double side = to is null ? 50 : 0;
-            double l = (DrawingNs.Double((string?)to?.Attribute("l")) / 1000) ?? side;
-            double t = (DrawingNs.Double((string?)to?.Attribute("t")) / 1000) ?? side;
-            double r = (DrawingNs.Double((string?)to?.Attribute("r")) / 1000) ?? side;
-            double b = (DrawingNs.Double((string?)to?.Attribute("b")) / 1000) ?? side;
+            double l = (DrawingNs.Percent((string?)to?.Attribute("l")) / 1000) ?? side;
+            double t = (DrawingNs.Percent((string?)to?.Attribute("t")) / 1000) ?? side;
+            double r = (DrawingNs.Percent((string?)to?.Attribute("r")) / 1000) ?? side;
+            double b = (DrawingNs.Percent((string?)to?.Attribute("b")) / 1000) ?? side;
             double cx = (l + (100 - r)) / 2, cy = (t + (100 - b)) / 2;
             XElement gradient = new(DrawNs + "gradient",
                 new XAttribute(DrawNs + "style", (string?)path.Attribute("path") == "circle" ? "radial" : "rectangular"),
@@ -170,8 +170,8 @@ internal sealed partial class OdpWriter
         if (fill.Element(A + "tile") is { } tile)
         {
             properties.SetAttributeValue(StyleNs + "repeat", "repeat");
-            properties.SetAttributeValue(DrawNs + "fill-image-width", Number((DrawingNs.Double((string?)tile.Attribute("sx")) ?? 100000) / 1000, 2) + "%");
-            properties.SetAttributeValue(DrawNs + "fill-image-height", Number((DrawingNs.Double((string?)tile.Attribute("sy")) ?? 100000) / 1000, 2) + "%");
+            properties.SetAttributeValue(DrawNs + "fill-image-width", Number((DrawingNs.Percent((string?)tile.Attribute("sx")) ?? 100000) / 1000, 2) + "%");
+            properties.SetAttributeValue(DrawNs + "fill-image-height", Number((DrawingNs.Percent((string?)tile.Attribute("sy")) ?? 100000) / 1000, 2) + "%");
             properties.SetAttributeValue(DrawNs + "fill-image-ref-point", (string?)tile.Attribute("algn") switch
             {
                 "t" => "top",
@@ -190,7 +190,7 @@ internal sealed partial class OdpWriter
             properties.SetAttributeValue(StyleNs + "repeat", "stretch");
         }
 
-        if (blip!.Element(A + "alphaModFix") is { } alpha && DrawingNs.Double((string?)alpha.Attribute("amt")) is double amount && amount < 100000)
+        if (blip!.Element(A + "alphaModFix") is { } alpha && DrawingNs.Percent((string?)alpha.Attribute("amt")) is double amount && amount < 100000)
         {
             properties.SetAttributeValue(DrawNs + "opacity", Percent(amount / 100000));
         }
@@ -282,7 +282,7 @@ internal sealed partial class OdpWriter
         double[]? pattern = null;
         if (line.Element(A + "custDash") is { } custom)
         {
-            pattern = [.. custom.Elements(A + "ds").SelectMany(ds => new[] { (DrawingNs.Double((string?)ds.Attribute("d")) ?? 100000) / 100000, (DrawingNs.Double((string?)ds.Attribute("sp")) ?? 100000) / 100000 })];
+            pattern = [.. custom.Elements(A + "ds").SelectMany(ds => new[] { (DrawingNs.Percent((string?)ds.Attribute("d")) ?? 100000) / 100000, (DrawingNs.Percent((string?)ds.Attribute("sp")) ?? 100000) / 100000 })];
         }
         else if ((string?)line.Element(A + "prstDash")?.Attribute("val") is { } preset)
         {
