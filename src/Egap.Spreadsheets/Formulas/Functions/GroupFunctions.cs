@@ -122,12 +122,15 @@ internal static partial class FormulaFunctions
         return descending ? -order : order;
     }
 
-    /// <summary>A group: the records whose first <see cref="Level"/> keys are <see cref="Keys"/>; level 0 is all of them.</summary>
-    private sealed class GroupNode(int level, EvalValue[] keys, GroupNode? parent)
+    /// <summary>
+    /// A group: the records whose first <see cref="Level"/> keys are those of its ancestors and itself; level 0 is all of
+    /// them. Each holds its own key only: there are as many levels as fields, and fields can be thousands.
+    /// </summary>
+    private sealed class GroupNode(int level, EvalValue key, GroupNode? parent)
     {
         public int Level { get; } = level;
 
-        public EvalValue[] Keys { get; } = keys;
+        public EvalValue Key { get; } = key;
 
         public GroupNode Parent { get; } = parent ?? null!;
 
@@ -217,8 +220,8 @@ internal static partial class FormulaFunctions
                 return false;
             }
 
-            rowRoot = new GroupNode(0, [], null);
-            columnRoot = new GroupNode(0, [], null);
+            rowRoot = new GroupNode(0, EvalValue.Blank, null);
+            columnRoot = new GroupNode(0, EvalValue.Blank, null);
             for (int record = first; record < count; record++)
             {
                 if (keep is null || keep[record])
@@ -254,7 +257,7 @@ internal static partial class FormulaFunctions
                 string name = UniqueKey(key, context.Culture);
                 if (!node.ByKey.TryGetValue(name, out GroupNode? child))
                 {
-                    child = new GroupNode(field + 1, [.. node.Keys, key], node);
+                    child = new GroupNode(field + 1, key, node);
                     node.ByKey.Add(name, child);
                     node.Children.Add(child);
                 }
@@ -480,7 +483,9 @@ internal static partial class FormulaFunctions
             {
                 List<GroupNode> leaves = [];
                 Leaves(rowRoot, leaves);
-                Comparison<GroupNode> flat = (a, b) => CompareFlat(a, b, rowSort, fields);
+                SortValues(leaves, fields, rowSort, rows: true);
+                Dictionary<GroupNode, EvalValue[]> keys = leaves.ToDictionary(leaf => leaf, Keys);
+                Comparison<GroupNode> flat = (a, b) => CompareFlat(a, b, keys[a], keys[b], rowSort, fields);
                 leaves = [.. leaves.Order(Comparer<GroupNode>.Create(flat))];
                 if (rowDepth < 0)
                 {
@@ -543,14 +548,26 @@ internal static partial class FormulaFunctions
                         items[(row * width) + f] = RowHeader(f);
                     }
                 }
+            }
 
-                for (int c = 0; c < columnOrder.Count; c++)
+            // Each column group's keys, up the levels once from the group itself; the grand total is named on the first row.
+            int keyRow = row - columnFields;
+            for (int c = 0; c < columnOrder.Count; c++)
+            {
+                GroupNode node = columnOrder[c];
+                if (node.IsRoot && columnFields > 0)
                 {
-                    GroupNode node = columnOrder[c];
-                    EvalValue key = node.IsRoot ? (level == 0 ? EvalValue.FromText(columnTotal) : empty) : level < node.Level ? node.Keys[level] : empty;
                     for (int s = 0; s < block; s++)
                     {
-                        items[(row * width) + left + (c * block) + s] = key;
+                        items[(keyRow * width) + left + (c * block) + s] = EvalValue.FromText(columnTotal);
+                    }
+                }
+
+                for (; !node.IsRoot; node = node.Parent)
+                {
+                    for (int s = 0; s < block; s++)
+                    {
+                        items[((keyRow + node.Level - 1) * width) + left + (c * block) + s] = node.Key;
                     }
                 }
             }
@@ -593,9 +610,14 @@ internal static partial class FormulaFunctions
                 for (int sub = 0; sub < perGroup; sub++, row++)
                 {
                     int at = row * width;
-                    for (int f = 0; f < fields; f++)
+                    if (node.IsRoot && fields > 0)
                     {
-                        items[at + f] = node.IsRoot ? (f == 0 ? EvalValue.FromText(rowTotal) : empty) : f < node.Level ? node.Keys[f] : empty;
+                        items[at] = EvalValue.FromText(rowTotal);
+                    }
+
+                    for (GroupNode group = node; !group.IsRoot; group = group.Parent)
+                    {
+                        items[at + group.Level - 1] = group.Key;
                     }
 
                     if (Vertical)
@@ -622,17 +644,22 @@ internal static partial class FormulaFunctions
             return Result(height, width, items);
         }
 
-        private static void Leaves(GroupNode node, List<GroupNode> leaves)
+        // The groups are walked with a stack of their own: they are as deep as there are fields.
+        private static void Leaves(GroupNode root, List<GroupNode> leaves)
         {
-            if (node.Children.Count == 0)
+            Stack<GroupNode> open = new([root]);
+            while (open.TryPop(out GroupNode? node))
             {
-                leaves.Add(node);
-                return;
-            }
+                if (node.Children.Count == 0)
+                {
+                    leaves.Add(node);
+                    continue;
+                }
 
-            foreach (GroupNode child in node.Children)
-            {
-                Leaves(child, leaves);
+                for (int i = node.Children.Count - 1; i >= 0; i--)
+                {
+                    open.Push(node.Children[i]);
+                }
             }
         }
 
@@ -648,38 +675,80 @@ internal static partial class FormulaFunctions
                 order.Add(root);
             }
 
-            Visit(root);
+            // The groups are walked with a stack of their own: they are as deep as there are fields.
+            Stack<(GroupNode Node, int Next)> open = new();
+            Sort(root);
+            open.Push((root, 0));
+            while (open.TryPop(out (GroupNode Node, int Next) at))
+            {
+                if (at.Next == at.Node.Children.Count)
+                {
+                    // A group's subtotal goes after its groups.
+                    if (at.Node != root && depth > 0 && Subtotal(at.Node))
+                    {
+                        order.Add(at.Node);
+                    }
+
+                    continue;
+                }
+
+                open.Push((at.Node, at.Next + 1));
+                GroupNode child = at.Node.Children[at.Next];
+                if (child.Level < fields)
+                {
+                    if (depth < 0 && Subtotal(child))
+                    {
+                        order.Add(child);
+                    }
+
+                    Sort(child);
+                    open.Push((child, 0));
+                }
+                else
+                {
+                    order.Add(child);
+                }
+            }
+
             if (depth > 0)
             {
                 order.Add(root);
             }
 
-            void Visit(GroupNode node)
+            bool Subtotal(GroupNode node) => node.Level < fields && shown >= node.Level + 1;
+
+            void Sort(GroupNode node)
             {
                 int level = node.Level + 1;
                 bool byValue = rows || level == fields || shown >= level + 1;
+                if (byValue)
+                {
+                    SortValues(node.Children, fields, sort, rows);
+                }
+
                 Comparison<GroupNode> compare = (a, b) => CompareSiblings(a, b, level, fields, sort, rows, byValue);
                 node.Children = [.. node.Children.Order(Comparer<GroupNode>.Create(compare))];
-                foreach (GroupNode child in node.Children)
+            }
+        }
+
+        /// <summary>
+        /// Works out the values a sort goes by before it starts. A LAMBDA that runs out of stack inside a comparison would
+        /// come out of the sort as another exception, and the calculation would not start it again on a larger stack.
+        /// </summary>
+        private void SortValues(List<GroupNode> groups, int fields, (int Column, bool Descending)[] sort, bool rows)
+        {
+            if (groups.Count < 2)
+            {
+                return;
+            }
+
+            foreach ((int column, _) in sort)
+            {
+                if (column > fields)
                 {
-                    bool subtotal = child.Level < fields && shown >= child.Level + 1;
-                    if (subtotal && depth < 0)
+                    foreach (GroupNode group in groups)
                     {
-                        order.Add(child);
-                    }
-
-                    if (child.Level < fields)
-                    {
-                        Visit(child);
-                    }
-                    else
-                    {
-                        order.Add(child);
-                    }
-
-                    if (subtotal && depth > 0)
-                    {
-                        order.Add(child);
+                        SortValue(group, rows, Vertical ? 0 : column - fields - 1);
                     }
                 }
             }
@@ -697,7 +766,7 @@ internal static partial class FormulaFunctions
                         continue;
                     }
 
-                    order = GroupKeyCompare(a.Keys[level - 1], b.Keys[level - 1], descending, context.Culture);
+                    order = GroupKeyCompare(a.Key, b.Key, descending, context.Culture);
                 }
                 else
                 {
@@ -716,15 +785,27 @@ internal static partial class FormulaFunctions
                 }
             }
 
-            return GroupKeyCompare(a.Keys[level - 1], b.Keys[level - 1], false, context.Culture);
+            return GroupKeyCompare(a.Key, b.Key, false, context.Culture);
         }
 
-        private int CompareFlat(GroupNode a, GroupNode b, (int Column, bool Descending)[] sort, int fields)
+        /// <summary>A leaf group's key in every field.</summary>
+        private static EvalValue[] Keys(GroupNode leaf)
+        {
+            EvalValue[] keys = new EvalValue[leaf.Level];
+            for (GroupNode group = leaf; !group.IsRoot; group = group.Parent)
+            {
+                keys[group.Level - 1] = group.Key;
+            }
+
+            return keys;
+        }
+
+        private int CompareFlat(GroupNode a, GroupNode b, EvalValue[] keysA, EvalValue[] keysB, (int Column, bool Descending)[] sort, int fields)
         {
             foreach ((int column, bool descending) in sort)
             {
                 int order = column <= fields
-                    ? GroupKeyCompare(a.Keys[column - 1], b.Keys[column - 1], descending, context.Culture)
+                    ? GroupKeyCompare(keysA[column - 1], keysB[column - 1], descending, context.Culture)
                     : GroupKeyCompare(SortValue(a, true, Vertical ? 0 : column - fields - 1), SortValue(b, true, Vertical ? 0 : column - fields - 1), descending, context.Culture);
                 if (order != 0)
                 {
@@ -736,7 +817,7 @@ internal static partial class FormulaFunctions
             for (int i = 0; i < fields; i++)
             {
                 int f = sort.Length > 0 ? fields - 1 - i : i;
-                int order = GroupKeyCompare(a.Keys[f], b.Keys[f], false, context.Culture);
+                int order = GroupKeyCompare(keysA[f], keysB[f], false, context.Culture);
                 if (order != 0)
                 {
                     return order;

@@ -410,6 +410,12 @@ internal static partial class FormulaFunctions
                 }
 
                 result = result / Gcd(result, n) * n;
+
+                // Past 2^53 the multiple isn't exact, and Excel gives #NUM!.
+                if (result > MaxMultiple)
+                {
+                    return Error(CellError.Number);
+                }
             }
             else
             {
@@ -419,6 +425,8 @@ internal static partial class FormulaFunctions
 
         return Number(result);
     }
+
+    private const double MaxMultiple = 1L << 53;
 
     private static double Gcd(double a, double b)
     {
@@ -564,10 +572,14 @@ internal static partial class FormulaFunctions
 
             foreach (SheetArea area in arguments[i].Areas)
             {
+                // Codes above 100 leave out every hidden row, the others only rows a filter hides: all of them when the
+                // sheet is filtered, those within a filtered table otherwise.
+                bool everyHidden = skipHidden || area.Sheet.HasFilterCriteria;
+                List<RangeAddress>? filtered = everyHidden ? null : FilteredTables(area.Sheet);
                 foreach ((int row, int column) in area.Sheet.Store.Occupied(area.Range))
                 {
-                    // Codes above 100 leave out every hidden row, the others only rows a filter hides.
-                    if ((skipHidden || area.Sheet.HasFilterCriteria) && area.Sheet.Rows[row].Hidden)
+                    if ((everyHidden || filtered is not null) && area.Sheet.Rows[row].Hidden
+                        && (everyHidden || Within(filtered!, row)))
                     {
                         continue;
                     }
@@ -591,5 +603,33 @@ internal static partial class FormulaFunctions
         EvalValue[] items = values.Count == 0 ? [EvalValue.Blank] : [.. values];
         TryGet(name, out FormulaFunction? aggregate);
         return aggregate!.Body([EvalValue.FromArray(new EvalArray(1, items.Length, items))], context);
+    }
+    /// <summary>The ranges of a sheet's tables whose filter has criteria, or null when none has.</summary>
+    private static List<RangeAddress>? FilteredTables(Worksheet sheet)
+    {
+        List<RangeAddress>? ranges = null;
+        foreach (SheetTable table in sheet.Tables)
+        {
+            if (table.AutoFilter is { HasCriteria: true } filter)
+            {
+                (ranges ??= []).Add(filter.Range);
+            }
+        }
+
+        return ranges;
+    }
+
+    /// <summary>Whether a row is one of a range's below its header. No lambda: one would allocate for every cell.</summary>
+    private static bool Within(List<RangeAddress> ranges, int row)
+    {
+        foreach (RangeAddress range in ranges)
+        {
+            if (row > range.First.Row && row <= range.Last.Row)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

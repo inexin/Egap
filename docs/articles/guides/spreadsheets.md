@@ -753,6 +753,14 @@ checked against what Excel calculates: `tools/excel-function-oracle.ps1` runs th
 with `CalculateFull` and compare cell by cell. Text that depends on the culture, such as FIXED, DOLLAR, dates read from
 text and numbers joined into text, follows `book.Culture`.
 
+Some calls give `#VALUE!` instead of running on:
+
+- SEARCH takes at most 255 characters to find, as in Excel. FIND takes any number.
+- TEXTSPLIT, CHOOSEROWS and CHOOSECOLS make arrays of at most 4,194,304 cells, and XNPV and XIRR read ranges of at most
+  as many.
+- A FILTERXML expression may take 50,000,000 steps through its document, which only predicates nested over thousands of
+  elements come near.
+
 #### Regular expressions
 
 REGEXTEST, REGEXEXTRACT, REGEXREPLACE and the regular expression match mode of XLOOKUP and XMATCH take Excel's patterns,
@@ -773,6 +781,9 @@ expression and runs it without backtracking where it can. Where it differs from 
   not depend on the machine: that one is `FALSE`. A pattern that needs backtracking (lookarounds, back references,
   atomic groups, or a `$` on text with a CR) runs with a two-second limit per match and gives `#VALUE!` when it hits it,
   as Excel does at its limit.
+- Classes nest 15 deep and `${n:-...}` and `${n:+...}` in a replacement 10 deep, as in Excel. A class also takes at most
+  1,024 `~~`, and a pattern whose .NET form is longer than about 2,000,000 characters gives `#VALUE!`; Excel has no such
+  limit on `~~`.
 - A global replace with a pattern that matches empty text skips the place after a CRLF in Excel, not in Egap.
 
 #### Grouping, pivots and the workbook
