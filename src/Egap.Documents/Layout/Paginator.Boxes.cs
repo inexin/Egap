@@ -438,69 +438,107 @@ internal sealed partial class Paginator
         {
             // At the top of a column every item places something; elsewhere an item may wait for the next part.
             bool atTop = NothingBetter && placed().Count == 0;
-            // Footnotes of what the items have left take room at the column's foot.
-            double reserved = hasFootnotes ? NotesRoomOf(items.Where(i => !i.Done).SelectMany(i => i.Item.Blocks)) : 0;
-            double foot0 = Math.Max(Math.Min(at + MinSplitRoom, ColumnBottom), ColumnBottom - reserved);
-            double room = foot0 - at;
-            NoteMark notes = MarkNotes();
-            List<(SplitItem Item, List<LayoutBox> Blocks, double Top, double Height)> parts = [];
-
-            // The highest last row of the items not done, which rows below wait for; and the items done in this part, taken
-            // as rows below them start, with how far down they reach.
-            int waitingFor = int.MaxValue;
-            PriorityQueue<double, int>? ended = null;
-            double above = double.NegativeInfinity;
             while (firstOpen < items.Count && items[firstOpen].Done)
             {
                 firstOpen++;
             }
 
-            for (int i = firstOpen; i < items.Count; i++)
+            // The footnotes of the lines a part takes are put at the column's foot as they are laid. A part that reaches
+            // into them is laid again in less, halving towards the most room whose lines and notes both fit.
+            double bottomBefore = ColumnBottom;
+            NoteMark notes = MarkNotes();
+            (Cursor Cursor, bool Done)[]? before = hasFootnotes ? [.. items.Skip(firstOpen).Select(i => (i.Cursor, i.Done))] : null;
+            double room = bottomBefore - at, fitting = Math.Min(MinSplitRoom, room), overflowing = room;
+            bool settled = false;
+            List<(SplitItem Item, List<LayoutBox> Blocks, double Top, double Height)> parts;
+            for (bool first = true; ; first = false)
             {
-                SplitItem split = items[i];
-                if (split.FirstRow > waitingFor)
+                double foot0 = at + room;
+                parts = [];
+
+                // The highest last row of the items not done, which rows below wait for; and the items done in this part, taken
+                // as rows below them start, with how far down they reach.
+                int waitingFor = int.MaxValue;
+                PriorityQueue<double, int>? ended = null;
+                double above = double.NegativeInfinity;
+                for (int i = firstOpen; i < items.Count; i++)
+                {
+                    SplitItem split = items[i];
+                    if (split.FirstRow > waitingFor)
+                    {
+                        break;
+                    }
+
+                    if (split.Done)
+                    {
+                        continue;
+                    }
+
+                    while (ended is not null && ended.TryPeek(out double bottom, out int row) && row < split.FirstRow)
+                    {
+                        above = Math.Max(above, bottom);
+                        ended.Dequeue();
+                    }
+
+                    double itemTop = double.IsNegativeInfinity(above) ? at : above + rowGap;
+                    bool below = itemTop > at + 0.01;
+                    BoxStyle? box = split.Box;
+                    double insetTop = split.Started ? 0 : box?.InsetTop ?? 0;
+                    double inner = Math.Max(1, split.Width - (box?.Horizontal ?? 0));
+                    (List<LayoutBox> blocks, double used, Cursor? stop) = below && foot0 - itemTop <= 0.01
+                        ? ([], 0, split.Cursor)
+                        : LayBlocksFrom(split.Item.Blocks, split.X + (box?.InsetLeft ?? 0), itemTop + insetTop, inner,
+                            Math.Max(1, foot0 - itemTop - insetTop - (box?.InsetBottom ?? 0)), split.Cursor, mayPlaceNothing: !atTop || below, splitTables: true);
+                    if (below && blocks.Count == 0 && stop is not null)
+                    {
+                        // No room for any of it under the rows above: it starts in the next part.
+                        waitingFor = Math.Min(waitingFor, split.LastRow);
+                        continue;
+                    }
+
+                    double height = insetTop + used + (stop is null ? box?.InsetBottom ?? 0 : 0);
+                    parts.Add((split, blocks, itemTop, height));
+                    split.Cursor = stop ?? default;
+                    split.Done = stop is null;
+                    if (!split.Done)
+                    {
+                        waitingFor = Math.Min(waitingFor, split.LastRow);
+                    }
+                    else if (split.LastRow < lastStart)
+                    {
+                        (ended ??= new()).Enqueue(itemTop + height, split.LastRow);
+                    }
+                }
+
+                if (before is null || settled)
                 {
                     break;
                 }
 
-                if (split.Done)
+                bool fits = ColumnBottom >= bottomBefore - 0.01 || parts.All(p => p.Top + p.Height <= ColumnBottom + 0.01);
+                if (fits && first)
                 {
-                    continue;
+                    break;
                 }
 
-                while (ended is not null && ended.TryPeek(out double bottom, out int row) && row < split.FirstRow)
+                (fitting, overflowing) = fits ? (room, overflowing) : (fitting, room);
+                if (overflowing - fitting > MinSplitRoom / 3)
                 {
-                    above = Math.Max(above, bottom);
-                    ended.Dequeue();
+                    room = (fitting + overflowing) / 2;
+                }
+                else if (fits)
+                {
+                    break;
+                }
+                else
+                {
+                    (room, settled) = (fitting, true);
                 }
 
-                double itemTop = double.IsNegativeInfinity(above) ? at : above + rowGap;
-                bool below = itemTop > at + 0.01;
-                BoxStyle? box = split.Box;
-                double insetTop = split.Started ? 0 : box?.InsetTop ?? 0;
-                double inner = Math.Max(1, split.Width - (box?.Horizontal ?? 0));
-                (List<LayoutBox> blocks, double used, Cursor? stop) = below && foot0 - itemTop <= 0.01
-                    ? ([], 0, split.Cursor)
-                    : LayBlocksFrom(split.Item.Blocks, split.X + (box?.InsetLeft ?? 0), itemTop + insetTop, inner,
-                        Math.Max(1, foot0 - itemTop - insetTop - (box?.InsetBottom ?? 0)), split.Cursor, mayPlaceNothing: !atTop || below, splitTables: true);
-                if (below && blocks.Count == 0 && stop is not null)
+                RestoreNotes(notes);
+                for (int i = 0; i < before.Length; i++)
                 {
-                    // No room for any of it under the rows above: it starts in the next part.
-                    waitingFor = Math.Min(waitingFor, split.LastRow);
-                    continue;
-                }
-
-                double height = insetTop + used + (stop is null ? box?.InsetBottom ?? 0 : 0);
-                parts.Add((split, blocks, itemTop, height));
-                split.Cursor = stop ?? default;
-                split.Done = stop is null;
-                if (!split.Done)
-                {
-                    waitingFor = Math.Min(waitingFor, split.LastRow);
-                }
-                else if (split.LastRow < lastStart)
-                {
-                    (ended ??= new()).Enqueue(itemTop + height, split.LastRow);
+                    (items[firstOpen + i].Cursor, items[firstOpen + i].Done) = before[i];
                 }
             }
 

@@ -133,6 +133,29 @@ public class NoteLayoutTests
     }
 
     [Fact]
+    public void ALongFlexItemLeavesRoomOnlyForTheNotesOfItsOwnPage()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        FlexItem item = body.Blocks.Add(new FlexContainer(document)).AddItem();
+        for (int i = 0; i < 60; i++)
+        {
+            item.AddParagraph("line " + i).AddFootnote("note " + i);
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.InRange(layout.Pages.Count, 2, 6);
+        foreach (PageLayout page in layout.Pages)
+        {
+            List<LineBox> notes = [.. page.Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Notes).SelectMany(a => a.Descendants().OfType<LineBox>())];
+            double top = notes.Min(n => n.Bounds.Y);
+            Assert.All(page.BodyLines, l => Assert.True(l.Bounds.Bottom <= top + 0.01, $"line at {l.Bounds} under the notes at {top}"));
+            Assert.Equal(page.BodyLines.Count(), notes.Count);
+        }
+    }
+
+    [Fact]
     public void EndnotesFollowTheText()
     {
         Document document = new();
