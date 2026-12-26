@@ -42,6 +42,71 @@ public sealed class FormFieldExportTests
         Assert.Equal("Green", Assert.IsType<PdfComboBoxField>(pdf.Form.GetTerminalFields().Single(f => f.FullName == "colour")).Value);
     }
 
+    [Theory]
+    [InlineData(ContentControlKind.PlainText)]
+    [InlineData(ContentControlKind.RichText)]
+    public void ALineBreakInAControlIsKeptInItsValue(ContentControlKind kind)
+    {
+        Document word = new();
+        Paragraph paragraph = word.AddSection().Body.AddParagraph("Address: ");
+        InlineContentControl control = new(word);
+        control.Properties.Kind = kind;
+        control.AddRun("Street 1");
+        control.Inlines.Add(new Break(word));
+        control.AddRun("Oslo");
+        paragraph.Inlines.Add(control);
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        PdfTextField field = Assert.IsType<PdfTextField>(Assert.Single(pdf.Form.GetTerminalFields()));
+        Assert.Equal("Street 1\nOslo", field.Value);
+        Assert.True((field.Flags & PdfFieldFlags.Multiline) != 0);
+        Assert.DoesNotContain("Oslo", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Contains("Address:", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AControlRunningOntoTheNextPageLeavesNoTextThere()
+    {
+        Document word = new();
+        Section section = word.AddSection();
+        for (int i = 0; i < 40; i++)
+        {
+            section.Body.AddParagraph("filler");
+        }
+
+        ContentControl block = new(word);
+        block.Properties.Kind = ContentControlKind.RichText;
+        for (int i = 0; i < 30; i++)
+        {
+            block.AddParagraph("inside " + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        section.Body.Blocks.Add(block);
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        Assert.True(pdf.Pages.Count > 1);
+        Assert.All(pdf.Pages, p => Assert.DoesNotContain("inside", p.ExtractText(), StringComparison.Ordinal));
+        Assert.Contains("inside 29", Assert.IsType<PdfTextField>(Assert.Single(pdf.Form.GetTerminalFields())).Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADeletedTrackedChangeIsNotPartOfTheValue()
+    {
+        Document word = new();
+        InlineContentControl control = new(word);
+        control.Properties.Kind = ContentControlKind.PlainText;
+        control.AddRun("new");
+        Run old = control.AddRun("old");
+        old.Revision = new Revision(RevisionKind.Deletion, "A");
+        word.AddSection().Body.AddParagraph().Inlines.Add(control);
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        Assert.Equal("new", Assert.IsType<PdfTextField>(Assert.Single(pdf.Form.GetTerminalFields())).Value);
+    }
+
     private static PdfDocument Reopen(PdfDocument pdf)
     {
         using (pdf)

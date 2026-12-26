@@ -73,6 +73,26 @@ public sealed class OcrModelTests
     }
 
     [Fact]
+    public async Task AScanWithAStampMarkedAsAnArtifactIsStillRead()
+    {
+        using PdfDocument stamped = PdfDocument.Open(Scan());
+        PdfReference font = stamped.Objects.Add(RawPdf.Font("Helvetica"));
+        PdfPage page = stamped.Pages[0];
+        page.Resources!["Font"] = new PdfDictionary { ["F9"] = font };
+        PdfContent content = page.GetContent();
+        page.SetContent(new PdfContent([.. content, .. PdfContent.Parse("/Artifact BMC BT /F9 10 Tf 500 20 Td (A-0001) Tj ET EMC"u8.ToArray())]));
+        using MemoryStream saved = new();
+        stamped.Save(saved);
+        List<PdfToDocumentWarning> warnings = [];
+
+        Document model = await Document.LoadPdfAsync(new MemoryStream(saved.ToArray()), new PdfToDocumentOptions { OcrEngine = new FakeEngine(), OnWarning = warnings.Add },
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains("Scanned minutes", model.GetText(), StringComparison.Ordinal);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
     public async Task AFailedEngineKeepsThePictureWithWarnings()
     {
         List<PdfToDocumentWarning> warnings = [];

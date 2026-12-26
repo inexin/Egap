@@ -8,6 +8,99 @@ namespace Egap.Documents.Pdf;
 
 internal sealed partial class ModelBuilder
 {
+    // A page's furniture and its numberings are read once, for the section starts and then for the headers and footers.
+    private readonly Dictionary<(PageDraft, bool), (List<BlockDraft> Blocks, string Key)> bands = [];
+    private readonly Dictionary<PageDraft, HashSet<(int Offset, NumberStyle Style)>> numberings = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The pages that start a section of their own among pages of one size: where page numbering changes its offset or its
+    /// style, or where the header or footer text changes for good, as from one chapter to the next.
+    /// </summary>
+    private HashSet<PageDraft> SectionStarts()
+    {
+        SortedSet<int> changes = [];
+        List<HashSet<(int, NumberStyle)>> numbers = [.. pages.Select(NumbersOf)];
+
+        // Numbering changes where two numbered pages in a row agree on one that the pages before did not have.
+        (int Offset, NumberStyle Style)? current = null;
+        for (int i = 0, next = 0; i < pages.Count; i++)
+        {
+            if (numbers[i].Count == 0 || (current is { } held && numbers[i].Contains(held)))
+            {
+                continue;
+            }
+
+            for (next = Math.Max(next, i + 1); next < pages.Count && numbers[next].Count == 0; next++)
+            {
+            }
+
+            if (next < pages.Count && numbers[i].Where(numbers[next].Contains).Cast<(int, NumberStyle)?>().FirstOrDefault() is { } agreed)
+            {
+                // Pages before the first number that it would count as none or less do not take it.
+                if (current is not null || (i > 0 && pages[0].Content.Index + 1 + agreed.Item1 < 1))
+                {
+                    changes.Add(i);
+                }
+
+                current = agreed;
+            }
+        }
+
+        foreach (bool header in (bool[])[true, false])
+        {
+            List<string> keys = [.. pages.Select(p => Band(p, header).Key)];
+
+            // Odd and even pages apart, as their texts can alternate.
+            foreach (int side in (int[])[0, 1])
+            {
+                Dictionary<string, (int Count, int Last)> all = [];
+                for (int i = side; i < pages.Count; i += 2)
+                {
+                    all[keys[i]] = (all.GetValueOrDefault(keys[i]).Count + 1, i);
+                }
+
+                HashSet<string> seen = [];
+                int latest = -1;
+                bool ran = false;
+                for (int i = side; i < pages.Count; i += 2)
+                {
+                    string key = keys[i];
+                    if (key.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    // Text that ran over pages gives way to new text that stays, and none of the old comes back.
+                    if (ran && !seen.Contains(key) && latest < i && all[key].Count >= 2)
+                    {
+                        changes.Add(i);
+                        seen.Clear();
+                        latest = -1;
+                        ran = false;
+                    }
+
+                    seen.Add(key);
+                    ran |= all[key].Count >= 2;
+                    latest = Math.Max(latest, all[key].Last);
+                }
+            }
+        }
+
+        // A change seen on two pages in a row is one change.
+        HashSet<PageDraft> starts = new(ReferenceEqualityComparer.Instance);
+        int last = -2;
+        foreach (int change in changes)
+        {
+            if (change > last + 1)
+            {
+                starts.Add(pages[change]);
+                last = change;
+            }
+        }
+
+        return starts;
+    }
+
     /// <summary>
     /// Running headers and footers for a run of same-sized pages (design Q4): the text most of its pages repeat (numbers aside)
     /// becomes the primary header or footer, a first page that differs gets its own, and pages that alternate get even and
@@ -27,9 +120,11 @@ internal sealed partial class ModelBuilder
         (int Offset, NumberStyle Style)? numbering = Numbering(run);
         if (numbering is (int offset, NumberStyle style))
         {
-            if (offset != 0)
+            // A section after one whose numbering was set says where its own starts.
+            int start = run[0].Content.Index + 1 + offset;
+            if (start >= 1 && (offset != 0 || document.Sections.Any(s => s != section && s.PageSetup.PageNumberStart is not null)))
             {
-                section.PageSetup.PageNumberStart = run[0].Content.Index + 1 + offset;
+                section.PageSetup.PageNumberStart = start;
             }
 
             if (style != NumberStyle.Decimal)
@@ -41,8 +136,8 @@ internal sealed partial class ModelBuilder
         Frame frame = new(plan.Left, plan.Width - plan.Right);
         foreach (bool header in (bool[])[true, false])
         {
-            List<List<BlockDraft>> furniture = [.. run.Select(p => p.Blocks.Where(b => Furniture(b) && (b.Box.Top < p.Content.Height / 2) == header).OrderBy(b => b.Box.Top).ToList())];
-            List<string> keys = [.. furniture.Select(Key)];
+            List<List<BlockDraft>> furniture = [.. run.Select(p => Band(p, header).Blocks)];
+            List<string> keys = [.. run.Select(p => Band(p, header).Key)];
             ILookup<string, int> alike = Enumerable.Range(0, run.Count).ToLookup(i => keys[i]);
             List<PageWord>?[] words = new List<PageWord>?[run.Count];
             List<PageWord> Words(int i) => words[i] ??= [.. furniture[i].SelectMany(b => b.Lines).SelectMany(l => l.Words)];
@@ -272,10 +367,18 @@ internal sealed partial class ModelBuilder
         return paragraph;
     }
 
-    /// <summary>A page's furniture as text with digits as one sign, to compare across pages.</summary>
-    private static string Key(List<BlockDraft> blocks)
+    /// <summary>
+    /// A page's header or footer blocks from the top, and their text with digits as one sign, to compare across pages.
+    /// </summary>
+    private (List<BlockDraft> Blocks, string Key) Band(PageDraft page, bool header)
     {
-        return string.Join("|", blocks.Select(b => Digits().Replace(b.Text, "#")));
+        if (!bands.TryGetValue((page, header), out (List<BlockDraft> Blocks, string Key) band))
+        {
+            List<BlockDraft> blocks = [.. page.Blocks.Where(b => Furniture(b) && (b.Box.Top < page.Content.Height / 2) == header).OrderBy(b => b.Box.Top)];
+            bands[(page, header)] = band = (blocks, string.Join("|", blocks.Select(b => Digits().Replace(b.Text, "#"))));
+        }
+
+        return band;
     }
 
     private static string? Most(IEnumerable<string> keys)
@@ -287,25 +390,14 @@ internal sealed partial class ModelBuilder
     /// How the pages are numbered: the offset between the number a page shows in its furniture and its place in the run that
     /// most pages agree on, and whether the numbers are arabic or roman. Null when no page shows its number.
     /// </summary>
-    private static (int Offset, NumberStyle Style)? Numbering(List<PageDraft> run)
+    private (int Offset, NumberStyle Style)? Numbering(List<PageDraft> run)
     {
         Dictionary<(int, NumberStyle), int> votes = [];
         foreach (PageDraft page in run)
         {
-            HashSet<(int, NumberStyle)> seen = [];
-            foreach (PageWord word in page.Blocks.Where(Furniture).SelectMany(b => b.Lines).SelectMany(l => l.Words))
+            foreach ((int, NumberStyle) numbered in NumbersOf(page))
             {
-                if (Core(word.Text) is not string core)
-                {
-                    continue;
-                }
-
-                (int Value, NumberStyle Style)? number = core.All(char.IsAsciiDigit) && core.Length <= 5 ? (int.Parse(core, CultureInfo.InvariantCulture), NumberStyle.Decimal)
-                    : ListBuilder.Parse(core, true) is { Style: NumberStyle.LowerRoman or NumberStyle.UpperRoman } roman ? (roman.Value, roman.Style) : null;
-                if (number is (int value, NumberStyle style) && seen.Add((value - page.Content.Index - 1, style)))
-                {
-                    votes[(value - page.Content.Index - 1, style)] = votes.GetValueOrDefault((value - page.Content.Index - 1, style)) + 1;
-                }
+                votes[numbered] = votes.GetValueOrDefault(numbered) + 1;
             }
         }
 
@@ -316,6 +408,38 @@ internal sealed partial class ModelBuilder
 
         KeyValuePair<(int, NumberStyle), int> best = votes.MaxBy(v => v.Value);
         return best.Value >= Math.Min(2, run.Count) ? best.Key : null;
+    }
+
+    private HashSet<(int Offset, NumberStyle Style)> NumbersOf(PageDraft page)
+    {
+        if (!numberings.TryGetValue(page, out HashSet<(int Offset, NumberStyle Style)>? numbers))
+        {
+            numberings[page] = numbers = Numbers(page);
+        }
+
+        return numbers;
+    }
+
+    /// <summary>The numberings a page's furniture could be showing: the offset from its place in the file, and the style.</summary>
+    private static HashSet<(int Offset, NumberStyle Style)> Numbers(PageDraft page)
+    {
+        HashSet<(int, NumberStyle)> seen = [];
+        foreach (PageWord word in page.Blocks.Where(Furniture).SelectMany(b => b.Lines).SelectMany(l => l.Words))
+        {
+            if (Core(word.Text) is not string core)
+            {
+                continue;
+            }
+
+            (int Value, NumberStyle Style)? number = core.All(char.IsAsciiDigit) && core.Length <= 5 ? (int.Parse(core, CultureInfo.InvariantCulture), NumberStyle.Decimal)
+                : ListBuilder.Parse(core, true) is { Style: NumberStyle.LowerRoman or NumberStyle.UpperRoman } roman ? (roman.Value, roman.Style) : null;
+            if (number is (int value, NumberStyle style))
+            {
+                seen.Add((value - page.Content.Index - 1, style));
+            }
+        }
+
+        return seen;
     }
 
     /// <summary>A word's letters and digits without the punctuation around them ("- 3 -" gives "3"); null when that leaves nothing.</summary>

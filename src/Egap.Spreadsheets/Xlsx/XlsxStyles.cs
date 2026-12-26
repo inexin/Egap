@@ -83,8 +83,8 @@ internal static class XlsxStyles
             int fill = Index(xf, "fillId", table.Fills.Count);
             int border = Index(xf, "borderId", table.Borders.Count);
             int numberFormat = XlsxNames.Int((string?)xf.Attribute("numFmtId"), 0);
-            string? code = table.NumberFormats.Code(numberFormat);
-            bool exact = code is not null && xf.Attributes().All(a => a.IsNamespaceDeclaration || (a.Name.Namespace == XNamespace.None && CellFormatAttributes.Contains(a.Name.LocalName)))
+            string? code = table.NumberFormats.Code(numberFormat) ?? NumberFormatTable.Implied(numberFormat);
+            bool exact = code is not null && !table.NumberFormats.IsImplied(numberFormat) && xf.Attributes().All(a => a.IsNamespaceDeclaration || (a.Name.Namespace == XNamespace.None && CellFormatAttributes.Contains(a.Name.LocalName)))
                 && XlsxNames.Int((string?)xf.Attribute("xfId"), 0) == 0;
             (CellAlignment alignment, bool alignmentExact) = ReadAlignment(xf.Element(Ns + "alignment"));
             CellProtection protection = ReadProtection(xf.Element(Ns + "protection"));
@@ -98,7 +98,8 @@ internal static class XlsxStyles
                 Alignment = alignment,
                 Protection = protection,
             };
-            table.AddRead(style, new CellFormatRecord(font, fill, border, numberFormat, alignment, protection), exact);
+            table.AddRead(style, new CellFormatRecord(font, fill, border, numberFormat, alignment, protection,
+                XlsxNames.Int((string?)xf.Attribute("xfId"), 0), XlsxNames.Bool((string?)xf.Attribute("quotePrefix"), false)), exact);
             source.CellFormats.Add(xf);
         }
 
@@ -123,7 +124,12 @@ internal static class XlsxStyles
             numFmts.Remove();
         }
 
-        WriteTable(Container(root, "fonts"), table.Fonts.Count, source?.Fonts, i => WriteFont(table.Fonts[i]));
+        WriteTable(Container(root, "fonts"), table.Fonts.Count, source?.Fonts, i =>
+        {
+            XElement font = WriteFont(table.Fonts[i]);
+            font.Add(table.Effects(i)?.Select(e => new XElement(e)));
+            return font;
+        });
         WriteTable(Container(root, "fills"), table.Fills.Count, source?.Fills, i => WriteFill(table.Fills[i]));
         WriteTable(Container(root, "borders"), table.Borders.Count, source?.Borders, i => WriteBorders(table.Borders[i]));
         if (source is null)
@@ -668,7 +674,12 @@ internal static class XlsxStyles
     private static XElement WriteCellFormat(CellFormatRecord record)
     {
         XElement xf = new(Ns + "xf", Attr("numFmtId", record.NumberFormat), Attr("fontId", record.Font), Attr("fillId", record.Fill),
-            Attr("borderId", record.Border), Attr("xfId", 0));
+            Attr("borderId", record.Border), Attr("xfId", record.NamedStyle));
+        if (record.QuotePrefix)
+        {
+            xf.Add(new XAttribute("quotePrefix", "1"));
+        }
+
         if (record.NumberFormat != 0)
         {
             xf.Add(new XAttribute("applyNumberFormat", "1"));

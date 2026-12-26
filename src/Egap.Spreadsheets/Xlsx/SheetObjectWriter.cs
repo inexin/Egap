@@ -334,10 +334,10 @@ internal static class SheetObjectWriter
             item.SetAttributeValue("showDropDown", rule.ShowDropDown ? null : "1");
             item.SetAttributeValue("showInputMessage", rule.ShowInputMessage ? "1" : null);
             item.SetAttributeValue("showErrorMessage", rule.ShowErrorMessage ? "1" : null);
-            item.SetAttributeValue("errorTitle", rule.ErrorTitle);
-            item.SetAttributeValue("error", rule.Error);
-            item.SetAttributeValue("promptTitle", rule.PromptTitle);
-            item.SetAttributeValue("prompt", rule.Prompt);
+            item.SetAttributeValue("errorTitle", Encoded(rule.ErrorTitle));
+            item.SetAttributeValue("error", Encoded(rule.Error));
+            item.SetAttributeValue("promptTitle", Encoded(rule.PromptTitle));
+            item.SetAttributeValue("prompt", Encoded(rule.Prompt));
             item.SetAttributeValue("sqref", Sqref(rule.Ranges));
             item.Elements(ns + "formula1").Remove();
             item.Elements(ns + "formula2").Remove();
@@ -489,7 +489,7 @@ internal static class SheetObjectWriter
                 TableTotalsFunction.Variance => "var",
                 _ => Operatorish(column.TotalsRowFunction),
             });
-            item.SetAttributeValue("totalsRowLabel", column.TotalsRowLabel);
+            item.SetAttributeValue("totalsRowLabel", Encoded(column.TotalsRowLabel));
             if (column.CalculatedFormula is { Length: > 0 } calculated)
             {
                 item.Add(new XElement(ns + "calculatedColumnFormula", calculated));
@@ -577,8 +577,8 @@ internal static class SheetObjectWriter
             }
         }
 
-        // The VML drawing: the file's other shapes (form controls) stay, its note shapes are written again.
-        XDocument? vml = source?.VmlPart is { } oldVml ? SafeXml.TryLoad(oldVml) : null;
+        // The VML drawing: the file's other shapes (form controls) stay, and so does the shape of each note that had one.
+        XDocument? vml = source?.VmlPart is { } oldVml ? SafeXml.TryLoadVml(oldVml, sheet.Workbook.Source!.Package.Limits) : null;
         vml?.Root?.Elements(V + "shape").Where(IsNote).Remove();
 
         bool otherShapes = vml?.Root?.Elements(V + "shape").Any() == true;
@@ -599,10 +599,24 @@ internal static class SheetObjectWriter
                 new XElement(V + "path", new XAttribute("gradientshapeok", "t"), new XAttribute(O + "connecttype", "rect"))));
         }
 
-        int shapeId = Math.Max(sheetNumber * 1024, vmlRoot.Elements(V + "shape").Select(s => ShapeNumber((string?)s.Attribute("id"))).DefaultIfEmpty(0).Max()) + 1;
+        int shapeId = Math.Max(sheetNumber * 1024, vmlRoot.Elements(V + "shape").Concat(comments.Select(c => c.Shape).OfType<XElement>())
+            .Select(s => ShapeNumber((string?)s.Attribute("id"))).DefaultIfEmpty(0).Max()) + 1;
+        HashSet<string> shapeIds = [.. vmlRoot.Elements(V + "shape").Select(s => (string?)s.Attribute("id") ?? "")];
         foreach (CellComment comment in comments)
         {
-            vmlRoot.Add(NoteShape(comment, shapeId++));
+            if (comment.Shape is null)
+            {
+                vmlRoot.Add(NoteShape(comment, shapeId++));
+                continue;
+            }
+
+            XElement shape = KeptNoteShape(comment.Shape, comment);
+            if (!shapeIds.Add((string?)shape.Attribute("id") ?? ""))
+            {
+                shape.SetAttributeValue("id", "_x0000_s" + Attr(shapeId++));
+            }
+
+            vmlRoot.Add(shape);
         }
 
         OpcRelationship? vmlRel = source?.LegacyDrawing is { } legacy && (string?)legacy.Attribute(XlsxNames.R + "id") is { } legacyId ? relationships.Find(r => r.Id == legacyId) : null;
@@ -641,6 +655,45 @@ internal static class SheetObjectWriter
         }
 
         return t;
+    }
+
+    /// <summary>A note's shape as the file had it, moved and shown or hidden as the note now is.</summary>
+    private static XElement KeptNoteShape(XElement kept, CellComment comment)
+    {
+        XElement shape = new(kept);
+        XElement data = shape.Element(X + "ClientData")!;
+        int rows = comment.Cell.Row - XlsxNames.Int(data.Element(X + "Row")?.Value.Trim(), 0);
+        int columns = comment.Cell.Column - XlsxNames.Int(data.Element(X + "Column")?.Value.Trim(), 0);
+        if (rows != 0 || columns != 0)
+        {
+            data.Element(X + "Row")!.Value = Attr(comment.Cell.Row);
+            data.Element(X + "Column")!.Value = Attr(comment.Cell.Column);
+
+            // The anchor is the left column, offset, top row, offset, right column, offset, bottom row and offset.
+            if (data.Element(X + "Anchor") is { } anchor && anchor.Value.Split(',') is { Length: 8 } places)
+            {
+                anchor.Value = string.Join(", ", places.Select((place, i) =>
+                    i % 2 == 0 ? Attr(Math.Max(0, XlsxNames.Int(place.Trim(), 0) + (i % 4 == 0 ? columns : rows))) : place.Trim()));
+            }
+        }
+
+        if (comment.Visible != SheetObjectReader.IsShown(shape))
+        {
+            if (comment.Visible)
+            {
+                data.Add(new XElement(X + "Visible"));
+            }
+            else
+            {
+                data.Elements(X + "Visible").Remove();
+            }
+
+            string style = string.Join(';', ((string?)shape.Attribute("style") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+                .Where(part => !part.TrimStart().StartsWith("visibility:", StringComparison.OrdinalIgnoreCase)));
+            shape.SetAttributeValue("style", style + (style.Length == 0 ? "" : ";") + "visibility:" + (comment.Visible ? "visible" : "hidden"));
+        }
+
+        return shape;
     }
 
     private static XElement NoteShape(CellComment comment, int id)
@@ -687,7 +740,8 @@ internal static class SheetObjectWriter
         }
 
         OpcRelationship? drawingRel = source?.Drawing is { } read && (string?)read.Element.Attribute(XlsxNames.R + "id") is { } readId ? relationships.Find(r => r.Id == readId) : null;
-        if (drawings.Count == 0)
+        XElement? oldRoot = source?.Drawing?.Part.LoadXml().Root;
+        if (drawings.Count == 0 && oldRoot?.Elements().Any(e => !IsAnchor(e)) != true)
         {
             if (drawingRel is not null)
             {
@@ -697,7 +751,6 @@ internal static class SheetObjectWriter
             return null;
         }
 
-        XElement? oldRoot = source?.Drawing?.Part.LoadXml().Root;
         List<OpcRelationship> drawingRels = source?.Drawing is { } part ? [.. part.Part.Relationships] : [];
         HashSet<string> ids = [.. drawingRels.Select(r => r.Id)];
         int nextImage = 1;
@@ -715,6 +768,48 @@ internal static class SheetObjectWriter
         }
 
         string drawingName = drawingRel?.TargetName ?? parts.FreeName("/xl/drawings/drawing", "xml");
+
+        string AddImage(byte[] image, string? contentType)
+        {
+            string extension = contentType switch
+            {
+                "image/png" => "png",
+                "image/jpeg" => "jpeg",
+                "image/gif" => "gif",
+                "image/bmp" => "bmp",
+                "image/tiff" => "tiff",
+                "image/x-emf" => "emf",
+                _ => "wmf",
+            };
+            string media = parts.FreeName("/xl/media/image", extension);
+            parts.Add(media, contentType!, image, []);
+            string id = NextImageId();
+            drawingRels.Add(new OpcRelationship(id, SheetObjectReader.ImageRelationship, Relative(drawingName, media), false, media));
+            return id;
+        }
+
+        string AddChart(Chart madeChart)
+        {
+            ChartCells.Fill(madeChart, sheet.Workbook);
+            string chartName = madeChart.IsExtended ? parts.FreeName("/xl/charts/chartEx", "xml") : parts.FreeName("/xl/charts/chart", "xml");
+            List<OpcRelationship> chartRels = [];
+            if (madeChart.IsExtended)
+            {
+                // Excel opens no workbook with a cx: chart that lacks these.
+                string styleName = parts.FreeName("/xl/charts/style", "xml");
+                parts.Add(styleName, Chart.StyleContentType, Chart.ExtendedStylePart(), []);
+                string colorsName = parts.FreeName("/xl/charts/colors", "xml");
+                parts.Add(colorsName, Chart.ColorsContentType, Chart.ExtendedColorsPart(), []);
+                chartRels.Add(new OpcRelationship("rId1", Chart.StyleRelationship, Relative(chartName, styleName), false, styleName));
+                chartRels.Add(new OpcRelationship("rId2", Chart.ColorsRelationship, Relative(chartName, colorsName), false, colorsName));
+            }
+
+            parts.Add(chartName, madeChart.IsExtended ? Chart.ExtendedContentType : Chart.ContentType, madeChart.ToBytes(), chartRels);
+            string id = NextImageId();
+            drawingRels.Add(new OpcRelationship(id, madeChart.IsExtended ? Chart.ExtendedRelationship : Chart.Relationship, Relative(drawingName, chartName), false, chartName));
+            return id;
+        }
+
         XElement root = oldRoot is null ? new XElement(Xdr + "wsDr", new XAttribute(XNamespace.Xmlns + "xdr", Xdr.NamespaceName), new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName))
             : new XElement(oldRoot.Name, oldRoot.Attributes());
         int shapeId = 1 + (oldRoot?.Descendants(Xdr + "cNvPr").Select(p => XlsxNames.Int((string?)p.Attribute("id"), 0)).DefaultIfEmpty(1).Max() ?? 1);
@@ -723,48 +818,46 @@ internal static class SheetObjectWriter
             string? imageId = drawing.ImageRelationshipId;
             if (drawing.Kind is SheetDrawingKind.Picture or SheetDrawingKind.Group && (drawing.ImageChanged || imageId is null) && drawing.ImageData is { } image)
             {
-                string extension = drawing.ImageContentType switch
-                {
-                    "image/png" => "png",
-                    "image/jpeg" => "jpeg",
-                    "image/gif" => "gif",
-                    "image/bmp" => "bmp",
-                    "image/tiff" => "tiff",
-                    "image/x-emf" => "emf",
-                    _ => "wmf",
-                };
-                string media = parts.FreeName("/xl/media/image", extension);
-                parts.Add(media, drawing.ImageContentType!, image, []);
-                imageId = NextImageId();
-                drawingRels.Add(new OpcRelationship(imageId, SheetObjectReader.ImageRelationship, Relative(drawingName, media), false, media));
+                imageId = AddImage(image, drawing.ImageContentType);
             }
 
             if (drawing.Kind == SheetDrawingKind.Chart && drawing.Source is null && drawing.Chart is { } madeChart)
             {
-                ChartCells.Fill(madeChart, sheet.Workbook);
-                string chartName = madeChart.IsExtended ? parts.FreeName("/xl/charts/chartEx", "xml") : parts.FreeName("/xl/charts/chart", "xml");
-                List<OpcRelationship> chartRels = [];
-                if (madeChart.IsExtended)
-                {
-                    // Excel opens no workbook with a cx: chart that lacks these.
-                    string styleName = parts.FreeName("/xl/charts/style", "xml");
-                    parts.Add(styleName, Chart.StyleContentType, Chart.ExtendedStylePart(), []);
-                    string colorsName = parts.FreeName("/xl/charts/colors", "xml");
-                    parts.Add(colorsName, Chart.ColorsContentType, Chart.ExtendedColorsPart(), []);
-                    chartRels.Add(new OpcRelationship("rId1", Chart.StyleRelationship, Relative(chartName, styleName), false, styleName));
-                    chartRels.Add(new OpcRelationship("rId2", Chart.ColorsRelationship, Relative(chartName, colorsName), false, colorsName));
-                }
-
-                parts.Add(chartName, madeChart.IsExtended ? Chart.ExtendedContentType : Chart.ContentType, madeChart.ToBytes(), chartRels);
-                imageId = NextImageId();
-                drawingRels.Add(new OpcRelationship(imageId, madeChart.IsExtended ? Chart.ExtendedRelationship : Chart.Relationship, Relative(drawingName, chartName), false, chartName));
+                imageId = AddChart(madeChart);
             }
 
-            root.Add(Anchor(drawing, imageId, shapeId++));
+            XElement anchor = Anchor(drawing, imageId, shapeId++);
+            if (drawing.GroupParts is { } groupParts)
+            {
+                // Pictures that share their data share the part.
+                Dictionary<byte[], string> images = new(ReferenceEqualityComparer.Instance);
+                Dictionary<string, string> linked = new(StringComparer.Ordinal);
+                foreach ((string standIn, byte[]? data, string? contentType, Chart? chart) in groupParts)
+                {
+                    if (chart is not null)
+                    {
+                        linked[standIn] = AddChart(chart);
+                    }
+                    else if (data is not null)
+                    {
+                        linked[standIn] = images.TryGetValue(data, out string? shared) ? shared : images[data] = AddImage(data, contentType);
+                    }
+                }
+
+                foreach (XAttribute reference in anchor.Descendants().Attributes().Where(a => a.Name.Namespace == XlsxNames.R))
+                {
+                    if (linked.TryGetValue(reference.Value, out string? made))
+                    {
+                        reference.Value = made;
+                    }
+                }
+            }
+
+            root.Add(anchor);
         }
 
         // What the drawing held besides the anchors the model reads (anchors in markup-compatibility blocks, extensions) stays.
-        root.Add(oldRoot?.Elements().Where(e => !(e.Name.Namespace == Xdr && e.Name.LocalName is "twoCellAnchor" or "oneCellAnchor" or "absoluteAnchor")).Select(e => new XElement(e)));
+        root.Add(oldRoot?.Elements().Where(e => !IsAnchor(e)).Select(e => new XElement(e)));
 
         // Relationships no anchor names any more (a removed chart's, a replaced image's) are dropped.
         HashSet<string> named = [.. root.Descendants().Attributes().Where(a => a.Name.Namespace == XlsxNames.R || XlsxNames.IsRelationships(a.Name.NamespaceName)).Select(a => a.Value)];
@@ -778,6 +871,10 @@ internal static class SheetObjectWriter
 
         return new XElement(Ns + "drawing", new XAttribute(XlsxNames.R + "id", id));
     }
+
+    /// <summary>Whether an element of a drawing part is an anchor the model reads.</summary>
+    private static bool IsAnchor(XElement element) =>
+        element.Name.Namespace == Xdr && element.Name.LocalName is "twoCellAnchor" or "oneCellAnchor" or "absoluteAnchor";
 
     private static XElement Anchor(SheetDrawing drawing, string? imageId, int shapeId)
     {
@@ -828,6 +925,15 @@ internal static class SheetObjectWriter
             if (drawing.ImageChanged && imageId is not null && shape?.Descendants(A + "blip").FirstOrDefault() is { } blip)
             {
                 blip.SetAttributeValue(XlsxNames.R + "embed", imageId);
+
+                // What else names a picture is of the old one: a linked file, and extensions such as the SVG Excel shows.
+                blip.Attribute(XlsxNames.R + "link")?.Remove();
+                blip.Element(A + "extLst")?.Elements(A + "ext")
+                    .Where(ext => ext.Descendants().Attributes().Any(a => a.Name.Namespace == XlsxNames.R)).Remove();
+                if (blip.Element(A + "extLst") is { HasElements: false } empty)
+                {
+                    empty.Remove();
+                }
             }
         }
         else if (drawing.Kind == SheetDrawingKind.Chart)

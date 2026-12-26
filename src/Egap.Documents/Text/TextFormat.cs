@@ -252,7 +252,17 @@ internal sealed class PlainTextWriter(Document document, TextSaveOptions options
                         part.Append(label.Text).Append(' ');
                     }
 
-                    Inlines(paragraph.Inlines, part, new Stack<bool>(), []);
+                    List<TextBoxStory> boxes = [];
+                    Inlines(paragraph.Inlines, part, new Stack<bool>(), boxes);
+
+                    // A cell is one line: its text boxes' text follows the paragraph they are anchored in on it.
+                    foreach (TextBoxStory box in boxes)
+                    {
+                        StringBuilder boxed = new();
+                        CellBlocks(box.Blocks, boxed);
+                        part.Append(' ').Append(boxed);
+                    }
+
                     break;
                 case Table table:
                     part.AppendJoin(' ', table.Rows.SelectMany(r => r.Cells).Select(CellText));

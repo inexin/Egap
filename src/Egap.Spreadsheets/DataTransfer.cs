@@ -413,7 +413,7 @@ internal static class DataTransfer
             if (!formatted.TryGetValue((style, format), out int index))
             {
                 CellStyle old = sheet.Workbook.Styles[style];
-                index = old.NumberFormat == format ? style : sheet.Workbook.Styles.Add(old with { NumberFormat = format });
+                index = old.NumberFormat == format ? style : sheet.Workbook.Styles.Add(old with { NumberFormat = format }, style);
                 formatted[(style, format)] = index;
             }
 

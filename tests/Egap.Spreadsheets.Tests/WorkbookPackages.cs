@@ -18,7 +18,8 @@ internal static class WorkbookPackages
 
     /// <summary>A workbook of one sheet: what follows its sheetData, its relationships and the parts they name.</summary>
     public static MemoryStream XlsxFile(string sheetData = "", string after = "", (string Id, string Type, string Target)[]? sheetRels = null,
-        (string Name, string Xml)[]? parts = null, string? sheets = null)
+        (string Name, string Xml)[]? parts = null, string? sheets = null,
+        string before = "", (string Id, string Type, string Target)[]? workbookRels = null)
     {
         List<(string, byte[])> files =
         [
@@ -29,8 +30,8 @@ internal static class WorkbookPackages
             ("_rels/.rels", Bytes(Relationships(("rId1", "officeDocument", "xl/workbook.xml")))),
             ("xl/workbook.xml", Bytes($"<workbook xmlns=\"{Main}\" xmlns:r=\"{Rel.TrimEnd('/')}\"><sheets>"
                 + (sheets ?? "<sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/>") + "</sheets></workbook>")),
-            ("xl/_rels/workbook.xml.rels", Bytes(Relationships(("rId1", "worksheet", "worksheets/sheet1.xml")))),
-            ("xl/worksheets/sheet1.xml", Bytes($"<worksheet xmlns=\"{Main}\" xmlns:r=\"{Rel.TrimEnd('/')}\"><sheetData>{sheetData}</sheetData>{after}</worksheet>")),
+            ("xl/_rels/workbook.xml.rels", Bytes(Relationships([("rId1", "worksheet", "worksheets/sheet1.xml"), .. workbookRels ?? []]))),
+            ("xl/worksheets/sheet1.xml", Bytes($"<worksheet xmlns=\"{Main}\" xmlns:r=\"{Rel.TrimEnd('/')}\">{before}<sheetData>{sheetData}</sheetData>{after}</worksheet>")),
         ];
         if (sheetRels is not null)
         {

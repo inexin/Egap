@@ -258,6 +258,9 @@ internal sealed record PageAnnotation(PdfAnnotation Annotation, PageBox Box, str
     public IReadOnlyList<PageBox> Quads { get; init; } = [];
 }
 
+/// <summary>A marked-content id inside a form XObject: the form, the id as written there and the id in force around it.</summary>
+internal readonly record struct FormMark(PdfDictionary Form, int Mcid, int Outer);
+
 /// <summary>An outline entry: its title, its depth (0 for top-level entries) and where it goes, if anywhere.</summary>
 internal sealed record OutlineEntry(string Title, int Level, int? Page, double? Top);
 
@@ -295,6 +298,9 @@ internal sealed class PageContent
     public required IReadOnlyList<OutlineEntry> Outline { get; init; }
 
     public required IReadOnlyList<PdfWarning> Warnings { get; init; }
+
+    /// <summary>The marked-content ids met inside forms; a glyph, path or image in one carries <c>-2 - index</c> as its MCID.</summary>
+    public IReadOnlyList<FormMark> FormMarks { get; init; } = [];
 
     /// <summary>For each glyph, path and image, the index of the page's own content operation that draws it (a form's <c>Do</c> for what the form draws).</summary>
     public IReadOnlyDictionary<object, int> Operations { get; init; } = new Dictionary<object, int>();

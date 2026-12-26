@@ -12,6 +12,9 @@ internal readonly record struct Marker(NumberStyle Style, int Value, string Pref
     /// <summary>Every number of a multi-part marker ("2", "3", "1" of "2.3.1"); null for any other.</summary>
     public int[]? Parts { get; init; }
 
+    /// <summary>The one letter a letter or roman marker is made of; '\0' for any other. Some read either way ("c", "i", "v").</summary>
+    public char Letter { get; init; }
+
     /// <summary>The level text the marker stands for at level <paramref name="level"/>: "%1." for "3.", "(%2)" for "(b)", the bullet itself.</summary>
     public string LevelText(int level)
     {
@@ -88,10 +91,42 @@ internal sealed partial class ListBuilder(Document document)
         bool lower = char.IsLower(body[0]);
         if (Roman(body.ToUpperInvariant()) is int roman && (body.Length > 1 || romanFirst))
         {
-            return new Marker(lower ? NumberStyle.LowerRoman : NumberStyle.UpperRoman, roman, prefix, suffix, "", 1);
+            return new Marker(lower ? NumberStyle.LowerRoman : NumberStyle.UpperRoman, roman, prefix, suffix, "", 1) { Letter = body.Length == 1 ? body[0] : '\0' };
         }
 
-        return body.Length == 1 ? new Marker(lower ? NumberStyle.LowerLetter : NumberStyle.UpperLetter, char.ToUpperInvariant(body[0]) - 'A' + 1, prefix, suffix, "", 1) : null;
+        return body.Length == 1 ? AsLetter(body[0], prefix, suffix) : null;
+    }
+
+    private static Marker AsLetter(char letter, string prefix, string suffix)
+    {
+        return new Marker(char.IsLower(letter) ? NumberStyle.LowerLetter : NumberStyle.UpperLetter, char.ToUpperInvariant(letter) - 'A' + 1, prefix, suffix, "", 1)
+        {
+            Letter = letter,
+        };
+    }
+
+    /// <summary>
+    /// How a single letter that is also a roman numeral reads here: the way some list goes on with it; else "i" as roman and
+    /// the others as letters.
+    /// </summary>
+    private Marker Reading(Marker marker, int level)
+    {
+        if (marker.Letter == '\0' || Roman(char.ToUpperInvariant(marker.Letter).ToString()) is not int number)
+        {
+            return marker;
+        }
+
+        Marker letter = AsLetter(marker.Letter, marker.Prefix, marker.Suffix);
+        Marker roman = marker with { Style = char.IsLower(marker.Letter) ? NumberStyle.LowerRoman : NumberStyle.UpperRoman, Value = number };
+        (Marker usual, Marker other) = marker.Letter is 'i' or 'I' ? (roman, letter) : (letter, roman);
+        return !Expected(usual, level) && Expected(other, level) ? other : usual;
+    }
+
+    /// <summary>Whether a list goes on with <paramref name="marker"/>: its number is the next at that level.</summary>
+    private bool Expected(Marker marker, int level)
+    {
+        return lists.Any(l => l.Levels.TryGetValue(level, out Marker known) && known.SameKind(marker) && !l.Unwritten.Contains(level)
+            && l.Last.TryGetValue(level, out int last) && marker.Value == last + 1);
     }
 
     /// <summary>
@@ -106,6 +141,7 @@ internal sealed partial class ListBuilder(Document document)
     public void Add(Paragraph paragraph, Marker marker, int level, double markerLeft, double textLeft)
     {
         level = Math.Clamp(marker.Depth > 1 ? marker.Depth - 1 : level, 0, 8);
+        marker = Reading(marker, level);
         State? target = Fits(current, marker, level) ? current : lists.LastOrDefault(l => Continues(l, marker, level));
         if (target is null)
         {

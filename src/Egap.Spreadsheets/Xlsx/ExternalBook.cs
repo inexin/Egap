@@ -28,6 +28,22 @@ internal sealed class ExternalBook(Workbook book, OpcPart? part)
         contents.Value.IsBook = true;
     }
 
+    /// <summary>A DDE or OLE link made in memory from its <c>ddeLink</c> or <c>oleLink</c> element, which the workbook writes.</summary>
+    /// <param name="book">The workbook that links to it.</param>
+    /// <param name="link">The element.</param>
+    /// <param name="source">The file an OLE link reads.</param>
+    public ExternalBook(Workbook book, XElement link, string? source)
+        : this(book, (OpcPart?)null)
+    {
+        DataLink = link;
+        OleSource = source;
+        ReadItems(link, contents.Value);
+    }
+
+    public XElement? DataLink { get; }
+
+    public string? OleSource { get; }
+
     /// <summary>The linked file of a book made in memory; null for one read from a package, whose part saves as it was.</summary>
     public string? Target { get; }
 
@@ -43,6 +59,33 @@ internal sealed class ExternalBook(Workbook book, OpcPart? part)
 
     /// <summary>The cached sheets, in the book's order.</summary>
     public IReadOnlyList<Worksheet> Sheets => MadeSheets.Count > 0 ? MadeSheets : contents.Value.Order;
+
+    /// <summary>The defined names of a book made in memory: what each refers to, if anything, and the sheet it belongs to.</summary>
+    public List<(string Name, string? RefersTo, int? Sheet)> MadeNames { get; } = [];
+
+    /// <summary>Gives a book made in memory a defined name.</summary>
+    public void AddName(string name, string? refersTo, int? sheet)
+    {
+        MadeNames.Add((name, refersTo, sheet));
+        AddName(contents.Value, name, refersTo);
+    }
+
+    private static void AddName(Contents contents, string name, string? refersTo)
+    {
+        if (refersTo is null)
+        {
+            return;
+        }
+
+        if (FormulaParser.TryParse(refersTo.TrimStart('='), r1c1: false, default)?.Root is ReferenceNode { Prefix.FirstSheet: not null } reference)
+        {
+            contents.Names.TryAdd(name, reference);
+        }
+        else
+        {
+            contents.OtherNames.Add(name);
+        }
+    }
 
     /// <summary>The cached sheet called <paramref name="name"/> of a book made in memory, added empty when it has none.</summary>
     public Worksheet MakeSheet(Workbook owner, string name)
@@ -94,28 +137,16 @@ internal sealed class ExternalBook(Workbook book, OpcPart? part)
                 ReadSheets(book, external, ns, contents);
                 foreach (XElement name in external.Element(ns + "definedNames")?.Elements(ns + "definedName") ?? [])
                 {
-                    if ((string?)name.Attribute("name") is not { } key || (string?)name.Attribute("refersTo") is not { } refersTo)
+                    if ((string?)name.Attribute("name") is { } key)
                     {
-                        continue;
-                    }
-
-                    if (FormulaParser.TryParse(refersTo.TrimStart('='), r1c1: false, default)?.Root is ReferenceNode { Prefix.FirstSheet: not null } reference)
-                    {
-                        contents.Names.TryAdd(key, reference);
-                    }
-                    else
-                    {
-                        contents.OtherNames.Add(key);
+                        AddName(contents, key, (string?)name.Attribute("refersTo"));
                     }
                 }
             }
 
-            foreach (XElement item in root?.Element(ns + "ddeLink")?.Element(ns + "ddeItems")?.Elements(ns + "ddeItem") ?? [])
+            if (root?.Element(ns + "ddeLink") is { } dde)
             {
-                if ((string?)item.Attribute("name") is { } key && item.Element(ns + "values")?.Element(ns + "value") is { } first && Value(first, ns + "val") is { } value)
-                {
-                    contents.DdeItems.TryAdd(key, value);
-                }
+                ReadItems(dde, contents);
             }
         }
         catch (Exception error) when (error is DocumentException or XmlException)
@@ -124,6 +155,18 @@ internal sealed class ExternalBook(Workbook book, OpcPart? part)
         }
 
         return contents;
+    }
+
+    private static void ReadItems(XElement link, Contents contents)
+    {
+        XNamespace ns = link.Name.Namespace;
+        foreach (XElement item in link.Element(ns + "ddeItems")?.Elements(ns + "ddeItem") ?? [])
+        {
+            if ((string?)item.Attribute("name") is { } key && item.Element(ns + "values")?.Element(ns + "value") is { } first && Value(first, ns + "val") is { } value)
+            {
+                contents.DdeItems.TryAdd(key, value);
+            }
+        }
     }
 
     private static void ReadSheets(Workbook book, XElement external, XNamespace ns, Contents contents)

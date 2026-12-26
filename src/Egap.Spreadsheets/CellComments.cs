@@ -53,6 +53,9 @@ public sealed class CellComment
     /// <summary>The file's text element with its formatting runs, written back while the text is the same.</summary>
     internal XElement? RichText { get; set; }
 
+    /// <summary>The file's VML shape of the note, with its size, place and look, written back when the notes are.</summary>
+    internal XElement? Shape { get; set; }
+
     /// <summary>What the model held when the file was read, to tell whether the part can be written back as it was.</summary>
     internal string? ReadState { get; set; }
 }
