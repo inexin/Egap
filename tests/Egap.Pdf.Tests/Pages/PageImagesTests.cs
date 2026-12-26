@@ -100,6 +100,30 @@ public sealed class PageImagesTests
         Assert.Contains(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedContent);
     }
 
+    [Fact]
+    public void WalkingAPatternAgainAndAgainIsLimited()
+    {
+        // A long pattern painted in 15 spaces holds 15 million operators, past the 10 million walked again.
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfReference pattern = Pattern(
+            pdf,
+            "/Im0 Do " + string.Concat(Enumerable.Repeat("n ", 1_000_000)),
+            new PdfDictionary { ["XObject"] = new PdfDictionary { ["Im0"] = Image(pdf, []) } });
+        PdfStream form = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Form"),
+            ["BBox"] = new PdfArray { 0L, 0L, 1L, 1L },
+            ["Resources"] = new PdfDictionary { ["Pattern"] = new PdfDictionary { ["P"] = pattern } },
+        });
+        form.SetDecodedBytes("/Pattern cs /P scn 0 0 1 1 re f"u8);
+        string content = string.Concat(Enumerable.Range(1, 15).Select(i => $"q 1 0 0 1 {i} 0 cm /F Do Q "));
+        PdfPage page = Page(pdf, content, new PdfDictionary { ["XObject"] = new PdfDictionary { ["F"] = pdf.Objects.Add(form) } });
+
+        Assert.InRange(page.GetImages().Count, 1, 12);
+        Assert.Contains(pdf.Warnings, w => w.Message.Contains("painted again", StringComparison.Ordinal));
+    }
+
     private static PdfPage Page(PdfDocument pdf, string content, PdfDictionary resources)
     {
         PdfPage page = pdf.Pages.AddBlank();

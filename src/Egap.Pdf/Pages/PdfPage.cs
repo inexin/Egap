@@ -374,16 +374,23 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
         private readonly PatternWalks walks;
         private readonly Stack<PdfMatrix> spaces = new();
 
+        /// <summary>Whether this is the collector of a pattern, not the one the collection started with.</summary>
+        private readonly bool ofPattern;
+
         public ImageCollector(PdfDocument document)
-            : this(document, new PatternWalks())
+            : this(document, new PatternWalks(), ofPattern: false)
         {
         }
 
-        private ImageCollector(PdfDocument document, PatternWalks walks)
+        private ImageCollector(PdfDocument document, PatternWalks walks, bool ofPattern)
         {
             this.document = document;
             this.walks = walks;
+            this.ofPattern = ofPattern;
         }
+
+        /// <summary>The collectors of the patterns count what they walk again together.</summary>
+        private protected override ref long RepeatCounter => ref ofPattern ? ref walks.Repeated : ref base.RepeatCounter;
 
         public List<PdfPlacedImage> Images { get; } = [];
 
@@ -462,20 +469,37 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
                 return;
             }
 
+            // A pattern walked before is work done again, which all the patterns' walks share one limit on.
+            bool repeat = !walks.Walked.Add(pattern);
+            if (repeat && walks.Repeated >= MaxRepeatedOperations)
+            {
+                ReportRepeats();
+                return;
+            }
+
             walks.Painted.Add((pattern, space));
             PdfMatrix matrix = (PdfMatrix.FromArray(pattern.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * space;
             walks.Chain.Add(pattern);
             try
             {
-                ImageCollector inner = new(document, walks);
+                ImageCollector inner = new(document, walks, ofPattern: true) { RepeatsFromStart = repeat };
                 inner.StartIn(matrix);
                 inner.Walk(PdfContent.Read(pattern), pattern.Dictionary.Get<PdfDictionary>("Resources"), matrix, document.Options);
                 Images.AddRange(inner.Images);
+            }
+            catch (PdfLimitException e) when (e.Limit == nameof(MaxRepeatedOperations))
+            {
+                ReportRepeats();
             }
             finally
             {
                 walks.Chain.Remove(pattern);
             }
+        }
+
+        private void ReportRepeats()
+        {
+            walks.Report(document, $"Patterns painted again and again hold more than {MaxRepeatedOperations:N0} operators; the rest were not walked.");
         }
 
         /// <summary>What a collector and the collectors of its patterns share.</summary>
@@ -484,6 +508,12 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             public HashSet<PdfStream> Chain { get; } = new(ReferenceEqualityComparer.Instance);
 
             public HashSet<(PdfStream, PdfMatrix)> Painted { get; } = new(new PatternUseComparer());
+
+            /// <summary>The patterns walked, in whichever space.</summary>
+            public HashSet<PdfStream> Walked { get; } = new(ReferenceEqualityComparer.Instance);
+
+            /// <summary>The operators and shown bytes the patterns' walks have gone through again.</summary>
+            public long Repeated;
 
             private bool reported;
 
