@@ -45,6 +45,8 @@ mkdir -p /build/tests
 cp -r /src/src /build/
 cp -r /src/tests/{harness} /build/tests/
 mkdir -p /build/tests/Egap.Pdf.Fuzz && cp /src/tests/Egap.Pdf.Fuzz/Mutator.cs /build/tests/Egap.Pdf.Fuzz/
+# The presentations harness also compiles the .ppt writers of its tests.
+mkdir -p /build/tests/Egap.Presentations.Tests && cp /src/tests/Egap.Presentations.Tests/Ppt{{Builder,Encryptor}}.cs /build/tests/Egap.Presentations.Tests/
 cp /src/Directory.Build.props /src/Directory.Packages.props /src/global.json /src/nuget.config /build/
 cp /src/.editorconfig /build/ 2>/dev/null || true
 find /build -type d \\( -name bin -o -name obj \\) -prune -exec rm -rf {{}} +
