@@ -50,14 +50,16 @@ public sealed class PdfModelFidelityTests
 
         List<Paragraph> items = [.. Convert(pdf).Descendants<Paragraph>().Where(p => p.ListLabel is not null)];
 
-        Assert.True(labels.SequenceEqual(items.Select(p => p.ListLabel!.Text)), string.Join(" | ", Convert(pdf).Descendants<Paragraph>().Select(p => (p.ListLabel?.Text ?? "-") + " " + p.GetText())));
+        Assert.Equal(labels, items.Select(p => p.ListLabel!.Text));
+        // One list, so that it goes on, restarts and exports as one.
+        Assert.Single(items.Select(p => p.Format.List).Distinct());
     }
 
     [Fact]
     public void OneCentredLineDoesNotCentreTheLinesOfItsStyle()
     {
         using PdfDocument pdf = RawPdf.Page(
-            "BT /F1 12 Tf 264 740 Td (A centred line) Tj ET BT /F1 12 Tf 72 660 Td (First line on its own) Tj ET "
+            "BT /F1 12 Tf 269.3 740 Td (A centred line) Tj ET BT /F1 12 Tf 72 660 Td (First line on its own) Tj ET "
             + "BT /F1 12 Tf 72 560 Td (Second line on its own, which is quite a lot longer) Tj ET BT /F1 12 Tf 72 460 Td (Third one) Tj ET "
             + "BT /F1 12 Tf 72 360 Td (A line that runs the whole way from the left margin to the right margin of this page) Tj ET");
 

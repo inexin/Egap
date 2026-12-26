@@ -64,8 +64,8 @@ public sealed class PdfReadingFidelityTests
     public void TwoNotesWithOneMarkerAreBothKept()
     {
         using PdfDocument pdf = RawPdf.Page(
-            "BT /F1 12 Tf 72 700 Td (A claim made in the body of the page) Tj /F1 8 Tf 5 Ts (1) Tj 0 Ts /F1 12 Tf ( and carried on.) Tj ET "
-            + "BT /F1 8 Tf 72 90 Td (1 The first note at the foot.) Tj 0 -30 Td (1 A second line of small print.) Tj ET");
+            "BT /F1 12 Tf 72 700 Td (A claim made in the body of the page) Tj /F1 8 Tf 5 Ts (1) Tj 0 Ts /F1 12 Tf ( and carried on.) Tj 0 -16 Td (The body goes on for some lines, so that it is the usual size of the page,) Tj 0 -16 Td (and the two small blocks at the foot are smaller print than the text above.) Tj ET "
+            + "BT /F1 8 Tf 72 90 Td (1 The first note at the foot.) Tj 250 0 Td (1 A second line of small print.) Tj ET");
 
         Document document = PdfToDocument.Convert(pdf, cancellationToken: TestContext.Current.CancellationToken);
 
