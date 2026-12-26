@@ -328,6 +328,21 @@ public sealed class OdpReadingDetailTests
         Assert.True(deck.Slides[0].Shapes[0].Hidden);
     }
 
+    [Fact]
+    public void CategoryColumnsAreReadAsLevels()
+    {
+        const string CellText = "<table:table-cell office:value-type=\"string\"><text:p>{0}</text:p></table:table-cell>";
+        static string Row(string outer, string inner, int value) => "<table:table-row>" + string.Format(CultureInfo.InvariantCulture, CellText, outer)
+            + string.Format(CultureInfo.InvariantCulture, CellText, inner) + $"<table:table-cell office:value-type=\"float\" office:value=\"{value}\"/></table:table-row>";
+        Presentation deck = Load(Page(Chart("<chart:plot-area><chart:axis chart:dimension=\"x\"><chart:categories table:cell-range-address=\"local-table.$A$2:.$B$3\"/></chart:axis>"
+            + "<chart:series chart:values-cell-range-address=\"local-table.$C$2:.$C$3\"/></chart:plot-area><table:table table:name=\"local-table\">"
+            + $"<table:table-header-rows><table:table-row/></table:table-header-rows><table:table-rows>{Row("2023", "Q1", 1)}{Row("", "Q2", 2)}</table:table-rows></table:table>", "chart:bar")));
+
+        XElement cache = deck.Charts().Single().Descendants(C + "multiLvlStrCache").Single();
+
+        Assert.Equal(["Q1Q2", "2023"], cache.Elements(C + "lvl").Select(l => l.Value));
+    }
+
     private static string Chart(string content, string kind, string styles = "") =>
         "<draw:frame svg:x=\"1in\" svg:y=\"1in\" svg:width=\"4in\" svg:height=\"3in\"><draw:object><office:document office:mimetype=\"application/vnd.oasis.opendocument.chart\">"
         + $"<office:automatic-styles>{styles}</office:automatic-styles><office:body><office:chart><chart:chart chart:class=\"{kind}\">{content}</chart:chart></office:chart></office:body></office:document></draw:object></draw:frame>";

@@ -24,6 +24,9 @@ internal static partial class OdpCharts
     private const int Scope = OdpStyles.ContentScope;
     private const int MaxSeries = 255;
 
+    /// <summary>The most levels of category labels read.</summary>
+    private const int MaxLevels = 16;
+
     /// <summary>The empty cells a range may name past the table's own rows.</summary>
     private const int MinRangeRows = 4000;
 
@@ -150,6 +153,12 @@ internal static partial class OdpCharts
                     if (plotKind == "stock")
                     {
                         ser.Element(C + "order")!.SetAttributeValue("val", group.Min(s => s.Index) + i);
+
+                        // Without up and down bars the last value, the close, shows only by its mark (as in PowerPoint's chart).
+                        if (members.Count == 3 && i == 2)
+                        {
+                            ser.Element(C + "marker")!.ReplaceNodes(Val("symbol", "dot"), Val("size", "3"));
+                        }
                     }
 
                     plot.Add(ser);
@@ -738,7 +747,7 @@ internal static partial class OdpCharts
         private XElement LevelReference(Cells cells)
         {
             XElement cache = new(C + "multiLvlStrCache", Val("ptCount", cells.Rows.ToString(CultureInfo.InvariantCulture)));
-            for (int column = cells.Columns - 1; column >= Math.Max(0, cells.Columns - OdpChartWriter.MaxLevels); column--)
+            for (int column = cells.Columns - 1; column >= Math.Max(0, cells.Columns - MaxLevels); column--)
             {
                 XElement level = new(C + "lvl");
                 for (int row = 0; row < cells.Rows; row++)
@@ -858,7 +867,7 @@ internal static partial class OdpCharts
                     int repeat = Math.Clamp(int.TryParse(cell.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 100);
                     double? value = cell.Attr(OfficeNs, "value-type") is "float" or "percentage" or "currency" ? Number(cell.Attr(OfficeNs, "value")) : null;
                     string? text = cell.Elements(TextNs + "p").Any() ? string.Join("\n", cell.Elements(TextNs + "p").Select(p => p.Value)) : value?.ToString(CultureInfo.InvariantCulture);
-                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1 + OdpChartWriter.MaxLevels; i++)
+                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1 + MaxLevels; i++)
                     {
                         cells.Add((value, text));
                     }

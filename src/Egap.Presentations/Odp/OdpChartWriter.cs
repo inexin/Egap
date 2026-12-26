@@ -27,8 +27,8 @@ internal sealed class OdpChartWriter
     private const string Table = "local-table";
     private const int MaxSeries = 255;
 
-    /// <summary>The most levels of category labels written.</summary>
-    internal const int MaxLevels = 16;
+    /// <summary>The most levels of category labels joined into one.</summary>
+    private const int MaxLevels = 16;
     private static readonly SearchValues<char> ElapsedUnits = SearchValues.Create("hmsHMS");
 
     private readonly Chart chart;
@@ -38,7 +38,6 @@ internal sealed class OdpChartWriter
     private readonly OdpStyleSet styles = new("ch");
     private readonly OdpNamedStyles named = new();
     private readonly List<Column> columns = [];
-    private int categoryColumns = 1;
     private readonly int seriesCount;
     private readonly float baseSize;
     private readonly bool baseSizeSet;
@@ -90,15 +89,8 @@ internal sealed class OdpChartWriter
         bool pie = kind is "circle" or "ring";
         bool xy = kind is "scatter" or "bubble";
 
-        // Column A holds the categories, or one column for each level of them, the outermost first; each series adds its own
-        // columns after them.
-        foreach (List<Cell> level in Categories(main, xy))
-        {
-            columns.Add(new Column(null, level));
-        }
-
-        categoryColumns = columns.Count;
-        string categoryRange = $"{Table}.$A$2:.${Letters(categoryColumns - 1)}${Row(columns[0].Cells.Count)}";
+        // Column A holds the categories; each series adds its own columns after it.
+        columns.Add(new Column(null, Categories(main, xy)));
 
         XElement plotArea = new(ChartNs + "plot-area", new XAttribute(ChartNs + "data-source-has-labels", "both"));
         (ChartAxis? xAxis, ChartAxis? yAxis) = AxesOf(main);
@@ -106,13 +98,13 @@ internal sealed class OdpChartWriter
 
         if (!pie)
         {
-            plotArea.Add(Axis(xAxis, "x", "primary-x", xy ? null : categoryRange, percent: false, main));
+            plotArea.Add(Axis(xAxis, "x", "primary-x", xy ? null : "local-table.$A$2:.$A$" + Row(columns[0].Cells.Count), percent: false, main));
             plotArea.Add(Axis(yAxis, "y", "primary-y", null, percent, main));
         }
         else
         {
             plotArea.Add(new XElement(ChartNs + "axis", new XAttribute(ChartNs + "dimension", "x"), new XAttribute(ChartNs + "name", "primary-x"),
-                new XElement(ChartNs + "categories", new XAttribute(TableNs + "cell-range-address", categoryRange))));
+                new XElement(ChartNs + "categories", new XAttribute(TableNs + "cell-range-address", "local-table.$A$2:.$A$" + Row(columns[0].Cells.Count)))));
             plotArea.Add(new XElement(ChartNs + "axis", new XAttribute(ChartNs + "dimension", "y"), new XAttribute(ChartNs + "name", "primary-y")));
         }
 
@@ -138,7 +130,9 @@ internal sealed class OdpChartWriter
             foreach (ChartSeries s in ordered)
             {
                 smooth |= s.Smooth == true || plot.ScatterStyle is ChartScatterStyle.Smooth or ChartScatterStyle.SmoothMarker;
-                written.Add(Series(s, plot, Class(plot)!, onSecondary ? "secondary-y" : "primary-y"));
+                // Without up and down bars, a stock chart's close shows only by its mark.
+                bool close = plot.Type == ChartType.Stock && ordered.Count == 3 && written.Count == 2;
+                written.Add(Series(s, plot, Class(plot)!, onSecondary ? "secondary-y" : "primary-y", close));
             }
 
             if (plot.Type == ChartType.Area && !plot.Is3D && plot.Grouping is not (ChartGrouping.Stacked or ChartGrouping.PercentStacked))
@@ -193,6 +187,17 @@ internal sealed class OdpChartWriter
         XElement wall = new(StyleNs + "graphic-properties");
         Fill(wall, chart.PlotAreaFormat, null);
         Line(wall, chart.PlotAreaFormat, null, 0.75);
+        if (chart.Plots.FirstOrDefault(p => p.Type == ChartType.Stock) is { } stock)
+        {
+            // ODF 1.3 Part 3, 11.11 to 11.13: PowerPoint draws a stock chart's hi-low lines only when they are written.
+            if (stock.HasUpDownBars)
+            {
+                plotArea.Add(StockPart("stock-gain-marker", Rgba8.White), StockPart("stock-loss-marker", Rgba8.Black));
+            }
+
+            plotArea.Add(StockPart("stock-range-line", null));
+        }
+
         plotArea.Add(new XElement(ChartNs + "wall", new XAttribute(ChartNs + "style-name", styles.Style("chart", wall))));
         if (threeD)
         {
@@ -411,9 +416,22 @@ internal sealed class OdpChartWriter
         _ => series,
     };
 
+    private XElement StockPart(string name, Rgba8? fill)
+    {
+        XElement graphic = new(StyleNs + "graphic-properties");
+        if (fill is { } color)
+        {
+            graphic.SetAttributeValue(DrawNs + "fill", "solid");
+            graphic.SetAttributeValue(DrawNs + "fill-color", OdpWriter.Hex(color));
+        }
+
+        Line(graphic, default, Rgba8.Black, 0.75);
+        return new XElement(ChartNs + name, new XAttribute(ChartNs + "style-name", styles.Style("chart", graphic)));
+    }
+
     // ----- Series -----
 
-    private XElement Series(ChartSeries s, ChartPlot plot, string kind, string axis)
+    private XElement Series(ChartSeries s, ChartPlot plot, string kind, string axis, bool close)
     {
         bool pie = kind is "circle" or "ring";
         bool filled = kind == "radar" && plot.RadarStyle == ChartRadarStyle.Filled;
@@ -430,7 +448,7 @@ internal sealed class OdpChartWriter
             Rgba8 lineColor = LineColor(s.Format) ?? own;
             bool noLine = s.Format.LineKind == ChartLineKind.None || plot.ScatterStyle is ChartScatterStyle.Marker or ChartScatterStyle.None;
             XElement symbol = new(StyleNs + "chart-properties");
-            Symbol(symbol, s, plot, kind);
+            Symbol(symbol, s, plot, kind, close);
             if ((string?)symbol.Attribute(ChartNs + "symbol-type") == "none")
             {
                 // A filled line series is a filled radar to PowerPoint.
@@ -451,7 +469,7 @@ internal sealed class OdpChartWriter
                 Line(graphic, s.Format, lineColor, s.Format.LineWidth is not null ? 0.75 : Legacy ? 1.5 : 2.25);
             }
 
-            Symbol(chartProperties, s, plot, kind);
+            Symbol(chartProperties, s, plot, kind, close);
         }
         else
         {
@@ -590,9 +608,13 @@ internal sealed class OdpChartWriter
     }
 
     /// <summary>A line series' symbol: none, automatic, or a named one of the marker's size.</summary>
-    private static void Symbol(XElement properties, ChartSeries s, ChartPlot plot, string kind)
+    private static void Symbol(XElement properties, ChartSeries s, ChartPlot plot, string kind, bool close = false)
     {
         ChartMarkerSymbol? symbol = s.Marker.Symbol;
+        if (close && symbol is null or ChartMarkerSymbol.Automatic)
+        {
+            symbol = ChartMarkerSymbol.Dash;
+        }
         bool shows = kind switch
         {
             "scatter" => plot.ScatterStyle is not (ChartScatterStyle.Line or ChartScatterStyle.Smooth),
@@ -1388,33 +1410,64 @@ internal sealed class OdpChartWriter
     }
 
     /// <summary>The category column: the first series' categories, or for an XY plot its x values as text.</summary>
-    private static List<List<Cell>> Categories(ChartPlot plot, bool xy)
+    private static List<Cell> Categories(ChartPlot plot, bool xy)
     {
         ChartSeries? first = plot.Series.OrderBy(s => s.Order).FirstOrDefault();
         if (first is null)
         {
-            return [[]];
+            return [];
         }
 
         ChartData data = first.Categories;
         if (data.Count == 0)
         {
             // Without categories, the points are numbered from 1.
-            return [[.. Enumerable.Range(1, first.Values.PlottedNumbers().Count).Select(i => new Cell(null, i.ToString(CultureInfo.InvariantCulture)))]];
+            return [.. Enumerable.Range(1, first.Values.PlottedNumbers().Count).Select(i => new Cell(null, i.ToString(CultureInfo.InvariantCulture)))];
         }
 
         if (!xy && data.IsNumeric)
         {
-            return [Numbers(data)];
+            return Numbers(data);
         }
 
-        IReadOnlyList<IReadOnlyList<string?>> levels = data.PlottedTextLevels();
-        if (xy || levels.Count < 2)
+        return xy ? Texts(data) : Joined(data.PlottedTextLevels());
+    }
+
+    /// <summary>
+    /// Labels in levels as one label a point, outermost first ("2023 Q1"), as PowerPoint writes them: it shows only the first
+    /// column of a category range. An outer label counts until the next one.
+    /// </summary>
+    private static List<Cell> Joined(IReadOnlyList<IReadOnlyList<string?>> levels)
+    {
+        if (levels.Count < 2)
         {
-            return [Texts(data)];
+            return levels.Count == 0 ? [] : [.. levels[0].Select(text => new Cell(null, text))];
         }
 
-        return [.. levels.Take(MaxLevels).Reverse().Select(level => level.Select(text => new Cell(null, text)).ToList())];
+        int depth = Math.Min(levels.Count, MaxLevels);
+        string?[] current = new string?[depth];
+        List<Cell> cells = new(levels[0].Count);
+        for (int i = 0; i < levels[0].Count; i++)
+        {
+            for (int level = depth - 1; level >= 0; level--)
+            {
+                if (level == 0)
+                {
+                    current[level] = levels[level][i];
+                }
+                else if (levels[level][i] is { } outer)
+                {
+                    // A new group: the labels inside it start again.
+                    current[level] = outer;
+                    Array.Clear(current, 0, level);
+                }
+            }
+
+            string label = string.Join(' ', current.Reverse().Where(text => !string.IsNullOrEmpty(text)));
+            cells.Add(new Cell(null, label.Length == 0 ? null : label));
+        }
+
+        return cells;
     }
 
     private static List<Cell> Numbers(ChartData data)
@@ -1448,12 +1501,7 @@ internal sealed class OdpChartWriter
     {
         int rows = columns.Max(c => c.Cells.Count);
         XElement header = new(TableNs + "table-row", new XElement(TableNs + "table-cell"));
-        for (int i = 1; i < categoryColumns; i++)
-        {
-            header.Add(new XElement(TableNs + "table-cell"));
-        }
-
-        foreach (Column column in columns.Skip(categoryColumns))
+        foreach (Column column in columns.Skip(1))
         {
             header.Add(column.Header is null ? new XElement(TableNs + "table-cell")
                 : new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "string"), new XElement(TextNs + "p", column.Header)));
@@ -1528,8 +1576,8 @@ internal sealed class OdpChartWriter
         // The domains were written before the table's height was known.
         string last = Row(rows).ToString(CultureInfo.InvariantCulture);
         return new XElement(TableNs + "table", new XAttribute(TableNs + "name", Table),
-            new XElement(TableNs + "table-header-columns", Enumerable.Range(0, categoryColumns).Select(_ => new XElement(TableNs + "table-column"))),
-            new XElement(TableNs + "table-columns", new XElement(TableNs + "table-column", new XAttribute(TableNs + "number-columns-repeated", Math.Max(columns.Count - categoryColumns, 1).ToString(CultureInfo.InvariantCulture)))),
+            new XElement(TableNs + "table-header-columns", new XElement(TableNs + "table-column")),
+            new XElement(TableNs + "table-columns", new XElement(TableNs + "table-column", new XAttribute(TableNs + "number-columns-repeated", Math.Max(columns.Count - 1, 1).ToString(CultureInfo.InvariantCulture)))),
             new XElement(TableNs + "table-header-rows", header),
             body);
     }

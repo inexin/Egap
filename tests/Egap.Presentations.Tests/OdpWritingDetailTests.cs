@@ -256,7 +256,7 @@ public sealed class OdpWritingDetailTests
     }
 
     [Fact]
-    public void CategoriesInLevelsStayInLevels()
+    public void CategoriesInLevelsKeepTheirOuterLabels()
     {
         Chart chart = Chart.Create(ChartType.Column);
         ChartSeries series = chart.Plots[0].Series.Add([1, 2, 3, 4], ["x", "x", "x", "x"], "One");
@@ -265,9 +265,7 @@ public sealed class OdpWritingDetailTests
 
         ChartData back = Charted(Reload(Deck(chart))).Series[0].Categories;
 
-        Assert.Equal(2, back.TextLevels.Count);
-        Assert.Equal(["Q1", "Q2", "Q1", "Q2"], back.TextLevels[0]);
-        Assert.Equal(["2023", null, "2024", null], back.TextLevels[1]);
+        Assert.Equal(["2023 Q1", "2023 Q2", "2024 Q1", "2024 Q2"], back.Text);
     }
 
     [Fact]
@@ -296,6 +294,20 @@ public sealed class OdpWritingDetailTests
 
         Assert.Equal(ChartType.Stock, back.Type);
         Assert.Equal(["High", "Low", "Close"], back.Series.OrderBy(s => s.Order).Select(s => s.Name));
+        Assert.Equal(ChartMarkerSymbol.Dot, back.Series.OrderBy(s => s.Order).Last().Marker.Symbol);
+    }
+
+    [Fact]
+    public void AStockChartIsSavedWithItsHighLowLines()
+    {
+        Chart chart = Chart.Create(ChartType.Stock);
+        chart.Plots[0].Series.Add([9, 9], ["a", "b"], "High");
+        chart.Plots[0].Series.Add([1, 1], ["a", "b"], "Low");
+        chart.Plots[0].Series.Add([5, 5], ["a", "b"], "Close");
+        using MemoryStream saved = new();
+        Deck(chart).Save(saved, new PresentationSaveOptions { Format = PresentationFormat.Fodp });
+
+        Assert.Contains("chart:stock-range-line ", System.Text.Encoding.UTF8.GetString(saved.ToArray()), StringComparison.Ordinal);
     }
 
     private static Presentation Deck(Chart chart)

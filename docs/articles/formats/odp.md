@@ -107,8 +107,9 @@ that PowerPoint, LibreOffice and Egap read it back alike:
 - Charts become ODF chart objects that PowerPoint and LibreOffice can edit, written as PowerPoint writes them, each with
   a picture of itself. ODF has no form for some of a chart's settings, so they take the closest one: a gradient fill
   keeps its first and last stops, a pattern fill its foreground colour, a title over the plot area becomes a title and
-  plot area placed where PowerPoint places them, and a 3-D chart's camera is PowerPoint's for its rotation. PowerPoint
-  draws a 3-D area chart's depth differently from the source.
+  plot area placed where PowerPoint places them, a 3-D chart's camera is PowerPoint's for its rotation, and category
+  labels in levels are joined into one label a point ("2023 Q1"). PowerPoint draws a 3-D area chart's depth differently
+  from the source.
 - A picture cut to a shape other than a rectangle that is also cropped, transparent, grey or brightened is written as a
   picture of itself, so that it looks the same.
 - A file with more master pages than `DocumentLimits.MaxEntries` (10,000), or whose charts hold more points and cells
