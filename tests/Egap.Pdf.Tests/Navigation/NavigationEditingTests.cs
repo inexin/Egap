@@ -82,12 +82,12 @@ public sealed class NavigationEditingTests
             (13, "<< /Title (C) /Parent 11 0 R >>")));
         PdfOutlineItem c = pdf.Outline.Children[0].Children[0];
 
-        c.MoveTo(pdf.Outline, 2);
+        c.MoveTo(pdf.Outline, 0);
 
         using MemoryStream output = new();
         pdf.Save(output);
         using PdfDocument saved = PdfDocument.Open(output.ToArray());
-        Assert.Equal("ABC", Titles(saved.Outline));
+        Assert.Equal("CAB", Titles(saved.Outline));
     }
 
     public static TheoryData<string> Encodings => ["utf-16BE", "utf-16", "utf-8"];
