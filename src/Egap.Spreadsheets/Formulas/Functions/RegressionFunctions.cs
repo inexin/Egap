@@ -27,6 +27,9 @@ internal static partial class FormulaFunctions
         public int RegressionFreedom { get; init; }
     }
 
+    /// <summary>The most x variables LINEST, LOGEST, TREND and GROWTH take, as in Excel.</summary>
+    private const int MaxVariables = 64;
+
     /// <summary>The y values and the x matrix (one array per variable) the first arguments give, with how they lie.</summary>
     private static EvalValue? DistRegressionInput(EvalValue[] arguments, EvalContext context, bool exponential, out double[] ys, out double[][] xs, out bool byRows, out int yRows, out int yColumns)
     {
@@ -90,6 +93,11 @@ internal static partial class FormulaFunctions
                 return Error(CellError.Reference);
             }
 
+            if (xRows > MaxVariables)
+            {
+                return Error(CellError.Reference);
+            }
+
             xs = new double[xRows][];
             for (int v = 0; v < xRows; v++)
             {
@@ -108,6 +116,11 @@ internal static partial class FormulaFunctions
             }
         }
         else if (xRows != n)
+        {
+            return Error(CellError.Reference);
+        }
+
+        if (xColumns > MaxVariables)
         {
             return Error(CellError.Reference);
         }
@@ -523,6 +536,12 @@ internal static partial class FormulaFunctions
             }
 
             (newRows, newColumns) = byRows ? (k, ys.Length) : (ys.Length, k);
+
+            // One x for a block of y values: the new x values are the known ones, in the block's shape.
+            if (k == 1)
+            {
+                (newRows, newColumns) = (yRows, yColumns);
+            }
         }
 
         DistFit fit = DistSolve(ys, xs, constant);

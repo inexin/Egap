@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml.Linq;
@@ -22,6 +23,8 @@ internal sealed partial class OdtWriter
     private HashSet<Paragraph>? blockDeletions;
     private bool inBlockDeletion;
     private HashSet<string>? noteNameSet;
+    private HashSet<int>? answeredComments;
+    private readonly SortedSet<string> sequences = new(StringComparer.Ordinal);
     private int changeCount;
     private int noteCount;
     private bool allowChanges = true;
@@ -488,8 +491,25 @@ internal sealed partial class OdtWriter
             case Hyperlink link:
                 WriteLink(link, writer, revision);
                 break;
-            case Ruby ruby when !writer.InDeletion:
-                WriteRuby(ruby, writer, revision);
+            case Ruby ruby:
+                // As for a link, the change open is the ruby's own, not the one of the text before it.
+                if ((revision is not null || story.Insertion is not null || writer.InDeletion) && !Track(revision, writer))
+                {
+                    break;
+                }
+
+                if (!writer.InDeletion)
+                {
+                    WriteRuby(ruby, writer, revision);
+                    break;
+                }
+
+                warnings.Add(ConversionWarningKind.FormattingDropped, "A deleted ruby was written as its base text.");
+                foreach (Inline child in ruby.Inlines)
+                {
+                    WriteInline(child, writer, revision);
+                }
+
                 break;
             case InlineContentControl control:
                 warnings.Add(ConversionWarningKind.ContentControlsDropped, "OpenDocument has no content controls; their content was kept.");
@@ -551,6 +571,11 @@ internal sealed partial class OdtWriter
                 if (annotationsWritten.Add(comment.Id))
                 {
                     writer.Add(Annotation(comment, named: false));
+                    if (Answered().Contains(comment.Id))
+                    {
+                        // Named for its replies, so it ends at once: a name alone opens a range.
+                        writer.Add(new XElement(OfficeNs + "annotation-end", new XAttribute(OfficeNs + "name", AnnotationName(comment.Id))));
+                    }
                 }
 
                 break;
@@ -615,7 +640,9 @@ internal sealed partial class OdtWriter
     private string? RunStyle(Run run)
     {
         string? parent = StyleName(run.Style);
-        XElement? props = run.Format.IsEmpty ? null : TextProperties(run.Format, null);
+
+        // A raise or lowering is written in percent of the size the text has, which its styles may give.
+        XElement? props = run.Format.IsEmpty ? null : TextProperties(run.Format, run.Format.Position is null ? null : run.GetEffectiveFormat().Size);
         return props is null ? parent : Auto("text", parent, null, props);
     }
 
@@ -660,8 +687,14 @@ internal sealed partial class OdtWriter
     private void WriteLink(Hyperlink link, ParagraphWriter writer, Revision? revision)
     {
         string? href = link.Address is { Length: > 0 } address
-            ? address + (link.Anchor is { Length: > 0 } a ? "#" + a : "")
+            ? PackageHref(address) + (link.Anchor is { Length: > 0 } a ? "#" + a : "")
             : link.Anchor is { Length: > 0 } anchor ? "#" + anchor : null;
+        if (href is not null && !writer.InLink && HoldsOnlyDrawings(link))
+        {
+            WriteLinkedDrawings(link, href, writer, revision);
+            return;
+        }
+
         if (revision is not null || story.Insertion is not null || writer.InDeletion)
         {
             // The link starts inside or outside a change as the link itself is: a reader gives the link the change open
@@ -715,15 +748,87 @@ internal sealed partial class OdtWriter
         writer.PopTo(depth);
     }
 
+    private static bool HoldsOnlyDrawings(Hyperlink link)
+    {
+        for (int i = 0; i < link.Inlines.Count; i++)
+        {
+            if (link.Inlines[i] is not (Picture or Shape or Island))
+            {
+                return false;
+            }
+        }
+
+        return link.Inlines.Count > 0;
+    }
+
+    /// <summary>A link around pictures and shapes alone is <c>draw:a</c> (ODF 1.3 Part 3, 10.4.12), one for each.</summary>
+    private void WriteLinkedDrawings(Hyperlink link, string href, ParagraphWriter writer, Revision? revision)
+    {
+        foreach (Inline drawing in link.Inlines)
+        {
+            if (!Track(drawing.Revision ?? revision, writer) || DrawingElement(drawing) is not { } element)
+            {
+                continue;
+            }
+
+            XElement wrapper = new(DrawNs + "a", new XAttribute(XLinkNs + "type", "simple"), new XAttribute(XLinkNs + "href", Clean(href)), element);
+            if (link.Tooltip is { Length: > 0 } tooltip)
+            {
+                wrapper.Add(new XAttribute(OfficeNs + "title", Clean(tooltip)));
+            }
+
+            if (link.Target is { Length: > 0 } frame)
+            {
+                wrapper.Add(new XAttribute(OfficeNs + "target-frame-name", Clean(frame)));
+            }
+
+            writer.Add(wrapper, content: true);
+        }
+    }
+
+    /// <summary>
+    /// A link's address as a package holds it: a relative IRI starts at the package itself (ODF 1.3 Part 2, 3.7), so a file
+    /// beside the document is "../" and its name.
+    /// </summary>
+    private string PackageHref(string address)
+    {
+        if (IsFlat || address.Length == 0 || address[0] is '#' or '/' or '\\' or '?')
+        {
+            return address;
+        }
+
+        int end = address.AsSpan().IndexOfAny("/\\?#:");
+        return end >= 0 && address[end] == ':' ? address : "../" + address;
+    }
+
+    /// <summary>The comments that have replies.</summary>
+    private HashSet<int> Answered()
+    {
+        return answeredComments ??= [.. document.Descendants<Comment>().Where(c => c.ParentId is not null).Select(c => c.ParentId!.Value)];
+    }
+
     private static string AnnotationName(int id) => "__Annotation__" + Int(id);
 
     /// <summary>A comment as <c>office:annotation</c> (ODF 1.3 Part 3, 14.1), named when a range end refers to it.</summary>
     private XElement Annotation(Comment comment, bool named)
     {
         XElement annotation = new(OfficeNs + "annotation");
-        if (named)
+        if (named || Answered().Contains(comment.Id))
         {
             annotation.Add(new XAttribute(OfficeNs + "name", AnnotationName(comment.Id)));
+        }
+
+        if (comment.ParentId is int parent)
+        {
+            // LibreOffice names the comment a reply answers, which it has read by then.
+            if (annotationsWritten.Contains(parent) && parent != comment.Id)
+            {
+                annotation.Add(new XAttribute(LoExtNs + "parent-name", AnnotationName(parent)));
+            }
+            else
+            {
+                warnings.Add(ConversionWarningKind.FormattingDropped, "A reply written before the comment it answers became a comment of its own.");
+            }
         }
 
         if (comment.Done)
@@ -849,7 +954,7 @@ internal sealed partial class OdtWriter
         bool samePara = field.End.Paragraph == start.Paragraph;
         if (code.Instruction == "HYPERLINK" && samePara && !writer.InLink && !writer.InDeletion && code.Arguments.Count + (code.Switch("\\L") is null ? 0 : 1) > 0)
         {
-            string href = (code.Arguments.FirstOrDefault() ?? "") + (code.Switch("\\L") is { Length: > 0 } anchor ? "#" + anchor : "");
+            string href = PackageHref(code.Arguments.FirstOrDefault() ?? "") + (code.Switch("\\L") is { Length: > 0 } anchor ? "#" + anchor : "");
             XElement link = new(TextNs + "a", new XAttribute(XLinkNs + "type", "simple"), new XAttribute(XLinkNs + "href", Clean(href)));
             if (code.Switch("\\O") is { Length: > 0 } tip)
             {
@@ -861,9 +966,24 @@ internal sealed partial class OdtWriter
             return;
         }
 
-        if (samePara && field.ResultNodes.All(n => n is Run or Tab) && ResultText(start, field) is { } value && SimpleField(code, value) is { } element)
+        if (samePara && field.ResultNodes.All(n => n is Run or Tab) && ResultText(start, field) is { } value
+            && (code.Instruction == "=" ? PageNumberWithOffset(field, value) : SimpleField(code, value)) is { } element)
         {
-            string? style = field.ResultNodes.OfType<Run>().FirstOrDefault() is { } first ? RunStyle(first) : null;
+            Run? first = field.ResultNodes.OfType<Run>().FirstOrDefault();
+            string? style = first is null ? null : RunStyle(first);
+            if (code.Instruction == "SEQ" && code.Has("\\H") && !code.Has("\\*"))
+            {
+                // A sequence that counts without showing: hidden text, which counts all the same.
+                RunFormat hidden = new();
+                if (first is not null)
+                {
+                    hidden.CopyRaw(first.Format);
+                }
+
+                hidden.Hidden = true;
+                style = Auto("text", first is null ? null : StyleName(first.Style), null, TextProperties(hidden, null));
+            }
+
             if (start.IsLocked)
             {
                 element.SetAttributeValue(TextNs + "fixed", "true");
@@ -956,9 +1076,8 @@ internal sealed partial class OdtWriter
             "NUMCHARS" => Field("character-count", NumFormatAttribute(number)),
             "STYLEREF" when int.TryParse(argument, out int level) && level is >= 1 and <= 9 =>
                 Field("chapter", new XAttribute(TextNs + "display", code.Has("\\N") ? "number" : "name"), new XAttribute(TextNs + "outline-level", Int(level))),
-            "SEQ" when argument is { Length: > 0 } && Encode(argument) == argument =>
-                Field("sequence", new XAttribute(TextNs + "name", argument), new XAttribute(TextNs + "formula", "ooow:" + argument + "+1"),
-                    NumFormatAttribute(number)),
+            // Chapter numbering (\s) has no like in ODF, whose chapter levels show the chapter's number too: it stays text.
+            "SEQ" when argument is { Length: > 0 } && Encode(argument) == argument && !code.Has("\\S") => Sequence(argument, code, NumFormatAttribute(number)),
             "REF" when argument is { Length: > 0 } => Reference(argument, code.Has("\\P") ? "direction" : code.Has("\\R") || code.Has("\\N") || code.Has("\\W") ? "number" : "text"),
             "PAGEREF" when argument is { Length: > 0 } => Reference(argument, "page"),
             "NOTEREF" when argument is { Length: > 0 } => Reference(argument, "note"),
@@ -981,6 +1100,101 @@ internal sealed partial class OdtWriter
         static XElement Field(string name, params object?[] attributes) => new(TextNs + name, attributes);
 
         static XAttribute? NumFormatAttribute(string? number) => number is null ? null : new XAttribute(StyleNs + "num-format", number);
+    }
+
+    /// <summary>A SEQ field as <c>text:sequence</c>, whose formula counts on, sets the number (\r) or repeats it (\c).</summary>
+    private XElement Sequence(string name, FieldCode code, XAttribute? numberFormat)
+    {
+        sequences.Add(name);
+        string formula = code.Switch("\\R") is { } reset && int.TryParse(reset, NumberStyles.None, CultureInfo.InvariantCulture, out int start) ? Int(start)
+            : code.Has("\\C") ? name
+            : name + "+1";
+        return new XElement(TextNs + "sequence", new XAttribute(TextNs + "name", name), new XAttribute(TextNs + "formula", "ooow:" + formula), numberFormat);
+    }
+
+    /// <summary>
+    /// The number of another page, <c>{ = { PAGE } + 1 }</c>, as <c>text:page-number</c> with the page it selects or how far off
+    /// it counts (ODF 1.3 Part 3, 19.851 and 19.869); null for any other formula, which is written as its result.
+    /// </summary>
+    private static XElement? PageNumberWithOffset(Field field, string result)
+    {
+        StringBuilder before = new(), inner = new(), after = new();
+        int nested = 0;
+        bool met = false, separated = false;
+        foreach (Node node in field.CodeNodes)
+        {
+            switch (node)
+            {
+                case FieldStart when !met:
+                    met = true;
+                    nested++;
+                    break;
+                case FieldSeparator when nested > 0:
+                    separated = true;
+                    break;
+                case FieldEnd when nested > 0:
+                    nested--;
+                    break;
+                case Run run when nested == 0 && (met ? after : before).Length < 64:
+                    (met ? after : before).Append(run.Text);
+                    break;
+                case Run run when nested > 0 && !separated && inner.Length < 64:
+                    inner.Append(run.Text);
+                    break;
+                case Run:
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        if (!met || before.ToString().Trim() != "=" || inner.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var word, ..]
+            || !word.Equals("PAGE", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string[] parts = after.ToString().Replace("\\*", " \\* ", StringComparison.Ordinal).Replace("+", " + ", StringComparison.Ordinal)
+            .Replace("-", " - ", StringComparison.Ordinal).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || parts[0] is not ("+" or "-") || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int offset))
+        {
+            return null;
+        }
+
+        string? format = null;
+        for (int i = 2; i < parts.Length; i += 2)
+        {
+            if (parts[i] != "\\*" || i + 1 >= parts.Length)
+            {
+                return null;
+            }
+
+            format = parts[i + 1] switch
+            {
+                "roman" => "i",
+                "ROMAN" => "I",
+                "alphabetic" => "a",
+                "ALPHABETIC" => "A",
+                "Arabic" or "ARABIC" => "1",
+                _ => format,
+            };
+        }
+
+        offset = parts[0] == "-" ? -offset : offset;
+        XElement element = new(TextNs + "page-number",
+            new XAttribute(TextNs + "select-page", offset == -1 ? "previous" : offset == 1 ? "next" : "current"));
+        if (offset is not (1 or -1))
+        {
+            element.Add(new XAttribute(TextNs + "page-adjust", Int(offset)));
+        }
+
+        if (format is not null)
+        {
+            element.Add(new XAttribute(StyleNs + "num-format", format));
+        }
+
+        element.Add(Clean(result));
+        return element;
     }
 
     /// <summary>The data style attribute for a date or time picture, its style written once; null without a picture.</summary>

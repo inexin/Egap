@@ -41,6 +41,7 @@ internal static class OdfDatePictures
                 continue;
             }
 
+            c = Letter(c);
             if (c is 'd' or 'M' or 'y')
             {
                 return false;
@@ -52,6 +53,9 @@ internal static class OdfDatePictures
 
         return time;
     }
+
+    // Word reads D, Y and S as d, y and s, as FieldCode.FormatDate does; M and m, and H and h, differ in meaning.
+    private static char Letter(char c) => c switch { 'D' => 'd', 'Y' => 'y', 'S' => 's', _ => c };
 
     private static bool Match(string text, int at, string token) =>
         at + token.Length <= text.Length && string.Compare(text, at, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0;
@@ -83,7 +87,8 @@ internal static class OdfDatePictures
                 continue;
             }
 
-            if (c is not ('d' or 'M' or 'y' or 'H' or 'h' or 'm' or 's'))
+            char letter = Letter(c);
+            if (letter is not ('d' or 'M' or 'y' or 'H' or 'h' or 'm' or 's'))
             {
                 literal.Append(c);
                 i++;
@@ -91,13 +96,13 @@ internal static class OdfDatePictures
             }
 
             int count = 1;
-            while (i + count < picture.Length && picture[i + count] == c)
+            while (i + count < picture.Length && Letter(picture[i + count]) == letter)
             {
                 count++;
             }
 
             Flush();
-            parts.Add(c switch
+            parts.Add(letter switch
             {
                 'd' when count >= 3 => Part("day-of-week", count >= 4),
                 'd' => Part("day", count >= 2),

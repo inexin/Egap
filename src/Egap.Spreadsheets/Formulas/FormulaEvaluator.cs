@@ -210,6 +210,9 @@ internal sealed class EvalContext
 
         public long ArrayText;
 
+        /// <summary>The multiplications matrix functions have made.</summary>
+        public long MatrixWork;
+
         /// <summary>How many names were evaluated within names.</summary>
         public int NestedNames;
 

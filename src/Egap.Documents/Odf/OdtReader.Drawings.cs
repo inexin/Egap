@@ -30,16 +30,7 @@ internal sealed partial class OdtReader
                 case "frame":
                     return ReadFrame(element);
                 case "a":
-                    // A linked frame: the frame, with the link kept on a picture as its source.
-                    foreach (XElement child in element.Elements())
-                    {
-                        if (ReadDrawing(child, context) is { } inner)
-                        {
-                            return inner;
-                        }
-                    }
-
-                    return null;
+                    return ReadLinkedDrawing(element, context);
                 case "rect" or "ellipse" or "circle" or "line" or "custom-shape":
                     return ReadShape(element);
                 case "g" or "polygon" or "polyline" or "path" or "connector" or "measure" or "regular-polygon" or "caption" or "control":
@@ -55,6 +46,32 @@ internal sealed partial class OdtReader
         }
     }
 
+    /// <summary>A linked frame or shape (ODF 1.3 Part 3, 10.4.12): the drawing in a hyperlink.</summary>
+    private Inline? ReadLinkedDrawing(XElement element, InlineContext? context)
+    {
+        Inline? drawing = null;
+        foreach (XElement child in element.Elements())
+        {
+            drawing ??= ReadDrawing(child, context);
+        }
+
+        string? href = element.Attr(XLinkNs, "href");
+        if (drawing is null || inLink || drawing is Hyperlink || string.IsNullOrEmpty(href) || href == "#")
+        {
+            return drawing;
+        }
+
+        Hyperlink link = new(document)
+        {
+            Anchor = href[0] == '#' ? href[1..] : null,
+            Address = href[0] == '#' ? null : LinkAddress(href),
+            Target = element.Attr(OfficeNs, "target-frame-name") is { } target && target != "_self" ? target : null,
+            Tooltip = element.Attr(OfficeNs, "title"),
+        };
+        link.Inlines.AddTrusted(drawing);
+        return link;
+    }
+
     private Inline? ReadFrame(XElement frame)
     {
         // A frame that grows with its text has its least size on the text box, not the frame (ODF 1.3 Part 3, 10.4.3).
@@ -66,6 +83,12 @@ internal sealed partial class OdtReader
         FloatingPlacement? floating = Placement(frame, style);
         string? title = frame.Element(SvgNs + "title")?.Value;
         string? description = frame.Element(SvgNs + "desc")?.Value;
+        double rotation = Rotation(frame.Attr(DrawNs, "transform")) ?? 0;
+        bool turned = rotation is > 0.01 and < 359.99;
+        if (turned && (textBox is null || frame.Element(DrawNs + "object") is not null || frame.Element(DrawNs + "object-ole") is not null))
+        {
+            Warn(ConversionWarningKind.LayoutApproximated, "Rotated pictures and objects are shown unrotated.");
+        }
 
         if ((frame.Element(DrawNs + "object") ?? frame.Element(DrawNs + "object-ole")) is { } embedded)
         {
@@ -101,6 +124,11 @@ internal sealed partial class OdtReader
                 Description = description,
             };
             ApplyGraphic(style, shape, frame: true);
+            if (turned)
+            {
+                shape.Rotation = rotation;
+            }
+
             shape.FitToText = fitsWidth || box.Attr(FoNs, "min-height") is not null || frame.Attr(FoNs, "min-height") is not null;
             ReadStory(box, shape.AddTextBox().Blocks);
             return shape;
@@ -429,6 +457,15 @@ internal sealed partial class OdtReader
     /// <summary>Fill and outline from a graphic style (ODF 1.3 Part 3, 20.1), following its parents and the default.</summary>
     private void ApplyGraphic(OdfStyle? style, Shape shape, bool frame)
     {
+        // The room around the text (ODF 1.3 Part 3, 20.219): none where a frame's style says nothing.
+        string? Padding(string side) => InheritedSide(style, "graphic", "graphic-properties", "padding", side);
+        string? left = Padding("left"), top = Padding("top"), right = Padding("right"), bottom = Padding("bottom");
+        if (frame || left is not null || top is not null || right is not null || bottom is not null)
+        {
+            static double Inset(string? value) => Math.Clamp(OdfUnits.Length(value) ?? 0, 0, 22_000);
+            shape.TextInsets = (Inset(left), Inset(top), Inset(right), Inset(bottom));
+        }
+
         string? fill = Inherited(style, "graphic", "graphic-properties", DrawNs, "fill");
         string? fillColor = Inherited(style, "graphic", "graphic-properties", DrawNs, "fill-color");
         string? background = Inherited(style, "graphic", "graphic-properties", FoNs, "background-color");
@@ -505,6 +542,7 @@ internal sealed partial class OdtReader
             _ => (WrapMode.TopAndBottom, WrapSide.Both),
         };
 
+        double Distance(string side) => Math.Max(0, OdfUnits.Length(InheritedSide(style, "graphic", "graphic-properties", "margin", side)) ?? 0);
         return new FloatingPlacement
         {
             HorizontalAnchor = horizontalRel switch
@@ -543,10 +581,10 @@ internal sealed partial class OdtReader
             VerticalOffset = y,
             Wrap = mode,
             WrapSide = side,
-            DistanceTop = Math.Max(0, OdfUnits.Length(Graphic(FoNs, "margin-top")) ?? 0),
-            DistanceBottom = Math.Max(0, OdfUnits.Length(Graphic(FoNs, "margin-bottom")) ?? 0),
-            DistanceLeft = Math.Max(0, OdfUnits.Length(Graphic(FoNs, "margin-left")) ?? 0),
-            DistanceRight = Math.Max(0, OdfUnits.Length(Graphic(FoNs, "margin-right")) ?? 0),
+            DistanceTop = Distance("top"),
+            DistanceBottom = Distance("bottom"),
+            DistanceLeft = Distance("left"),
+            DistanceRight = Distance("right"),
             ZOrder = OdfUnits.Int(element.Attr(DrawNs, "z-index")) ?? 0,
         };
     }

@@ -76,14 +76,14 @@ internal sealed partial class DocxWriter
         {
             XElement e = Kept(note.Story)?.Original is { } keptNote ? new XElement(keptNote.Name, keptNote.Attributes()) : new XElement(Ns.W + element);
             e.SetAttributeValue(Ns.W + "id", noteIds[note]);
-            List<XElement> blocks = [.. WriteBlocks(note.Story.Blocks, ensureParagraph: true)];
+            List<XElement> blocks = WriteStory(note.Story.Blocks);
             EnsureMarker(blocks, endnote ? "endnoteRef" : "footnoteRef", endnote ? "EndnoteReference" : "FootnoteReference");
             e.Add(blocks);
             root.Add(e);
         }
 
         currentPart = previous;
-        DeclarePrefixes(root);
+        FinishPart(name, root);
         package.AddXmlPart(name, WordType + (endnote ? "endnotes+xml" : "footnotes+xml"), Xml(root));
         writtenParts.Add(name);
     }
@@ -190,7 +190,7 @@ internal sealed partial class DocxWriter
             }
 
             e.SetAttributeValue(Ns.W + "initials", comment.Initials);
-            List<XElement> blocks = [.. WriteBlocks(comment.Story.Blocks, ensureParagraph: true)];
+            List<XElement> blocks = WriteStory(comment.Story.Blocks);
             EnsureMarker(blocks, "annotationRef", "CommentReference");
             if (extendedNeeded && blocks.LastOrDefault(b => b.Name == Ns.W + "p") is { } last)
             {
@@ -208,7 +208,7 @@ internal sealed partial class DocxWriter
         written.AddRange(data?.Unreferenced.Where(n => n.Name.LocalName == "comment").Select(n => (PositionOf(n), new XElement(n))) ?? []);
         root.Add(written.Select((w, i) => (w, i)).OrderBy(x => x.w.Index).ThenBy(x => x.i).Select(x => x.w.Element));
         currentPart = previous;
-        DeclarePrefixes(root);
+        FinishPart(name, root);
         package.AddXmlPart(name, WordType + "comments+xml", Xml(root));
         writtenParts.Add(name);
 
@@ -258,7 +258,7 @@ internal sealed partial class DocxWriter
         foreach (Comment comment in comments)
         {
             if (Kept(comment.Story) is not { Original: { } element } || DocxUnits.Int(element.W("id")) != comment.Id || element.W("author") != comment.Author
-                || element.W("initials") != comment.Initials || !StoryUnchanged(comment.Story, original.Name))
+                || element.W("initials") != comment.Initials || DocxReader.DateOf(element) != comment.Date || !StoryUnchanged(comment.Story, original.Name))
             {
                 return false;
             }
@@ -610,7 +610,12 @@ internal sealed partial class DocxWriter
         XElement e = source is not null ? new XElement(source.Name, source.Attributes()) : new XElement(Ns.W + "lvl");
         e.SetAttributeValue(Ns.W + "ilvl", level.Index);
         e.Add(DocxPropertyWriter.Val("start", level.StartAt.ToString(CultureInfo.InvariantCulture)));
-        e.Add(DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(level.NumberStyle)));
+        // The format as the file had it (a custom one, or one the model has not) stays while the level's style does.
+        XElement? format = source?.Elements().FirstOrDefault(c => c.Name == Ns.W + "numFmt"
+            || (MarkupCompatibility.IsAlternateContent(c) && c.Descendants(Ns.W + "numFmt").Any()));
+        e.Add(format is not null && level.NumberStyle == DocxProperties.NumberFormat(format.Name == Ns.W + "numFmt" ? format.Val() : null)
+            ? new XElement(format)
+            : DocxPropertyWriter.Val("numFmt", DocxPropertyWriter.NumberFormatName(level.NumberStyle)));
         if (level.RestartAfterLevel is int restart)
         {
             e.Add(DocxPropertyWriter.Val("lvlRestart", (restart + 1).ToString(CultureInfo.InvariantCulture)));

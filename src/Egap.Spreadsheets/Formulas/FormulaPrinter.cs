@@ -61,8 +61,9 @@ internal static class FormulaPrinter
     }
 
     /// <summary>
-    /// A formula as a person types it, as a file stores it: newer functions with their prefixes, <c>#</c> and, in a dynamic
-    /// array formula, <c>@</c> as the functions that stand for them. An ordinary formula has no <c>@</c>: it is what it means.
+    /// A formula as a person types it, as a file stores it: newer functions with their prefixes, <c>#</c> and <c>@</c> as the
+    /// functions that stand for them. An ordinary formula leaves <c>@</c> out where the operand is taken as one value anyway,
+    /// as Excel saves it: the whole formula, an operator's operand and a value argument. <c>SUM(@A1:A3)</c> keeps it.
     /// The names of LET and LAMBDA get their prefixes, and a function's name used as a value too, unless <paramref name="book"/>
     /// has it as a name. A structured reference has its table named, and its parts in full. A formula that does not parse is
     /// stored as it is.
@@ -81,10 +82,29 @@ internal static class FormulaPrinter
         }
 
         StringBuilder output = new(text.Length + 16);
-        new Writer(output, ReferenceStyle.Written, formula.Origin, 0, 0, dynamic ? Stored.Dynamic : Stored.Ordinary, new Locals(book, sheet, cell)).Node(formula.Root);
+        new Writer(output, ReferenceStyle.Written, formula.Origin, 0, 0, dynamic ? Stored.Dynamic : Stored.Ordinary, new Locals(book, sheet, cell)).Node(formula.Root, oneValue: true);
         output.Append(formula.Trail);
         return output.ToString();
     }
+
+    /// <summary>
+    /// Functions whose value arguments Excel does not take a range's value for by itself, mostly those of the old Analysis
+    /// ToolPak, and those it keeps <c>@</c> on; found by asking Excel how it saves each. An ordinary formula keeps <c>@</c> there.
+    /// </summary>
+    private static readonly HashSet<string> KeepsAt = new(
+    [
+        "ACCRINT", "ACCRINTM", "AMORDEGRC", "AMORLINC", "BESSELI", "BESSELJ", "BESSELK", "BESSELY", "BIN2DEC", "BIN2HEX", "BIN2OCT",
+        "CELL", "CHOOSE", "COMPLEX", "CONVERT", "COUPDAYBS", "COUPDAYS", "COUPDAYSNC", "COUPNCD", "COUPNUM", "COUPPCD", "CUMIPMT",
+        "CUMPRINC", "DEC2BIN", "DEC2HEX", "DEC2OCT", "DELTA", "DISC", "DOLLARDE", "DOLLARFR", "DURATION", "EDATE", "EFFECT",
+        "EOMONTH", "ERF", "ERF.PRECISE", "ERFC", "ERFC.PRECISE", "FACTDOUBLE", "FILTERXML", "FVSCHEDULE", "GESTEP", "GETPIVOTDATA",
+        "HEX2BIN", "HEX2DEC", "HEX2OCT", "IF", "IFS", "IMABS", "IMAGINARY", "IMARGUMENT", "IMCONJUGATE", "IMCOS", "IMCOSH", "IMCOT",
+        "IMCSC", "IMCSCH", "IMDIV", "IMEXP", "IMLN", "IMLOG10", "IMLOG2", "IMPOWER", "IMREAL", "IMSEC", "IMSECH", "IMSIN", "IMSINH",
+        "IMSQRT", "IMSUB", "IMTAN", "INDEX", "INDIRECT", "INTRATE", "ISEVEN", "ISODD", "MATCH", "MDURATION", "MROUND", "N",
+        "NETWORKDAYS", "NETWORKDAYS.INTL", "NOMINAL", "OCT2BIN", "OCT2DEC", "OCT2HEX", "ODDFPRICE", "ODDFYIELD", "ODDLPRICE",
+        "ODDLYIELD", "OFFSET", "PRICE", "PRICEDISC", "PRICEMAT", "QUOTIENT", "RANDBETWEEN", "RECEIVED", "REGEXEXTRACT",
+        "SERIESSUM", "SQRTPI", "SWITCH", "T", "TBILLEQ", "TBILLPRICE", "TBILLYIELD", "WEEKNUM", "WORKDAY", "WORKDAY.INTL", "XIRR",
+        "XNPV", "YEARFRAC", "YIELD", "YIELDDISC", "YIELDMAT",
+    ], StringComparer.Ordinal);
 
     /// <summary>A structured reference's items, in the order a file has them.</summary>
     private static readonly (TableItems Item, string Text)[] Items =
@@ -134,17 +154,19 @@ internal static class FormulaPrinter
 
     private readonly struct Writer(StringBuilder output, ReferenceStyle style, CellAddress origin, int rowDelta, int columnDelta, Stored stored, Locals? locals = null, Func<ReferenceNode, Area?>? moved = null, Func<FormulaNode, bool>? gone = null, Func<ReferenceNode, string?>? prefixed = null)
     {
-        private void NodeOnLargeStack(FormulaNode node)
+        private void NodeOnLargeStack(FormulaNode node, bool oneValue)
         {
             Writer writer = this;
-            DeepFormula.Continue(() => writer.Node(node));
+            DeepFormula.Continue(() => writer.Node(node, oneValue));
         }
 
-        public void Node(FormulaNode node)
+        /// <param name="node">The node to write.</param>
+        /// <param name="oneValue">Whether what stands here is taken as one value, so an ordinary formula needs no <c>@</c>.</param>
+        public void Node(FormulaNode node, bool oneValue = false)
         {
             if (!DeepFormula.HasStack)
             {
-                NodeOnLargeStack(node);
+                NodeOnLargeStack(node, oneValue);
                 return;
             }
 
@@ -217,25 +239,26 @@ internal static class FormulaPrinter
                     break;
                 case FunctionNode function:
                     output.Append(stored == Stored.No ? function.Name : FutureFunctions.StoredName(function.Name)).Append('(');
-                    List(function.Arguments);
+                    Arguments(function);
                     output.Append(')');
                     break;
                 case ParenthesesNode parentheses:
+                    // Parentheses around one item pass it on; around several they make a union of ranges.
                     output.Append('(');
-                    List(parentheses.Items);
+                    List(parentheses.Items, oneValue && parentheses.Items.Length == 1);
                     output.Append(')');
                     break;
-                case UnaryNode { Operator: '@' } single when stored == Stored.Ordinary:
-                    Node(single.Operand);
+                case UnaryNode { Operator: '@' } single when stored == Stored.Ordinary && oneValue:
+                    Node(single.Operand, oneValue: true);
                     break;
-                case UnaryNode { Operator: '@' } single when stored == Stored.Dynamic:
+                case UnaryNode { Operator: '@' } single when stored != Stored.No:
                     output.Append("_xlfn.SINGLE(");
                     Node(single.Operand);
                     output.Append(')');
                     break;
                 case UnaryNode unary:
                     output.Append(unary.Operator);
-                    Node(unary.Operand);
+                    Node(unary.Operand, oneValue: unary.Operator != '@');
                     break;
                 case PostfixNode { Operator: '#' } spill when stored != Stored.No:
                     output.Append("_xlfn.ANCHORARRAY(");
@@ -243,7 +266,7 @@ internal static class FormulaPrinter
                     output.Append(')');
                     break;
                 case PostfixNode postfix:
-                    Node(postfix.Operand);
+                    Node(postfix.Operand, oneValue: postfix.Operator == '%');
                     output.Append(postfix.OperatorLead).Append(postfix.Operator);
                     break;
                 case BinaryNode binary:
@@ -257,11 +280,11 @@ internal static class FormulaPrinter
                     }
                     else
                     {
-                        Node(binary.Left);
+                        Node(binary.Left, Operates(binary));
                     }
 
                     output.Append(binary.OperatorLead).Append(binary.OperatorText);
-                    Node(binary.Right);
+                    Node(binary.Right, Operates(binary));
                     break;
             }
         }
@@ -418,7 +441,35 @@ internal static class FormulaPrinter
             output.Append('\'').Append((book + sheets).Replace("'", "''", StringComparison.Ordinal)).Append("'!");
         }
 
-        private void List(Argument[] items)
+        /// <summary>A function's arguments; in an ordinary formula a value argument needs no <c>@</c>.</summary>
+        private void Arguments(FunctionNode function)
+        {
+            FormulaFunction? body = null;
+            if (stored == Stored.Ordinary)
+            {
+                string name = FormulaCompiler.FunctionName(function.Name);
+                if (!KeepsAt.Contains(name) && FormulaFunctions.IsBuiltIn(name))
+                {
+                    FormulaFunctions.TryGet(name, out body);
+                }
+            }
+
+            Argument[] items = function.Arguments;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (i > 0)
+                {
+                    output.Append(',');
+                }
+
+                Node(items[i].Node, body?.TakesValue(i) == true);
+                output.Append(items[i].Trail);
+            }
+        }
+
+        private static bool Operates(BinaryNode binary) => binary.Operator is not (BinaryOperator.Range or BinaryOperator.Intersection);
+
+        private void List(Argument[] items, bool oneValue = false)
         {
             for (int i = 0; i < items.Length; i++)
             {
@@ -427,7 +478,7 @@ internal static class FormulaPrinter
                     output.Append(',');
                 }
 
-                Node(items[i].Node);
+                Node(items[i].Node, oneValue);
                 output.Append(items[i].Trail);
             }
         }

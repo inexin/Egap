@@ -1,8 +1,12 @@
 namespace Egap.Documents;
 
+/// <summary>A section's own settings for its footnotes or endnotes; null where it takes the document's.</summary>
+internal sealed record NoteRules(bool? Restarts, int? StartAt, NumberStyle? Style);
+
 /// <summary>
 /// Footnote and endnote marks: numbered in document order through the section bodies, footnotes 1, 2, 3 and endnotes i, ii,
-/// iii as Word does by default; notes with a custom mark keep it and are not counted. Kept until the document changes.
+/// iii as Word does by default; notes with a custom mark keep it and are not counted. A file may number each section anew, or
+/// give a section its own format and first number. Kept until the document changes.
 /// </summary>
 internal static class NoteNumbering
 {
@@ -23,22 +27,35 @@ internal static class NoteNumbering
             state.Version = document.TreeVersion;
         }
 
-        return state.Numbers.TryGetValue(note, out int number)
-            ? Numbering.Format(number, note.Kind == NoteKind.Footnote ? document.Settings.FootnoteNumberStyle : document.Settings.EndnoteNumberStyle)
-            : "";
+        return state.Numbers.TryGetValue(note, out (int Number, NumberStyle Style) found) ? Numbering.Format(found.Number, found.Style) : "";
     }
 
-    private static Dictionary<Footnote, int> Compute(Document document)
+    private static Dictionary<Footnote, (int Number, NumberStyle Style)> Compute(Document document)
     {
-        Dictionary<Footnote, int> numbers = [];
-        int footnotes = document.Settings.FootnoteStartAt - 1, endnotes = document.Settings.EndnoteStartAt - 1;
+        Dictionary<Footnote, (int Number, NumberStyle Style)> numbers = [];
+        DocumentSettings settings = document.Settings;
+        int footnotes = 0, endnotes = 0;
+        bool first = true;
         foreach (Section section in document.Sections)
         {
+            NoteRules? footnote = section.FootnoteRules, endnote = section.EndnoteRules;
+            if (first || (footnote?.Restarts ?? settings.FootnotesRestartEachSection))
+            {
+                footnotes = (footnote?.StartAt ?? settings.FootnoteStartAt) - 1;
+            }
+
+            if (first || (endnote?.Restarts ?? settings.EndnotesRestartEachSection))
+            {
+                endnotes = (endnote?.StartAt ?? settings.EndnoteStartAt) - 1;
+            }
+
+            first = false;
+            NumberStyle footnoteStyle = footnote?.Style ?? settings.FootnoteNumberStyle, endnoteStyle = endnote?.Style ?? settings.EndnoteNumberStyle;
             foreach (Footnote note in section.Body.Descendants<Footnote>())
             {
                 if (note.CustomMark is null)
                 {
-                    numbers[note] = note.Kind == NoteKind.Footnote ? ++footnotes : ++endnotes;
+                    numbers[note] = note.Kind == NoteKind.Footnote ? (++footnotes, footnoteStyle) : (++endnotes, endnoteStyle);
                 }
             }
         }
@@ -50,6 +67,6 @@ internal static class NoteNumbering
     {
         public long Version { get; set; } = -1;
 
-        public Dictionary<Footnote, int>? Numbers { get; set; }
+        public Dictionary<Footnote, (int Number, NumberStyle Style)>? Numbers { get; set; }
     }
 }

@@ -159,8 +159,8 @@ internal static partial class FormulaFunctions
     }
 
     /// <summary>
-    /// How many rows (columns) of a table a lookup needs to walk: a whole-column reference stops after the last cell in use,
-    /// since the rest are blank.
+    /// How many rows (columns) of a table a lookup needs to walk: a whole-column reference stops after the last cell in use
+    /// in the column (row) it searches, the first, since the rest are blank.
     /// </summary>
     private static int LimitLines(Grid table, int lines, bool vertical)
     {
@@ -169,13 +169,13 @@ internal static partial class FormulaFunctions
             return lines;
         }
 
-        int last = -1;
-        foreach ((int row, int column) in table.Occupied())
-        {
-            last = Math.Max(last, vertical ? row : column);
-        }
-
-        return last + 1;
+        RangeAddress range = area.Range;
+        CellAddress first = range.First;
+        RangeAddress keys = vertical
+            ? new RangeAddress(first.Row, first.Column, range.Last.Row, first.Column)
+            : new RangeAddress(first.Row, first.Column, first.Row, range.Last.Column);
+        int last = vertical ? area.Sheet.Store.LastRow(keys) - first.Row : area.Sheet.Store.LastColumn(keys) - first.Column;
+        return Math.Max(last + 1, 0);
     }
 
     /// <summary>LOOKUP: a sorted lookup in a vector, giving the matching item of a result vector; or in an array's first row or column.</summary>

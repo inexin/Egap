@@ -393,6 +393,9 @@ standard encryption (PowerPoint 2007). A missing or wrong password throws `Docum
 (AES-256 and SHA-512, as PowerPoint writes it); without one, a save writes the file unencrypted, even when it was loaded
 encrypted.
 
+An agile-encrypted file may hold no integrity record. It opens, and `ToDocument`'s warnings, and those of `Document.Load`,
+hold `ConversionWarningKind.IntegrityNotChecked`. `Presentation.Load` itself reports no warnings.
+
 The password to modify is not encryption: PowerPoint opens the file read-only unless you give it. `SetModifyPassword` sets
 it (a salted SHA-512 hash, as PowerPoint 2013 and later write it) or removes it with null, `HasModifyPassword` tells whether
 there is one and `VerifyModifyPassword` checks one.

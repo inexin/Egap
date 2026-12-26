@@ -2,6 +2,8 @@ using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Xml.Linq;
 
+using Egap.Spreadsheets.Formulas;
+
 namespace Egap.Spreadsheets;
 
 /// <summary>
@@ -191,7 +193,7 @@ public sealed class DefinedNameCollection : IReadOnlyCollection<DefinedName>
     {
         ArgumentNullException.ThrowIfNull(name);
         bool ok = name.Length is > 0 and <= 255
-            && (char.IsLetter(name[0]) || name[0] is '_' or '\\')
+            && FormulaParser.IsNameStart(name[0])
             && !name.Any(c => char.IsWhiteSpace(c) || c is ',' or ';' or '(' or ')' or '"' or '\'' or '!' or '&' or '+' or '-' or '*' or '/' or '^' or '<' or '>' or '=' or '{' or '}' or '[' or ']' or ':' or '%' or '#' or '@' or '~' or '|')
             && !CellAddress.TryParse(name, out _)
             && !IsR1C1(name);
