@@ -68,11 +68,12 @@ internal sealed partial class Paginator
             HorizontalAnchor.OutsideMargin => page.Number % 2 == 0 ? (0, geometry.BodyLeft) : (geometry.BodyRight, geometry.PageWidth - geometry.BodyRight),
             _ => (Column.X, Column.Width),
         };
-        double x = p.HorizontalAlignment switch
+        bool even = page.Number % 2 == 0;
+        double x = OnPageSide(p.HorizontalAlignment, even) switch
         {
-            FloatingAlignment.Start or FloatingAlignment.Inside => left,
+            FloatingAlignment.Start => left,
             FloatingAlignment.Center => left + ((span - width) / 2),
-            FloatingAlignment.End or FloatingAlignment.Outside => left + span - width,
+            FloatingAlignment.End => left + span - width,
             _ => left + p.HorizontalOffset,
         };
         (double top, double extent) = p.VerticalAnchor switch
@@ -100,6 +101,14 @@ internal sealed partial class Paginator
 
         return new LayoutRect(x, y, width, height);
     }
+
+    /// <summary>Inside and outside as the start or end they are on a page: inside is at the start of an odd page and the end of an even one.</summary>
+    private static FloatingAlignment OnPageSide(FloatingAlignment alignment, bool even) => alignment switch
+    {
+        FloatingAlignment.Inside => even ? FloatingAlignment.End : FloatingAlignment.Start,
+        FloatingAlignment.Outside => even ? FloatingAlignment.Start : FloatingAlignment.End,
+        _ => alignment,
+    };
 
     /// <summary>
     /// A text box's laid-out text, inside the shape's insets, at the top, centred or at the bottom as the shape says

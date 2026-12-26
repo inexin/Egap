@@ -151,6 +151,9 @@ public sealed class ParagraphBox : LayoutBox
 
     /// <summary>Whether the paragraph goes on in the next page or column.</summary>
     public bool Continues { get; }
+
+    /// <summary>How far mirrored indents moved the lines on this page, for the shading and borders.</summary>
+    internal double MirrorShift { get; init; }
 }
 
 /// <summary>One line of a paragraph: Egami's laid-out line placed on the page.</summary>

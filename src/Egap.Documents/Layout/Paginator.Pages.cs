@@ -292,7 +292,9 @@ internal sealed class PageBuilder
 
         boxes.AddRange(MarginBoxes);
 
-        boxes.AddRange(Floats.Select(f => f.Box));
+        // In their stacking order, the header's and footer's below the body's.
+        boxes.AddRange(Floats.Take(StoryFloats).OrderBy(f => f.Placement.ZOrder).Select(f => f.Box));
+        boxes.AddRange(Floats.Skip(StoryFloats).OrderBy(f => f.Placement.ZOrder).Select(f => f.Box));
 
         NumberStyle style = Section.PageSetup.PageNumberStyle ?? NumberStyle.Decimal;
         return new PageLayout(index, Numbering.Format(Number, style), Section, Geometry.PageWidth, Geometry.PageHeight, boxes)

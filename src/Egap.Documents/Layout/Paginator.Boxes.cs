@@ -8,15 +8,21 @@ namespace Egap.Documents.Layout;
 internal sealed partial class Paginator
 {
     /// <summary>A boxed group being flowed: where its part in the current column started.</summary>
-    private sealed class OpenBox(ContentControl group, BoxStyle style, double x, double width)
+    /// <summary>A boxed group being flowed; its sides are <c>offset</c> and <c>gap</c> in from its column's.</summary>
+    private sealed class OpenBox(ContentControl group, BoxStyle style, double offset, double width, double gap)
     {
         public ContentControl Group { get; } = group;
 
         public BoxStyle Style { get; } = style;
 
-        public double X { get; } = x;
+        public double Offset { get; } = offset;
 
-        public double Width { get; } = width;
+        public double Gap { get; } = gap;
+
+        /// <summary>The box's left edge in the column its part is in.</summary>
+        public double X { get; set; }
+
+        public double Width { get; set; } = width;
 
         public List<LayoutBox> Contents { get; set; } = [];
 
@@ -80,7 +86,9 @@ internal sealed partial class Paginator
         y = top;
         ColumnGeometry outer = Column;
         double width = OuterWidth(box, Math.Max(1, outer.Width - box.MarginsX));
-        OpenBox open = new(group, box, outer.X + box.MarginLeft, width);
+        ColumnGeometry whole = page!.Columns[column];
+        double offset = outer.X + box.MarginLeft - whole.X;
+        OpenBox open = new(group, box, offset, width, whole.Width - offset - width);
         StartPart(open, top, continued: false);
         y += box.InsetTop;
         double left = box.MarginLeft + box.InsetLeft;
@@ -135,7 +143,14 @@ internal sealed partial class Paginator
 
     private void StartPart(OpenBox open, double top, bool continued)
     {
-        open.Contents = page!.ColumnContents(column);
+        ColumnGeometry whole = page!.Columns[column];
+        open.X = whole.X + open.Offset;
+        if (open.Style.Width is not { Unit: WidthUnit.Points, Value: > 0 })
+        {
+            open.Width = Math.Max(1, whole.Width - open.Offset - open.Gap);
+        }
+
+        open.Contents = page.ColumnContents(column);
         open.Start = open.Contents.Count;
         open.Top = top;
         open.Continued = continued;

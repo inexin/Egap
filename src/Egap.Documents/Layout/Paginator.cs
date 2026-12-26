@@ -1593,7 +1593,7 @@ internal sealed partial class Paginator
         }
 
         double height = at + row - top;
-        page!.Add(column, new ParagraphBox(content.Source, new LayoutRect(geometry.X, top, geometry.Width, height), boxes, continued, continues, InlineObjectBoxes(content, boxes)));
+        page!.Add(column, new ParagraphBox(content.Source, new LayoutRect(geometry.X, top, geometry.Width, height), boxes, continued, continues, InlineObjectBoxes(content, boxes)) { MirrorShift = mirror });
         return height;
     }
 

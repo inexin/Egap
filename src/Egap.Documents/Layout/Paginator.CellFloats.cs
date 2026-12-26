@@ -162,7 +162,7 @@ internal sealed partial class Paginator
     private static void AddFloatBoxes(List<LayoutBox> blocks, CellArea area)
     {
         int behind = 0;
-        foreach (PlacedFloat placed in area.Floats)
+        foreach (PlacedFloat placed in area.Floats.OrderBy(f => f.Placement.ZOrder))
         {
             if (placed.Wrap == WrapMode.BehindText)
             {
@@ -258,11 +258,11 @@ internal sealed partial class Paginator
             HorizontalAnchor.OutsideMargin => even ? leftSide : rightSide,
             _ => (cell.TextLeft, cell.TextWidth),
         };
-        double x = p.HorizontalAlignment switch
+        double x = OnPageSide(p.HorizontalAlignment, even) switch
         {
-            FloatingAlignment.Start or FloatingAlignment.Inside => left,
+            FloatingAlignment.Start => left,
             FloatingAlignment.Center => left + ((span - width) / 2),
-            FloatingAlignment.End or FloatingAlignment.Outside => left + span - width,
+            FloatingAlignment.End => left + span - width,
             _ => left + p.HorizontalOffset,
         };
 
