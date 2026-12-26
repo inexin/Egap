@@ -119,7 +119,7 @@ internal sealed partial class HtmlReader
     /// </summary>
     private void FinishHyphenation()
     {
-        if (!hyphenated.Exists(p => p.Auto))
+        if (!hyphenated.Exists(p => p.Auto) && !document.Settings.AutoHyphenation)
         {
             return;
         }

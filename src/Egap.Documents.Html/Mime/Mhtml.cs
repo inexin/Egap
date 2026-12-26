@@ -177,7 +177,8 @@ internal static class MhtmlWriter
             },
         };
 
-        string fonts = FontFaces(document.EmbeddedFonts, FontSubsets.Characters(document), (name, type, data) => resources.Add((Root + name, type, data)));
+        string fonts = document.EmbeddedFonts.Count == 0 ? ""
+            : FontFaces(document.EmbeddedFonts, FontSubsets.Characters(document), (name, type, data) => resources.Add((Root + name, type, data)));
         string html = HtmlWriter.Write(document, inner, null, fonts, out warnings);
         byte[] htmlBytes = Encoding.UTF8.GetBytes(html);
         string boundary = "----MultipartBoundary--" + Convert.ToHexString(SHA256.HashData(htmlBytes).AsSpan(0, 16)) + "----";

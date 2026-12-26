@@ -31,6 +31,8 @@ internal sealed class EpubWriter
     private readonly Dictionary<string, Resource> images = new(StringComparer.Ordinal);
     private readonly HashSet<string> names = new(StringComparer.OrdinalIgnoreCase) { "nav.xhtml", "toc.ncx", "content.opf", "cover.xhtml" };
     private readonly Dictionary<string, string> bookmarkFiles = new(StringComparer.Ordinal);
+    // The package's ids taken: its own, then each chapter's as it gets one.
+    private readonly HashSet<string> ids = new(StringComparer.Ordinal) { "nav", "ncx", "fonts-css", "pub-id" };
     private string language = "und";
     private string identifier = "";
     private bool pictures;
@@ -88,6 +90,11 @@ internal sealed class EpubWriter
             : document.Extensions.Get<EpubBookExtension>(EpubBookExtension.Format)?.UniqueIdentifier is { Length: > 0 } kept ? kept : MadeIdentifier();
 
         List<NavEntry> navigation = [];
+        if (options.CoverImage is not null)
+        {
+            ids.Add("cover");
+        }
+
         List<Chapter> chapters = Split();
         AddHeadingIds(chapters, navigation);
         if (options.EmbedFonts && document.EmbeddedFonts.Count > 0)
@@ -211,11 +218,11 @@ internal sealed class EpubWriter
     private Chapter NewChapter(List<Chapter> chapters, EpubChapterExtension? kept)
     {
         string name = "chapter" + (chapters.Count + 1).ToString("D3", CultureInfo.InvariantCulture) + ".xhtml";
-        string id = "c" + (chapters.Count + 1).ToString("D3", CultureInfo.InvariantCulture);
+        string? id = null;
         if (kept is not null && Path.GetFileName(kept.Name) is { Length: > 0 } file && SafeName(file) && !names.Contains(file))
         {
             name = Path.GetExtension(file) is ".xhtml" or ".html" or ".htm" or ".xml" ? Path.ChangeExtension(file, ".xhtml") : file + ".xhtml";
-            id = IsNcName(kept.Id) && !chapters.Any(c => c.Id == kept.Id) ? kept.Id : id;
+            id = IsNcName(kept.Id) && !IsResourceId(kept.Id) && ids.Add(kept.Id) ? kept.Id : null;
         }
 
         while (!names.Add(name))
@@ -223,9 +230,22 @@ internal sealed class EpubWriter
             name = "c" + name;
         }
 
+        for (int n = chapters.Count + 1; id is null; n++)
+        {
+            string made = "c" + n.ToString("D3", CultureInfo.InvariantCulture);
+            id = ids.Add(made) ? made : null;
+        }
+
         Chapter chapter = new(name, id) { Cover = kept?.Properties.Contains("cover") == true };
         chapters.Add(chapter);
         return chapter;
+    }
+
+    // The ids the pictures (img1) and fonts (font1) get.
+    private static bool IsResourceId(string id)
+    {
+        int digits = id.StartsWith("img", StringComparison.Ordinal) ? 3 : id.StartsWith("font", StringComparison.Ordinal) ? 4 : 0;
+        return digits > 0 && digits < id.Length && !id.AsSpan(digits).ContainsAnyExceptInRange('0', '9');
     }
 
     private static bool SafeName(string name) => name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && !name.StartsWith('.');
@@ -340,19 +360,29 @@ internal sealed class EpubWriter
             fontHead.AppendChild(link);
         }
 
+        // The ids on this page, which its own links (footnote marks and back) go to.
+        HashSet<string> pageIds = new(StringComparer.Ordinal);
+        foreach (IElement element in dom.QuerySelectorAll("[id]"))
+        {
+            pageIds.Add(element.GetAttribute("id")!);
+        }
+
         foreach (IElement link in dom.QuerySelectorAll("a[href]"))
         {
             string href = link.GetAttribute("href")!;
             if (href.StartsWith('#'))
             {
                 string id = Uri.UnescapeDataString(href[1..]);
-                if (bookmarkFiles.TryGetValue(id, out string? file) && file != chapter.Name)
+                if (!pageIds.Contains(id))
                 {
-                    link.SetAttribute("href", file + href);
-                }
-                else if (file is null)
-                {
-                    link.RemoveAttribute("href");
+                    if (bookmarkFiles.TryGetValue(id, out string? file) && file != chapter.Name)
+                    {
+                        link.SetAttribute("href", file + href);
+                    }
+                    else if (file is null)
+                    {
+                        link.RemoveAttribute("href");
+                    }
                 }
             }
             else if (!Uri.TryCreate(href, UriKind.Absolute, out _))
