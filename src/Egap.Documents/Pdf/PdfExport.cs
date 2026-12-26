@@ -79,7 +79,8 @@ public static class PdfExport
 
     /// <summary>
     /// Saves the document as a PDF file, written asynchronously: the document is laid out and drawn on the calling thread,
-    /// then the file is written. A cancelled write deletes the file it started.
+    /// then the file is written. The file is written beside the one there and takes its
+    /// place only once it is whole, so a write that fails or is cancelled leaves the old file as it was.
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="path">The PDF file to write.</param>
@@ -93,16 +94,7 @@ public static class PdfExport
         ArgumentException.ThrowIfNullOrEmpty(path);
         using PdfDocument pdf = ToPdf(document, options, measure: false, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            await using FileStream file = new(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
-            await pdf.SaveAsync(file, options?.Save, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            File.Delete(path);
-            throw;
-        }
+        await FileSave.ToAsync(path, file => pdf.SaveAsync(file, options?.Save, cancellationToken)).ConfigureAwait(false);
     }
 
     /// <summary>Lays the document out and makes a new PDF of it, open for more changes before it is saved.</summary>
