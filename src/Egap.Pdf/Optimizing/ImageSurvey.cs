@@ -62,7 +62,7 @@ internal static class ImageSurvey
 
             foreach (PdfAnnotation annotation in page.Annotations)
             {
-                Appearances(images, order, annotation, index, unit, document);
+                Appearances(images, order, annotation, page.Resources, index, unit, document);
             }
         }
 
@@ -352,7 +352,8 @@ internal static class ImageSurvey
     }
 
     /// <summary>The images every appearance stream of an annotation draws, placed in its rectangle.</summary>
-    private static void Appearances(Dictionary<object, SurveyedImage> images, List<SurveyedImage> order, PdfAnnotation annotation, int page, double unit, PdfDocument document)
+    private static void Appearances(Dictionary<object, SurveyedImage> images, List<SurveyedImage> order, PdfAnnotation annotation, PdfDictionary? pageResources,
+        int page, double unit, PdfDocument document)
     {
         if (annotation.Dictionary.Get<PdfDictionary>("AP") is not PdfDictionary ap || annotation.Rectangle.IsEmpty)
         {
@@ -369,6 +370,8 @@ internal static class ImageSurvey
             };
             foreach (PdfStream stream in streams)
             {
+                // An appearance without resources of its own draws with the page's, as the renderer reads it.
+                PdfDictionary? resources = stream.Dictionary.Get<PdfDictionary>("Resources") ?? pageResources;
                 try
                 {
                     if (Flattener.Placement(stream, annotation.Rectangle) is not double[] m)
@@ -380,7 +383,7 @@ internal static class ImageSurvey
                         * new PdfMatrix(m[0], m[1], m[2], m[3], m[4], m[5]);
                     PdfPage.ImageCollector collector = new(document);
                     collector.StartIn(placement);
-                    collector.Walk(PdfContent.Read(stream), stream.Dictionary.Get<PdfDictionary>("Resources"), placement, document.Options);
+                    collector.Walk(PdfContent.Read(stream), resources, placement, document.Options);
                     foreach (PdfPlacedImage placed in collector.Images)
                     {
                         Add(images, order, placed.Image, placed.Matrix, unit, page, appearance: true);
@@ -388,7 +391,7 @@ internal static class ImageSurvey
                 }
                 catch (PdfException e) when (e is not PdfLimitException)
                 {
-                    Unplaced(images, order, stream.Dictionary.Get<PdfDictionary>("Resources"), page, 0, new(ReferenceEqualityComparer.Instance));
+                    Unplaced(images, order, resources, page, 0, new(ReferenceEqualityComparer.Instance));
                 }
             }
         }
