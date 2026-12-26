@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Documents.Charts;
 using Egap.Documents.Docx;
 using Egap.Presentations.Pptx;
 
@@ -219,6 +220,93 @@ public sealed class OdpWritingDetailTests
         Assert.Equal(["5", "6", "10"], content.Descendants(Text + "list").Where(l => l.Attribute(Text + "style-name") is not null)
             .Select(l => starts[(string)l.Attribute(Text + "style-name")!]));
     }
+
+    [Fact]
+    public void TheSecondAxisKeepsItsOwnBarGap()
+    {
+        Chart chart = Chart.Create(ChartType.Column);
+        chart.Plots[0].Series.Add([1, 2], ["a", "b"], "One");
+        chart.Plots[0].GapWidth = 200;
+        ChartPlot second = chart.AddPlot(ChartType.Column, secondaryAxis: true);
+        second.Series.Add([3, 4], ["a", "b"], "Two");
+        second.GapWidth = 50;
+
+        Chart back = Charted(Reload(Deck(chart)));
+
+        Assert.Equal([200, 50], back.Plots.Select(p => p.GapWidth ?? 150));
+    }
+
+    [Theory]
+    [InlineData("0\" days\"")]
+    [InlineData("0.0\" hours\"")]
+    [InlineData("#,##0,")]
+    [InlineData("#,##0.0,,\"M\"")]
+    [InlineData("$#,##0")]
+    [InlineData("\"kr \"0.00")]
+    public void AnAxisKeepsItsNumberFormat(string code)
+    {
+        Chart chart = Chart.Create(ChartType.Column);
+        chart.Plots[0].Series.Add([1000, 2000], ["a", "b"], "One");
+        chart.Axes.Single(a => a.Kind == ChartAxisKind.Value).NumberFormat = code;
+
+        string? back = Charted(Reload(Deck(chart))).Axes.Single(a => a.Kind == ChartAxisKind.Value).NumberFormat;
+
+        // Quotes around a single sign may go; the parts stay.
+        Assert.Equal(code.Replace("\"", "", StringComparison.Ordinal), back?.Replace("\"", "", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CategoriesInLevelsStayInLevels()
+    {
+        Chart chart = Chart.Create(ChartType.Column);
+        ChartSeries series = chart.Plots[0].Series.Add([1, 2, 3, 4], ["x", "x", "x", "x"], "One");
+        series.Categories.Reference = "Sheet1!$A$2:$B$5";
+        series.Categories.SetTextLevels([["Q1", "Q2", "Q1", "Q2"], ["2023", null, "2024", null]]);
+
+        ChartData back = Charted(Reload(Deck(chart))).Series[0].Categories;
+
+        Assert.Equal(2, back.TextLevels.Count);
+        Assert.Equal(["Q1", "Q2", "Q1", "Q2"], back.TextLevels[0]);
+        Assert.Equal(["2023", null, "2024", null], back.TextLevels[1]);
+    }
+
+    [Fact]
+    public void ALongSeriesKeepsAllItsPoints()
+    {
+        const int Count = 6000;
+        Chart chart = Chart.Create(ChartType.Line);
+        chart.Plots[0].Series.Add(Enumerable.Range(1, Count).Select(i => (double?)i), Enumerable.Range(1, Count).Select(i => $"c{i}"), "Long");
+
+        ChartSeries back = Charted(Reload(Deck(chart))).Series[0];
+
+        Assert.Equal(Count, back.Values.Count);
+        Assert.Equal((double)Count, back.Values.Numbers[Count - 1]);
+        Assert.Equal("c6000", back.Categories.Text[Count - 1]);
+    }
+
+    [Fact]
+    public void AStockChartStaysOne()
+    {
+        Chart chart = Chart.Create(ChartType.Stock);
+        chart.Plots[0].Series.Add([9, 9], ["a", "b"], "High");
+        chart.Plots[0].Series.Add([1, 1], ["a", "b"], "Low");
+        chart.Plots[0].Series.Add([5, 5], ["a", "b"], "Close");
+
+        Chart back = Charted(Reload(Deck(chart)));
+
+        Assert.Equal(ChartType.Stock, back.Type);
+        Assert.Equal(["High", "Low", "Close"], back.Series.OrderBy(s => s.Order).Select(s => s.Name));
+    }
+
+    private static Presentation Deck(Chart chart)
+    {
+        Presentation deck = Blank(out Slide slide);
+        slide.Shapes.AddChart(chart, new ShapeTransform(914400, 914400, 6400800, 4114800));
+        return deck;
+    }
+
+    private static Chart Charted(Presentation deck) =>
+        Assert.Single(deck.Slides[0].Shapes.OfType<GraphicFrame>(), f => f.Kind == GraphicFrameKind.Chart).Chart!;
 
     private static Presentation Blank(out Slide slide)
     {

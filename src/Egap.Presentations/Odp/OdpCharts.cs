@@ -387,7 +387,11 @@ internal static partial class OdpCharts
                 return ser;
             }
 
-            if (categories is not null)
+            if (categories is { Columns: > 1 } && values is { Columns: 1 } && categories.Rows == values.Count)
+            {
+                ser.Add(new XElement(C + "cat", LevelReference(categories)));
+            }
+            else if (categories is not null)
             {
                 ser.Add(new XElement(C + "cat", categories.Numeric ? NumberReference(categories) : StringReference(categories)));
             }
@@ -539,6 +543,12 @@ internal static partial class OdpCharts
                                 code.Append('.').Append('0', decimals);
                             }
 
+                            // A number shown in thousands (number:display-factor) takes a comma for each thousand.
+                            if (double.TryParse(part.Attr(NumberNs, "display-factor"), NumberStyles.Float, CultureInfo.InvariantCulture, out double factor) && factor >= 1000)
+                            {
+                                code.Append(',', (int)Math.Clamp(Math.Round(Math.Log10(factor) / 3), 0, 5));
+                            }
+
                             break;
                         }
 
@@ -568,7 +578,7 @@ internal static partial class OdpCharts
                         break;
                     case "text":
                         string literal = part.Value;
-                        code.Append(literal is "%" or "." or "," or "-" or "/" or ":" or " " ? literal : "\"" + literal.Replace("\"", "", StringComparison.Ordinal) + "\"");
+                        code.Append(literal is "%" or "." or "," or "-" or "/" or ":" or " " or "$" or "+" or "(" or ")" ? literal : "\"" + literal.Replace("\"", "", StringComparison.Ordinal) + "\"");
                         break;
                 }
             }
@@ -724,6 +734,28 @@ internal static partial class OdpCharts
             return new XElement(C + "strRef", new XElement(C + "f", cells.Formula), cache);
         }
 
+        /// <summary>Labels in levels (c:multiLvlStrRef) from cells in columns, the last column the innermost level.</summary>
+        private XElement LevelReference(Cells cells)
+        {
+            XElement cache = new(C + "multiLvlStrCache", Val("ptCount", cells.Rows.ToString(CultureInfo.InvariantCulture)));
+            for (int column = cells.Columns - 1; column >= Math.Max(0, cells.Columns - OdpChartWriter.MaxLevels); column--)
+            {
+                XElement level = new(C + "lvl");
+                for (int row = 0; row < cells.Rows; row++)
+                {
+                    if (cells.Texts[(row * cells.Columns) + column] is { Length: > 0 } text)
+                    {
+                        context.CountChartData();
+                        level.Add(new XElement(C + "pt", new XAttribute("idx", row), new XElement(C + "v", text)));
+                    }
+                }
+
+                cache.Add(level);
+            }
+
+            return new XElement(C + "multiLvlStrRef", new XElement(C + "f", cells.Formula), cache);
+        }
+
         private XElement NumberReference(Cells cells)
         {
             XElement cache = new(C + "numCache", new XElement(C + "formatCode", "General"), Val("ptCount", cells.Count.ToString(CultureInfo.InvariantCulture)));
@@ -775,8 +807,13 @@ internal static partial class OdpCharts
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value : null;
 
     /// <summary>The cells of a range in the chart's data table: their numbers and texts, and a formula naming them.</summary>
-    private sealed class Cells(string formula, List<double?> values, List<string?> texts)
+    private sealed class Cells(string formula, List<double?> values, List<string?> texts, int columns = 1)
     {
+        /// <summary>The columns the range spans; the cells are held row by row.</summary>
+        public int Columns { get; } = columns;
+
+        public int Rows => Values.Count / Columns;
+
         public static readonly Cells Empty = new("Sheet1!$A$1", [], []);
 
         public string Formula { get; } = formula;
@@ -821,7 +858,7 @@ internal static partial class OdpCharts
                     int repeat = Math.Clamp(int.TryParse(cell.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 100);
                     double? value = cell.Attr(OfficeNs, "value-type") is "float" or "percentage" or "currency" ? Number(cell.Attr(OfficeNs, "value")) : null;
                     string? text = cell.Elements(TextNs + "p").Any() ? string.Join("\n", cell.Elements(TextNs + "p").Select(p => p.Value)) : value?.ToString(CultureInfo.InvariantCulture);
-                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1; i++)
+                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1 + OdpChartWriter.MaxLevels; i++)
                     {
                         cells.Add((value, text));
                     }
@@ -864,7 +901,7 @@ internal static partial class OdpCharts
             }
 
             string formula = string.Create(CultureInfo.InvariantCulture, $"Sheet1!${Letters(column1)}${row1}:${Letters(column2)}${row2}");
-            return new Cells(formula, values, texts);
+            return new Cells(formula, values, texts, Math.Max(1, column2 - column1 + 1));
         }
 
         /// <summary>The first column a range address names, or null.</summary>
