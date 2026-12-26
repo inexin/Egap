@@ -78,14 +78,9 @@ internal sealed class TextCollector : PdfContentWalker
         PdfPoint origin, end;
         PdfRectangle box;
         double dx, dy;
-        if (font?.GetVerticalMetrics(glyph.Code) is { } vertical)
+        if (font is { IsVertical: true })
         {
-            // A vertical glyph runs down from its vertical origin, half its width either side (9.7.4.3).
-            double x = vertical.OriginX / 1000, top = vertical.OriginY / 1000, bottom = top + (vertical.Advance / 1000);
-            origin = m.Transform(new PdfPoint(x, top));
-            end = m.Transform(new PdfPoint(x, bottom));
-            box = m.Transform(new PdfRectangle(x - (advance / 2), Math.Min(top, bottom), x + (advance / 2), Math.Max(top, bottom)));
-            (dx, dy) = Unit(-m.C, -m.D);
+            (origin, end, box, dx, dy) = Vertical(font.GetVerticalMetrics(glyph.Code)!.Value, m, advance);
         }
         else
         {
@@ -297,6 +292,15 @@ internal sealed class TextCollector : PdfContentWalker
         {
             lines.Add(new PdfTextLine(words));
         }
+    }
+
+    /// <summary>A vertical glyph runs down from its vertical origin, half its width either side (9.7.4.3).</summary>
+    private static (PdfPoint Origin, PdfPoint End, PdfRectangle Box, double Dx, double Dy) Vertical(PdfVerticalMetrics vertical, PdfMatrix m, double width)
+    {
+        double x = vertical.OriginX / 1000, top = vertical.OriginY / 1000, bottom = top + (vertical.Advance / 1000);
+        (double dx, double dy) = Unit(-m.C, -m.D);
+        return (m.Transform(new PdfPoint(x, top)), m.Transform(new PdfPoint(x, bottom)),
+            m.Transform(new PdfRectangle(x - (width / 2), Math.Min(top, bottom), x + (width / 2), Math.Max(top, bottom))), dx, dy);
     }
 
     /// <summary>Whether a word ends between a glyph and the next one along the direction of writing.</summary>
