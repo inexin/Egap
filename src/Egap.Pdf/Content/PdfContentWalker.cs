@@ -39,6 +39,9 @@ public class PdfContentWalker
     private readonly Dictionary<PdfStream, PdfContent> forms = new(ReferenceEqualityComparer.Instance);
     private WarningLog log = new(strict: false);
     private PdfReadOptions options = PdfReadOptions.Default;
+
+    /// <summary>The read limits of the walk under way.</summary>
+    internal PdfReadOptions ReadOptions => options;
     private PdfPath path = new();
     private int pendingClip;
 

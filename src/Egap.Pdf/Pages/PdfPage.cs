@@ -425,7 +425,7 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             }
             else if (inlineImage is not null)
             {
-                Images.Add(new PdfPlacedImage(new PdfImage(inlineImage, Resources), State.Matrix, null));
+                Images.Add(new PdfPlacedImage(new PdfImage(inlineImage, Resources, ReadOptions), State.Matrix, null));
             }
         }
 

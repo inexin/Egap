@@ -585,7 +585,7 @@ internal sealed class Inventory
 
         protected override void OnImage(PdfStream? image, PdfInlineImage? inlineImage, PdfName? name)
         {
-            PdfImage pdfImage = image is not null ? new PdfImage(image, Resources, inventory.document) : new PdfImage(inlineImage!, Resources);
+            PdfImage pdfImage = image is not null ? new PdfImage(image, Resources, inventory.document) : new PdfImage(inlineImage!, Resources, ReadOptions);
             Transparency(fill: true);
             if (pdfImage.IsStencilMask)
             {

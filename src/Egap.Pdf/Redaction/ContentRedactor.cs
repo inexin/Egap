@@ -738,7 +738,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 return;
             }
 
-            PdfImage? drawn = image is not null ? new PdfImage(image, Resources) : inlineImage is not null ? new PdfImage(inlineImage, Resources) : null;
+            PdfImage? drawn = image is not null ? new PdfImage(image, Resources) : inlineImage is not null ? new PdfImage(inlineImage, Resources, ReadOptions) : null;
             if (drawn is not null)
             {
                 Images[index] = new ImageHit(drawn, name, State.Matrix);
