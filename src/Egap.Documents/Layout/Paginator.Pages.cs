@@ -121,6 +121,36 @@ internal sealed class PageBuilder
     /// <summary>How many of <see cref="Floats"/>, the first ones, the header, footer and margin boxes placed.</summary>
     public int StoryFloats { get; set; }
 
+    /// <summary>Those the header placed, and the footer.</summary>
+    public List<PlacedFloat> HeaderFloats { get; } = [];
+
+    public List<PlacedFloat> FooterFloats { get; } = [];
+
+    /// <summary>Takes a header's or footer's floats off the page, before another takes its place.</summary>
+    public void RemoveStoryFloats(List<PlacedFloat> floats)
+    {
+        foreach (PlacedFloat placed in floats)
+        {
+            int at = Floats.FindIndex(f => ReferenceEquals(f, placed));
+            if (at >= 0)
+            {
+                Floats.RemoveAt(at);
+                StoryFloats -= at < StoryFloats ? 1 : 0;
+            }
+        }
+
+        floats.Clear();
+    }
+
+    /// <summary>Counts the floats from <paramref name="from"/> on as a header's or footer's, among the story floats.</summary>
+    public void TakeStoryFloats(List<PlacedFloat> floats, int from)
+    {
+        floats.AddRange(Floats.Skip(from));
+        Floats.RemoveRange(from, Floats.Count - from);
+        Floats.InsertRange(StoryFloats, floats);
+        StoryFloats += floats.Count;
+    }
+
     /// <summary>Whether the body's text goes over those floats, which leave it no room on this page or any like it.</summary>
     public bool OverStories { get; set; }
 
@@ -341,46 +371,64 @@ internal sealed partial class Paginator
     /// <summary>The section's header or footer of <paramref name="kind"/> or, when it has none, the nearest section's before it.</summary>
     private HeaderFooter? Inherited(Section current, HeaderFooterKind kind)
     {
-        for (int s = document.Sections.IndexOf(current); s >= 0; s--)
+        if (inherited is null)
         {
-            if (document.Sections[s].HeadersFooters[kind] is { } story)
+            inherited = new(document.Sections.Count);
+            HeaderFooter?[] before = [];
+            foreach (Section each in document.Sections)
             {
-                return story;
+                HeaderFooterCollection own = each.HeadersFooters;
+                if (own.Count > 0)
+                {
+                    before = [.. Kinds.Select(k => own[k] ?? (before.Length == 0 ? null : before[(int)k]))];
+                }
+
+                inherited[each] = before;
             }
         }
 
-        return null;
+        return inherited.TryGetValue(current, out HeaderFooter?[]? stories) && stories.Length > 0 ? stories[(int)kind] : null;
     }
+
+    private static readonly HeaderFooterKind[] Kinds = Enum.GetValues<HeaderFooterKind>();
+
+    /// <summary>Each section's headers and footers by kind, its own or the nearest before it; empty while no section has any.</summary>
+    private Dictionary<Section, HeaderFooter?[]>? inherited;
 
     /// <summary>
     /// Lays out again the header and footer of a page found to be blank or its section's last after its text was laid out,
     /// when that gives it another header or footer. The body keeps the room it was given: the new header or footer stands
     /// where the old one did, its top (a header's) or its bottom (a footer's) at the same distance from the page's edge.
     /// </summary>
-    private void RelayHeaderFooter(PageBuilder target)
+    private void RelayHeaderFooter(PageBuilder target, Section? shown = null)
     {
+        Section stories = shown ?? target.Section;
         Section current = target.Section;
         PageSetup setup = current.PageSetup;
         bool first = target.FirstOfSection && setup.DifferentFirstPage == true;
         bool even = document.Settings.EvenAndOddHeaders && target.Number % 2 == 0;
         Geometry geometry = target.Geometry;
         double width = geometry.BodyRight - geometry.BodyLeft;
-        HeaderFooter? header = StoryFor(current, header: true, first, even, target.Inserted, target.Last);
+        HeaderFooter? header = StoryFor(stories, header: true, first, even, target.Inserted, target.Last);
         if (!ReferenceEquals(header, target.Header?.Node))
         {
             target.Header = null;
+            target.RemoveStoryFloats(target.HeaderFloats);
             if (header is not null)
             {
                 double from = setup.HeaderDistance ?? 36;
+                int floats = target.Floats.Count;
                 (List<LayoutBox> blocks, double height, _) = LayHeaderFooter(header, geometry.BodyLeft, from, width);
+                target.TakeStoryFloats(target.HeaderFloats, floats);
                 target.Header = new AreaBox(PageArea.Header, header, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
             }
         }
 
-        HeaderFooter? footer = StoryFor(current, header: false, first, even, target.Inserted, target.Last);
+        HeaderFooter? footer = StoryFor(stories, header: false, first, even, target.Inserted, target.Last);
         if (!ReferenceEquals(footer, target.Footer?.Node))
         {
             target.Footer = null;
+            target.RemoveStoryFloats(target.FooterFloats);
             if (footer is not null)
             {
                 double distance = setup.FooterDistance ?? 36;
@@ -388,7 +436,9 @@ internal sealed partial class Paginator
                 (_, double height, _) = LayHeaderFooter(footer, geometry.BodyLeft, 0, width);
                 measuring--;
                 double from = geometry.PageHeight - distance - height;
+                int floats = target.Floats.Count;
                 (List<LayoutBox> blocks, _, _) = LayHeaderFooter(footer, geometry.BodyLeft, from, width);
+                target.TakeStoryFloats(target.FooterFloats, floats);
                 target.Footer = new AreaBox(PageArea.Footer, footer, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
             }
         }
@@ -409,6 +459,7 @@ internal sealed partial class Paginator
         {
             double from = setup.HeaderDistance ?? 36;
             (List<LayoutBox> blocks, double height, _) = LayHeaderFooter(header, geometry.BodyLeft, from, width);
+            target.HeaderFloats.AddRange(target.Floats);
             target.Header = new AreaBox(PageArea.Header, header, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
 
             // The body starts below the header when the header reaches past the top margin, unless the margin is exact (negative).
@@ -438,6 +489,7 @@ internal sealed partial class Paginator
             }
 
             target.Footer = new AreaBox(PageArea.Footer, footer, new LayoutRect(geometry.BodyLeft, from, width, height), blocks);
+            target.FooterFloats.AddRange(target.Floats.Skip(floats));
             _ = measure;
             if ((setup.MarginBottom ?? 72) >= 0)
             {

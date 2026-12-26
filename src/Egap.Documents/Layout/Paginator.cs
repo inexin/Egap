@@ -35,7 +35,28 @@ internal sealed partial class Paginator
     /// A paragraph's laid-out content with what it depended on: the cache it belongs to, the paragraph's version, the
     /// formatting's and its list label.
     /// </summary>
-    private sealed record CachedContent(LayoutCache Owner, long Version, long FormattingVersion, string? Label, ParagraphContent Content);
+    private sealed record CachedContent(LayoutCache Owner, long Version, long FormattingVersion, string? Label, ParagraphContent Content)
+    {
+        /// <summary>The marks of the content's notes, which change without the paragraph changing.</summary>
+        public (Footnote Note, string Mark)[] Marks { get; } = MarksOf(Content);
+
+        public bool MarksHold => Array.TrueForAll(Marks, m => NoteNumbering.Mark(m.Note) == m.Mark);
+
+        private static (Footnote, string)[] MarksOf(ParagraphContent content)
+        {
+            List<(Footnote, string)>? marks = null;
+            IReadOnlyList<InlineSpan> spans = content.Spans;
+            for (int i = 0; i < spans.Count; i++)
+            {
+                if (spans[i].Node is Footnote note)
+                {
+                    (marks ??= []).Add((note, NoteNumbering.Mark(note)));
+                }
+            }
+
+            return marks is null ? [] : [.. marks];
+        }
+    }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Document, LayoutCache> Caches = [];
     private readonly List<PageBuilder> pages = [];
@@ -285,6 +306,8 @@ internal sealed partial class Paginator
         // Table, flex and grid plans stay from one pass to the next (for the page count, PAGEREF, balanced columns): the
         // blocks and widths they are made from do not change between passes.
         openBoxes.Clear();
+        inherited = null;
+        counted = null;
         lastOrBlankStories = HasLastOrBlankStories(document);
         insetLeft = 0;
         insetRight = 0;
@@ -300,7 +323,7 @@ internal sealed partial class Paginator
             SectionBreak breakAfter = s + 1 == document.Sections.Count ? SectionBreak.None
                 : document.Sections[s + 1].PageSetup.SectionStart == SectionStart.Continuous ? SectionBreak.Continuous : SectionBreak.NewPage;
             FlowBlocks(next.Body.Blocks, breakAfter);
-            FinishSection(next, breakAfter);
+            FinishSection(s, breakAfter);
         }
 
         // A floating table that broke at the end of the text goes on on pages of its own.
@@ -324,16 +347,38 @@ internal sealed partial class Paginator
     /// Ends a section: a blank page when its page count must come out even or odd and does not, and its last page's own
     /// header and footer, when the next section starts a page of its own.
     /// </summary>
-    private void FinishSection(Section ended, SectionBreak breakAfter)
+    private void FinishSection(int index, SectionBreak breakAfter)
     {
-        if (page is null || page.Section != ended || breakAfter == SectionBreak.Continuous)
+        if (page is null || breakAfter == SectionBreak.Continuous)
+        {
+            return;
+        }
+
+        // The last page may have started in a section this one continues from.
+        Section ended = document.Sections[index];
+        int first = index;
+        while (first > 0 && page.Section != document.Sections[first] && document.Sections[first].PageSetup.SectionStart == SectionStart.Continuous)
+        {
+            first--;
+        }
+
+        if (page.Section != document.Sections[first])
         {
             return;
         }
 
         if (ended.PageSetup.ForcePageCount is { } force)
         {
-            int count = pages.Count(p => p.Section == ended);
+            int count = pages.Count;
+            if (first == index)
+            {
+                count = counted == ended ? countedPages : 0;
+            }
+            else
+            {
+                HashSet<Section> chain = [.. Enumerable.Range(first, index - first + 1).Select(i => document.Sections[i])];
+                count = pages.Count(p => chain.Contains(p.Section));
+            }
             bool add = force switch
             {
                 ForcedPageCount.Even => count % 2 == 1,
@@ -351,7 +396,9 @@ internal sealed partial class Paginator
         page!.Last = true;
         if (lastOrBlankStories)
         {
-            RelayHeaderFooter(page);
+            // A continued section's page takes the ending section's last and blank pages' stories where it has its own.
+            bool own = ended.HeadersFooters[HeaderFooterKind.HeaderLast] is not null || ended.HeadersFooters[HeaderFooterKind.FooterLast] is not null;
+            RelayHeaderFooter(page, own ? ended : null);
         }
     }
 
@@ -438,14 +485,30 @@ internal sealed partial class Paginator
         return Math.Abs(Geometry.WidthOf(a) - Geometry.WidthOf(b)) < 0.5 && Math.Abs(Geometry.HeightOf(a) - Geometry.HeightOf(b)) < 0.5;
     }
 
+    /// <summary>The section whose pages are being counted, how many it has, and whether one of them is not a blank one.</summary>
+    private Section? counted;
+    private int countedPages;
+    private bool sectionHasPage;
+
     private void NewPage()
     {
         BreakBoxes();
         Section current = section!;
         bool restart = pages.Count == 0 || page?.Section != current;
         pageNumber = restart && current.PageSetup.PageNumberStart is int start ? start : pageNumber + 1;
-        int indexInSection = pages.Count(p => p.Section == current);
-        page = new PageBuilder(current, pageNumber, indexInSection == 0);
+        if (counted != current)
+        {
+            (counted, countedPages, sectionHasPage) = (current, 0, false);
+        }
+        else
+        {
+            sectionHasPage |= page is { Inserted: false };
+        }
+
+        int indexInSection = countedPages++;
+
+        // A blank page put in before the section's first is not its first page.
+        page = new PageBuilder(current, pageNumber, !sectionHasPage);
         pages.Add(page);
         column = 0;
         LayHeadersAndFooters(page);
@@ -695,7 +758,7 @@ internal sealed partial class Paginator
 
         string? label = paragraph.ListLabel?.Text;
         if (paragraph.LayoutContent is CachedContent cached && cached.Owner == cache && cached.Version == paragraph.Version
-            && cached.FormattingVersion == document.FormattingVersion && cached.Label == label && cached.Content.PageFields.Count == 0)
+            && cached.FormattingVersion == document.FormattingVersion && cached.Label == label && cached.Content.PageFields.Count == 0 && cached.MarksHold)
         {
             return cached.Content;
         }
