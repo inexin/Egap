@@ -270,8 +270,8 @@ public static partial class DocxFormat
             ".DOCX" => DocxKind.Document,
             _ => null,
         };
-        using FileStream stream = File.Create(path);
-        return Save(document, stream, new DocxSaveOptions { Kind = kind, Password = options?.Password });
+        DocxSaveOptions settled = new() { Kind = kind, Password = options?.Password };
+        return FileSave.To(path, stream => Save(document, stream, settled));
     }
 
     /// <summary>The kind <paramref name="document"/> was read as, or null for a document not read from DOCX.</summary>

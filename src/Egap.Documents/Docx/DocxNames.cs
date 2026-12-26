@@ -145,6 +145,35 @@ internal static class DocxUnits
     }
 }
 
+/// <summary>The bookmark, comment range or permission range mark whose element sat between blocks, rows or cells.</summary>
+internal sealed class HoistedMark(Inline mark)
+{
+    public Inline Mark { get; } = mark;
+
+    /// <summary>The paragraph the reader put the mark in; null when none followed it.</summary>
+    public Paragraph? Home { get; set; }
+
+    /// <summary>Whether the mark is still where the reader put it: not removed, nor moved to another paragraph.</summary>
+    public bool InPlace
+    {
+        get
+        {
+            if (Home is null)
+            {
+                return true;
+            }
+
+            Node root = Home;
+            while (root.Parent is { } parent)
+            {
+                root = parent;
+            }
+
+            return Mark.Parent == Home && root is not (Block or Row or Cell or Section or Inline);
+        }
+    }
+}
+
 /// <summary>
 /// What the DOCX reader keeps on a node for the writer (Phase 6 design Q7): the element as read and the node's version at
 /// the end of loading, so an unchanged node is written back exactly; the attributes and children the model does not map,
@@ -178,8 +207,11 @@ internal class DocxExtension
     /// <summary>Markup that sat after this block at the end of its container.</summary>
     public List<XElement>? After { get; set; }
 
-    /// <summary>For a mark the reader moved into a paragraph from between blocks: the writer puts it back from <see cref="Before"/>.</summary>
-    public bool Hoisted { get; set; }
+    /// <summary>
+    /// For a mark the reader moved into a paragraph from between blocks, rows or cells: its element, annotated with a
+    /// <see cref="HoistedMark"/>, which the writer writes from there.
+    /// </summary>
+    public XElement? Hoisted { get; set; }
 
     /// <summary>For an island: whether its markup sat inside a w:r.</summary>
     public bool InRun { get; set; }
@@ -287,6 +319,9 @@ internal sealed class DocxPackageData
     /// <summary>Notes and comments no reference in the text points at, kept for the writer to put back.</summary>
     public List<XElement> Unreferenced { get; } = [];
 
+    /// <summary>The embedded fonts as read, to tell which were added or removed since.</summary>
+    public EmbeddedFont[] EmbeddedFonts { get; set; } = [];
+
     /// <summary>Parts the reader mapped into the model, which the writer writes from the model.</summary>
     public HashSet<string> MappedParts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -324,11 +359,11 @@ internal sealed record ShapeState(ShapeKind Kind, double Width, double Height, D
 }
 
 /// <summary>What a content control held when it was read: its properties and its child nodes.</summary>
-internal sealed record ControlState(ContentControlKind Kind, string? Tag, string? Title, bool LockContents, bool LockControl, bool ShowingPlaceholder, bool? IsChecked, Node[] Children)
+internal sealed record ControlState(ContentControlKind Kind, string? Tag, string? Title, bool LockContents, bool LockControl, bool ShowingPlaceholder, bool? IsChecked, IReadOnlyList<string>? Items, Node[] Children)
 {
     public static ControlState Of(ContentControlProperties properties, IEnumerable<Node> children)
     {
-        return new ControlState(properties.Kind, properties.Tag, properties.Title, properties.LockContents, properties.LockControl, properties.ShowingPlaceholder, properties.IsChecked, [.. children]);
+        return new ControlState(properties.Kind, properties.Tag, properties.Title, properties.LockContents, properties.LockControl, properties.ShowingPlaceholder, properties.IsChecked, properties.Items, [.. children]);
     }
 
     public bool Matches(ContentControlProperties properties, IEnumerable<Node> children)

@@ -169,8 +169,7 @@ public static class RtfFormat
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrEmpty(path);
-        using FileStream stream = File.Create(path);
-        return Save(document, stream, options);
+        return FileSave.To(path, stream => Save(document, stream, options));
     }
 
     /// <summary>Writes <paramref name="document"/> as RTF to <paramref name="stream"/>, which is left open.</summary>

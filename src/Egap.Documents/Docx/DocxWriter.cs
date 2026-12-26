@@ -36,10 +36,21 @@ internal sealed partial class DocxWriter
     private int nextRevisionId = 1;
     private int nextDrawingId = 1;
 
+    // The room new ids need above the largest one in use, and the ids to step over when the file leaves less.
+    private const int IdRoom = 1_000_000;
+    private HashSet<int>? takenDrawingIds;
+    private HashSet<int>? takenRevisionIds;
+
     // Each named move (its MoveFrom or its MoveTo revision) and the last inline it marks, where its range ends; and the
     // moves whose range has started, with the range's id. Found when the first named move is written.
     private Dictionary<Revision, Inline>? moveEnds;
     private Dictionary<Revision, int>? moveRanges;
+
+    // The marks from between blocks, rows and cells already written, by part.
+    private HashSet<(XElement, string?)>? writtenMarks;
+
+    // The fields open where the story is being written, outermost first: true while one is still in its code.
+    private List<bool>? openFields;
 
     // The tracked change of the hyperlink or content control being written, for its inlines that have none of their own.
     private Revision? containerRevision;
@@ -91,6 +102,7 @@ internal sealed partial class DocxWriter
         WriteTheme();
         WriteProperties();
         WriteFonts();
+        Prune();
     }
 
     /// <summary>Copies the package as read: every part and every relationship; mapped parts are replaced as they are written.</summary>
@@ -183,8 +195,22 @@ internal sealed partial class DocxWriter
             }
         }
 
+        // A file that uses ids near the largest one leaves no room after them: new ids then fill the gaps from 1.
+        if (maxDrawingId > int.MaxValue - IdRoom)
+        {
+            takenDrawingIds = TakenIds(element => element.Name == Ns.Wp + "docPr" ? (string?)element.Attribute("id") : null);
+            maxDrawingId = 0;
+        }
+
+        int maxMarkupId = data?.MaxMarkupId ?? 0;
+        if (maxMarkupId > int.MaxValue - IdRoom)
+        {
+            takenRevisionIds = TakenIds(element => element.W("id"));
+            maxMarkupId = 0;
+        }
+
         nextDrawingId = maxDrawingId + 1;
-        nextRevisionId = (data?.MaxMarkupId ?? 0) + 1;
+        nextRevisionId = maxMarkupId + 1;
 
         foreach (BookmarkStart start in document.Descendants<BookmarkStart>())
         {
@@ -193,6 +219,38 @@ internal sealed partial class DocxWriter
                 usedBookmarkIds.Add(id);
             }
         }
+    }
+
+    /// <summary>The ids the elements kept from the file use.</summary>
+    private HashSet<int> TakenIds(Func<XElement, string?> idOf)
+    {
+        HashSet<int> taken = [];
+        foreach (Node node in document.Descendants())
+        {
+            foreach (XElement element in Kept(node)?.Original?.DescendantsAndSelf() ?? [])
+            {
+                if (DocxUnits.Int(idOf(element)) is int id)
+                {
+                    taken.Add(id);
+                }
+            }
+        }
+
+        return taken;
+    }
+
+    private int NextDrawingId() => NextId(ref nextDrawingId, takenDrawingIds);
+
+    private int NextRevisionId() => NextId(ref nextRevisionId, takenRevisionIds);
+
+    private static int NextId(ref int next, HashSet<int>? taken)
+    {
+        while (taken?.Contains(next) == true)
+        {
+            next++;
+        }
+
+        return next++;
     }
 
     /// <summary>The reader's data for a node, when it came from this document's reading.</summary>
@@ -238,6 +296,7 @@ internal sealed partial class DocxWriter
         root.Add(body);
         root.Add(data?.RootExtras.Select(e => new XElement(e)));
         currentPart = mainName;
+        openFields = null;
         for (int i = 0; i < document.Sections.Count; i++)
         {
             Section section = document.Sections[i];
@@ -287,6 +346,7 @@ internal sealed partial class DocxWriter
 
         RemoveReplacedStories(root);
         DeclarePrefixes(root);
+        DropUnreferenced(mainName, root);
         package.AddXmlPart(mainName, mainContentType, new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root));
         if (KindOf(mainContentType) is DocxKind.Document or DocxKind.Template)
         {
@@ -326,7 +386,7 @@ internal sealed partial class DocxWriter
             string part = OpcPackage.ResolveTarget(mainName, relationship.Target);
             if (!kept.Contains(part))
             {
-                package.RemovePart(part);
+                RemoveWithTargets(part);
                 dropped.Add(relationship.Id);
             }
         }
@@ -579,13 +639,15 @@ internal sealed partial class DocxWriter
             string previous = currentPart;
             currentPart = name;
             XElement root = kept is { Original: { } original } ? new XElement(original.Name, original.Attributes()) : NewRoot(header ? "hdr" : "ftr");
+            openFields = null;
             root.Add(WriteBlocks(story.Blocks, ensureParagraph: true));
             DeclarePrefixes(root);
             currentPart = previous;
+            DropUnreferenced(name, root);
             package.AddXmlPart(name, $"application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml", new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root));
             writtenParts.Add(name);
             id = package.NextRelationshipId(mainName);
-            package.AddRelationship(mainName, id, relationshipType, name[(name.LastIndexOf('/') + 1)..]);
+            package.AddRelationship(mainName, id, relationshipType, RelationshipTarget(mainName, name));
         }
 
         return (new XElement(Ns.W + (header ? "headerReference" : "footerReference"), new XAttribute(Ns.W + "type", type), new XAttribute(Ns.R + "id", id)), reused);
@@ -669,7 +731,7 @@ internal sealed partial class DocxWriter
         }
 
         foreach ((string prefix, XNamespace ns) in (ReadOnlySpan<(string, XNamespace)>)
-            [("r", Ns.R), ("wp", Ns.Wp), ("a", Ns.A), ("pic", Ns.Pic), ("wps", Ns.Wps), ("w14", Ns.W14), ("w15", Ns.W15), ("mc", MarkupCompatibility.Mc)])
+            [("r", Ns.R), ("wp", Ns.Wp), ("a", Ns.A), ("pic", Ns.Pic), ("wps", Ns.Wps), ("w14", Ns.W14), ("w15", Ns.W15), ("mc", MarkupCompatibility.Mc), ("m", Ns.M)])
         {
             if (used.Contains(ns) && root.GetPrefixOfNamespace(ns) is null && root.GetNamespaceOfPrefix(prefix) is null)
             {
@@ -710,21 +772,98 @@ internal sealed partial class DocxWriter
         {
             any = true;
             DocxExtension? kept = Kept(block);
-            foreach (XElement before in kept?.Before ?? [])
+            foreach (XElement before in Between(kept?.Before, kept?.PartName))
             {
-                yield return Rebase(before, kept!.PartName);
+                yield return before;
             }
 
             yield return kept?.Wrapper is { } wrapper && BlockUnchanged(block) ? new XElement(wrapper) : WriteBlock(block);
-            foreach (XElement after in kept?.After ?? [])
+            foreach (XElement after in Between(kept?.After, kept?.PartName))
             {
-                yield return Rebase(after, kept!.PartName);
+                yield return after;
             }
         }
 
         if (ensureParagraph && !any)
         {
             yield return new XElement(Ns.W + "p");
+        }
+    }
+
+    /// <summary>
+    /// The markup kept between blocks, rows or cells. A mark that was removed or moved since is left out, and one that was
+    /// changed is written as it is now.
+    /// </summary>
+    private IEnumerable<XElement> Between(List<XElement>? raw, string? partName)
+    {
+        foreach (XElement element in raw ?? [])
+        {
+            if (element.Annotation<HoistedMark>() is not { } hoisted)
+            {
+                yield return Rebase(element, partName);
+                continue;
+            }
+
+            // A copy of a block or row brings the mark's element again: it is written once.
+            if (!hoisted.InPlace || !(writtenMarks ??= []).Add((element, currentPart)))
+            {
+                continue;
+            }
+
+            XElement written = Rebase(element, partName);
+            if (!MarkUnchanged(element, hoisted.Mark))
+            {
+                UpdateMark(written, hoisted.Mark);
+            }
+
+            yield return written;
+        }
+    }
+
+    private bool MarkUnchanged(XElement element, Inline mark)
+    {
+        return mark switch
+        {
+            BookmarkStart start => element.W("name") == start.Name,
+            CommentRangeStart start => DocxUnits.Int(element.W("id")) == start.CommentId,
+            CommentRangeEnd end => DocxUnits.Int(element.W("id")) == end.CommentId,
+            EditableRangeStart start => DocxProtection.ReadStart(document, element) is { } read && read.Id == start.Id && read.Editor == start.Editor
+                && read.Group == start.Group && read.FirstColumn == start.FirstColumn && read.LastColumn == start.LastColumn,
+            EditableRangeEnd end => DocxUnits.Int(element.W("id")) == end.Id,
+            _ => true,
+        };
+    }
+
+    private static void UpdateMark(XElement element, Inline mark)
+    {
+        switch (mark)
+        {
+            case BookmarkStart start:
+                element.SetAttributeValue(Ns.W + "name", start.Name);
+                break;
+            case CommentRangeStart start:
+                element.SetAttributeValue(Ns.W + "id", start.CommentId);
+                break;
+            case CommentRangeEnd end:
+                element.SetAttributeValue(Ns.W + "id", end.CommentId);
+                break;
+            case EditableRangeStart start:
+                element.ReplaceAttributes(DocxProtection.StartElement(start).Attributes());
+                break;
+            case EditableRangeEnd end:
+                element.SetAttributeValue(Ns.W + "id", end.Id);
+                break;
+        }
+    }
+
+    /// <summary>Whether the marks kept around a block, row or cell are all still as they were read.</summary>
+    private bool MarksUnchanged(DocxExtension? kept)
+    {
+        return kept is null || (Unchanged(kept.Before) && Unchanged(kept.After));
+
+        bool Unchanged(List<XElement>? raw)
+        {
+            return raw is null || raw.TrueForAll(e => e.Annotation<HoistedMark>() is not { } hoisted || (hoisted.InPlace && MarkUnchanged(e, hoisted.Mark)));
         }
     }
 
@@ -755,7 +894,14 @@ internal sealed partial class DocxWriter
                 }
 
             case BlockIsland island when island.Format == DocxExtension.Format:
-                return Parse(island.Markup) is { } markup ? Rebase(markup, Kept(island)?.PartName, copy: false) : new XElement(Ns.W + "p");
+                if (Parse(island.Markup) is not { } markup)
+                {
+                    return new XElement(Ns.W + "p");
+                }
+
+                return Kept(island) is null && island.Extensions.Get<DocxExtension>(DocxExtension.Format) is { Source: { } foreign } extension && foreign != data
+                    ? RebaseForeign(markup, foreign, extension.PartName)
+                    : Rebase(markup, Kept(island)?.PartName, copy: false);
             default:
                 // An island of another format has no place in DOCX: an empty paragraph keeps the block count.
                 if (block is BlockIsland)
@@ -778,7 +924,7 @@ internal sealed partial class DocxWriter
                 table.Remove();
             }
 
-            NoteBookmarks(paragraph);
+            NoteInlines(paragraph);
             return copy;
         }
 
@@ -793,7 +939,7 @@ internal sealed partial class DocxWriter
         XElement? change = null;
         if (paragraph.FormatRevision is { OldFormat: ParagraphFormat old } revision)
         {
-            change = new XElement(Ns.W + "pPrChange", new XAttribute(Ns.W + "id", nextRevisionId++), RevisionAttributes(revision.Author, revision.Date),
+            change = new XElement(Ns.W + "pPrChange", new XAttribute(Ns.W + "id", NextRevisionId()), RevisionAttributes(revision.Author, revision.Date),
                 DocxPropertyWriter.Paragraph(old, revision.StyleChanged ? (ParagraphStyle?)revision.OldStyle : paragraph.Style, null) ?? new XElement(Ns.W + "pPr"));
         }
 
@@ -805,38 +951,51 @@ internal sealed partial class DocxWriter
         if (kept?.Children is { Count: > 0 } children)
         {
             // Range markup the reader kept goes back between the inlines it sat between.
-            bool fieldCode = false;
             int from = 0;
             foreach ((int index, XElement element) in children)
             {
                 int to = Math.Min(index, paragraph.Inlines.Count);
                 if (to > from)
                 {
-                    fieldCode = WriteInlines(paragraph.Inlines.Skip(from).Take(to - from), p, fieldCode);
+                    WriteInlines(paragraph.Inlines.Skip(from).Take(to - from), p);
                     from = to;
                 }
 
                 p.Add(new XElement(element));
             }
 
-            WriteInlines(paragraph.Inlines.Skip(from), p, fieldCode);
+            WriteInlines(paragraph.Inlines.Skip(from), p);
         }
         else
         {
-            WriteInlines(paragraph.Inlines, p, fieldCode: false);
+            WriteInlines(paragraph.Inlines, p);
         }
 
         return p;
     }
 
-    /// <summary>Records the bookmark ids an unchanged paragraph keeps, so ends written later find them.</summary>
-    private void NoteBookmarks(Paragraph paragraph)
+    /// <summary>
+    /// Records what later paragraphs need of one written as it was read: the bookmark ids it keeps, so ends written later find
+    /// them, and the fields it opens and closes.
+    /// </summary>
+    private void NoteInlines(Paragraph paragraph)
     {
-        foreach (BookmarkStart start in paragraph.Descendants<BookmarkStart>())
+        foreach (Inline inline in paragraph.Descendants<Inline>())
         {
-            if (Kept(start) is { Original: { } element } && DocxUnits.Int(element.W("id")) is int id)
+            switch (inline)
             {
-                bookmarkIds[start.Name] = id;
+                case BookmarkStart start when Kept(start) is { Original: { } element } && DocxUnits.Int(element.W("id")) is int id:
+                    bookmarkIds[start.Name] = id;
+                    break;
+                case FieldStart:
+                    OpenField();
+                    break;
+                case FieldSeparator:
+                    SeparateField();
+                    break;
+                case FieldEnd:
+                    CloseField();
+                    break;
             }
         }
     }
@@ -849,7 +1008,7 @@ internal sealed partial class DocxWriter
     /// <summary>Whether a block is as it was read, with everything in it, so it can be written as read.</summary>
     private bool BlockUnchanged(Block block)
     {
-        return block switch
+        return MarksUnchanged(Kept(block)) && block switch
         {
             Paragraph paragraph => ParagraphUnchanged(paragraph, currentPart),
             Table table => Kept(table) is { } kept && TableUnchanged(table, kept),
@@ -874,9 +1033,14 @@ internal sealed partial class DocxWriter
 
         foreach (Row row in table.Rows)
         {
+            if (!MarksUnchanged(Kept(row)))
+            {
+                return false;
+            }
+
             foreach (Cell cell in row.Cells)
             {
-                if (Kept(cell) is not { } cellKept || cellKept.Snapshot is not Node[] blocks || !blocks.SequenceEqual(cell.Blocks) || !cell.Blocks.All(BlockUnchanged))
+                if (Kept(cell) is not { } cellKept || !MarksUnchanged(cellKept) || cellKept.Snapshot is not Node[] blocks || !blocks.SequenceEqual(cell.Blocks) || !cell.Blocks.All(BlockUnchanged))
                 {
                     return false;
                 }
@@ -959,11 +1123,30 @@ internal sealed partial class DocxWriter
             }
 
             tr.Add(InControls(cells));
+            AddBetween(cells);
             rows.Add((tr, rowKept));
         }
 
         tbl.Add(InControls(rows));
+        AddBetween(rows);
         return tbl;
+    }
+
+    /// <summary>Puts the marks kept between rows or cells back around the ones written.</summary>
+    private void AddBetween(List<(XElement Element, DocxExtension? Kept)> items)
+    {
+        foreach ((XElement element, DocxExtension? kept) in items)
+        {
+            if (kept?.Before is { } before)
+            {
+                element.AddBeforeSelf(Between(before, kept.PartName));
+            }
+
+            if (kept?.After is { } after)
+            {
+                element.AddAfterSelf(Between(after, kept.PartName));
+            }
+        }
     }
 
     private static bool EndsWithParagraph(IEnumerable<XElement> content)
@@ -1178,7 +1361,7 @@ internal sealed partial class DocxWriter
             RevisionKind.MoveTo => "moveTo",
             _ => "ins",
         };
-        XElement element = new(Ns.W + name, new XAttribute(Ns.W + "id", nextRevisionId++), RevisionAttributes(revision.Author, revision.Date));
+        XElement element = new(Ns.W + name, new XAttribute(Ns.W + "id", NextRevisionId()), RevisionAttributes(revision.Author, revision.Date));
 
         // Around content, a deletion of inserted content sits inside the insertion; on a mark or row the two stand side by side.
         if (!mark && RevisionElement(revision.Insertion, mark: false) is { } insertion)

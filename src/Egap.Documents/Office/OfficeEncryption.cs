@@ -84,7 +84,8 @@ internal static class OfficeEncryption
         byte[] info = file.ReadStream("EncryptionInfo") ?? throw new DocumentException("The encrypted file has no EncryptionInfo stream.");
         IKeyMaker maker = ReadInfo(info);
         CompoundFileEntry packageEntry = file.Find("EncryptedPackage") ?? throw new DocumentException("The encrypted file has no EncryptedPackage stream.");
-        if (packageEntry.Size > limits.MaxPartSize + SegmentLength + 8)
+        // Taken from the size, not added to the limit, which may be long.MaxValue.
+        if (packageEntry.Size - SegmentLength - 8 > limits.MaxPartSize)
         {
             throw new DocumentLimitException($"The encrypted package is {packageEntry.Size} bytes, more than the limit of {limits.MaxPartSize}.");
         }
@@ -480,8 +481,9 @@ internal static class OfficeEncryption
                     }
                     else if (reader.LocalName == "dataIntegrity" && reader.NamespaceURI == EncryptionNamespace)
                     {
-                        maker.hmacKey = Base64(reader, "encryptedHmacKey");
-                        maker.hmacValue = Base64(reader, "encryptedHmacValue");
+                        // The element may be left out; one that is there holds both values.
+                        maker.hmacKey = Base64(reader, "encryptedHmacKey") ?? throw new DocumentException("The encrypted file's data integrity has no HMAC key.");
+                        maker.hmacValue = Base64(reader, "encryptedHmacValue") ?? throw new DocumentException("The encrypted file's data integrity has no HMAC value.");
                     }
                     else if (reader.LocalName == "encryptedKey" && reader.NamespaceURI == PasswordNamespace && !sawPassword)
                     {

@@ -19,7 +19,7 @@ internal sealed partial class DocxWriter
     /// <c>w:del</c> holding runs of <c>w:delText</c>, as Word writes it. A deletion wrapped round the hyperlink, with
     /// <c>w:t</c> inside, makes Word call the file corrupt.
     /// </remarks>
-    private bool WriteInlines(IEnumerable<Inline> inlines, XElement parent, bool fieldCode)
+    private void WriteInlines(IEnumerable<Inline> inlines, XElement parent)
     {
         Revision? open = null;
         XElement target = parent;
@@ -49,12 +49,12 @@ internal sealed partial class DocxWriter
             {
                 Revision? outer = containerRevision;
                 containerRevision = revision;
-                fieldCode = WriteInline(inline, target, fieldCode);
+                WriteInline(inline, target);
                 containerRevision = outer;
             }
             else
             {
-                fieldCode = WriteInline(inline, target, fieldCode);
+                WriteInline(inline, target);
             }
 
             if (moveRanges is not null && revision is not null && EndMoveRange(revision, inline, parent))
@@ -63,8 +63,24 @@ internal sealed partial class DocxWriter
                 target = parent;
             }
         }
+    }
 
-        return fieldCode;
+    private void OpenField() => (openFields ??= []).Add(true);
+
+    private void SeparateField()
+    {
+        if (openFields is { Count: > 0 })
+        {
+            openFields[^1] = false;
+        }
+    }
+
+    private void CloseField()
+    {
+        if (openFields is { Count: > 0 })
+        {
+            openFields.RemoveAt(openFields.Count - 1);
+        }
     }
 
     /// <summary>
@@ -79,7 +95,7 @@ internal sealed partial class DocxWriter
             return;
         }
 
-        int id = nextRevisionId++;
+        int id = NextRevisionId();
         MoveRanges()[move] = id;
         parent.Add(new XElement(Ns.W + (move.Kind == RevisionKind.MoveFrom ? "moveFromRangeStart" : "moveToRangeStart"),
             new XAttribute(Ns.W + "id", id), new XAttribute(Ns.W + "name", move.MoveName!), RevisionAttributes(move.Author, move.Date)));
@@ -118,10 +134,10 @@ internal sealed partial class DocxWriter
         return moveRanges;
     }
 
-    private bool WriteInline(Inline inline, XElement target, bool fieldCode)
+    private void WriteInline(Inline inline, XElement target)
     {
         DocxExtension? kept = Kept(inline);
-        if (kept?.Hoisted == true)
+        if (kept?.Hoisted?.Annotation<HoistedMark>() is { } mark && mark.Mark == inline && mark.InPlace)
         {
             // Written from between the blocks, where the reader found it.
             if (inline is BookmarkStart hoisted && kept.Original is { } element && DocxUnits.Int(element.W("id")) is int hoistedId)
@@ -129,7 +145,7 @@ internal sealed partial class DocxWriter
                 bookmarkIds[hoisted.Name] = hoistedId;
             }
 
-            return fieldCode;
+            return;
         }
 
         // Moved-from text stays w:t inside w:moveFrom; only a deletion uses w:delText.
@@ -137,7 +153,8 @@ internal sealed partial class DocxWriter
         switch (inline)
         {
             case Run run:
-                WriteRun(run, kept, target, fieldCode, deleted);
+                // Text is field code while the innermost open field is before its separator (17.16.23).
+                WriteRun(run, kept, target, openFields is { Count: > 0 } && openFields[^1], deleted);
                 break;
             case Tab:
                 target.Add(RunWith(kept, kept?.Original?.Name == Ns.W + "ptab" ? new XElement(kept.Original) : new XElement(Ns.W + "tab")));
@@ -162,15 +179,18 @@ internal sealed partial class DocxWriter
                     fldChar.SetAttributeValue(Ns.W + "fldLock", start.IsLocked ? "1" : null);
                     fldChar.SetAttributeValue(Ns.W + "dirty", start.IsDirty ? "1" : null);
                     target.Add(RunWith(kept, fldChar));
-                    return true;
+                    OpenField();
+                    break;
                 }
 
             case FieldSeparator:
                 target.Add(RunWith(kept, new XElement(Ns.W + "fldChar", new XAttribute(Ns.W + "fldCharType", "separate"))));
-                return false;
+                SeparateField();
+                break;
             case FieldEnd:
                 target.Add(RunWith(kept, new XElement(Ns.W + "fldChar", new XAttribute(Ns.W + "fldCharType", "end"))));
-                return false;
+                CloseField();
+                break;
             case BookmarkStart start:
                 {
                     int id = BookmarkId(start, kept);
@@ -211,7 +231,7 @@ internal sealed partial class DocxWriter
             case InlineContentControl control:
                 {
                     XElement content = new(Ns.W + "sdtContent");
-                    fieldCode = WriteInlines(control.Inlines, content, fieldCode);
+                    WriteInlines(control.Inlines, content);
                     target.Add(new XElement(Ns.W + "sdt", SdtProperties(control.Properties, kept, kept?.Original), SdtEnd(kept), content));
                     break;
                 }
@@ -232,8 +252,6 @@ internal sealed partial class DocxWriter
                 WriteIsland(island, kept, target, deleted);
                 break;
         }
-
-        return fieldCode;
     }
 
     /// <summary>A w:r holding <paramref name="content"/> with the run properties the reader kept for it.</summary>
@@ -260,7 +278,7 @@ internal sealed partial class DocxWriter
         XElement? change = null;
         if (run.FormatRevision is { OldFormat: RunFormat old } revision)
         {
-            change = new XElement(Ns.W + "rPrChange", new XAttribute(Ns.W + "id", nextRevisionId++), RevisionAttributes(revision.Author, revision.Date),
+            change = new XElement(Ns.W + "rPrChange", new XAttribute(Ns.W + "id", NextRevisionId()), RevisionAttributes(revision.Author, revision.Date),
                 DocxPropertyWriter.Run(old, revision.StyleChanged ? (CharacterStyle?)revision.OldStyle : run.Style, null) ?? new XElement(Ns.W + "rPr"));
         }
 
@@ -269,9 +287,15 @@ internal sealed partial class DocxWriter
             r.Add(rPr);
         }
 
-        if (kept?.Original is { } symbol && symbol.Name == Ns.W + "sym" && run.Text.Length == 1)
+        if (kept?.Original is { } symbol && symbol.Name == Ns.W + "sym" && run.Text == DocxReader.SymbolText(symbol))
         {
-            r.Add(new XElement(symbol));
+            XElement written = new(symbol);
+            if (written.Attribute(Ns.W + "font") is { } symbolFont && run.Format.FontAscii is { Length: > 0 } font)
+            {
+                symbolFont.Value = font;
+            }
+
+            r.Add(written);
             target.Add(r);
             return;
         }
@@ -390,7 +414,7 @@ internal sealed partial class DocxWriter
 
         annotation.Add(new XElement(Ns.W + "t", Text(ruby.Text)));
         XElement rubyBase = new(Ns.W + "rubyBase");
-        WriteInlines(ruby.Inlines, rubyBase, false);
+        WriteInlines(ruby.Inlines, rubyBase);
         return new XElement(Ns.W + "ruby", new XElement(Ns.W + "rubyPr", properties), new XElement(Ns.W + "rt", annotation), rubyBase);
     }
 
@@ -424,14 +448,49 @@ internal sealed partial class DocxWriter
         element.SetAttributeValue(Ns.W + "anchor", link.Anchor);
         element.SetAttributeValue(Ns.W + "tooltip", link.Tooltip);
         element.SetAttributeValue(Ns.W + "tgtFrame", link.Target);
-        WriteInlines(link.Inlines, element, fieldCode: false);
+        WriteInlines(link.Inlines, element);
         target.Add(element);
     }
 
-    /// <summary>A drop-down list's or combo box's items as <c>w:listItem</c> elements, each its own display text and value.</summary>
-    private static IEnumerable<XElement> ListItems(ContentControlProperties properties)
+    /// <summary>
+    /// A drop-down list's or combo box's items as <c>w:listItem</c> elements: an item that <paramref name="read"/> has keeps
+    /// its value, a new one is its own display text and value.
+    /// </summary>
+    private static IEnumerable<XElement> ListItems(ContentControlProperties properties, XElement? read)
     {
-        return (properties.Items ?? []).Select(i => new XElement(Ns.W + "listItem", new XAttribute(Ns.W + "displayText", i), new XAttribute(Ns.W + "value", i)));
+        Dictionary<string, XElement> items = new(StringComparer.Ordinal);
+        if (read is not null)
+        {
+            foreach ((XElement element, string text) in read.Elements(Ns.W + "listItem").Zip(DocxReader.ListItems(read)))
+            {
+                items.TryAdd(text, element);
+            }
+        }
+
+        return (properties.Items ?? []).Select(i => items.TryGetValue(i, out XElement? kept)
+            ? new XElement(kept)
+            : new XElement(Ns.W + "listItem", new XAttribute(Ns.W + "displayText", i), new XAttribute(Ns.W + "value", i)));
+    }
+
+    private static bool ItemsUnchanged(ContentControlProperties properties, XElement read)
+    {
+        return DocxReader.ListItems(read).SequenceEqual(properties.Items ?? [], StringComparer.Ordinal);
+    }
+
+    /// <summary>The kind a kept sdtPr child names, or null for a child that names none.</summary>
+    private static ContentControlKind? KindOf(XElement element)
+    {
+        return element.Name.LocalName switch
+        {
+            "text" when element.Name.Namespace == Ns.W => ContentControlKind.PlainText,
+            "date" => ContentControlKind.Date,
+            "dropDownList" => ContentControlKind.DropDownList,
+            "comboBox" => ContentControlKind.ComboBox,
+            "docPartObj" or "docPartList" => ContentControlKind.BuildingBlockGallery,
+            "checkbox" => ContentControlKind.CheckBox,
+            "repeatingSection" when element.Name.Namespace == Ns.W15 => ContentControlKind.RepeatingSection,
+            _ => null,
+        };
     }
 
     private static XElement SdtProperties(ContentControlProperties properties, DocxExtension? kept, XElement? original)
@@ -463,8 +522,17 @@ internal sealed partial class DocxWriter
             children.Add(new XElement(Ns.W + "showingPlcHdr"));
         }
 
-        bool kindKept = extras.Exists(e => e.Name.LocalName is "date" or "dropDownList" or "comboBox" or "docPartObj" or "docPartList" or "checkbox");
-        if (!kindKept)
+        XElement? kindElement = extras.Find(e => KindOf(e) is not null);
+        XElement? replaced = null;
+        if (kindElement is not null && (KindOf(kindElement) != properties.Kind || (kindElement.Name.LocalName is "dropDownList" or "comboBox" && !ItemsUnchanged(properties, kindElement))))
+        {
+            // The kind or the items were changed: the model's are written, not the kept element.
+            replaced = kindElement;
+            extras = [.. extras.Where(e => e != kindElement)];
+            kindElement = null;
+        }
+
+        if (kindElement is null)
         {
             switch (properties.Kind)
             {
@@ -475,10 +543,10 @@ internal sealed partial class DocxWriter
                     children.Add(new XElement(Ns.W + "date"));
                     break;
                 case ContentControlKind.DropDownList:
-                    children.Add(new XElement(Ns.W + "dropDownList", ListItems(properties)));
+                    children.Add(new XElement(Ns.W + "dropDownList", ListItems(properties, replaced)));
                     break;
                 case ContentControlKind.ComboBox:
-                    children.Add(new XElement(Ns.W + "comboBox", ListItems(properties)));
+                    children.Add(new XElement(Ns.W + "comboBox", ListItems(properties, replaced)));
                     break;
                 case ContentControlKind.Picture:
                     children.Add(new XElement(Ns.W + "picture"));
@@ -556,6 +624,17 @@ internal sealed partial class DocxWriter
 
         if (island.Format != DocxExtension.Format || Parse(island.Markup) is not { } markup)
         {
+            if (island.Kind == IslandKind.Math && island.Format != DocxExtension.Format)
+            {
+                if (OfficeMath.MathIslands.Tree(island) is { } tree)
+                {
+                    target.Add(OfficeMath.Omml.Write(tree));
+                    return;
+                }
+
+                warnings.Add(ConversionWarningKind.DrawingDropped, "An equation that could not be read was saved as its text.");
+            }
+
             if (island.Text.Length > 0)
             {
                 target.Add(new XElement(Ns.W + "r", new XElement(Ns.W + (deleted ? "delText" : "t"), Text(island.Text))));
@@ -574,12 +653,14 @@ internal sealed partial class DocxWriter
             return;
         }
 
-        bool runLevel = kept?.InRun ?? markup.Name.Namespace == Ns.W && markup.Name.LocalName is "drawing" or "pict" or "object" or "contentPart" or "ruby";
+        // An island brought over from another DOCX says itself whether it sat in a run.
+        DocxExtension? source = kept ?? island.Extensions.Get<DocxExtension>(DocxExtension.Format);
+        bool runLevel = source?.InRun ?? markup.Name.Namespace == Ns.W && markup.Name.LocalName is "drawing" or "pict" or "object" or "contentPart" or "ruby";
 
         // An island read from a markup compatibility choice goes back with every branch.
         XElement content = kept?.Original is { } original && MarkupCompatibility.IsAlternateContent(original) ? new XElement(original) : markup;
-        content = kept is null && island.Extensions.Get<DocxExtension>(DocxExtension.Format) is { Source: { } foreign } extension && foreign != data
-            ? RebaseForeign(content, foreign, extension.PartName)
+        content = kept is null && source is { Source: { } foreign } && foreign != data
+            ? RebaseForeign(content, foreign, source.PartName)
             : Rebase(content, kept?.PartName, copy: false);
         target.Add(runLevel ? RunWith(kept, content) : content);
     }
@@ -636,7 +717,7 @@ internal sealed partial class DocxWriter
         package.AddRelationship(currentPart, relationship, extended ? Chart.ExtendedRelationship : Chart.Relationship, RelationshipTarget(currentPart, partName));
         long cx = (long)Math.Round(island.Width * 12700);
         long cy = (long)Math.Round(island.Height * 12700);
-        int id = nextDrawingId++;
+        int id = NextDrawingId();
         XElement graphic = new(
             Ns.A + "graphic",
             new XElement(
@@ -670,7 +751,7 @@ internal sealed partial class DocxWriter
 
         long cx = (long)Math.Round(picture.Width * 12700);
         long cy = (long)Math.Round(picture.Height * 12700);
-        int id = nextDrawingId++;
+        int id = NextDrawingId();
         XElement blip = new(Ns.A + "blip");
         if (picture.IsPdfPage && picture.Image.Bytes.Length > 0 && Layout.PictureDrawers.Portable(picture.Image) is { } png
             && !Layout.PictureDrawers.IsPdf(png.ContentType))
@@ -730,6 +811,18 @@ internal sealed partial class DocxWriter
         return new XElement(Ns.W + "drawing", Frame(picture.Floating, cx, cy, id, "Picture " + id, picture.Title, picture.Description, graphic));
     }
 
+    /// <summary>
+    /// The blocks of a story inside the one being written, such as a text box: its fields are its own.
+    /// </summary>
+    private List<XElement> WriteStory(IEnumerable<Block> blocks)
+    {
+        List<bool>? outer = openFields;
+        openFields = null;
+        List<XElement> written = [.. WriteBlocks(blocks, ensureParagraph: true)];
+        openFields = outer;
+        return written;
+    }
+
     private XElement WriteShape(Shape shape, DocxExtension? kept)
     {
         if (!regenerate && kept?.Original is { } original && ShapeUnchanged(shape, kept))
@@ -748,7 +841,7 @@ internal sealed partial class DocxWriter
                 // The text is written once and copied into the other branches. A box that holds another box keeps only the
                 // first: a copy in each branch would double the file with every level.
                 XElement first = contents[0];
-                first.ReplaceNodes(WriteBlocks(textBox.Blocks, ensureParagraph: true));
+                first.ReplaceNodes(WriteStory(textBox.Blocks));
                 bool nested = textBox.Descendants<Shape>().Any(s => s.TextBox is not null);
                 foreach (XElement content in contents.Skip(1))
                 {
@@ -772,7 +865,7 @@ internal sealed partial class DocxWriter
 
         long cx = (long)Math.Round(shape.Width * 12700);
         long cy = (long)Math.Round(shape.Height * 12700);
-        int id = nextDrawingId++;
+        int id = NextDrawingId();
         XElement spPr = new(Ns.Wps + "spPr", new XElement(Ns.A + "xfrm", shape.Rotation != 0 ? new XAttribute("rot", Math.Round(shape.Rotation * 60000).ToString(CultureInfo.InvariantCulture)) : null,
             new XElement(Ns.A + "off", new XAttribute("x", 0), new XAttribute("y", 0)), new XElement(Ns.A + "ext", new XAttribute("cx", cx), new XAttribute("cy", cy))),
             Geometry(shape, kept));
@@ -802,7 +895,7 @@ internal sealed partial class DocxWriter
         if (shape.TextBox is { } box)
         {
             string previous = currentPart;
-            wsp.Add(new XElement(Ns.Wps + "txbx", new XElement(Ns.W + "txbxContent", WriteBlocks(box.Blocks, ensureParagraph: true))));
+            wsp.Add(new XElement(Ns.Wps + "txbx", new XElement(Ns.W + "txbxContent", WriteStory(box.Blocks))));
             currentPart = previous;
         }
 
@@ -876,7 +969,7 @@ internal sealed partial class DocxWriter
     {
         return color.Kind switch
         {
-            DocumentColorKind.Theme => new XElement(Ns.A + "schemeClr", new XAttribute("val", color.Theme switch
+            DocumentColorKind.Theme => new XElement(Ns.A + "schemeClr", Luminance(color), new XAttribute("val", color.Theme switch
             {
                 ThemeColor.Dark1 => "tx1",
                 ThemeColor.Light1 => "bg1",
@@ -889,6 +982,25 @@ internal sealed partial class DocxWriter
             DocumentColorKind.Rgb => new XElement(Ns.A + "srgbClr", new XAttribute("val", DocxPropertyWriter.Hex(color.Rgb))),
             _ => new XElement(Ns.A + "srgbClr", new XAttribute("val", "000000")),
         };
+    }
+
+    /// <summary>
+    /// A theme colour's tint and shade as DrawingML's luminance changes, which move the colour's luminance as Word's tint and
+    /// shade do: l(1 - shade)(1 - tint) + tint.
+    /// </summary>
+    private static IEnumerable<XElement> Luminance(DocumentColor color)
+    {
+        if (color.Tint <= 0 && color.Shade <= 0)
+        {
+            yield break;
+        }
+
+        static XAttribute Share(double value) => new("val", Math.Round(Math.Clamp(value, 0, 1) * 100000).ToString(CultureInfo.InvariantCulture));
+        yield return new XElement(Ns.A + "lumMod", Share((1 - color.Shade) * (1 - color.Tint)));
+        if (color.Tint > 0)
+        {
+            yield return new XElement(Ns.A + "lumOff", Share(color.Tint));
+        }
     }
 
     /// <summary>The wp:inline or wp:anchor frame around a drawing's graphic.</summary>

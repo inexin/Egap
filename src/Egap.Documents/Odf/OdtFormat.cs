@@ -223,12 +223,7 @@ public static class OdtFormat
         options ??= new OdtSaveOptions();
         OdtKind kind = options.Kind ?? KindOf(path);
         Check(kind, options);
-        using MemoryStream buffer = new();
-        IReadOnlyList<ConversionWarning> warnings = OdtWriter.Write(document, buffer, options, kind);
-        using FileStream stream = File.Create(path);
-        buffer.Position = 0;
-        buffer.CopyTo(stream);
-        return warnings;
+        return FileSave.To(path, stream => OdtWriter.Write(document, stream, options, kind));
     }
 
     /// <summary>Writes <paramref name="document"/> as OpenDocument Text to <paramref name="stream"/>, which is left open.</summary>

@@ -76,7 +76,7 @@ internal sealed partial class DocxWriter
         {
             XElement e = Kept(note.Story)?.Original is { } keptNote ? new XElement(keptNote.Name, keptNote.Attributes()) : new XElement(Ns.W + element);
             e.SetAttributeValue(Ns.W + "id", noteIds[note]);
-            List<XElement> blocks = [.. WriteBlocks(note.Story.Blocks, ensureParagraph: true)];
+            List<XElement> blocks = WriteStory(note.Story.Blocks);
             EnsureMarker(blocks, endnote ? "endnoteRef" : "footnoteRef", endnote ? "EndnoteReference" : "FootnoteReference");
             e.Add(blocks);
             root.Add(e);
@@ -84,6 +84,7 @@ internal sealed partial class DocxWriter
 
         currentPart = previous;
         DeclarePrefixes(root);
+        DropUnreferenced(name, root);
         package.AddXmlPart(name, WordType + (endnote ? "endnotes+xml" : "footnotes+xml"), Xml(root));
         writtenParts.Add(name);
     }
@@ -190,7 +191,7 @@ internal sealed partial class DocxWriter
             }
 
             e.SetAttributeValue(Ns.W + "initials", comment.Initials);
-            List<XElement> blocks = [.. WriteBlocks(comment.Story.Blocks, ensureParagraph: true)];
+            List<XElement> blocks = WriteStory(comment.Story.Blocks);
             EnsureMarker(blocks, "annotationRef", "CommentReference");
             if (extendedNeeded && blocks.LastOrDefault(b => b.Name == Ns.W + "p") is { } last)
             {
@@ -209,6 +210,7 @@ internal sealed partial class DocxWriter
         root.Add(written.Select((w, i) => (w, i)).OrderBy(x => x.w.Index).ThenBy(x => x.i).Select(x => x.w.Element));
         currentPart = previous;
         DeclarePrefixes(root);
+        DropUnreferenced(name, root);
         package.AddXmlPart(name, WordType + "comments+xml", Xml(root));
         writtenParts.Add(name);
 
@@ -258,7 +260,7 @@ internal sealed partial class DocxWriter
         foreach (Comment comment in comments)
         {
             if (Kept(comment.Story) is not { Original: { } element } || DocxUnits.Int(element.W("id")) != comment.Id || element.W("author") != comment.Author
-                || element.W("initials") != comment.Initials || !StoryUnchanged(comment.Story, original.Name))
+                || element.W("initials") != comment.Initials || DocxReader.DateOf(element) != comment.Date || !StoryUnchanged(comment.Story, original.Name))
             {
                 return false;
             }

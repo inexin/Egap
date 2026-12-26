@@ -229,7 +229,10 @@ internal static class DocxProperties
 
                     if (e.Attribute(Ns.W + "beforeLines") is not null || e.Attribute(Ns.W + "afterLines") is not null)
                     {
-                        unknown?.Invoke(new XElement(e.Name, e.Attributes().Where(a => a.Name.LocalName is "beforeLines" or "afterLines")));
+                        unknown?.Invoke(new XElement(e.Name,
+                            e.Attributes().Where(a => a.Name.LocalName is "beforeLines" or "afterLines"),
+                            e.Attribute(Ns.W + "before"),
+                            e.Attribute(Ns.W + "after")));
                     }
 
                     break;
@@ -247,7 +250,13 @@ internal static class DocxProperties
 
                     if (e.Attributes().Any(a => a.Name.LocalName.EndsWith("Chars", StringComparison.Ordinal)))
                     {
-                        unknown?.Invoke(new XElement(e.Name, e.Attributes().Where(a => a.Name.LocalName.EndsWith("Chars", StringComparison.Ordinal))));
+                        // Kept with the point values beside them: the writer keeps a count only while its value stands.
+                        unknown?.Invoke(new XElement(e.Name,
+                            e.Attributes().Where(a => a.Name.LocalName.EndsWith("Chars", StringComparison.Ordinal)),
+                            (e.Attribute(Ns.W + "start") ?? e.Attribute(Ns.W + "left")) is { } left ? new XAttribute(Ns.W + "left", left.Value) : null,
+                            (e.Attribute(Ns.W + "end") ?? e.Attribute(Ns.W + "right")) is { } right ? new XAttribute(Ns.W + "right", right.Value) : null,
+                            e.Attribute(Ns.W + "hanging"),
+                            e.Attribute(Ns.W + "firstLine")));
                     }
 
                     break;
@@ -805,7 +814,7 @@ internal static class DocxProperties
             _ when val.StartsWith("pct", StringComparison.Ordinal) => ShadingPattern.Percent,
             _ => ShadingPattern.Clear,
         };
-        double percent = pattern == ShadingPattern.Percent && double.TryParse(val![3..], NumberStyles.Float, CultureInfo.InvariantCulture, out double p) ? Math.Clamp(p, 0, 100) : 0;
+        double percent = pattern == ShadingPattern.Percent && double.TryParse(val![3..], NumberStyles.Float, CultureInfo.InvariantCulture, out double p) && double.IsFinite(p) ? Math.Clamp(p, 0, 100) : 0;
         return new Shading(pattern, Color(e, "fill", "themeFill", "themeFillTint", "themeFillShade") ?? DocumentColor.Auto, Color(e, "color", "themeColor", "themeTint", "themeShade") ?? DocumentColor.Auto, percent);
     }
 
@@ -817,7 +826,7 @@ internal static class DocxProperties
         {
             "auto" => TableWidth.Auto,
             "nil" => TableWidth.Points(0),
-            "pct" when w is not null && w.EndsWith('%') && double.TryParse(w[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out double pct) => TableWidth.Percent(Math.Max(0, pct)),
+            "pct" when w is not null && w.EndsWith('%') && double.TryParse(w[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out double pct) && double.IsFinite(pct) => TableWidth.Percent(Math.Clamp(pct, 0, int.MaxValue / 50.0)),
             "pct" when DocxUnits.Int(w) is int fiftieths => TableWidth.Percent(Math.Max(0, fiftieths / 50.0)),
             _ when DocxUnits.Points(w) is double points => TableWidth.Points(Math.Max(0, points)),
             _ => null,
