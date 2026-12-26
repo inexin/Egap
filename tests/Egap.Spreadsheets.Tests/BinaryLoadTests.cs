@@ -1,0 +1,221 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Text;
+using System.Xml.Linq;
+
+using Egap.Documents;
+
+using static Egap.Spreadsheets.Tests.WorkbookPackages;
+
+namespace Egap.Spreadsheets.Tests;
+
+/// <summary>What loading XLS, XLSB and XLSX files does with records and parts shaped in unusual ways.</summary>
+public sealed class BinaryLoadTests
+{
+    private const uint None = uint.MaxValue;
+    private static readonly XNamespace Ns = XlsxSeed.Main;
+
+    [Fact]
+    public void LeavesOutAnXlsFilterTextThatHasNoCharacters()
+    {
+        // The hidden _FilterDatabase name gives the range, A1:D7.
+        byte[] name = [.. XlsBuilder.U16(0x21), 0, 1, .. XlsBuilder.U16(11), .. XlsBuilder.U16(0), .. XlsBuilder.U16(1), .. XlsBuilder.U32(0), .. XlsBuilder.Characters("\u000D"), 0x3B, .. XlsBuilder.U16(0), .. XlsBuilder.U16(0), .. XlsBuilder.U16(6), .. XlsBuilder.U16(0), .. XlsBuilder.U16(3)];
+        byte[] text = [6, 2, 0, 0, 0, 0, 1, 0, 0, 0];
+        // AutoFilter12 of column B: one value, whose characters are missing too.
+        byte[] header = [.. XlsBuilder.U16(0x087E), .. XlsBuilder.U16(1), .. XlsBuilder.U16(0), .. XlsBuilder.U16(6), .. XlsBuilder.U16(0), .. XlsBuilder.U16(3)];
+        byte[] list = [.. header, .. XlsBuilder.U16(1), .. XlsBuilder.U32(0), .. XlsBuilder.U32(0), .. XlsBuilder.U32(0), .. XlsBuilder.U32(1), .. XlsBuilder.U32(0), .. XlsBuilder.U16(8), .. XlsBuilder.U32(0), .. XlsBuilder.U32(uint.MaxValue), .. new byte[16]];
+        byte[] value = [.. XlsBuilder.U16(0x087F), .. new byte[10], 6, 2, 1, 1, 0, 0, 0, 0, 0, 0];
+
+        Workbook book = new XlsBuilder()
+            .Global(0x01AE, XlsBuilder.U16(1), XlsBuilder.U16(0x0401))
+            .Global(0x0017, XlsBuilder.U16(1), XlsBuilder.U16(0), XlsBuilder.U16(0), XlsBuilder.U16(0))
+            .Global(0x0018, name)
+            .Sheet("Sheet1")
+            .Cell(0x009B)
+            .Cell(0x009D, XlsBuilder.U16(4))
+            .Cell(0x009E, XlsBuilder.U16(0), XlsBuilder.U16(0x04), text, new byte[10])
+            .Cell(0x087E, list)
+            .Cell(0x087F, value)
+            .Load();
+
+        Assert.Empty(Saved(book, "xl/worksheets/sheet1.xml").Descendants(Ns + "filterColumn"));
+    }
+
+    [Fact]
+    public void LoadsAnXlsbDrawingWhoseChoiceRequiresAReservedPrefix()
+    {
+        const string Xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        string drawing = $"<xdr:wsDr xmlns:xdr=\"{Xdr}\"><xdr:twoCellAnchor>"
+            + "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice Requires=\"xmlns xml\">"
+            + "<xdr:sp><xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Box\"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>"
+            + "</mc:Choice></mc:AlternateContent><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>";
+
+        Workbook book = Workbook.Load(XlsbFile(
+            after: Record(550, "rId1"),
+            sheetRels: [("rId1", "drawing", "../drawings/drawing1.xml")],
+            parts: [("xl/drawings/drawing1.xml", Bytes(drawing))]));
+
+        Assert.Equal("Box", Assert.Single(book.Worksheets[0].Drawings).Name);
+        using MemoryStream saved = new();
+        book.Save(saved);
+    }
+
+    [Fact]
+    public void KeepsAnXlsbFiltersValuesBeforeItsDateGroups()
+    {
+        byte[] group = Record(175, (ushort)2024, (ushort)1, 1, (ushort)0, (ushort)0, (ushort)0, new byte[6], 0);
+        Workbook book = Workbook.Load(XlsbFile(after: Filter(Join(group, Record(167, "a"), group, Record(167, "b")))));
+
+        XElement filters = Saved(book, "xl/worksheets/sheet1.xml").Descendants(Ns + "filters").Single();
+        Assert.Equal("filter filter dateGroupItem dateGroupItem", string.Join(' ', filters.Elements().Select(e => e.Name.LocalName)));
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void LoadsManyXlsbFilterValuesInLinearTime()
+    {
+        MemoryStream file = XlsbFile(after: Filter(Join([.. Enumerable.Repeat(Record(167, ""), 150_000)])));
+
+        Stopwatch watch = Stopwatch.StartNew();
+        Workbook.Load(file);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Took {watch.Elapsed}.");
+    }
+
+    [Fact]
+    public void DoesNotCopyTheTextUnderEachRangeOperator()
+    {
+        const int Ranges = 200, Cells = 100;
+        string name = new('A', 31);
+        byte[] reference = Join((byte)0x3A, (ushort)0, 0, (ushort)0);
+        byte[] tokens = Join([.. Enumerable.Repeat<object>(reference, Ranges), .. Enumerable.Repeat<object>((byte)0x11, Ranges - 1)]);
+        byte[] exp = Join((byte)0x01, 0);
+        byte[] cells = Join([.. Enumerable.Range(0, Cells).Select(i => (object)Join(Row(i), FormulaCell(1, 7, exp, Join(1))))]);
+        byte[] self = Join(Record(353), Record(357), Record(362, 1, 0, 0, 0), Record(354));
+        MemoryStream file = XlsbFile(Join(cells, Record(427, 0, Cells - 1, 1, 1, Formula(tokens))), workbook: self, sheets: Sheet("rId1", name));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Workbook book = Workbook.Load(file);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        string formula = book.Worksheets[0]["B1"].Formula!;
+        Assert.StartsWith($"{name}!$A$1:'{name}'!$A$1", formula);
+        Assert.Equal(Ranges - 1, formula.Split($":'{name}'!").Length - 1);
+        Assert.True(allocated < 60_000_000, $"Allocated {allocated} bytes.");
+    }
+
+    [Theory]
+    [InlineData("validation")]
+    [InlineData("rule")]
+    [InlineData("threshold")]
+    public void CountsTheFormulasOfValidationsAndConditionalFormatsAgainstTheLimit(string kind)
+    {
+        byte[] text = Join((byte)0x17, (ushort)255, Encoding.Unicode.GetBytes(new string('x', 255)));
+        byte[] one = kind switch
+        {
+            "validation" => Record(64, 0, 1, 0, 0, 0, 0, None, None, None, None, Formula(text), Formula([])),
+            "rule" => Rule(text),
+            _ => Record(471, 7, 0.0, 0, 0, text.Length, Formula(text)),
+        };
+        byte[] many = Join([.. Enumerable.Repeat<object>(one, 3000)]);
+        byte[] after = kind switch
+        {
+            "validation" => Join(Record(573), many, Record(574)),
+            "rule" => Conditional(many),
+            _ => Conditional(Join(Rule([]), Record(469), many, Record(470), Record(464))),
+        };
+        WorkbookLoadOptions options = new() { Limits = new DocumentLimits { MaxTotalSize = 1 << 20 } };
+
+        Assert.Throws<DocumentLimitException>(() => Workbook.Load(XlsbFile(after: after), options));
+    }
+
+    [Fact]
+    public void CutsALinkedXlsbSheetNameToExcelsLength()
+    {
+        string relationships = Relationships(("rId1", "externalLinkPath", "Prices.xlsx"))
+            .Replace("Target=\"Prices.xlsx\"", "Target=\"Prices.xlsx\" TargetMode=\"External\"", StringComparison.Ordinal);
+        byte[] link = Join(Record(360, (ushort)0, "rId1", None), Record(359, 1, new string('S', 500)), Record(588));
+        byte[] links = Join(Record(353), Record(355, "rId5"), Record(362, 1, 0, 0, 0), Record(354));
+        byte[] tokens = Join((byte)0x3A, (ushort)0, 0, (ushort)0);
+
+        Workbook book = Workbook.Load(XlsbFile(
+            data: Join(Row(0), FormulaCell(0, 5, tokens)),
+            workbook: links,
+            workbookRels: [("rId5", "externalLink", "externalLinks/externalLink1.bin")],
+            parts: [("xl/externalLinks/externalLink1.bin", link), ("xl/externalLinks/_rels/externalLink1.bin.rels", Bytes(relationships))]));
+
+        Assert.Equal($"[1]{new string('S', 31)}!$A$1", book.Worksheets[0]["A1"].Formula);
+    }
+
+    [Theory]
+    [InlineData(467, 468, 2)]
+    [InlineData(469, 470, 3)]
+    [InlineData(465, 466, 5)]
+    public void KeepsAsManyXlsbThresholdsAsARuleCanHave(int begin, int end, int most)
+    {
+        byte[] threshold = Record(471, 1, 1.0, 0, 1, 0);
+        byte[] scale = Record(begin, new byte[12]);
+        byte[] after = Conditional(Join(Rule([]), scale, Join([.. Enumerable.Repeat<object>(threshold, 1000)]), Record(end), Record(464)));
+
+        Workbook book = Workbook.Load(XlsbFile(after: after));
+
+        Assert.Equal(most, Saved(book, "xl/worksheets/sheet1.xml").Descendants(Ns + "cfvo").Count());
+    }
+
+    [Fact]
+    public void ReadsOneSetOfValuesForADdeItem()
+    {
+        byte[] start = Record(578, 3, 1);
+        byte[] number = Record(580, 7.0);
+        byte[] link = Join(Record(360, (ushort)1, "Server", "Topic"), Record(577, "Item"), start, number, start, number, start, number, Record(579), Record(588));
+        byte[] links = Join(Record(353), Record(355, "rId5"), Record(354));
+
+        Workbook book = Workbook.Load(XlsbFile(workbook: links,
+            workbookRels: [("rId5", "externalLink", "externalLinks/externalLink1.bin")],
+            parts: [("xl/externalLinks/externalLink1.bin", link)]));
+
+        XElement values = Saved(book, "xl/externalLinks/externalLink1.xml").Descendants(Ns + "values").Single();
+        Assert.Equal(3, values.Elements(Ns + "value").Count());
+    }
+
+    [Fact]
+    public void SharesTheValuesOfALinkPartThatIsNamedOftener()
+    {
+        const int Times = 50;
+        string link = $"<externalLink xmlns=\"{Main}\"><externalBook><sheetNames><sheetName val=\"S\"/></sheetNames>"
+            + "<sheetDataSet><sheetData sheetId=\"0\"><row r=\"1\"><cell r=\"A1\"><v>7</v></cell></row></sheetData></sheetDataSet></externalBook></externalLink>";
+        string formulas = string.Concat(Enumerable.Range(1, Times).Select(i => $"<row r=\"{i}\"><c r=\"A{i}\"><f>[{i}]S!A1</f></c></row>"));
+        string references = string.Concat(Enumerable.Repeat("<externalReference r:id=\"rId5\"/>", Times));
+        MemoryStream file = XlsxFile(formulas,
+            sheets: $"<sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets><externalReferences>{references}</externalReferences><sheets>",
+            workbookRels: [("rId5", "externalLink", "externalLinks/externalLink1.xml")],
+            parts: [("xl/externalLinks/externalLink1.xml", link)]);
+
+        Workbook book = Workbook.Load(file);
+        book.CalculateFull();
+
+        Assert.Equal(Times, book.ExternalBooks.Count);
+        Assert.Same(book.ExternalBooks[0].Sheets[0], book.ExternalBooks[Times - 1].Sheets[0]);
+        Assert.Equal(7, book.Worksheets[0][$"A{Times}"].Value.Number);
+    }
+
+    // An AutoFilter of A1:A3 with one column of the listed values.
+    private static byte[] Filter(byte[] values) =>
+        Join(Record(161, 0, 2, 0, 0), Record(163, 0, (ushort)0), Record(165, 0, 0), values, Record(166), Record(164), Record(162));
+
+    // BrtBeginConditionalFormatting of A1, around its rules.
+    private static byte[] Conditional(byte[] rules) => Join(Record(461, 1, 0, 1, 0, 0, 0, 0), rules, Record(462));
+
+    // BrtBeginCFRule: an expression with one formula, or none.
+    private static byte[] Rule(byte[] tokens) => Record(463, 2, 1, -1, 1, 0, new byte[8], (ushort)0,
+        tokens.Length > 0 ? tokens.Length : 0, 0, 0, None, tokens.Length > 0 ? Formula(tokens) : []);
+
+    private static XElement Saved(Workbook book, string part)
+    {
+        using MemoryStream saved = new();
+        book.Save(saved);
+        using ZipArchive zip = new(saved, ZipArchiveMode.Read);
+        using Stream stream = zip.GetEntry(part)!.Open();
+        return XElement.Load(stream);
+    }
+}

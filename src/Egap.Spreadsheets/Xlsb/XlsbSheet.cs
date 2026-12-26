@@ -920,13 +920,13 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
 
         // Relative references count from the top left of the ranges' bounds.
         (int baseRow, int baseColumn) = (ranges.Min(r => r.First.Row), ranges.Min(r => r.First.Column));
-        if (tokens1.Length > 0 && XlsbFormula.Decode(state.Links, tokens1, extra1, baseRow, baseColumn) is { } formula1)
+        if (tokens1.Length > 0 && state.Decode(tokens1, extra1, baseRow, baseColumn) is { } formula1)
         {
             // A list typed into the rule is a string of its items with NUL between them, as Excel shows them with commas.
             element.Add(new XElement(Ns + "formula1", (flags & 0x80) != 0 ? formula1.Replace('\0', ',') : formula1));
         }
 
-        if (tokens2.Length > 0 && XlsbFormula.Decode(state.Links, tokens2, extra2, baseRow, baseColumn) is { } formula2)
+        if (tokens2.Length > 0 && state.Decode(tokens2, extra2, baseRow, baseColumn) is { } formula2)
         {
             element.Add(new XElement(Ns + "formula2", formula2));
         }
@@ -1000,7 +1000,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             if (size > 0 && record.Remaining >= 8)
             {
                 (byte[] tokens, byte[] extra) = record.Formula();
-                if (XlsbFormula.Decode(state.Links, tokens, extra, conditionalBase.Row, conditionalBase.Column) is { } formula)
+                if (state.Decode(tokens, extra, conditionalBase.Row, conditionalBase.Column) is { } formula)
                 {
                     formulas.Add(formula);
                 }
@@ -1113,7 +1113,7 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         if (size > 0 && record.Remaining >= 8)
         {
             (byte[] tokens, byte[] extra) = record.Formula();
-            formula = XlsbFormula.Decode(state.Links, tokens, extra, conditionalBase.Row, conditionalBase.Column);
+            formula = state.Decode(tokens, extra, conditionalBase.Row, conditionalBase.Column);
         }
 
         XElement cfvo = new(Ns + "cfvo", new XAttribute("type", (uint)type < (uint)ValueTypes.Length && type is not (0 or 6) ? ValueTypes[type] : "num"));
@@ -1127,8 +1127,15 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
             cfvo.Add(new XAttribute("gte", "0"));
         }
 
+        // A data bar has two thresholds, a colour scale up to three and an icon set up to five; more are left out.
+        int most = ruleChild!.Name.LocalName switch { "dataBar" => 2, "colorScale" => 3, _ => 5 };
+        if (ruleChild.Elements(Ns + "cfvo").Take(most).Count() == most)
+        {
+            return;
+        }
+
         // The thresholds go before the colours.
-        if (ruleChild!.Elements(Ns + "color").FirstOrDefault() is { } firstColor)
+        if (ruleChild.Elements(Ns + "color").FirstOrDefault() is { } firstColor)
         {
             firstColor.AddBeforeSelf(cfvo);
         }

@@ -235,7 +235,7 @@ internal static class XlsbWorkbook
                         Links.Books.Add(new XlsSupBook { Kind = XlsSupBookKind.AddIn });
                         break;
                     case 361 when Links.Books.Count > 0: // BrtPlaceholderName: a name an add-in gives a function.
-                        Links.Books[^1].Names.Add(XlsbSheet.Cap(record.WideString()));
+                        Links.Books[^1].Names.Add(Cut(record.WideString(), MaxNameLength));
                         break;
                     case 355: // BrtSupBookSrc
                         ReadExternalLink(Target(workbookPart, record.WideString()));
@@ -294,7 +294,7 @@ internal static class XlsbWorkbook
             string name = record.WideString();
             (byte[] tokens, byte[] extra) = record.Formula();
             string? comment = record.Remaining >= 4 ? record.NullableWideString() : null;
-            Links.Names.Add(XlsbSheet.Cap(name));
+            Links.Names.Add(Cut(name, MaxNameLength));
             Links.NameSheets.Add(sheet == uint.MaxValue ? -1 : (int)Math.Min(sheet, int.MaxValue));
             names.Add((name, sheet, tokens, extra, (flags & 0x01) != 0, comment));
         }
@@ -331,6 +331,11 @@ internal static class XlsbWorkbook
             }
         }
 
+        /// <summary>Excel's defined names are at most 255 characters; every reference to a name writes it out.</summary>
+        private const int MaxNameLength = 255;
+
+        private static string Cut(string text, int length) => text.Length > length ? text[..length] : text;
+
         private static bool IsBuiltIn(string name) => name is "Consolidate_Area" or "Auto_Open" or "Auto_Close" or "Extract" or "Database"
             or "Criteria" or "Print_Area" or "Print_Titles" or "Recorder" or "Data_Form" or "Auto_Activate" or "Auto_Deactivate"
             or "Sheet_Title" or "_FilterDatabase";
@@ -357,7 +362,7 @@ internal static class XlsbWorkbook
             List<(int Sheet, int Row, int Column, CellValue Value)> cells = [];
             int sheet = -1, row = -1;
             bool isBook = false;
-            XElement? data = null, items = null, item = null;
+            XElement? data = null, items = null, item = null, values = null;
             XlsbRecords records = new(part.Data);
             while (records.Next())
             {
@@ -395,15 +400,17 @@ internal static class XlsbWorkbook
                             uint count = record.UInt32();
                             for (uint i = 0; i < count && record.Remaining >= 4; i++)
                             {
-                                sheetNames.Add(XlsbSheet.Cap(record.WideString()));
+                                // Excel's sheet names are at most 31 characters; every reference to the sheet writes its name out.
+                                sheetNames.Add(Cut(record.WideString(), 31));
                             }
 
                             break;
                         }
 
                     case 577: // BrtSupNameStart: a name the linked file defines, which formulas call by number.
-                        names.Add(XlsbSheet.Cap(record.WideString()));
+                        names.Add(Cut(record.WideString(), MaxNameLength));
                         nameSheets.Add(-1);
+                        values = null;
                         if (items is not null)
                         {
                             string element = data!.Name.LocalName == "ddeLink" ? "ddeItem" : "oleItem";
@@ -427,16 +434,16 @@ internal static class XlsbWorkbook
                             break;
                         }
 
-                    case 578 when item?.Name.LocalName == "ddeItem" && record.Remaining >= 8: // BrtSupNameValueStart: the values kept for a DDE item.
+                    case 578 when values is null && item?.Name.LocalName == "ddeItem" && record.Remaining >= 8: // BrtSupNameValueStart: the values kept for a DDE item.
                         {
                             uint rows = record.UInt32(), columns = record.UInt32();
-                            item.Add(new XElement(item.Name.Namespace + "values",
+                            item.Add(values = new XElement(item.Name.Namespace + "values",
                                 rows > 1 ? new XAttribute("rows", rows.ToString(CultureInfo.InvariantCulture)) : null,
                                 columns > 1 ? new XAttribute("cols", columns.ToString(CultureInfo.InvariantCulture)) : null));
                             break;
                         }
 
-                    case >= 580 and <= 584 when item?.Elements().LastOrDefault() is { } values: // BrtSupNameNum, Err, St, Nil, Bool
+                    case >= 580 and <= 584 when values is not null: // BrtSupNameNum, Err, St, Nil, Bool
                         {
                             (string? type, string text) = records.Type switch
                             {

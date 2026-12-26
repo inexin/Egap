@@ -105,12 +105,23 @@ internal static class XlsxReader
             ReadName(book, element, positions);
         }
 
-        // Formulas number the linked books from 1, in this order.
+        // Formulas number the linked books from 1, in this order. A part named more than once is one book's, read once.
+        Dictionary<OpcPart, ExternalBook> linked = [];
         foreach (XElement link in root.Element(ns + "externalReferences")?.Elements(ns + "externalReference") ?? [])
         {
             OpcRelationship? relationship = workbookPart.GetRelationship((string?)link.Attribute(XlsxNames.R + "id") ?? "");
             bool isLink = relationship is { External: false } && XlsxNames.SameType(relationship.Type, XlsxNames.ExternalLinkRelationship);
-            book.ExternalBooks.Add(new ExternalBook(book, isLink ? package.GetPart(relationship!.TargetName) : null));
+            OpcPart? part = isLink ? package.GetPart(relationship!.TargetName) : null;
+            if (part is null || !linked.TryGetValue(part, out ExternalBook? external))
+            {
+                external = new ExternalBook(book, part);
+                if (part is not null)
+                {
+                    linked[part] = external;
+                }
+            }
+
+            book.ExternalBooks.Add(external);
         }
 
         source.Reads = null;
