@@ -155,6 +155,33 @@ public sealed class SeparationPaintTests
         Assert.InRange(renderer.PeakInkImageBytes, 1, settings.ImageCacheLimit);
     }
 
+    [Fact]
+    public void AnOutputIntentThatCannotBeConvertedIntoIsNotThePressProfile()
+    {
+        // The profile's tables from the connection space are renamed, so it only converts from its inks.
+        byte[] icc = ColorProfile.Fogra39.ToIcc();
+        for (int i = 128; i + 4 <= icc.Length && i < 1024; i++)
+        {
+            if (icc.AsSpan(i, 3).SequenceEqual("B2A"u8))
+            {
+                "zzz"u8.CopyTo(icc.AsSpan(i));
+            }
+        }
+
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfStream profile = new(new PdfDictionary { ["N"] = new PdfInteger(4) });
+        profile.SetDecodedBytes(icc);
+        pdf.Catalog["OutputIntents"] = new PdfArray
+        {
+            new PdfDictionary { ["S"] = PdfName.Get("GTS_PDFX"), ["DestOutputProfile"] = pdf.Objects.Add(profile) },
+        };
+        PdfPage page = Page(pdf, "1 0 0 rg 0 0 20 20 re f", new PdfDictionary());
+
+        using PdfSeparations plates = page.RenderSeparations(new PdfRenderOptions { Dpi = 72 });
+
+        Assert.True(plates.MaxCoverage > 0);
+    }
+
     private static PdfArray Numbers(double[] values) => [.. values.Select(v => (PdfObject)new PdfReal(v))];
 
     private static PdfArray Separation(PdfDocument pdf)

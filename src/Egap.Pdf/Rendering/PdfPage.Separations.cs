@@ -83,10 +83,24 @@ public sealed partial class PdfPage
         return inks;
     }
 
-    /// <summary>The document's CMYK output intent profile, or Egami's bundled FOGRA39.</summary>
+    /// <summary>The document's CMYK output intent profile, or Egami's bundled FOGRA39 where it has none that colours can be converted into.</summary>
     internal static ColorProfile PressProfile(PdfDocument document)
     {
-        return ColorContext.ForDocument(document, useOutputIntent: true).Cmyk ?? ColorProfile.Fogra39;
+        if (ColorContext.ForDocument(document, useOutputIntent: true).Cmyk is not { } intent)
+        {
+            return ColorProfile.Fogra39;
+        }
+
+        try
+        {
+            // A profile with tables from its inks only reads but makes no plates.
+            _ = ColorTransform.Create(ColorProfile.Srgb, intent, new ColorTransformOptions());
+            return intent;
+        }
+        catch (Exception e) when (e is Egami.EgamiException or ArgumentException or InvalidDataException)
+        {
+            return ColorProfile.Fogra39;
+        }
     }
 
     /// <summary>
