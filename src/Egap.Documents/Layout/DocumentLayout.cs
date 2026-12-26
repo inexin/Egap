@@ -1,3 +1,5 @@
+using System.Numerics;
+
 using Egami.Fonts.Layout;
 
 namespace Egap.Documents.Layout;
@@ -233,6 +235,67 @@ public sealed class PageLayout
 
     private IReadOnlyList<PageRevisionAnchor>? revisionAnchors;
 
+    // The lines inside turned or scaled boxes, with the transform the page draws each under.
+    private Dictionary<LineBox, Matrix3x2>? transforms;
+
+    internal bool TryGetTransform(LineBox line, out Matrix3x2 transform)
+    {
+        if (transforms is null)
+        {
+            Dictionary<LineBox, Matrix3x2> found = [];
+            foreach (LayoutBox box in Boxes)
+            {
+                FindTransforms(box, Matrix3x2.Identity, found);
+            }
+
+            transforms = found;
+        }
+
+        return transforms.TryGetValue(line, out transform);
+    }
+
+    /// <summary>Where <paramref name="rect"/>, given where <paramref name="line"/> was laid out, shows on the page.</summary>
+    internal LayoutRect Shown(LineBox line, LayoutRect rect)
+    {
+        if (!TryGetTransform(line, out Matrix3x2 transform))
+        {
+            return rect;
+        }
+
+        Vector2 a = Vector2.Transform(new Vector2((float)rect.X, (float)rect.Y), transform);
+        Vector2 b = Vector2.Transform(new Vector2((float)rect.Right, (float)rect.Y), transform);
+        Vector2 c = Vector2.Transform(new Vector2((float)rect.X, (float)rect.Bottom), transform);
+        Vector2 d = Vector2.Transform(new Vector2((float)rect.Right, (float)rect.Bottom), transform);
+        Vector2 low = Vector2.Min(Vector2.Min(a, b), Vector2.Min(c, d));
+        Vector2 high = Vector2.Max(Vector2.Max(a, b), Vector2.Max(c, d));
+        return new LayoutRect(low.X, low.Y, high.X - low.X, high.Y - low.Y);
+    }
+
+    private static void FindTransforms(LayoutBox box, Matrix3x2 transform, Dictionary<LineBox, Matrix3x2> found)
+    {
+        // As PageDrawing draws them.
+        switch (box)
+        {
+            case LineBox line when !transform.IsIdentity:
+                found[line] = transform;
+                break;
+            case TurnedBox turned:
+                LayoutRect r = turned.Bounds;
+                transform = Matrix3x2.CreateRotation((float)(turned.Angle * Math.PI / 180), new Vector2((float)(r.X + (r.Width / 2)), (float)(r.Y + (r.Height / 2))))
+                    * Matrix3x2.CreateTranslation(0, (float)turned.Down)
+                    * transform;
+                break;
+            case ScaledBox scaled:
+                transform = Matrix3x2.CreateScale((float)scaled.Scale, new Vector2((float)scaled.Bounds.X, (float)scaled.Bounds.Y)) * transform;
+                break;
+        }
+
+        foreach (LayoutBox child in box.Children)
+        {
+            FindTransforms(child, transform, found);
+        }
+    }
+
     private List<PageRevisionAnchor> FindRevisionAnchors()
     {
         List<PageRevisionAnchor> found = [];
@@ -257,7 +320,14 @@ public sealed class PageLayout
                 if ((anchor.Index >= start && anchor.Index < end) || (last && anchor.Index >= end) || (start == end && anchor.Index == start))
                 {
                     double x = line.Bounds.X + LayoutInteraction.CaretX(line.Line, Math.Clamp(anchor.Index, start, end));
-                    found.Add(new PageRevisionAnchor(anchor, line, x, line.Baseline));
+                    double y = line.Baseline;
+                    if (TryGetTransform(line, out Matrix3x2 drawn))
+                    {
+                        Vector2 shown = Vector2.Transform(new Vector2((float)x, (float)y), drawn);
+                        (x, y) = (shown.X, shown.Y);
+                    }
+
+                    found.Add(new PageRevisionAnchor(anchor, line, x, y));
                 }
             }
         }

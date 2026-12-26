@@ -1,3 +1,5 @@
+using System.Numerics;
+
 using Egami.Fonts;
 using Egami.Fonts.Layout;
 
@@ -38,7 +40,7 @@ internal static class LayoutInteraction
         double bestDistance = double.MaxValue;
         foreach (LineBox line in page.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>())
         {
-            LayoutRect r = line.Bounds;
+            LayoutRect r = page.Shown(line, line.Bounds);
             double dy = y < r.Y ? r.Y - y : y > r.Bottom ? y - r.Bottom : 0;
             double dx = x < r.X ? r.X - x : x > r.Right ? x - r.Right : 0;
             double distance = (dy * 1000) + dx;
@@ -52,6 +54,12 @@ internal static class LayoutInteraction
         if (best is null)
         {
             return null;
+        }
+
+        // The point where the line was laid out, when the page draws it turned or scaled.
+        if (page.TryGetTransform(best, out Matrix3x2 drawn) && Matrix3x2.Invert(drawn, out Matrix3x2 back))
+        {
+            x = Vector2.Transform(new Vector2((float)x, (float)y), back).X;
         }
 
         int index = IndexAt(best, x - best.Bounds.X);
@@ -69,7 +77,7 @@ internal static class LayoutInteraction
             if (inLine)
             {
                 double x = line.Bounds.X + CaretX(line.Line, index);
-                return new PageRect(page, new LayoutRect(x, line.Bounds.Y, 1, line.Bounds.Height));
+                return new PageRect(page, page.Shown(line, new LayoutRect(x, line.Bounds.Y, 1, line.Bounds.Height)));
             }
         }
 
@@ -116,7 +124,7 @@ internal static class LayoutInteraction
                 {
                     foreach (LayoutRect rect in RangeRects(line, lineStart, lineEnd))
                     {
-                        rects.Add(new PageRect(page, rect));
+                        rects.Add(new PageRect(page, page.Shown(line, rect)));
                     }
 
                     continue;
@@ -131,7 +139,7 @@ internal static class LayoutInteraction
                     x2 = Math.Max(x2, line.Line.Left + line.Line.Width + 3);
                 }
 
-                rects.Add(new PageRect(page, new LayoutRect(line.Bounds.X + Math.Min(x1, x2), line.Bounds.Y, Math.Abs(x2 - x1), line.Bounds.Height)));
+                rects.Add(new PageRect(page, page.Shown(line, new LayoutRect(line.Bounds.X + Math.Min(x1, x2), line.Bounds.Y, Math.Abs(x2 - x1), line.Bounds.Height))));
             }
         }
 
@@ -179,7 +187,7 @@ internal static class LayoutInteraction
 
             foreach (LayoutRect rect in RangeRects(line, a, b))
             {
-                rects.Add(new PageRect(page, rect));
+                rects.Add(new PageRect(page, page.Shown(line, rect)));
             }
         }
 
@@ -449,7 +457,7 @@ internal sealed class ParagraphRuns
             {
                 foreach (LayoutRect rect in LayoutInteraction.RangeRects(lines[i].Line, a, b))
                 {
-                    yield return new PageRect(lines[i].Page, rect);
+                    yield return new PageRect(lines[i].Page, lines[i].Page.Shown(lines[i].Line, rect));
                 }
             }
         }
