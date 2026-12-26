@@ -6,7 +6,8 @@ public sealed partial class Document
     /// <summary>
     /// Fills this document's merge fields (MERGEFIELD) from one record, in place: each field becomes its value as plain
     /// text in the field's formatting, written with the field's number (<c>\#</c>), date (<c>\@</c>) and text (<c>\*</c>)
-    /// formats and the text it puts before and after a value (<c>\b</c>, <c>\f</c>). IF fields are then updated.
+    /// formats and the text it puts before and after a value (<c>\b</c>, <c>\f</c>). IF fields are then updated; one
+    /// whose test or text held a merge field becomes its result, unless it also holds a page number, and then it stays a field.
     /// </summary>
     /// <param name="record">The record's values.</param>
     /// <param name="options">How the fields are filled; null for the defaults.</param>

@@ -24,6 +24,9 @@ internal sealed class Slot
     private int start;
     private bool used;
 
+    // The padding of the table's cells, for a cell: asked when needed, as it may be set after the cell is.
+    private Func<double>? tablePadding;
+
     private Slot(ReportBuilder report, TextStyle style, double width)
     {
         Report = report;
@@ -54,9 +57,9 @@ internal sealed class Slot
         return new Slot(report, style, width) { kind = Kind.Flow, blocks = blocks };
     }
 
-    public static Slot ForCell(ReportBuilder report, Cell cell, TextStyle style, double width)
+    public static Slot ForCell(ReportBuilder report, Cell cell, TextStyle style, double width, Func<double> tablePadding)
     {
-        return new Slot(report, style, width) { kind = Kind.Cell, cell = cell };
+        return new Slot(report, style, width) { kind = Kind.Cell, cell = cell, tablePadding = tablePadding };
     }
 
     public static Slot ForItem(ReportBuilder report, BlockContainer item, TextStyle style, double width)
@@ -70,8 +73,11 @@ internal sealed class Slot
         return new Slot(Report, Style, width) { kind = Kind.Flow, blocks = target, Alignment = Alignment };
     }
 
-    /// <summary>The width inside the box: less its margins, borders and padding.</summary>
-    public double Inner => Math.Max(1, (Box?.Width.Unit == WidthUnit.Points ? Box.Width.Value : Width - (Box?.MarginsX ?? 0)) - (Box?.Horizontal ?? 0));
+    /// <summary>The width inside the box: less its margins, borders and padding, and the padding a table gives its cell.</summary>
+    public double Inner => Math.Max(1, (Box?.Width.Unit == WidthUnit.Points ? Box.Width.Value : Width - (Box?.MarginsX ?? 0)) - (Box?.Horizontal ?? 0) - TablePadding);
+
+    // The table's padding on the sides where the cell's own box has none.
+    private double TablePadding => tablePadding is null ? 0 : (Box?.PaddingLeft > 0 ? 0 : tablePadding()) + (Box?.PaddingRight > 0 ? 0 : tablePadding());
 
     /// <summary>The blocks the content goes into, made once: the box and paging settings applied where the slot keeps them.</summary>
     public NodeCollection<Block> Open()
@@ -154,10 +160,11 @@ internal sealed class Slot
         }
 
         CellFormat format = target.Format;
-        format.MarginTop = box.PaddingTop;
-        format.MarginBottom = box.PaddingBottom;
-        format.MarginLeft = box.PaddingLeft;
-        format.MarginRight = box.PaddingRight;
+        // A side the box does not pad keeps the table's padding.
+        format.MarginTop = box.PaddingTop > 0 ? box.PaddingTop : format.MarginTop;
+        format.MarginBottom = box.PaddingBottom > 0 ? box.PaddingBottom : format.MarginBottom;
+        format.MarginLeft = box.PaddingLeft > 0 ? box.PaddingLeft : format.MarginLeft;
+        format.MarginRight = box.PaddingRight > 0 ? box.PaddingRight : format.MarginRight;
         format.BorderTop = box.BorderTop ?? format.BorderTop;
         format.BorderRight = box.BorderRight ?? format.BorderRight;
         format.BorderBottom = box.BorderBottom ?? format.BorderBottom;

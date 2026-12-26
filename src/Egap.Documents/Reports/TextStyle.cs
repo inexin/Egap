@@ -101,21 +101,25 @@ public sealed record TextStyle
             format.FontAscii = family;
             format.FontHighAnsi = family;
             format.FontComplexScript = family;
+            format.FontEastAsia = family;
         }
 
         if (style.Size is double size)
         {
             format.Size = size;
+            format.SizeComplexScript = size;
         }
 
         if (style.IsBold is bool bold)
         {
             format.Bold = bold;
+            format.BoldComplexScript = bold;
         }
 
         if (style.IsItalic is bool italic)
         {
             format.Italic = italic;
+            format.ItalicComplexScript = italic;
         }
 
         if (style.IsUnderlined is bool underline)
