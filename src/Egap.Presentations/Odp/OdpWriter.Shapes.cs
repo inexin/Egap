@@ -125,8 +125,7 @@ internal sealed partial class OdpWriter
             {
                 if (shape.Hidden)
                 {
-                    element.SetAttributeValue(DrawNs + "layer", HiddenLayer);
-                    hidesShapes = true;
+                    Hide(element);
                 }
 
                 AddLink(element, shape);
@@ -135,6 +134,23 @@ internal sealed partial class OdpWriter
         }
 
         return result;
+    }
+
+    /// <summary>Puts a shape on the layer that is not shown: a group, which cannot be on a layer, has each of its shapes put there.</summary>
+    private void Hide(XElement element)
+    {
+        if (element.Name == DrawNs + "g" || element.Name == DrawNs + "a")
+        {
+            foreach (XElement child in element.Elements().Where(e => e.Name.Namespace != SvgNs && e.Name.Namespace != OfficeNs && e.Name != DrawNs + "glue-point"))
+            {
+                Hide(child);
+            }
+
+            return;
+        }
+
+        element.SetAttributeValue(DrawNs + "layer", HiddenLayer);
+        hidesShapes = true;
     }
 
     /// <summary>
