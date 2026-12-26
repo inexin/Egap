@@ -193,6 +193,21 @@ public class EpubSaveTests
         Assert.All(shown, c => Assert.NotEqual(0, subset.GetGlyph(c)));
     }
 
+    [Fact]
+    public void EmbeddedFontSubsetsHoldRubyAnnotationsAndNoteMarks()
+    {
+        Document document = WithFont();
+        Paragraph paragraph = document.Sections[0].Body.AddParagraph("QQ");
+        paragraph.Inlines.Add(new Ruby(document, "zk"));
+        Footnote note = new(document);
+        note.AddParagraph("QQ");
+        paragraph.Inlines.Add(note);
+
+        Typeface subset = Embedded(document);
+
+        Assert.All("zkZK()0123456789.", c => Assert.NotEqual(0, subset.GetGlyph(c)));
+    }
+
     private static Document WithFont()
     {
         Document document = new();

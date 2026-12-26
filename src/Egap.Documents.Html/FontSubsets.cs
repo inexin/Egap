@@ -13,12 +13,30 @@ internal static class FontSubsets
 {
     /// <summary>
     /// The characters of the document's paragraphs, and the space; also the capitals that all-caps and small-caps text is
-    /// shown with, and what list markers are written with.
+    /// shown with, what list markers are written with, ruby annotations, and note marks with the numbers of the notes' list.
     /// </summary>
     public static HashSet<int> Characters(Document document)
     {
         HashSet<int> characters = [' '];
         HashSet<NumberStyle> markers = [];
+        foreach (Ruby ruby in document.Descendants<Ruby>())
+        {
+            // The parentheses are what a reader without ruby shows around the annotation.
+            foreach (Rune rune in ("()" + ruby.Text).EnumerateRunes())
+            {
+                characters.Add(rune.Value);
+                characters.Add(Rune.ToUpperInvariant(rune).Value);
+            }
+        }
+
+        foreach (Footnote note in document.Descendants<Footnote>())
+        {
+            foreach (Rune rune in ("0123456789.\u21A9" + note.Mark).EnumerateRunes())
+            {
+                characters.Add(rune.Value);
+            }
+        }
+
         foreach (Paragraph paragraph in document.Descendants<Paragraph>())
         {
             foreach (Rune rune in paragraph.GetText().EnumerateRunes())
