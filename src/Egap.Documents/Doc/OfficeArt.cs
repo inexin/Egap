@@ -18,6 +18,9 @@ internal sealed class OfficeArtShape
 
     public int Flags { get; init; }
 
+    /// <summary>A shape's place in its drawing, which is the order shapes stack in ([MS-ODRAW] OfficeArtSpgrContainer).</summary>
+    public int Order { get; set; }
+
     /// <summary>The simple properties by property id (opid without the fBid and fComplex bits).</summary>
     public Dictionary<int, uint> Properties { get; } = [];
 
@@ -224,6 +227,7 @@ internal static class OfficeArt
                 {
                     foreach (OfficeArtShape shape in Group(content, record, 0))
                     {
+                        shape.Order = shapes.Count;
                         shapes.TryAdd(shape.Spid, shape);
                     }
                 }

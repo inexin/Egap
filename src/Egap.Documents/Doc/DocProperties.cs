@@ -104,6 +104,29 @@ internal sealed class DocSep
     public bool PageRestart { get; set; }
 
     public int PageStart { get; set; } = 1;
+
+    /// <summary>The widths and the gaps after them of unequal columns, in twips, by column.</summary>
+    public int?[] ColumnWidths => widths ??= new int?[44];
+
+    public int?[] ColumnGaps => gaps ??= new int?[44];
+
+    private int?[]? widths;
+
+    private int?[]? gaps;
+
+    /// <summary>The number formats (MSONFC codes) and starts of the section's footnotes and endnotes, where it says.</summary>
+    public int? FootnoteFormat { get; set; }
+
+    public int? EndnoteFormat { get; set; }
+
+    public int? FootnoteStart { get; set; }
+
+    public int? EndnoteStart { get; set; }
+
+    /// <summary>Whether the numbering restarts on each page or section, where a start does not apply.</summary>
+    public bool FootnoteRestarts { get; set; }
+
+    public bool EndnoteRestarts { get; set; }
 }
 
 /// <summary>
@@ -135,10 +158,12 @@ internal static class DocProperties
     public static void ApplyChp(DocChp chp, ReadOnlySpan<byte> grpprl, DocContext context, Func<WordRunProperty, bool> style, Func<DocChp>? plain = null)
     {
         DocSprms sprms = new(grpprl, context.Word6);
-        foreach (DocSprms prl in sprms)
+        while (sprms.MoveNext())
         {
-            ApplyChp(chp, prl.Sprm, prl.Operand, context, style, plain);
+            ApplyChp(chp, sprms.Sprm, sprms.Operand, context, style, plain);
         }
+
+        context.Check(sprms.LeftOut);
     }
 
     public static void ApplyChp(DocChp chp, ushort sprm, ReadOnlySpan<byte> operand, DocContext context, Func<WordRunProperty, bool> style, Func<DocChp>? plain = null)
@@ -354,6 +379,16 @@ internal static class DocProperties
             case 0x6864:
                 chp.DeleteDate = BinaryPrimitives.ReadInt32LittleEndian(operand);
                 break;
+            case 0x6A09 when context.Word6:
+                // Word 6's: a size byte, the font and an 8-bit character; a symbol font's characters are its own, at $F000.
+                if (operand.Length >= 4)
+                {
+                    int ftc = U16(operand[1..]);
+                    int codePage = ftc < context.Fonts.Count && context.FontCodePages.TryGetValue(context.Fonts[ftc], out int own) ? own : context.CodePage;
+                    chp.Symbol = (ftc, codePage == DocCodePages.Symbol ? (char)(0xF000 | operand[3]) : DocCodePages.Decode(codePage, operand.Slice(3, 1))[0]);
+                }
+
+                break;
             case 0x6A09:
                 chp.Symbol = (U16(operand), (char)BinaryPrimitives.ReadUInt16LittleEndian(operand[2..]));
                 break;
@@ -366,18 +401,20 @@ internal static class DocProperties
     public static void ApplyPap(DocPap pap, ReadOnlySpan<byte> grpprl, DocContext context, DocRow? row = null)
     {
         DocSprms sprms = new(grpprl, context.Word6);
-        foreach (DocSprms prl in sprms)
+        while (sprms.MoveNext())
         {
-            ushort sprm = prl.Sprm;
+            ushort sprm = sprms.Sprm;
             if ((sprm & 0x1C00) == 0x1400)
             {
                 // sgc 5: a table sprm.
-                row?.Add(sprm, prl.Operand);
+                row?.Add(sprm, sprms.Operand);
                 continue;
             }
 
-            ApplyPap(pap, sprm, prl.Operand, context);
+            ApplyPap(pap, sprm, sprms.Operand, context);
         }
+
+        context.Check(sprms.LeftOut);
     }
 
     public static void ApplyPap(DocPap pap, ushort sprm, ReadOnlySpan<byte> operand, DocContext context)
@@ -763,10 +800,10 @@ internal static class DocProperties
     {
         PageSetup setup = sep.Setup;
         DocSprms sprms = new(grpprl, context.Word6);
-        foreach (DocSprms prl in sprms)
+        while (sprms.MoveNext())
         {
-            ReadOnlySpan<byte> operand = prl.Operand;
-            switch (prl.Sprm)
+            ReadOnlySpan<byte> operand = sprms.Operand;
+            switch (sprms.Sprm)
             {
                 case 0x3009:
                     WordProperties.Set(setup, WordSectionProperty.Start, (int)(operand[0] switch
@@ -870,8 +907,61 @@ internal static class DocProperties
                         _ => TextDirection.Horizontal,
                     }));
                     break;
+                case 0xF203 when operand.Length >= 3 && operand[0] <= 43:
+                    sep.ColumnWidths[operand[0]] = U16(operand[1..]);
+                    break;
+                case 0xF204 when operand.Length >= 3 && operand[0] <= 43:
+                    sep.ColumnGaps[operand[0]] = U16(operand[1..]);
+                    break;
+                case 0x303C:
+                    sep.FootnoteRestarts = On(operand);
+                    break;
+                case 0x303E:
+                    sep.EndnoteRestarts = On(operand);
+                    break;
+                case 0x503F:
+                    sep.FootnoteStart = U16(operand);
+                    break;
+                case 0x5041:
+                    sep.EndnoteStart = U16(operand);
+                    break;
+                case 0x5040:
+                    sep.FootnoteFormat = U16(operand);
+                    break;
+                case 0x5042:
+                    sep.EndnoteFormat = U16(operand);
+                    break;
             }
         }
+
+        context.Check(sprms.LeftOut);
+    }
+
+    /// <summary>
+    /// Gives a section with columns of its own widths (sprmSFEvenlySpaced off) those widths, when each of its columns has
+    /// one; a column without a gap of its own takes the section's.
+    /// </summary>
+    public static void SetColumns(DocSep sep)
+    {
+        PageSetup setup = sep.Setup;
+        if (setup.EqualColumnWidths != false || setup.ColumnCount is not (int count and > 1 and <= 44))
+        {
+            return;
+        }
+
+        TextColumn[] columns = new TextColumn[count];
+        for (int i = 0; i < count; i++)
+        {
+            if (sep.ColumnWidths[i] is not int width)
+            {
+                return;
+            }
+
+            double space = i == count - 1 ? 0 : sep.ColumnGaps[i] is int gap ? gap / 20.0 : setup.ColumnSpacing ?? 36;
+            columns[i] = new TextColumn(width / 20.0, space);
+        }
+
+        setup.Columns = columns;
     }
 
     // ---- Values ----
@@ -1021,12 +1111,34 @@ internal static class DocProperties
     // fFrame. $FFFFFFFF is no border.
     public static Border Brc80(ReadOnlySpan<byte> value)
     {
+        if (value.Length == 2)
+        {
+            return Brc6(U16(value));
+        }
+
         if (value.Length < 4 || BinaryPrimitives.ReadUInt32LittleEndian(value) == 0xFFFFFFFF)
         {
             return Border.None;
         }
 
         return MakeBorder(value[1], value[0], Ico(value[2]), value[3]);
+    }
+
+    // Word 6's BRC: the line's width in 3/4 points (6 dotted, 7 dashed) in bits 0-2, its type (none, single, thick,
+    // double) in bits 3-4, the shadow in bit 5, the colour in bits 6-10 and the space in points in bits 11-15.
+    private static Border Brc6(int value)
+    {
+        int width = value & 7;
+        int type = (value >> 3) & 3;
+        if (value == 0xFFFF || (type == 0 && width < 6))
+        {
+            return Border.None;
+        }
+
+        int flags = ((value >> 11) & 0x1F) | (value & 0x20);
+        return width >= 6 ? MakeBorder(width, 6, Color(), flags) : MakeBorder(type, Math.Max(1, width) * 6, Color(), flags);
+
+        DocumentColor Color() => Ico((value >> 6) & 0x1F);
     }
 
     // Brc ([MS-DOC] 2.9.16): cv, dptLineWidth, brcType, then dptSpace, fShadow and fFrame.
@@ -1130,5 +1242,22 @@ internal sealed class DocContext(bool word6, IReadOnlyList<string> fonts, Warnin
 
     public IReadOnlyList<string> Fonts { get; set; } = fonts;
 
+    /// <summary>A Word 6 file's own code page, and each of its fonts' by name.</summary>
+    public int CodePage { get; set; } = DocCodePages.Western;
+
+    public Dictionary<string, int> FontCodePages { get; } = new(StringComparer.Ordinal);
+
     public WarningCollector Warnings { get; } = warnings;
+
+    private bool leftOutWarned;
+
+    /// <summary>Warns, once, that Word 6 formatting was passed over.</summary>
+    public void Check(bool leftOut)
+    {
+        if (leftOut && !leftOutWarned)
+        {
+            leftOutWarned = true;
+            Warnings.Add(ConversionWarningKind.FormattingDropped, "Some formatting of the Word 6 or Word 95 document is not read and is left out.");
+        }
+    }
 }

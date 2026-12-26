@@ -79,7 +79,7 @@ internal sealed partial class RtfReader
     }
 
     /// <summary>The Windows code page of an RTF character set (<c>\fcharset</c>), or null for the document's own.</summary>
-    private static int? CodePageOf(int charset) => charset switch
+    internal static int? CodePageOf(int charset) => charset switch
     {
         0 => 1252,
         2 => 28591, // Symbol fonts: each byte is its own character, which the symbol font maps.
