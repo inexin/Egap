@@ -24,6 +24,13 @@ internal static class FontNames
         ["Symbol"] = "Symbol",
         ["ZapfDingbats"] = "Segoe UI Symbol",
         ["Wingdings"] = "Wingdings",
+        ["SimSun"] = "SimSun",
+        ["NSimSun"] = "NSimSun",
+        ["SimHei"] = "SimHei",
+        ["KaiTi"] = "KaiTi",
+        ["FangSong"] = "FangSong",
+        ["MingLiU"] = "MingLiU",
+        ["PMingLiU"] = "PMingLiU",
     };
 
     /// <summary>The family to name in the document for a cleaned PDF family (<see cref="FontTraits.Family"/>).</summary>
@@ -64,6 +71,7 @@ internal static class FontNames
             spelled.Append(c);
         }
 
-        return spelled.ToString();
+        // Names that keep a capital inside a word.
+        return spelled.Replace("Deja Vu", "DejaVu").Replace("Ya Hei", "YaHei").Replace("Jheng Hei", "JhengHei").ToString();
     }
 }

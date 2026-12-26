@@ -68,7 +68,7 @@ internal static class SectionPlanner
 
     private const int LinesToReach = 5;
 
-    public static List<SectionPlan> Plan(IReadOnlyList<PageDraft> pages, Func<PageDraft, IReadOnlyList<object>> items)
+    public static List<SectionPlan> Plan(IReadOnlyList<PageDraft> pages, Func<PageDraft, IReadOnlyList<object>> items, IReadOnlySet<PageDraft> starts)
     {
         List<SectionPlan> sections = [];
         int group = -1;
@@ -88,6 +88,13 @@ internal static class SectionPlanner
             SectionPlan? current = null;
             foreach (PageDraft page in run)
             {
+                // A page where the numbering or the running text changes starts a section of its own.
+                if (starts.Contains(page) && current is not null)
+                {
+                    group++;
+                    current = null;
+                }
+
                 IReadOnlyList<object> onPage = items(page);
                 List<Frame> columns = Columns([.. onPage.OfType<BlockDraft>()], body);
                 foreach (object item in onPage)

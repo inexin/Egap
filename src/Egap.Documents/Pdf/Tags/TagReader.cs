@@ -110,12 +110,14 @@ internal static class TagReader
                     // An element with nothing but spaces on this page has no block.
                     break;
                 case Kind.Block:
+                    HashSet<PageGlyph>? label = role == LayoutRole.ListItem ? Label(owner, glyphs, index, page, content) : null;
                     draft.Blocks.Add(new BlockDraft(role, lines)
                     {
                         Order = owner.Order,
                         Level = level,
                         Tag = owner,
-                        Marker = role == LayoutRole.ListItem ? Marker(owner, glyphs, index, page, content) : null,
+                        Label = label,
+                        Marker = label is null ? null : string.Concat(glyphs.Where(label.Contains).Select(g => g.Text)),
                     });
                     break;
                 case Kind.Cell:
@@ -287,12 +289,12 @@ internal static class TagReader
         return figure;
     }
 
-    /// <summary>A list item's marker: the text of its Lbl, when the label is on this page.</summary>
-    private static string? Marker(TagNode item, List<PageGlyph> glyphs, TagIndex index, PdfPage page, PageContent content)
+    /// <summary>A list item's label: the glyphs of its Lbl, when the label is on this page.</summary>
+    private static HashSet<PageGlyph>? Label(TagNode item, List<PageGlyph> glyphs, TagIndex index, PdfPage page, PageContent content)
     {
-        string label = string.Concat(glyphs.Where(g => !g.IsSpace && index.Find(page, content, g.Mcid)?.Ancestors().TakeWhile(n => n != item).Any(n => n.Type == "Lbl") == true)
-            .Select(g => g.Text));
-        return label.Length > 0 ? label : null;
+        HashSet<PageGlyph> label = new(glyphs.Where(g => !g.IsSpace && index.Find(page, content, g.Mcid)?.Ancestors().TakeWhile(n => n != item).Any(n => n.Type == "Lbl") == true),
+            ReferenceEqualityComparer.Instance);
+        return label.Count > 0 ? label : null;
     }
 
     /// <summary>For each table with marked content among <paramref name="here"/>, the rows that content is in, in document order.</summary>
