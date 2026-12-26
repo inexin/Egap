@@ -258,7 +258,9 @@ internal sealed partial class Paginator
     internal (List<LayoutBox> Blocks, double Height) LayNoteOn(PageBuilder target, int stack, NotePart part, double x, double top, double width, List<PlacedFloat> floating)
     {
         (PageBuilder? Page, int Column, int Number, Section? Section) before = (page, column, pageNumber, section);
-        (page, column, pageNumber, section) = (target, stack, target.Number, target.Section);
+        (page, column, pageNumber, section) = (target, Math.Min(stack, target.Columns.Count - 1), target.Number, target.Section);
+        ColumnGeometry? outer = noteColumn;
+        noteColumn = new ColumnGeometry(x, width);
         int mark = target.Floats.Count;
         try
         {
@@ -275,6 +277,7 @@ internal sealed partial class Paginator
             floating.AddRange(target.Floats.GetRange(mark, target.Floats.Count - mark));
             target.Floats.RemoveRange(mark, target.Floats.Count - mark);
             (page, column, pageNumber, section) = before;
+            noteColumn = outer;
         }
     }
 

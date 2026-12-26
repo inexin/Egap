@@ -39,12 +39,16 @@ internal sealed partial class Paginator
     private double insetLeft;
     private double insetRight;
 
+    // Where the footnote being drawn at the page's foot stands, which its floating objects are placed by: the page's last
+    // band of columns need not be the one the note was met in.
+    private ColumnGeometry? noteColumn;
+
     /// <summary>The column being filled, less the room open boxed groups take at the sides.</summary>
     private ColumnGeometry Column
     {
         get
         {
-            ColumnGeometry full = page!.Columns[column];
+            ColumnGeometry full = noteColumn ?? page!.Columns[column];
             return insetLeft == 0 && insetRight == 0 ? full : new ColumnGeometry(full.X + insetLeft, Math.Max(1, full.Width - insetLeft - insetRight));
         }
     }
