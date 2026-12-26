@@ -200,6 +200,50 @@ public sealed class ChangeJudgementTests
         Assert.Equal(PdfVerdict.Invalid, Judge(updated));
     }
 
+    [Theory]
+    [InlineData("/Action /Include /Fields [(Other)]", PdfVerdict.Valid)]
+    [InlineData("/Action /All", PdfVerdict.Invalid)]
+    public void AValueHeldInAnObjectOfItsOwnIsFilling(string locked, PdfVerdict expected)
+    {
+        FileBuilder builder = new("");
+        builder.Raw(SignedFiles.Base);
+        builder.Object(13, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) /V 16 0 R /Rect [10 60 90 80] >>").Object(16, "(Ann)");
+        string reference = $"{Certification(2)[..^1]} << /TransformMethod /FieldMDP /TransformParams << {locked} >> >>]";
+        byte[] signed = SignedFiles.Signed(signatureEntries: reference, source: Section(builder, SignedFiles.Base), annotations: "13 0 R", fields: "13 0 R", size: Size);
+
+        byte[] updated = Update(signed, f => f.Object(16, "(Bo)"));
+
+        Assert.Equal(expected, Judge(updated));
+    }
+
+    [Fact]
+    public void ANewSignatureFieldMayHoldItsLockInAnObjectOfItsOwn()
+    {
+        byte[] signed = Signed(signatureEntries: Certification(2));
+
+        byte[] updated = Update(signed, f => f
+            .Object(1, Catalog("", "20 0 R"))
+            .Object(3, Page(annotations: "7 0 R 20 0 R"))
+            .Object(20, "<< /Type /Annot /Subtype /Widget /FT /Sig /T (Second) /Rect [0 0 0 0] /Lock 22 0 R /V 21 0 R >>")
+            .Object(21, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>")
+            .Object(22, "<< /Type /SigFieldLock /Action /All >>"));
+
+        Assert.Equal(PdfVerdict.Valid, Judge(updated));
+    }
+
+    [Fact]
+    public void EditingACommentWithAnAuthorIsAnnotating()
+    {
+        FileBuilder builder = new("");
+        builder.Raw(SignedFiles.Base);
+        builder.Object(11, "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /T (John) /Contents (a) >>");
+        byte[] signed = SignedFiles.Signed(signatureEntries: Certification(3), source: Section(builder, SignedFiles.Base), annotations: "11 0 R", size: Size);
+
+        byte[] updated = Update(signed, f => f.Object(11, "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /T (John) /Contents (b) >>"));
+
+        Assert.Equal(PdfVerdict.Valid, Judge(updated));
+    }
+
     private const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 80 30]";
 
     private static string Certification(int level) => $"/Reference [<< /TransformMethod /DocMDP /TransformParams << /P {level} >> >>]";
@@ -249,7 +293,8 @@ public sealed class ChangeJudgementTests
     private static PdfVerdict Judge(byte[] file)
     {
         using PdfDocument pdf = PdfDocument.Open(file);
-        PdfSignature signature = pdf.Signatures[0];
+        // The signature that signed a revision: a new one an update adds with a made-up range is not it.
+        PdfSignature signature = pdf.Signatures.First(s => s.Revision is not null);
         Assert.NotNull(signature.Revision);
         Assert.False(signature.Revision!.IsLatest);
         return ChangeAnalyzer.Verdict(ChangeAnalyzer.Analyze(pdf, signature, out _));
