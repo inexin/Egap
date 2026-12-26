@@ -54,6 +54,9 @@ internal sealed class RtfUnwrap
         public bool HtmlRtf;
         public int SkipAfterUnicode;
         public int CodePage;
+
+        /// <summary>How many fallback characters follow a \u (\uc), in this group and those inside it.</summary>
+        public int UnicodeSkip;
     }
 
     /// <summary>Which kind of body the RTF is, from the \fromhtml1 or \fromtext in its header.</summary>
@@ -87,7 +90,7 @@ internal sealed class RtfUnwrap
     private void Run(int maxDepth)
     {
         Stack<State> stack = new();
-        State state = new() { CodePage = 0 };
+        State state = new() { CodePage = 0, UnicodeSkip = 1 };
         bool sawFirstGroup = false;
         while (position < rtf.Length)
         {
@@ -287,10 +290,10 @@ internal sealed class RtfUnwrap
                 break;
             case "u" when hasParameter:
                 Text(state, ((char)(ushort)(short)parameter).ToString());
-                state.SkipAfterUnicode = UnicodeSkip(state);
+                state.SkipAfterUnicode = state.UnicodeSkip;
                 break;
             case "uc":
-                ucSkip = Math.Clamp(parameter, 0, 8);
+                state.UnicodeSkip = Math.Clamp(parameter, 0, 8);
                 break;
             case "htmlrtf":
                 state.HtmlRtf = !hasParameter || parameter != 0;
@@ -332,11 +335,8 @@ internal sealed class RtfUnwrap
         }
     }
 
-    private int ucSkip = 1;
     private bool fonts;
     private int currentFont;
-
-    private int UnicodeSkip(State state) => ucSkip;
 
     /// <summary>Reads the font table's group to its end, noting each font's code page from its \fcharset.</summary>
     private void ReadFontTable()
