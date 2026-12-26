@@ -135,7 +135,9 @@ Formulas come in OpenFormula, the ODF formula language, and are translated to Ex
 `[$'My sheet'.A1]` becomes `'My sheet'!A1`, semicolons between arguments become commas, and functions take Excel's names.
 What-if tables, which ODS keeps as `MULTIPLE.OPERATIONS` in each cell, become Excel data tables. A reference to another
 file, `['file:///c:/rates.ods'#$Sheet1.A1]`, becomes Excel's `[1]Sheet1!A1`, and the values the file keeps for that
-file's sheets become the linked book's, which formulas calculate from and which save with the workbook.
+file's sheets become the linked book's, which formulas calculate from and which save with the workbook. A sheet whose
+name Excel does not allow, such as one longer than 31 characters, takes the next free `SheetN`, and the formulas, names and
+print ranges that refer to it follow.
 
 ```csharp
 using Egap.Spreadsheets;
@@ -148,7 +150,8 @@ book.Save("budget.xlsx");
 
 Cell values of every type, formulas with their last results, array formulas, merged cells, cell styles and number formats,
 column widths, row heights, hidden and grouped rows and columns, hidden sheets and tab colours, named ranges and
-expressions, and print ranges are read. Charts, pictures, notes, conditional
+expressions, and print ranges are read. A data style whose format code would be longer than Excel's 255 characters shows
+as General. Charts, pictures, notes, conditional
 formats, data validation and sheet protection are not read yet; ODF hashes its passwords differently from Excel, so a
 protected ODS sheet loads unprotected.
 
@@ -182,6 +185,8 @@ limit throws a `DocumentLimitException`, and one that is not a workbook a `Docum
 or XLS may hold. It bounds the pictures an XLS keeps compressed too, as `MaxPartSize` and `MaxCompressionRatio` do. A file
 in which two sheets name the same part, or an XLS whose sheets share more records than twice its size, is not a workbook.
 Rows and cells past Excel's last row and column are left out.
+An ODS file's groups and header sections of rows and columns may nest as deep as XML may, and it may repeat hidden,
+grouped or styled rows, and formulas, up to 8,388,608 times each.
 
 From a damaged or oversized XLS, a formula whose text passes 65,536 characters keeps its value only, and a chart keeps its
 first 255 series. A shape is read from its older records when its newer XML does not read, or when that XML adds up to more

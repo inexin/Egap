@@ -197,7 +197,7 @@ internal static class NumberFormatter
                 output.Append(' ');
                 break;
             case TokenKind.Fill:
-                output.Append(FormatSections.FillMark).Append(token.Text.Length > 0 ? token.Text[0] : ' ');
+                output.Append(FormatSections.FillMark).Append(token.Text.Length == 1 ? token.Text[0] : ' ');
                 break;
             case TokenKind.General when general is not null:
                 output.Append(general());

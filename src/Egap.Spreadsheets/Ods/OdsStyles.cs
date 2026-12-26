@@ -16,6 +16,15 @@ internal sealed class OdsStyles
 {
     private const char Quote = '"';
 
+    /// <summary>The longest number format code Excel holds; a data style that makes a longer one shows values as General.</summary>
+    private const int MaxCode = 255;
+
+    /// <summary>The most parents a cell style takes properties from.</summary>
+    private const int MaxParents = 256;
+
+    /// <summary>The most maps of one data style that are read: a code has two conditions, or three before its text section.</summary>
+    private const int MaxMaps = 4;
+
     private readonly Dictionary<string, XElement> cellStyles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> dataStyles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> columnStyles = new(StringComparer.Ordinal);
@@ -23,6 +32,13 @@ internal sealed class OdsStyles
     private readonly Dictionary<string, XElement> tableStyles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> indexes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> formats = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> booleans = new(StringComparer.Ordinal);
+
+    /// <summary>Each data style's own section and the maps it applies, read once however many styles map to it.</summary>
+    private readonly Dictionary<XElement, (string Own, List<(string Condition, XElement Style)> Maps)> sections = [];
+
+    /// <summary>The code of a data style with maps at a depth, made once.</summary>
+    private readonly Dictionary<(XElement Style, int Depth), string> codes = [];
     private readonly Workbook book;
 
     public OdsStyles(Workbook book, params XElement?[] roots)
@@ -132,16 +148,29 @@ internal sealed class OdsStyles
     /// <summary>Whether a cell style, or a parent of it, shows values with a boolean data style.</summary>
     public bool IsBoolean(string? name)
     {
-        HashSet<string> seen = [];
-        for (string? at = name; at is not null && seen.Add(at) && cellStyles.TryGetValue(at, out XElement? style); at = style.Attr(StyleNs, "parent-style-name"))
+        if (name is null)
         {
-            if (style.Attr(StyleNs, "data-style-name") is { } data)
-            {
-                return dataStyles.TryGetValue(data, out XElement? format) && format.Name.LocalName == "boolean-style";
-            }
+            return false;
         }
 
-        return false;
+        if (!booleans.TryGetValue(name, out bool boolean))
+        {
+            string? at = name;
+            for (int parents = 0; at is not null && parents <= MaxParents && cellStyles.TryGetValue(at, out XElement? style); parents++)
+            {
+                if (style.Attr(StyleNs, "data-style-name") is { } data)
+                {
+                    boolean = dataStyles.TryGetValue(data, out XElement? format) && format.Name.LocalName == "boolean-style";
+                    break;
+                }
+
+                at = style.Attr(StyleNs, "parent-style-name");
+            }
+
+            booleans[name] = boolean;
+        }
+
+        return boolean;
     }
 
     /// <summary>A cell style with what its parents give it.</summary>
@@ -149,7 +178,8 @@ internal sealed class OdsStyles
     {
         List<XElement> chain = [];
         HashSet<string> seen = [];
-        for (string? at = name; at is not null && seen.Add(at) && cellStyles.TryGetValue(at, out XElement? style); at = style.Attr(StyleNs, "parent-style-name"))
+        for (string? at = name; at is not null && chain.Count <= MaxParents && seen.Add(at) && cellStyles.TryGetValue(at, out XElement? style);
+            at = style.Attr(StyleNs, "parent-style-name"))
         {
             chain.Add(style);
         }
@@ -348,7 +378,7 @@ internal sealed class OdsStyles
         }
 
         code = dataStyles.TryGetValue(name, out XElement? style) ? Code(style, 0) : "";
-        if (code is "General")
+        if (code is "General" || code.Length > MaxCode)
         {
             code = "";
         }
@@ -357,28 +387,55 @@ internal sealed class OdsStyles
         return code.Length == 0 ? null : code;
     }
 
-    /// <summary>A data style's format code, with the sections its maps (ODF 1.3 Part 3, 16.3) apply before its own.</summary>
+    /// <summary>
+    /// A data style's format code, with the sections its maps (ODF 1.3 Part 3, 16.3) apply before its own. One longer than
+    /// <see cref="MaxCode"/> is cut to one character more.
+    /// </summary>
     private string Code(XElement style, int depth)
     {
-        string own = Section(style);
-        List<(string Condition, string Code)> maps = [];
-        if (depth < 4)
+        (string own, List<(string Condition, XElement Style)> applied) = Parts(style);
+        if (applied.Count == 0 || depth >= 4)
         {
+            return own;
+        }
+
+        if (!codes.TryGetValue((style, depth), out string? code))
+        {
+            codes[(style, depth)] = code = Cut(Mapped(style, own, applied.ConvertAll(m => (m.Condition, Code(m.Style, depth + 1)))));
+        }
+
+        return code;
+    }
+
+    /// <summary>A data style's own section and the styles its maps apply, with their conditions.</summary>
+    private (string Own, List<(string Condition, XElement Style)> Maps) Parts(XElement style)
+    {
+        if (!sections.TryGetValue(style, out (string Own, List<(string Condition, XElement Style)> Maps) parts))
+        {
+            List<(string Condition, XElement Style)> maps = [];
             foreach (XElement map in style.Elements(StyleNs + "map"))
             {
                 if (map.Attr(StyleNs, "condition") is { } condition && map.Attr(StyleNs, "apply-style-name") is { } applied
                     && dataStyles.TryGetValue(applied, out XElement? other))
                 {
-                    maps.Add((Condition(condition), Code(other, depth + 1)));
+                    maps.Add((Cut(Condition(condition)), other));
+                    if (maps.Count == MaxMaps)
+                    {
+                        break;
+                    }
                 }
             }
+
+            sections[style] = parts = (Cut(Section(style)), maps);
         }
 
-        if (maps.Count == 0)
-        {
-            return own;
-        }
+        return parts;
+    }
 
+    private static string Cut(string code) => code.Length <= MaxCode ? code : code[..(MaxCode + 1)];
+
+    private static string Mapped(XElement style, string own, List<(string Condition, string Code)> maps)
+    {
         // A text style that maps every number to a section is a code whose last section is the text one.
         if (style.Name.LocalName == "text-style")
         {
@@ -427,6 +484,11 @@ internal sealed class OdsStyles
         bool percent = style.Name.LocalName == "percentage-style";
         foreach (XElement part in style.Elements())
         {
+            if (code.Length > MaxCode)
+            {
+                break;
+            }
+
             if (part.Name.Namespace != NumberNs)
             {
                 continue;
@@ -440,23 +502,23 @@ internal sealed class OdsStyles
                     break;
                 case "scientific-number":
                     Number(code, part);
-                    code.Append("E+").Append('0', Math.Max(1, OdfUnits.Int(part.Attr(NumberNs, "min-exponent-digits")) ?? 2));
+                    code.Append("E+").Append('0', Math.Max(1, Digits(part, "min-exponent-digits") ?? 2));
                     break;
                 case "fraction":
-                    int whole = OdfUnits.Int(part.Attr(NumberNs, "min-integer-digits")) ?? 0;
+                    int whole = Digits(part, "min-integer-digits") ?? 0;
                     if (whole > 0 || part.Attr(NumberNs, "min-integer-digits") is not null)
                     {
                         code.Append('#').Append(whole > 0 ? new string('0', whole) : "").Append(' ');
                     }
 
-                    code.Append('?', Math.Max(1, OdfUnits.Int(part.Attr(NumberNs, "min-numerator-digits")) ?? 1)).Append('/');
+                    code.Append('?', Math.Max(1, Digits(part, "min-numerator-digits") ?? 1)).Append('/');
                     if (OdfUnits.Int(part.Attr(NumberNs, "denominator-value")) is int denominator and > 0)
                     {
                         code.Append(denominator.ToString(CultureInfo.InvariantCulture));
                     }
                     else
                     {
-                        code.Append('?', Math.Max(1, OdfUnits.Int(part.Attr(NumberNs, "min-denominator-digits")) ?? 1));
+                        code.Append('?', Math.Max(1, Digits(part, "min-denominator-digits") ?? 1));
                     }
 
                     break;
@@ -536,11 +598,15 @@ internal sealed class OdsStyles
         return code.Length == 0 ? "General" : code.ToString();
     }
 
+    /// <summary>A count of digits, held to one more than a whole format code may be long.</summary>
+    private static int? Digits(XElement part, string name) =>
+        OdfUnits.Int(part.Attr(NumberNs, name)) is int count ? Math.Min(count, MaxCode + 1) : null;
+
     private static void Number(StringBuilder code, XElement part)
     {
-        int integers = OdfUnits.Int(part.Attr(NumberNs, "min-integer-digits")) ?? 1;
-        int decimals = OdfUnits.Int(part.Attr(NumberNs, "decimal-places")) ?? 0;
-        int minDecimals = OdfUnits.Int(part.Attr(NumberNs, "min-decimal-places")) ?? decimals;
+        int integers = Digits(part, "min-integer-digits") ?? 1;
+        int decimals = Digits(part, "decimal-places") ?? 0;
+        int minDecimals = Digits(part, "min-decimal-places") ?? decimals;
         bool grouping = part.Attr(NumberNs, "grouping") == "true";
         string whole = integers > 0 ? new string('0', integers) : "#";
         if (grouping)
@@ -558,7 +624,7 @@ internal sealed class OdsStyles
             code.Append('.').Append('0', Math.Clamp(minDecimals, 0, decimals)).Append('#', decimals - Math.Clamp(minDecimals, 0, decimals));
         }
 
-        if (double.TryParse(part.Attr(NumberNs, "display-factor"), NumberStyles.Float, CultureInfo.InvariantCulture, out double factor) && factor > 1)
+        if (double.TryParse(part.Attr(NumberNs, "display-factor"), NumberStyles.Float, CultureInfo.InvariantCulture, out double factor) && double.IsFinite(factor))
         {
             for (double f = factor; f >= 1000; f /= 1000)
             {

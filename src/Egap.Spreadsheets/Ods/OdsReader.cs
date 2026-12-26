@@ -25,9 +25,20 @@ internal static class OdsReader
     /// <summary>The most cells a file may make, against a small file whose repeated runs fill the whole sheet.</summary>
     private const long MaxRepeatedCells = 1L << 26;
 
+    /// <summary>
+    /// The most row records, and the most formulas, a file may make by repeating a row or a cell: each takes an object of its
+    /// own, far more memory than a repeated value.
+    /// </summary>
+    private const long MaxRepeats = 1L << 23;
+
+    /// <summary>The longest sheet name Excel allows, and the characters it forbids in one.</summary>
+    private const int MaxSheetName = 31;
+
+    private static readonly System.Buffers.SearchValues<char> ForbiddenInSheetNames = System.Buffers.SearchValues.Create(":\\/?*[]");
+
     private static readonly XNamespace CalcExtNs = "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0";
 
-    public static void Read(Workbook book, byte[] bytes, DocumentLimits limits, string? password = null)
+    public static void Read(Workbook book, byte[] bytes, DocumentLimits limits, string? password = null, long maxRepeats = MaxRepeats)
     {
         OdfPackage package = OdfPackage.Read(bytes, limits, password, spreadsheet: true);
         XElement spreadsheet = package.Content.Element(OfficeNs + "body")?.Element(OfficeNs + "spreadsheet")
@@ -77,16 +88,19 @@ internal static class OdsReader
             return number;
         }
 
-        Context context = new(book, styles, nullDate, sheetNames, Linked);
+        // Every sheet's name is settled first, so that the formulas of any table can follow a sheet that takes another one.
+        List<string> finalNames = SheetNamesFor(tables, out Dictionary<string, string>? renamed);
+        Context context = new(book, styles, nullDate, sheetNames, Linked, renamed, limits.MaxDepth, maxRepeats);
         foreach ((string file, string sheet, XElement table) in copies)
         {
             ReadTable(context, book.ExternalBooks[Linked(file, sheet) - 1].MakeSheet(book, sheet), table);
         }
 
         List<(Worksheet Sheet, XElement Table)> sheets = [];
-        foreach (XElement table in tables)
+        for (int i = 0; i < tables.Count; i++)
         {
-            Worksheet sheet = AddSheet(book, table.Attr(TableNs, "name"));
+            XElement table = tables[i];
+            Worksheet sheet = book.Worksheets.Add(finalNames[i]);
             sheets.Add((sheet, table));
             ReadTable(context, sheet, table);
         }
@@ -96,11 +110,11 @@ internal static class OdsReader
             throw new DocumentException("The OpenDocument spreadsheet has no tables.");
         }
 
-        ReadNames(book, spreadsheet.Element(TableNs + "named-expressions"), null, sheetNames, Linked);
+        ReadNames(context, spreadsheet.Element(TableNs + "named-expressions"), null);
         foreach ((Worksheet sheet, XElement table) in sheets)
         {
-            ReadNames(book, table.Element(TableNs + "named-expressions"), sheet, sheetNames, Linked);
-            if (table.Attr(TableNs, "print-ranges") is { Length: > 0 } print && Ranges(print) is { } area
+            ReadNames(context, table.Element(TableNs + "named-expressions"), sheet);
+            if (table.Attr(TableNs, "print-ranges") is { Length: > 0 } print && Ranges(print, context.Renamed) is { } area
                 && !book.Names.Any(n => n.Name == "_xlnm.Print_Area" && n.Sheet == sheet))
             {
                 book.Names.AddRead(new DefinedName("_xlnm.Print_Area", area, sheet));
@@ -125,10 +139,23 @@ internal static class OdsReader
             return null;
         }
 
-        int end = name.IndexOf("'#", 1, StringComparison.Ordinal);
-        while (end > 0 && name.AsSpan(1, end - 1).Count('\'') % 2 != 0)
+        // The file name ends at the first quote before a # that an even number of quotes comes before.
+        int end = 0;
+        bool odd = false;
+        for (int i = 1; i < name.Length; i++)
         {
-            end = name.IndexOf("'#", end + 1, StringComparison.Ordinal);
+            if (name[i] != '\'')
+            {
+                continue;
+            }
+
+            if (!odd && i + 1 < name.Length && name[i + 1] == '#')
+            {
+                end = i;
+                break;
+            }
+
+            odd = !odd;
         }
 
         if (end <= 0)
@@ -145,20 +172,51 @@ internal static class OdsReader
         return sheet.Length == 0 ? null : (name[1..end].Replace("''", "'", StringComparison.Ordinal), sheet);
     }
 
-    private static Worksheet AddSheet(Workbook book, string? name)
+    /// <summary>
+    /// Each table's sheet name, in order: its own, or the next free <c>SheetN</c> that no table is named for one without a
+    /// name, with a name an earlier table has, or with a name Excel does not allow, such as one longer than 31 characters or
+    /// with a bracket. <paramref name="renamed"/> gives the new name of each name Excel does not allow, or null for none.
+    /// </summary>
+    private static List<string> SheetNamesFor(List<XElement> tables, out Dictionary<string, string>? renamed)
     {
-        try
+        renamed = null;
+        static bool Allowed(string? name) => name is { Length: > 0 and <= MaxSheetName } && name[0] != '\'' && name[^1] != '\''
+            && !name.AsSpan().ContainsAny(ForbiddenInSheetNames);
+
+        HashSet<string> own = new(tables.Select(t => t.Attr(TableNs, "name")).Where(Allowed).OfType<string>(), StringComparer.OrdinalIgnoreCase);
+        HashSet<string> used = new(StringComparer.OrdinalIgnoreCase);
+        List<string> names = new(tables.Count);
+        int next = 0;
+        foreach (XElement table in tables)
         {
-            return book.Worksheets.Add(string.IsNullOrEmpty(name) || book.Worksheets.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null : name);
+            string? name = table.Attr(TableNs, "name");
+            if (Allowed(name) && used.Add(name!))
+            {
+                names.Add(name!);
+                continue;
+            }
+
+            string free;
+            next = Math.Max(next, names.Count);
+            do
+            {
+                free = "Sheet" + (++next).ToString(CultureInfo.InvariantCulture);
+            }
+            while (own.Contains(free) || used.Contains(free));
+
+            used.Add(free);
+            names.Add(free);
+            if (!string.IsNullOrEmpty(name) && !Allowed(name))
+            {
+                (renamed ??= new(StringComparer.OrdinalIgnoreCase)).TryAdd(name, free);
+            }
         }
-        catch (ArgumentException)
-        {
-            // A name Excel does not allow, such as one longer than 31 characters or with a bracket: the sheet takes a default name.
-            return book.Worksheets.Add(null);
-        }
+
+        return names;
     }
 
-    private sealed class Context(Workbook book, OdsStyles styles, DateTime nullDate, IReadOnlySet<string> sheetNames, Func<string, string, int> linked)
+    private sealed class Context(Workbook book, OdsStyles styles, DateTime nullDate, IReadOnlySet<string> sheetNames, Func<string, string, int> linked,
+        IReadOnlyDictionary<string, string>? renamed, int maxDepth, long maxRepeats)
     {
         public IReadOnlySet<string> SheetNames { get; } = sheetNames;
 
@@ -171,7 +229,18 @@ internal static class OdsReader
 
         public DateTime NullDate { get; } = nullDate;
 
+        /// <summary>The new names of the sheets whose own names Excel does not allow, or null for none.</summary>
+        public IReadOnlyDictionary<string, string>? Renamed { get; } = renamed;
+
+        public int MaxDepth { get; } = maxDepth;
+
+        public long MaxRepeats { get; } = maxRepeats;
+
         public long Repeated;
+
+        public long RepeatedRows;
+
+        public long RepeatedFormulas;
 
         public StringBuilder Text { get; } = new();
     }
@@ -190,17 +259,57 @@ internal static class OdsReader
         /// <summary>Each column's default cell style index, for its cells without a style of their own.</summary>
         public List<(int First, int Last, int Style)> ColumnStyles { get; } = [];
 
-        public int ColumnStyle(int column)
+        /// <summary>Adds a run of columns after those there are, joined to the run before when both have the same style.</summary>
+        public void AddColumnStyle(int first, int last, int style)
         {
-            foreach ((int first, int last, int style) in ColumnStyles)
+            if (ColumnStyles.Count > 0 && ColumnStyles[^1] is var previous && previous.Style == style && previous.Last + 1 == first)
             {
-                if (column >= first && column <= last)
+                ColumnStyles[^1] = (previous.First, last, style);
+            }
+            else
+            {
+                ColumnStyles.Add((first, last, style));
+            }
+        }
+
+        public int ColumnStyle(int column) => ColumnStyle(column, out _);
+
+        /// <summary>A column's default style, and the last column of the run from it on that has the same.</summary>
+        public int ColumnStyle(int column, out int last)
+        {
+            int at = FirstRunTo(column);
+            if (at == ColumnStyles.Count)
+            {
+                last = CellAddress.MaxColumns - 1;
+                return 0;
+            }
+
+            (int first, int end, int style) = ColumnStyles[at];
+            last = column >= first ? end : first - 1;
+            return column >= first ? style : 0;
+        }
+
+        /// <summary>Whether any of the columns has a default style.</summary>
+        public bool HasColumnStyle(int first, int last) => FirstRunTo(first) is int at && at < ColumnStyles.Count && ColumnStyles[at].First <= last;
+
+        /// <summary>The first run that ends at <paramref name="column"/> or after it; the runs are in column order.</summary>
+        private int FirstRunTo(int column)
+        {
+            int low = 0, high = ColumnStyles.Count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (ColumnStyles[middle].Last < column)
                 {
-                    return style;
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
                 }
             }
 
-            return 0;
+            return low;
         }
     }
 
@@ -218,9 +327,9 @@ internal static class OdsReader
         }
 
         TableState state = new(sheet);
-        Columns(context, state, table, 0);
+        Columns(context, state, table, 0, 0);
         state.Column = 0;
-        Rows(context, state, table, 0);
+        Rows(context, state, table, 0, 0);
         if (state.Operations.Count > 0)
         {
             OdsDataTables.Place(sheet, state.Operations);
@@ -228,8 +337,9 @@ internal static class OdsReader
     }
 
     /// <summary>The table's columns, inside their groups and header sections, in order.</summary>
-    private static void Columns(Context context, TableState state, XElement parent, int level)
+    private static void Columns(Context context, TableState state, XElement parent, int level, int depth)
     {
+        CheckDepth(context, depth);
         foreach (XElement element in parent.Elements())
         {
             if (element.Name.Namespace != TableNs)
@@ -240,10 +350,10 @@ internal static class OdsReader
             switch (element.Name.LocalName)
             {
                 case "table-column-group":
-                    Columns(context, state, element, Math.Min(level + 1, 7));
+                    Columns(context, state, element, Math.Min(level + 1, 7), depth + 1);
                     break;
                 case "table-header-columns" or "table-columns":
-                    Columns(context, state, element, level);
+                    Columns(context, state, element, level, depth + 1);
                     break;
                 case "table-column":
                     int count = Math.Max(1, OdfUnits.Int(element.Attr(TableNs, "number-columns-repeated")) ?? 1);
@@ -258,7 +368,7 @@ internal static class OdsReader
                     int style = element.Attr(TableNs, "default-cell-style-name") is { } styleName ? context.Styles.Index(styleName) : 0;
                     if (style != 0)
                     {
-                        state.ColumnStyles.Add((first, last, style));
+                        state.AddColumnStyle(first, last, style);
                     }
 
                     double? width = context.Styles.ColumnWidth(element.Attr(TableNs, "style-name"));
@@ -289,8 +399,18 @@ internal static class OdsReader
         return Math.Clamp(Math.Round(Math.Max(0, pixels - 5) / 7 * 256) / 256, 0, 255);
     }
 
-    private static void Rows(Context context, TableState state, XElement parent, int level)
+    /// <summary>Refuses groups and header sections of rows or columns that nest past the depth limit.</summary>
+    private static void CheckDepth(Context context, int depth)
     {
+        if (depth > context.MaxDepth)
+        {
+            throw new DocumentLimitException($"The spreadsheet nests its rows or columns more than {context.MaxDepth:N0} deep.");
+        }
+    }
+
+    private static void Rows(Context context, TableState state, XElement parent, int level, int depth)
+    {
+        CheckDepth(context, depth);
         foreach (XElement element in parent.Elements())
         {
             if (element.Name.Namespace != TableNs)
@@ -301,10 +421,10 @@ internal static class OdsReader
             switch (element.Name.LocalName)
             {
                 case "table-row-group":
-                    Rows(context, state, element, Math.Min(level + 1, 7));
+                    Rows(context, state, element, Math.Min(level + 1, 7), depth + 1);
                     break;
                 case "table-header-rows" or "table-rows":
-                    Rows(context, state, element, level);
+                    Rows(context, state, element, level, depth + 1);
                     break;
                 case "table-row":
                     Row(context, state, element, level);
@@ -342,6 +462,12 @@ internal static class OdsReader
         int rowStyle = row.Attr(TableNs, "default-cell-style-name") is { } styleName ? context.Styles.Index(styleName) : 0;
         if (hidden || custom || level > 0 || rowStyle != 0)
         {
+            context.RepeatedRows += last - first;
+            if (context.RepeatedRows > context.MaxRepeats)
+            {
+                throw new DocumentLimitException($"The spreadsheet repeats more than {context.MaxRepeats:N0} hidden, grouped or styled rows.");
+            }
+
             for (int index = first; index <= last; index++)
             {
                 state.Sheet.RowRecords[index] = new RowRecord
@@ -393,7 +519,7 @@ internal static class OdsReader
         // An empty cell only carries a style. Long runs of them are whole rows formatted, which the model keeps no cells for,
         // and a run in the style its row or columns give anyway adds nothing.
         if (!content && (lastColumn - firstColumn >= FillerRun || cells > FillerRun * 16
-            || (context.Styles.Index(styleName) == rowStyle && !state.ColumnStyles.Any(c => c.First <= lastColumn && c.Last >= firstColumn))))
+            || (context.Styles.Index(styleName) == rowStyle && !state.HasColumnStyle(firstColumn, lastColumn))))
         {
             return;
         }
@@ -410,7 +536,7 @@ internal static class OdsReader
             // typed into a cell and a formula of that error alone are both written as the formula, so it stays one, and its
             // result is that error whatever value the file stored with it.
             string? source = cell.Attr(TableNs, "formula");
-            string? excel = source is null ? null : OpenFormula.ToExcel(source, out _, context.SheetNames, context.Linked);
+            string? excel = source is null ? null : OpenFormula.ToExcel(source, out _, context.SheetNames, context.Linked, context.Renamed);
             if (excel is ['#', ..] && !source!.Contains('[', StringComparison.Ordinal) && CellValue.TryParseError(excel, out CellError typed))
             {
                 result = CellValue.FromError(typed);
@@ -435,8 +561,8 @@ internal static class OdsReader
                 int matrixRows = OdfUnits.Int(cell.Attr(TableNs, "number-matrix-rows-spanned")) ?? 0;
                 if (matrixColumns > 0 && matrixRows > 0)
                 {
-                    RangeAddress range = new(firstRow, firstColumn, Math.Min(firstRow + matrixRows - 1, CellAddress.MaxRows - 1),
-                        Math.Min(firstColumn + matrixColumns - 1, CellAddress.MaxColumns - 1));
+                    RangeAddress range = new(firstRow, firstColumn, SpanEnd(firstRow, matrixRows, CellAddress.MaxRows),
+                        SpanEnd(firstColumn, matrixColumns, CellAddress.MaxColumns));
                     formula.Attributes = [new XAttribute("t", "array"), new XAttribute("ref", range.ToString())];
                 }
             }
@@ -450,8 +576,8 @@ internal static class OdsReader
             if (!covered && (spanColumns > 1 || spanRows > 1) && firstRow == lastRow && firstColumn == lastColumn)
             {
                 state.Sheet.MergedCells.AddRead(new RangeAddress(firstRow, firstColumn,
-                    Math.Min(firstRow + Math.Max(1, spanRows) - 1, CellAddress.MaxRows - 1),
-                    Math.Min(firstColumn + Math.Max(1, spanColumns) - 1, CellAddress.MaxColumns - 1)));
+                    SpanEnd(firstRow, Math.Max(1, spanRows), CellAddress.MaxRows),
+                    SpanEnd(firstColumn, Math.Max(1, spanColumns), CellAddress.MaxColumns)));
             }
         }
 
@@ -465,11 +591,26 @@ internal static class OdsReader
             throw new DocumentLimitException($"The spreadsheet makes more than {MaxRepeatedCells:N0} cells.");
         }
 
+        if (formula is not null)
+        {
+            context.RepeatedFormulas += cells - 1;
+            if (context.RepeatedFormulas > context.MaxRepeats)
+            {
+                throw new DocumentLimitException($"The spreadsheet repeats formulas more than {context.MaxRepeats:N0} times.");
+            }
+        }
+
+        bool empty = record.Kind == CellKind.Empty && formula is null;
+        int ownStyle = styleName is null ? 0 : context.Styles.Index(styleName);
         for (int column = firstColumn; column <= lastColumn; column++)
         {
-            int style = styleName is not null ? context.Styles.Index(styleName) : rowStyle != 0 ? rowStyle : state.ColumnStyle(column);
-            if (record.Kind == CellKind.Empty && formula is null && style == (rowStyle != 0 ? rowStyle : state.ColumnStyle(column)))
+            int runEnd = CellAddress.MaxColumns - 1;
+            int given = rowStyle != 0 ? rowStyle : state.ColumnStyle(column, out runEnd);
+            int style = styleName is not null ? ownStyle : given;
+            if (empty && style == given)
             {
+                // Nothing to keep here, nor in the columns after it whose default is the same.
+                column = runEnd;
                 continue;
             }
 
@@ -488,6 +629,9 @@ internal static class OdsReader
             }
         }
     }
+
+    /// <summary>The last row or column of a span from <paramref name="first"/>, kept on the sheet.</summary>
+    private static int SpanEnd(int first, int span, int size) => (int)Math.Min((long)first + span - 1, size - 1);
 
     private static void Store(Workbook book, CellValue value, bool text, ref CellRecord record)
     {
@@ -704,8 +848,9 @@ internal static class OdsReader
     }
 
     /// <summary>Named ranges and expressions (ODF 1.3 Part 3, 9.4), global or local to a sheet, as defined names.</summary>
-    private static void ReadNames(Workbook book, XElement? names, Worksheet? sheet, IReadOnlySet<string> sheetNames, Func<string, string, int> linked)
+    private static void ReadNames(Context context, XElement? names, Worksheet? sheet)
     {
+        Workbook book = context.Book;
         foreach (XElement element in names?.Elements() ?? [])
         {
             string? name = element.Attr(TableNs, "name");
@@ -718,8 +863,8 @@ internal static class OdsReader
 
             string? formula = element.Name.LocalName switch
             {
-                "named-range" => element.Attr(TableNs, "cell-range-address") is { } address ? Ranges(address) : null,
-                "named-expression" => element.Attr(TableNs, "expression") is { } expression ? OpenFormula.ToExcel(expression, out _, sheetNames, linked) : null,
+                "named-range" => element.Attr(TableNs, "cell-range-address") is { } address ? Ranges(address, context.Renamed) : null,
+                "named-expression" => element.Attr(TableNs, "expression") is { } expression ? OpenFormula.ToExcel(expression, out _, context.SheetNames, context.Linked, context.Renamed) : null,
                 _ => null,
             };
             if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(formula) || book.Names.Any(n => n.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && n.Sheet == sheet))
@@ -739,7 +884,7 @@ internal static class OdsReader
     }
 
     /// <summary>A list of cell range addresses, as table:cell-range-address and table:print-ranges hold them, as Excel's formula text.</summary>
-    private static string? Ranges(string addresses)
+    private static string? Ranges(string addresses, IReadOnlyDictionary<string, string>? renamed)
     {
         List<string> parts = [];
         int start = 0;
@@ -754,7 +899,7 @@ internal static class OdsReader
             {
                 if (i > start)
                 {
-                    parts.Add(OpenFormula.ToExcel("[" + addresses[start..i] + "]", out _) ?? "#REF!");
+                    parts.Add(OpenFormula.ToExcel("[" + addresses[start..i] + "]", out _, renamed: renamed) ?? "#REF!");
                 }
 
                 start = i + 1;

@@ -30,6 +30,9 @@ internal sealed class OdsWriter
 
     private static readonly XmlWriterSettings Settings = new() { Encoding = new UTF8Encoding(false), Indent = false, NewLineHandling = NewLineHandling.Entitize };
 
+    /// <summary>The most rows with a record of their own written as one repeated row.</summary>
+    private const int LongestRecordRun = 1024;
+
     /// <summary>Excel's width of a column in characters when a sheet gives none.</summary>
     private const double DefaultWidth = 8.43;
 
@@ -769,19 +772,12 @@ internal sealed class OdsWriter
             int lastRow = bounds?.Last.Row ?? -1;
             foreach (RangeAddress merged in sheet.MergedCells)
             {
-                Merges.Add(merged);
                 lastColumn = Math.Max(lastColumn, merged.Last.Column);
                 lastRow = Math.Max(lastRow, merged.Last.Row);
-                for (int row = merged.First.Row; row <= merged.Last.Row; row++)
-                {
-                    if (!MergesByRow.TryGetValue(row, out List<RangeAddress>? list))
-                    {
-                        MergesByRow[row] = list = [];
-                    }
-
-                    list.Add(merged);
-                }
             }
+
+            // A stable sort, so that merges of one row stay in the order the sheet has them.
+            Merges = sheet.MergedCells.Count == 0 ? [] : [.. sheet.MergedCells.OrderBy(m => m.First.Row)];
 
             foreach (int row in sheet.RowRecords.Keys)
             {
@@ -797,6 +793,11 @@ internal sealed class OdsWriter
                     DataTable(entry, range);
                 }
             }
+
+            if (tables is not null)
+            {
+                tablesByRow = [.. Enumerable.Range(0, tables.Count).OrderBy(i => tables[i].Range.First.Row)];
+            }
         }
 
         public RangeAddress? Bounds { get; }
@@ -805,12 +806,20 @@ internal sealed class OdsWriter
 
         public int LastRow { get; }
 
-        public List<RangeAddress> Merges { get; } = [];
+        /// <summary>The merged ranges by their first row.</summary>
+        public RangeAddress[] Merges { get; }
 
-        public Dictionary<int, List<RangeAddress>> MergesByRow { get; } = [];
+        /// <summary>A data table's cells and what the MULTIPLE.OPERATIONS formula of each is made from.</summary>
+        private readonly record struct Table(RangeAddress Range, CellAddress Input1, CellAddress Input2, bool TwoD, bool AlongRow);
 
-        /// <summary>The MULTIPLE.OPERATIONS formula of each cell of a data table.</summary>
-        public Dictionary<(int Row, int Column), string> Operations { get; } = [];
+        private List<Table>? tables;
+
+        /// <summary>The data tables by their first row, and those that reach the row asked for, in the sheet's order.</summary>
+        private readonly int[] tablesByRow = [];
+
+        private List<int>? open;
+        private int openRow = -1;
+        private int nextTable;
 
         /// <summary>
         /// A data table as MULTIPLE.OPERATIONS in each of its cells (ODF 1.3 Part 4, 6.15.48): the formula the table varies,
@@ -833,19 +842,70 @@ internal sealed class OdsWriter
                 return;
             }
 
-            for (int row = range.First.Row; row <= range.Last.Row; row++)
+            (tables ??= []).Add(new Table(range, input1, input2, twoD, alongRow));
+        }
+
+        /// <summary>
+        /// The MULTIPLE.OPERATIONS formula of a cell of a data table, made when the cell is written; null for a cell of none.
+        /// Cells are asked for row by row, from the top.
+        /// </summary>
+        public string? Operation(int row, int column)
+        {
+            if (tables is null)
             {
-                for (int column = range.First.Column; column <= range.Last.Column; column++)
+                return null;
+            }
+
+            open ??= [];
+            if (row != openRow)
+            {
+                openRow = row;
+                DropClosed(row);
+                while (nextTable < tablesByRow.Length && tables[tablesByRow[nextTable]].Range.First.Row <= row)
                 {
-                    string formula = twoD
-                        ? Cell(top, left, true, true) + ";" + Cell(input1.Row, input1.Column, true, true) + ";" + Cell(top, column, true, false)
-                            + ";" + Cell(input2.Row, input2.Column, true, true) + ";" + Cell(row, left, false, true)
-                        : alongRow
-                            ? Cell(row, left, false, true) + ";" + Cell(input1.Row, input1.Column, true, true) + ";" + Cell(top, column, true, false)
-                            : Cell(top, column, true, false) + ";" + Cell(input1.Row, input1.Column, true, true) + ";" + Cell(row, left, false, true);
-                    Operations[(row, column)] = "of:=MULTIPLE.OPERATIONS(" + formula + ")";
+                    int added = tablesByRow[nextTable++];
+                    if (tables[added].Range.Last.Row >= row)
+                    {
+                        open.Insert(~open.BinarySearch(added), added);
+                    }
                 }
             }
+
+            // Where tables overlap, the later one has the cell.
+            for (int i = open.Count - 1; i >= 0; i--)
+            {
+                Table table = tables[open[i]];
+                if (column >= table.Range.First.Column && column <= table.Range.Last.Column)
+                {
+                    return Formula(table, row, column);
+                }
+            }
+
+            return null;
+        }
+
+        private void DropClosed(int row)
+        {
+            for (int i = open!.Count - 1; i >= 0; i--)
+            {
+                if (tables![open[i]].Range.Last.Row < row)
+                {
+                    open.RemoveAt(i);
+                }
+            }
+        }
+
+        private static string Formula(in Table table, int row, int column)
+        {
+            int top = table.Range.First.Row - 1, left = table.Range.First.Column - 1;
+            (CellAddress input1, CellAddress input2) = (table.Input1, table.Input2);
+            string formula = table.TwoD
+                ? Cell(top, left, true, true) + ";" + Cell(input1.Row, input1.Column, true, true) + ";" + Cell(top, column, true, false)
+                    + ";" + Cell(input2.Row, input2.Column, true, true) + ";" + Cell(row, left, false, true)
+                : table.AlongRow
+                    ? Cell(row, left, false, true) + ";" + Cell(input1.Row, input1.Column, true, true) + ";" + Cell(top, column, true, false)
+                    : Cell(top, column, true, false) + ";" + Cell(input1.Row, input1.Column, true, true) + ";" + Cell(row, left, false, true);
+            return "of:=MULTIPLE.OPERATIONS(" + formula + ")";
         }
 
         private static string Cell(int row, int column, bool rowAbsolute, bool columnAbsolute) =>
@@ -922,7 +982,7 @@ internal sealed class OdsWriter
     private void Rows(XmlWriter xml, Worksheet sheet, Grid grid)
     {
         // The rows that need writing: those with cells, with a record of their own, or crossed by a merged range.
-        using SortedSet<int>.Enumerator listed = new SortedSet<int>([.. sheet.RowRecords.Keys, .. grid.MergesByRow.Keys]).GetEnumerator();
+        using SortedSet<int>.Enumerator listed = new SortedSet<int>(sheet.RowRecords.Keys).GetEnumerator();
         bool hasListed = listed.MoveNext();
         using IEnumerator<(int Row, int Column)> occupied = grid.Bounds is { } bounds
             ? sheet.Store.Occupied(bounds).GetEnumerator()
@@ -931,9 +991,56 @@ internal sealed class OdsWriter
         List<int> cells = [];
         int depth = 0;
         int written = 0;
-        while (more || hasListed)
+
+        // The merged ranges over the row being written, by their first column.
+        List<RangeAddress> merges = [];
+        int nextMerge = 0;
+        int mergesEnd = -1;
+        int firstEnd = int.MaxValue;
+        while (true)
         {
             int row = Math.Min(more ? occupied.Current.Row : int.MaxValue, hasListed ? listed.Current : int.MaxValue);
+            int mergeStart = nextMerge < grid.Merges.Length ? grid.Merges[nextMerge].First.Row : int.MaxValue;
+            row = Math.Min(row, mergeStart);
+            if (written <= mergesEnd)
+            {
+                row = Math.Min(row, written);
+            }
+
+            if (row == int.MaxValue)
+            {
+                break;
+            }
+
+            if (row > firstEnd)
+            {
+                firstEnd = DropEnded(merges, row);
+            }
+
+            bool starts = false;
+            while (nextMerge < grid.Merges.Length && grid.Merges[nextMerge].First.Row <= row)
+            {
+                RangeAddress merge = grid.Merges[nextMerge++];
+                int low = 0, high = merges.Count;
+                while (low < high)
+                {
+                    int middle = (low + high) / 2;
+                    if (merges[middle].First.Column <= merge.First.Column)
+                    {
+                        low = middle + 1;
+                    }
+                    else
+                    {
+                        high = middle;
+                    }
+                }
+
+                merges.Insert(low, merge);
+                mergesEnd = Math.Max(mergesEnd, merge.Last.Row);
+                firstEnd = Math.Min(firstEnd, merge.Last.Row);
+                starts = true;
+            }
+
             while (hasListed && listed.Current <= row)
             {
                 hasListed = listed.MoveNext();
@@ -954,8 +1061,33 @@ internal sealed class OdsWriter
 
             sheet.RowRecords.TryGetValue(row, out RowRecord? record);
             Group(xml, ref depth, record?.OutlineLevel ?? 0, "table-row-group");
-            Row(xml, sheet, grid, row, record, cells);
-            written = row + 1;
+
+            // Rows a merged range covers that are all alike are written once, repeated: without cells, with no merge
+            // starting or ending between them, and with the same record.
+            int last = row;
+            if (cells.Count == 0 && merges.Count > 0 && !starts)
+            {
+                int end = firstEnd;
+                end = more ? Math.Min(end, occupied.Current.Row - 1) : end;
+                end = nextMerge < grid.Merges.Length ? Math.Min(end, grid.Merges[nextMerge].First.Row - 1) : end;
+                if (record is null)
+                {
+                    last = hasListed ? Math.Min(end, listed.Current - 1) : end;
+                }
+                else
+                {
+                    // A reader may take a longer run of empty rows for filler and leave out what their record says.
+                    end = Math.Min(end, row + LongestRecordRun - 1);
+                    while (last < end && hasListed && listed.Current == last + 1 && Alike(record, sheet.RowRecords[listed.Current]))
+                    {
+                        last++;
+                        hasListed = listed.MoveNext();
+                    }
+                }
+            }
+
+            Row(xml, sheet, row, grid, record, cells, merges, last - row + 1);
+            written = last + 1;
         }
 
         Group(xml, ref depth, 0, "table-row-group");
@@ -964,6 +1096,27 @@ internal sealed class OdsWriter
             EmptyRows(xml, 1);
         }
     }
+
+    /// <summary>Drops the merged ranges that end above <paramref name="row"/>; the first last row of those left.</summary>
+    private static int DropEnded(List<RangeAddress> merges, int row)
+    {
+        int kept = 0, first = int.MaxValue;
+        for (int i = 0; i < merges.Count; i++)
+        {
+            RangeAddress merge = merges[i];
+            if (merge.Last.Row >= row)
+            {
+                merges[kept++] = merge;
+                first = Math.Min(first, merge.Last.Row);
+            }
+        }
+
+        merges.RemoveRange(kept, merges.Count - kept);
+        return first;
+    }
+
+    private static bool Alike(RowRecord a, RowRecord b) =>
+        a.Height.Equals(b.Height) && a.Hidden == b.Hidden && a.OutlineLevel == b.OutlineLevel && a.Style == b.Style;
 
     private void EmptyRows(XmlWriter xml, int count)
     {
@@ -979,7 +1132,7 @@ internal sealed class OdsWriter
         xml.WriteEndElement();
     }
 
-    private void Row(XmlWriter xml, Worksheet sheet, Grid grid, int row, RowRecord? record, List<int> cells)
+    private void Row(XmlWriter xml, Worksheet sheet, int row, Grid grid, RowRecord? record, List<int> cells, List<RangeAddress> merges, int repeated)
     {
         xml.WriteStartElement("table", "table-row", TableNs.NamespaceName);
         xml.WriteAttributeString("table", "style-name", TableNs.NamespaceName, RowStyle(record?.Height ?? double.NaN));
@@ -994,25 +1147,27 @@ internal sealed class OdsWriter
             xml.WriteAttributeString("table", "default-cell-style-name", TableNs.NamespaceName, CellStyle(record.Style).Name);
         }
 
-        List<RangeAddress>? merges = grid.MergesByRow.GetValueOrDefault(row);
+        if (repeated > 1)
+        {
+            xml.WriteAttributeString("table", "number-rows-repeated", TableNs.NamespaceName, repeated.ToString(CultureInfo.InvariantCulture));
+        }
+
         int column = 0;
         int index = 0;
         bool any = false;
+
+        // The first merge that does not end before the column; covered cells not yet written, of merges next to each other.
+        int at = 0;
+        int covered = 0;
         while (true)
         {
             int nextCell = index < cells.Count ? cells[index] : int.MaxValue;
-            RangeAddress? merge = null;
-            if (merges is not null)
+            while (at < merges.Count && merges[at].Last.Column < column)
             {
-                foreach (RangeAddress m in merges)
-                {
-                    if (m.Last.Column >= column && (merge is null || m.First.Column < merge.Value.First.Column))
-                    {
-                        merge = m;
-                    }
-                }
+                at++;
             }
 
+            RangeAddress? merge = at < merges.Count ? merges[at] : null;
             int nextMerge = merge is { } found ? Math.Max(found.First.Column, column) : int.MaxValue;
             int next = Math.Min(nextCell, nextMerge);
             if (next == int.MaxValue)
@@ -1022,6 +1177,7 @@ internal sealed class OdsWriter
 
             if (next > column)
             {
+                Covered(xml, ref covered);
                 Blank(xml, "table-cell", next - column);
                 any = true;
             }
@@ -1041,48 +1197,50 @@ internal sealed class OdsWriter
 
                     if (anchor)
                     {
+                        Covered(xml, ref covered);
                         Cell(xml, sheet, grid, row, column, "table-cell", range, held);
                     }
                     else if (held)
                     {
+                        Covered(xml, ref covered);
                         Cell(xml, sheet, grid, row, column, "covered-table-cell", null, held);
                     }
                     else
                     {
-                        int end = column;
-                        while (end + 1 <= range.Last.Column && !(index < cells.Count && cells[index] == end + 1))
-                        {
-                            end++;
-                        }
-
-                        Blank(xml, "covered-table-cell", end - column + 1);
+                        int end = index < cells.Count ? Math.Min(range.Last.Column, cells[index] - 1) : range.Last.Column;
+                        covered += end - column + 1;
                         column = end;
                     }
 
                     any = true;
                 }
 
-                merges!.Remove(range);
                 continue;
             }
 
+            Covered(xml, ref covered);
             Cell(xml, sheet, grid, row, column, "table-cell", null, true);
             index++;
             column++;
             any = true;
         }
 
+        Covered(xml, ref covered);
         if (!any)
         {
             Blank(xml, "table-cell", 1);
         }
 
-        if (merges is not null && merges.Count == 0)
-        {
-            grid.MergesByRow.Remove(row);
-        }
-
         xml.WriteEndElement();
+    }
+
+    private static void Covered(XmlWriter xml, ref int count)
+    {
+        if (count > 0)
+        {
+            Blank(xml, "covered-table-cell", count);
+            count = 0;
+        }
     }
 
     private static void Blank(XmlWriter xml, string name, int count)
@@ -1129,7 +1287,7 @@ internal sealed class OdsWriter
         }
 
         string? formula = null;
-        if (grid.Operations.TryGetValue((row, column), out string? operation))
+        if (grid.Operation(row, column) is { } operation)
         {
             formula = operation;
         }
@@ -1211,7 +1369,7 @@ internal sealed class OdsWriter
                     OdsValueKind.Percentage => "percentage",
                     _ => "float",
                 });
-                return code is null ? NumberFormatCode.General.Format(value) : NumberFormatCode.Get(code).Format(value, null, book.Date1904);
+                return code is null ? NumberFormatCode.General.Format(value) : XmlChars.Clean(NumberFormatCode.Get(code).Format(value, null, book.Date1904));
             case CellValueKind.Text:
                 xml.WriteAttributeString("office", "value-type", OfficeNs.NamespaceName, "string");
                 xml.WriteAttributeString("calcext", "value-type", CalcExtNs.NamespaceName, "string");
