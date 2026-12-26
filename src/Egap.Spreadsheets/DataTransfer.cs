@@ -432,7 +432,7 @@ internal static class DataTransfer
         private readonly DataExportOptions options;
         private readonly CultureInfo culture;
         private readonly string[] names;
-        private List<int>? held;
+        private List<(int First, int Last)>? held;
         private Type?[]? types;
 
         public Reader(CellRange cells, DataExportOptions options)
@@ -485,17 +485,36 @@ internal static class DataTransfer
             // Found from the cells the sheet holds, not by reading every cell of every row.
             if (held is null)
             {
+                // Kept as runs of rows, as most sheets have few.
                 held = [];
                 foreach ((int row, int column) in Data())
                 {
-                    if ((held.Count == 0 || held[^1] != row) && !sheet.GetValue(row, column).IsEmpty)
+                    if ((held.Count == 0 || held[^1].Last != row) && !sheet.GetValue(row, column).IsEmpty)
                     {
-                        held.Add(row);
+                        if (held.Count > 0 && held[^1].Last == row - 1)
+                        {
+                            held[^1] = (held[^1].First, row);
+                        }
+                        else
+                        {
+                            held.Add((row, row));
+                        }
                     }
                 }
             }
 
-            return held;
+            return InRuns(held);
+        }
+
+        private static IEnumerable<int> InRuns(List<(int First, int Last)> runs)
+        {
+            foreach ((int first, int last) in runs)
+            {
+                for (int row = first; row <= last; row++)
+                {
+                    yield return row;
+                }
+            }
         }
 
         /// <summary>The cells of the data rows that the sheet holds, row by row.</summary>

@@ -88,7 +88,7 @@ public sealed partial class Worksheet
             }
 
             Cell cell = this[row, column];
-            if (arrays.Count > 0 && !HasFormula(row, column) && arrays.Find(a => a.Range.Contains(cell.Address)) is ({ CellCount: > 1 } array2, var spilled))
+            if (arrays.Count > 0 && !HasFormula(row, column) && Filling(arrays, cell.Address) is ({ CellCount: > 1 } array2, var spilled))
             {
                 // A spill is the formula's to fill, so it is passed over; a fixed array cannot be changed in part.
                 if (spilled)
@@ -135,6 +135,10 @@ public sealed partial class Worksheet
 
         return changed;
     }
+
+    /// <summary>The array whose results fill a cell, or nothing. Apart from the loop, so that its lambda costs no cell anything.</summary>
+    private static (RangeAddress Range, bool Spilled) Filling(List<(RangeAddress Range, bool Spilled)> arrays, CellAddress cell) =>
+        arrays.Find(a => a.Range.Contains(cell));
 
     /// <summary>
     /// Writes text as typed into a cell: what it reads as, with that value's number format where the cell has the General one,
