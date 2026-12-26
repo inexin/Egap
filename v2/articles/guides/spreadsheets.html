@@ -233,8 +233,12 @@ Workbook again = Workbook.Load(&quot;budget.ods&quot;, new WorkbookLoadOptions {
 count, part and total size, compression ratio, XML depth) so a hostile file cannot use up memory; a file that goes past a
 limit throws a <code>DocumentLimitException</code>, and one that is not a workbook a <code>DocumentException</code>, both from Egap.Documents.
 <code>MaxTotalSize</code> also bounds the work of XLSX and XLSB files that name one part many times, and the formula text an XLSB
-may hold. A file in which two sheets name the same part is not a workbook. Rows and cells past Excel's last row and column
-are left out.</p>
+or XLS may hold. It bounds the pictures an XLS keeps compressed too, as <code>MaxPartSize</code> and <code>MaxCompressionRatio</code> do. A file
+in which two sheets name the same part, or an XLS whose sheets share more records than twice its size, is not a workbook.
+Rows and cells past Excel's last row and column are left out.</p>
+<p>From a damaged or oversized XLS, a formula whose text passes 65,536 characters keeps its value only, and a chart keeps its
+first 255 series. A shape is read from its older records when its newer XML does not read, or when that XML adds up to more
+than a 64th of <code>MaxTotalSize</code> (32 MiB by default) over all shapes.</p>
 <h2 id="workbooks-and-sheets">Workbooks and sheets</h2>
 <p><code>Workbook.Create()</code> starts a workbook with one empty sheet named <code>Sheet1</code>, as Excel does; <code>Workbook.CreateEmpty()</code> starts
 one with none. <code>book.Worksheets</code> holds the sheets in tab order: <code>Add</code> and <code>Insert</code> make a sheet (named <code>SheetN</code> when you
