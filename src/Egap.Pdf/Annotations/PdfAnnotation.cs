@@ -58,12 +58,20 @@ public class PdfAnnotation : IEquatable<PdfAnnotation>
         }
     }
 
-    /// <summary>The text shown for the annotation, or its description when it shows none (<c>/Contents</c>).</summary>
+    /// <summary>
+    /// The text shown for the annotation, or its description when it shows none (<c>/Contents</c>). Changing it removes a
+    /// markup annotation's rich text (<c>/RC</c>), which viewers would show in its place.
+    /// </summary>
     public string? Contents
     {
         get => Dictionary.GetText("Contents");
         set
         {
+            if (this is PdfMarkupAnnotation && value != Contents)
+            {
+                Dictionary.Remove("RC");
+            }
+
             Dictionary["Contents"] = value is null ? null : PdfString.FromText(value);
             if (this is PdfFreeTextAnnotation)
             {
@@ -226,7 +234,8 @@ public class PdfAnnotation : IEquatable<PdfAnnotation>
     /// Draws the annotation's normal appearance (<c>/AP /N</c>) from its properties, replacing any it had (Phase 2 Q11):
     /// for square, circle, line, polygon, polyline, ink, highlight, underline, squiggly, strikeout, caret and text note
     /// annotations with paths, and for free text and stamps with the standard 14 fonts (Q12). Egap also draws it when a new
-    /// annotation is added, and when a property the appearance shows is set on one read from a document.
+    /// annotation is added, and when a property the appearance shows is set on one read from a document; a stamp with an
+    /// appearance Egap did not draw, such as a picture, keeps it unless its icon is set.
     /// </summary>
     /// <returns>
     /// Whether an appearance was drawn: false for other subtypes, and for free text the standard 14 fonts cannot show (a
@@ -309,7 +318,8 @@ public class PdfAnnotation : IEquatable<PdfAnnotation>
     /// <summary>Redraws the appearance after a property it shows was set, when the annotation is stored and Egap draws its subtype.</summary>
     private protected void Changed()
     {
-        if (Document is not null && Annotations.AppearanceBuilder.Supports(this))
+        if (Document is not null && Annotations.AppearanceBuilder.Supports(this)
+            && !(this is PdfStampAnnotation && GetAppearance() is PdfStream own && !Annotations.AppearanceBuilder.IsDrawnStamp(own)))
         {
             Annotations.AppearanceBuilder.Update(this, Document);
         }

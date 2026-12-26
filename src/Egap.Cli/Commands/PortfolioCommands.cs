@@ -142,7 +142,7 @@ internal static class PortfolioCommands
         InputOptions inputs = new();
         SecretOptions password = new("password", "password that opens encrypted inputs");
         Option<string?> output = new("--output", "-o") { Description = "The folder to write into, the portfolio's folders below it; with several inputs, a template such as out/{name}/.", HelpName = "folder", Required = true };
-        Command command = new("extract", "Write a portfolio's files out, byte for byte, in folders as the portfolio has them.");
+        Command command = new("extract", "Write a portfolio's files out, byte for byte, in folders as the portfolio has them. A file already there is kept and the new one numbered.");
         inputs.AddTo(command);
         command.Options.Add(output);
         password.AddTo(command);
@@ -162,6 +162,7 @@ internal static class PortfolioCommands
                 using PdfDocument document = PdfInput.Open(session, file, secret);
                 string target = session.ResolvePath(folder.Resolve(file, "pdf"));
                 List<string> written = [];
+                Dictionary<string, int> numbers = new(OutputOptions.PathComparer);
                 foreach (PdfAttachment attachment in document.Attachments)
                 {
                     // Names come from the file, so neither the folder path nor the file name may climb out of the target.
@@ -174,15 +175,13 @@ internal static class PortfolioCommands
                     }
 
                     byte[] bytes = attachment.GetBytes() ?? throw new InvalidOperationException($"The file '{attachment.FileName}' has no data.");
-                    string path = Path.Combine([target, .. parts, name]);
-                    if (written.Contains(path, StringComparer.OrdinalIgnoreCase))
+                    string wantedPath = Path.Combine([target, .. parts, name]);
+                    string path = OutputOptions.WriteNew(session, wantedPath, bytes, numbers);
+                    if (path != wantedPath)
                     {
-                        session.Warn($"{file.Display}: two files would be written to {path}; the second was skipped");
-                        continue;
+                        session.Warn($"{file.Display}: {wantedPath} is taken; written to {path}");
                     }
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    Output.Write(session, path, stream => stream.Write(bytes));
                     written.Add(path);
                 }
 
@@ -238,6 +237,11 @@ internal sealed class PortfolioEdit : Edit
             string folder = equals > 0 ? text[..equals].Trim('/') : string.Empty;
             string full = session.ResolvePath(equals > 0 ? text[(equals + 1)..] : text);
             files.Add((folder, Path.GetFileName(full), File.ReadAllBytes(full), new DateTimeOffset(File.GetLastWriteTimeUtc(full), TimeSpan.Zero)));
+        }
+
+        if (files.GroupBy(f => (string.Join('/', f.Folder.Split('/', StringSplitOptions.RemoveEmptyEntries)), f.Name)).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new UsageException($"Two --file values are named {twice.Key.Name} in one folder, and one would replace the other; put one in a folder with folder=path.");
         }
 
         PdfPortfolioView view = result.GetValue(_view) is { } v ? PortfolioCommands.View(v) : PdfPortfolioView.Details;

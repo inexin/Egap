@@ -12,6 +12,39 @@ public sealed class RedactionRemovalTests
 {
     private const string Helvetica = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
 
+    [Fact]
+    public void AShadingStaysOutWhereAreasOverlap()
+    {
+        const string shading = "<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 595 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> /Extend [true true] >>";
+        using PdfDocument pdf = Page("/S1 sh", $"<< /Shading << /S1 {shading} >> >>");
+
+        Redact(pdf, new PdfRectangle(100, 100, 200, 200), new PdfRectangle(150, 150, 250, 250), new PdfRectangle(400, 100, 450, 150));
+
+        using PdfDocument saved = Saved(pdf);
+        using Raster<Rgba8> raster = saved.Pages[0].Render(cancellationToken: TestContext.Current.CancellationToken);
+        foreach ((int x, int y) in new[] { (120, 120), (175, 175), (230, 230), (425, 125) })
+        {
+            Assert.Equal(new Rgba8(255, 255, 255, 255), raster.GetPixel(x, 842 - y));
+        }
+
+        Assert.Equal(new Rgba8(255, 0, 0, 255), raster.GetPixel(300, 842 - 300));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(double.NaN)]
+    public void AResolutionThatCannotBeRenderedChangesNothing(double dpi)
+    {
+        using PdfDocument pdf = Page("BT /F1 12 Tf 72 700 Td (Secret) Tj ET", $"<< /Font << /F1 {Helvetica} >> >>");
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(60, 690, 200, 720)));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => pdf.ApplyRedactions(new PdfRedactionOptions { RasterizeDpi = dpi }));
+
+        Assert.Contains("Secret", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.Single(pdf.Pages[0].Annotations);
+    }
+
     [Theory]
     [InlineData("f", "")]
     [InlineData("f", "W ")]

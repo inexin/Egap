@@ -18,6 +18,13 @@ internal static class TextFormData
         }
 
         List<string> names = rows[0];
+        // Only the named columns are walked: a line of many empty names costs nothing for the lines below it.
+        int[] named = [.. Enumerable.Range(0, names.Count).Where(c => names[c].Length > 0)];
+        if (named.Length == 0)
+        {
+            return;
+        }
+
         for (int r = 1; r < rows.Count; r++)
         {
             if (r > 1)
@@ -31,9 +38,9 @@ internal static class TextFormData
                 data.Warn(PdfWarningCode.FormDataIgnored, $"Line {r + 1} has {row.Count} cells for {names.Count} names; the extra cells were not read.");
             }
 
-            for (int c = 0; c < names.Count; c++)
+            foreach (int c in named)
             {
-                if (names[c].Length > 0 && !data.Add(new PdfFormValue(names[c], c < row.Count ? row[c] : "")))
+                if (!data.Add(new PdfFormValue(names[c], c < row.Count ? row[c] : "")))
                 {
                     return;
                 }

@@ -111,7 +111,12 @@ internal static class SignCommand
                     string path = template is null ? file.Path ?? throw new UsageException("--in-place needs files, not standard input.") : OutputOptions.PathFor(session, template, file, "pdf");
                     using PdfDocument document = PdfInput.Open(session, file, secret, inMemory: template is null);
                     string target = fieldName ?? NewField(document);
-                    Output.Write(session, path, stream => document.SignAsync(target, options, stream, session.Cancellation).GetAwaiter().GetResult());
+                    Output.Write(session, path, stream =>
+                    {
+                        int before = document.Warnings.Count;
+                        document.SignAsync(target, options, stream, session.Cancellation).GetAwaiter().GetResult();
+                        SaveOptions.CheckSaved(session, path, document, before, options.AllowInvalidatingSignatures);
+                    });
                     session.Info($"{file.Display}: signed {target}");
                     return [path];
                 });
@@ -182,7 +187,7 @@ internal static class SignCommand
     }
 
     /// <summary>A certificate or key file loaded, saying which file and what to check when it cannot be.</summary>
-    private static T Loaded<T>(string file, Func<T> load)
+    internal static T Loaded<T>(string file, Func<T> load)
     {
         try
         {
