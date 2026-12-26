@@ -132,7 +132,7 @@ internal static class SheetRename
         return 1;
     }
 
-    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c is '_' or '.' or '\\' or '$' or '?';
+    private static bool IsWordChar(char c) => FormulaParser.IsWordChar(c);
 
     private static int AfterWord(string text, int i)
     {

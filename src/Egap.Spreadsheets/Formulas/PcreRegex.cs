@@ -56,6 +56,25 @@ internal sealed partial class PcreRegex
     /// <summary>The expression to run on a text: the one without backtracking for text with no CR, where there is one.</summary>
     public Regex For(string text) => lineFeeds is not null && !text.Contains('\r', StringComparison.Ordinal) ? lineFeeds : Regex;
 
+    /// <summary>
+    /// The first match from a position that takes no half of a surrogate pair: a set of every character but some would
+    /// else match the second unit of a pair the search steps into.
+    /// </summary>
+    public Match Find(string text, int position = 0)
+    {
+        Regex regex = For(text);
+        Match match = regex.Match(text, position);
+        while (match.Success && match.Length > 0 && match.Index > 0 && char.IsLowSurrogate(text[match.Index]) && char.IsHighSurrogate(text[match.Index - 1]))
+        {
+            match = regex.Match(text, match.Index + 1);
+        }
+
+        return match;
+    }
+
+    /// <summary>Whether <see cref="Find"/> finds a match anywhere in a text.</summary>
+    public bool IsMatch(string text) => text.AsSpan().ContainsAnyInRange('\uDC00', '\uDFFF') ? Find(text).Success : For(text).IsMatch(text);
+
     /// <summary>The expression on the engine without backtracking, or null when that engine cannot run it.</summary>
     private static Regex? Linear(string text, RegexOptions options)
     {
@@ -192,7 +211,7 @@ internal sealed partial class PcreRegex
         bool notEmpty = false;
         while (position <= text.Length)
         {
-            Match match = notEmpty ? NonEmpty.Match(text, position) : For(text).Match(text, position);
+            Match match = notEmpty ? NonEmpty.Match(text, position) : Find(text, position);
             if (!match.Success)
             {
                 if (!notEmpty)
@@ -999,6 +1018,17 @@ internal sealed partial class PcreRegex
             }
         }
 
+        /// <summary>One character that is none of some items, a surrogate pair being one character.</summary>
+        private static string Outside(string items) => "(?:" + HighLow + "|[^" + Highs + items + "])";
+
+        /// <summary>The same as a part of a class.</summary>
+        private static NotNode Not(string items)
+        {
+            ItemsNode set = new();
+            set.Items.Append(items);
+            return new NotNode(set);
+        }
+
         /// <summary>An escape outside a class, after its backslash; <paramref name="repeatable"/> when a quantifier may follow it.</summary>
         private bool Escape(out bool repeatable)
         {
@@ -1011,31 +1041,31 @@ internal sealed partial class PcreRegex
                     output.Append(@"\d");
                     return true;
                 case 'D':
-                    output.Append(@"\D");
+                    output.Append(Outside(@"\d"));
                     return true;
                 case 's':
                     output.Append(@"\s");
                     return true;
                 case 'S':
-                    output.Append(@"\S");
+                    output.Append(Outside(@"\s"));
                     return true;
                 case 'w':
                     output.Append('[').Append(WordItems).Append(']');
                     return true;
                 case 'W':
-                    output.Append("[^").Append(WordItems).Append(']');
+                    output.Append(Outside(WordItems));
                     return true;
                 case 'h':
                     output.Append('[').Append(HorizontalItems).Append(']');
                     return true;
                 case 'H':
-                    output.Append("(?:" + HighLow + "|[^" + Highs).Append(HorizontalItems).Append("])");
+                    output.Append(Outside(HorizontalItems));
                     return true;
                 case 'v':
                     output.Append('[').Append(VerticalItems).Append(']');
                     return true;
                 case 'V':
-                    output.Append("(?:" + HighLow + "|[^" + Highs).Append(VerticalItems).Append("])");
+                    output.Append(Outside(VerticalItems));
                     return true;
                 case 'R':
                     output.Append(@"(?:\r\n|[").Append(VerticalItems).Append("])");
@@ -1065,7 +1095,7 @@ internal sealed partial class PcreRegex
                     repeatable = false;
                     return true;
                 case 'p' or 'P':
-                    return Property(c == 'P', inClass: false);
+                    return Property(c == 'P');
                 case 'g':
                     return GroupReference();
                 case 'k':
@@ -1493,7 +1523,7 @@ internal sealed partial class PcreRegex
                         {
                             string name = pattern[(index + 2)..close];
                             index = close + 2;
-                            if (!Posix(name, items.Items))
+                            if (!Posix(name, items.Items, parts))
                             {
                                 return false;
                             }
@@ -1527,8 +1557,12 @@ internal sealed partial class PcreRegex
                     index++;
                     switch (e)
                     {
-                        case 'd' or 'D' or 's' or 'S':
+                        case 'd' or 's':
                             items.Items.Append('\\').Append(e);
+                            previous = -1;
+                            continue;
+                        case 'D' or 'S':
+                            parts.Add(Not(e == 'D' ? @"\d" : @"\s"));
                             previous = -1;
                             continue;
                         case 'w':
@@ -1536,7 +1570,7 @@ internal sealed partial class PcreRegex
                             previous = -1;
                             continue;
                         case 'W':
-                            items.Items.Append(@"\W");
+                            parts.Add(Not(WordItems));
                             previous = -1;
                             continue;
                         case 'h':
@@ -1547,11 +1581,15 @@ internal sealed partial class PcreRegex
                             items.Items.Append(VerticalItems);
                             previous = -1;
                             continue;
+                        case 'H' or 'V':
+                            parts.Add(Not(e == 'H' ? HorizontalItems : VerticalItems));
+                            previous = -1;
+                            continue;
                         case 'p' or 'P':
                             {
                                 string saved = output.ToString();
                                 output.Clear();
-                                bool read = Property(e == 'P', inClass: true, items.Wide);
+                                bool read = Property(e == 'P', parts, items.Wide);
                                 items.Items.Append(output);
                                 output.Clear().Append(saved);
                                 if (!read)
@@ -1641,7 +1679,7 @@ internal sealed partial class PcreRegex
 
         /// <summary>Whether a backslash here starts an escape for a set of characters, which cannot end a range.</summary>
         private bool BeforeClassEscape() =>
-            Current == '\\' && index + 1 < pattern.Length && pattern[index + 1] is 'd' or 'D' or 's' or 'S' or 'w' or 'W' or 'h' or 'v' or 'p' or 'P' or 'Q' or 'E';
+            Current == '\\' && index + 1 < pattern.Length && pattern[index + 1] is 'd' or 'D' or 's' or 'S' or 'w' or 'W' or 'h' or 'H' or 'v' or 'V' or 'p' or 'P' or 'Q' or 'E';
 
         /// <summary>An escape for one character inside a class, at the character after the backslash.</summary>
         private bool ClassCharacterEscape(out int code)
@@ -1717,6 +1755,8 @@ internal sealed partial class PcreRegex
             {
                 ItemsNode items => RenderItems(items, negated: false),
                 NotNode { Inner: ItemsNode items } => RenderItems(items, negated: true),
+                NotNode { Inner: UnionNode { Parts: [ItemsNode except, NotNode { Inner: ItemsNode { Wide.Count: 0, Items.Length: > 0 } only }] } } =>
+                    "[" + only.Items + (except.Items.Length > 0 ? "-[" + except.Items + "]" : "") + "]",
                 NotNode not => Render(not.Inner) is { } inner ? "(?:(?!" + inner + ")" + AnyCharacter + ")" : null,
                 UnionNode union => RenderUnion(union),
                 OperatorNode op => RenderOperator(op),
@@ -1931,7 +1971,7 @@ internal sealed partial class PcreRegex
         }
 
         /// <summary>A POSIX class inside a class, with Unicode properties as PCRE2 gives them in UCP mode.</summary>
-        private static bool Posix(string name, StringBuilder items)
+        private static bool Posix(string name, StringBuilder items, List<ClassNode> parts)
         {
             bool negated = name.StartsWith('^');
             string bare = negated ? name[1..] : name;
@@ -1958,33 +1998,20 @@ internal sealed partial class PcreRegex
                 return false;
             }
 
-            if (!negated)
+            if (negated)
+            {
+                parts.Add(Not(positive));
+            }
+            else
             {
                 items.Append(positive);
-                return true;
             }
 
-            string? single = bare switch
-            {
-                "alpha" => @"\P{L}",
-                "lower" => @"\P{Ll}",
-                "upper" => @"\P{Lu}",
-                "digit" => @"\P{Nd}",
-                "space" => @"\S",
-                "cntrl" => @"\P{Cc}",
-                _ => null,
-            };
-            if (single is null)
-            {
-                return false;
-            }
-
-            items.Append(single);
             return true;
         }
 
         /// <summary><c>\p{...}</c> or <c>\P{...}</c>: a general category, one of PCRE2's special properties, or a script.</summary>
-        private bool Property(bool negated, bool inClass, List<(int Low, int High)>? wide = null)
+        private bool Property(bool negated, List<ClassNode>? parts = null, List<(int Low, int High)>? wide = null)
         {
             if (AtEnd)
             {
@@ -2019,7 +2046,7 @@ internal sealed partial class PcreRegex
             string? category = Categories.FirstOrDefault(k => k.Equals(loose, StringComparison.OrdinalIgnoreCase));
             if (category is not null)
             {
-                output.Append(negated ? @"\P{" : @"\p{").Append(category).Append('}');
+                Set(@"\p{" + category + "}", negated, parts);
                 return true;
             }
 
@@ -2037,7 +2064,7 @@ internal sealed partial class PcreRegex
                 // A script is near enough the letters and marks of its blocks; .NET has blocks, not scripts. Its complement
                 // is everything else (digits, spaces, punctuation, other scripts), with a pair beyond U+FFFF one character.
                 (string script, string others) = ScriptRanges(loose);
-                if (inClass)
+                if (parts is not null)
                 {
                     output.Append(negated ? others : script);
                     if (negated)
@@ -2062,19 +2089,37 @@ internal sealed partial class PcreRegex
                 return false;
             }
 
-            if (inClass)
+            if (negated && loose == "any")
             {
-                if (negated)
-                {
-                    return false;
-                }
-
-                output.Append(items);
-                return true;
+                // Nothing is outside every character: a class gains no item.
+                output.Append(parts is null ? "(?!)" : "");
+            }
+            else
+            {
+                Set(items, negated, parts);
             }
 
-            output.Append(negated ? "[^" : "[").Append(items).Append(']');
             return true;
+        }
+
+        /// <summary>
+        /// A property's items, or every other character: written to the output, but for the others inside a class, which are
+        /// a part of the class so that a surrogate pair stays one character.
+        /// </summary>
+        private void Set(string items, bool negated, List<ClassNode>? parts)
+        {
+            if (!negated)
+            {
+                output.Append(parts is null ? "[" + items + "]" : items);
+            }
+            else if (parts is null)
+            {
+                output.Append(Outside(items));
+            }
+            else
+            {
+                parts.Add(Not(items));
+            }
         }
 
         private static readonly string[] Categories =
@@ -2146,7 +2191,7 @@ internal sealed partial class PcreRegex
             ["cyrillic"] = @"\p{IsCyrillic}\p{IsCyrillicSupplement}",
             ["armenian"] = @"\p{IsArmenian}",
             ["hebrew"] = @"\p{IsHebrew}",
-            ["arabic"] = @"\p{IsArabic}\p{IsArabicPresentationForms-A}\p{IsArabicPresentationForms-b}",
+            ["arabic"] = @"\p{IsArabic}\p{IsArabicPresentationForms-A}\p{IsArabicPresentationForms-B}",
             ["devanagari"] = @"\p{IsDevanagari}",
             ["bengali"] = @"\p{IsBengali}",
             ["thai"] = @"\p{IsThai}",

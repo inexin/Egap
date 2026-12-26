@@ -141,9 +141,20 @@ internal static class ExcelValues
         return separator == "." ? text : text.Replace(".", separator, StringComparison.Ordinal);
     }
 
+    /// <summary>The invariant culture stands for Excel in English, whose currency is the dollar rather than ¤.</summary>
+    private static readonly NumberFormatInfo EnglishNumbers = Dollars();
+
+    private static NumberFormatInfo Dollars()
+    {
+        NumberFormatInfo numbers = (NumberFormatInfo)NumberFormatInfo.InvariantInfo.Clone();
+        numbers.CurrencySymbol = "$";
+        return NumberFormatInfo.ReadOnly(numbers);
+    }
+
     /// <summary>
     /// Reads text as a number the way Excel does when text meets arithmetic: a number in the workbook's culture with
-    /// optional group separators, currency symbol, percent sign or parentheses for negative, or a date or a time.
+    /// optional group separators, currency symbol, percent sign or parentheses for negative, or a date or a time. A two-digit
+    /// year from 30 is in the last century, a time may run past 24 hours, and a date or time with a time zone is not a number.
     /// </summary>
     public static bool TryParse(string text, EvalContext context, out double number)
     {
@@ -163,7 +174,10 @@ internal static class ExcelValues
         }
 
         const NumberStyles Styles = NumberStyles.Float | NumberStyles.AllowThousands | NumberStyles.AllowCurrencySymbol | NumberStyles.AllowParentheses;
-        if (double.TryParse(trimmed, Styles, culture, out number) && double.IsFinite(number))
+        NumberFormatInfo numbers = culture.Name.Length == 0 && culture.NumberFormat.CurrencySymbol == "\u00A4"
+            ? EnglishNumbers
+            : culture.NumberFormat;
+        if (double.TryParse(trimmed, Styles, numbers, out number) && double.IsFinite(number))
         {
             number = percent ? number / 100 : number;
             return true;
@@ -174,8 +188,16 @@ internal static class ExcelValues
             return false;
         }
 
-        if (DateTime.TryParse(trimmed, culture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.NoCurrentDateDefault, out DateTime date))
+        if (trimmed.Contains(':') && TryLongTime(trimmed, numbers.NumberDecimalSeparator, out number))
         {
+            return true;
+        }
+
+        // RoundtripKind keeps text with a zone from being moved to this computer's time; such text is refused, as in Excel.
+        const DateTimeStyles DateStyles = DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.NoCurrentDateDefault | DateTimeStyles.RoundtripKind;
+        if (DateTime.TryParse(trimmed, culture, DateStyles, out DateTime date) && date.Kind == DateTimeKind.Unspecified)
+        {
+            date = LastCentury(date, trimmed, culture);
             if (date.Date == DateTime.MinValue.Date)
             {
                 number = date.TimeOfDay.TotalDays;
@@ -191,6 +213,88 @@ internal static class ExcelValues
 
         number = 0;
         return false;
+    }
+
+    /// <summary>
+    /// A date read from a two-digit year from 30 on, moved to the last century as Excel reads it, whatever later year the
+    /// culture's calendar takes such a year for. A year the text writes in full stays.
+    /// </summary>
+    private static DateTime LastCentury(DateTime date, ReadOnlySpan<char> text, CultureInfo culture)
+    {
+        if (date.Year < 2030 || culture.DateTimeFormat.Calendar is not GregorianCalendar calendar || date.Year > calendar.TwoDigitYearMax)
+        {
+            return date;
+        }
+
+        Span<char> year = stackalloc char[4];
+        date.Year.TryFormat(year, out _, default, CultureInfo.InvariantCulture);
+        return text.IndexOf(year) >= 0 ? date : date.AddYears(-100);
+    }
+
+    /// <summary>
+    /// <c>h:mm</c> and <c>h:mm:ss</c> with one part past its range, as Excel reads them: <c>25:30</c> is a day and 90 minutes,
+    /// <c>1:75</c> two hours and a quarter. Each part is at most 9999; times within range are left to the culture's parser.
+    /// </summary>
+    private static bool TryLongTime(ReadOnlySpan<char> text, string decimalSeparator, out double days)
+    {
+        days = 0;
+        Span<int> parts = stackalloc int[3];
+        int count = 0;
+        double fraction = 0;
+        while (true)
+        {
+            int colon = text.IndexOf(':');
+            ReadOnlySpan<char> part = (colon < 0 ? text : text[..colon]).Trim();
+
+            // Only the last part may have a fraction, of a second.
+            int point = colon < 0 ? part.IndexOf(decimalSeparator) : -1;
+            if (point >= 0)
+            {
+                ReadOnlySpan<char> digits = part[(point + decimalSeparator.Length)..];
+                if (digits.IndexOfAnyExceptInRange('0', '9') >= 0
+                    || (!digits.IsEmpty && !double.TryParse(string.Concat("0.", digits), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out fraction)))
+                {
+                    return false;
+                }
+
+                part = part[..point];
+            }
+
+            // Excel takes no more than four digits, and no leading zero once there are three.
+            if (part.Length is 0 or > 4 || part.IndexOfAnyExceptInRange('0', '9') >= 0 || (part.Length > 2 && part[0] == '0'))
+            {
+                return false;
+            }
+
+            parts[count++] = int.Parse(part, NumberStyles.None, CultureInfo.InvariantCulture);
+            if (colon < 0)
+            {
+                break;
+            }
+
+            text = text[(colon + 1)..];
+            if (text.IsWhiteSpace())
+            {
+                break;
+            }
+
+            if (count == parts.Length)
+            {
+                return false;
+            }
+        }
+
+        // Two parts with a fraction are minutes and seconds.
+        bool minutesFirst = count == 2 && fraction != 0;
+        int hours = minutesFirst ? 0 : parts[0], minutes = minutesFirst ? parts[0] : parts[1], seconds = minutesFirst ? parts[1] : parts[2];
+        int over = (hours >= 24 ? 1 : 0) + (minutes >= 60 ? 1 : 0) + (seconds >= 60 ? 1 : 0);
+        if (over > 1 || (over == 0 && !minutesFirst))
+        {
+            return false;
+        }
+
+        days = ((hours * 3600.0) + (minutes * 60) + seconds + fraction) / 86400;
+        return true;
     }
 
     /// <summary>The date and time of a serial number, or null when it is not one.</summary>

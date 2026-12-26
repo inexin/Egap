@@ -145,6 +145,124 @@ internal sealed class CellStore
         }
     }
 
+    /// <summary>
+    /// The cells in a rectangle that hold an error or a formula, row by row; the rest are passed over a row of a block at a
+    /// time. The store must not change while they are read.
+    /// </summary>
+    public IEnumerable<(int Row, int Column)> ErrorsAndFormulas(RangeAddress range)
+    {
+        int firstRow = range.First.Row, firstColumn = range.First.Column, lastRow = range.Last.Row, lastColumn = range.Last.Column;
+        for (int b = firstRow >> CellBlock.Shift; b <= Math.Min(lastRow >> CellBlock.Shift, bands.Length - 1); b++)
+        {
+            if (bands[b] is not { } band)
+            {
+                continue;
+            }
+
+            int rowTo = Math.Min(lastRow, (b << CellBlock.Shift) | CellBlock.Mask);
+            for (int row = Math.Max(firstRow, b << CellBlock.Shift); row <= rowTo; row++)
+            {
+                for (int x = firstColumn >> CellBlock.Shift; x <= Math.Min(lastColumn >> CellBlock.Shift, band.Length - 1); x++)
+                {
+                    if (band[x]?.Rows[row & CellBlock.Mask] is not { } cells)
+                    {
+                        continue;
+                    }
+
+                    int end = Math.Min(lastColumn, (x << CellBlock.Shift) | CellBlock.Mask);
+                    for (int column = Math.Max(firstColumn, x << CellBlock.Shift); column <= end; column++)
+                    {
+                        if (cells[column & CellBlock.Mask].Kind is CellKind.Error or CellKind.Formula)
+                        {
+                            yield return (row, column);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>The last row of a rectangle with a cell that is not vacant, or -1; found from the bottom, a block at a time.</summary>
+    public int LastRow(RangeAddress range)
+    {
+        int firstRow = range.First.Row, firstColumn = range.First.Column, lastRow = range.Last.Row, lastColumn = range.Last.Column;
+        for (int b = Math.Min(lastRow >> CellBlock.Shift, bands.Length - 1); b >= firstRow >> CellBlock.Shift; b--)
+        {
+            if (bands[b] is not { } band)
+            {
+                continue;
+            }
+
+            int lastBlock = Math.Min(lastColumn >> CellBlock.Shift, band.Length - 1);
+            int rowFrom = Math.Max(firstRow, b << CellBlock.Shift);
+            for (int row = Math.Min(lastRow, (b << CellBlock.Shift) | CellBlock.Mask); row >= rowFrom; row--)
+            {
+                for (int x = firstColumn >> CellBlock.Shift; x <= lastBlock; x++)
+                {
+                    if (band[x]?.Rows[row & CellBlock.Mask] is not { } cells)
+                    {
+                        continue;
+                    }
+
+                    int end = Math.Min(lastColumn, (x << CellBlock.Shift) | CellBlock.Mask);
+                    for (int column = Math.Max(firstColumn, x << CellBlock.Shift); column <= end; column++)
+                    {
+                        if (!cells[column & CellBlock.Mask].IsVacant)
+                        {
+                            return row;
+                        }
+                    }
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>The last column of a rectangle with a cell that is not vacant, or -1.</summary>
+    public int LastColumn(RangeAddress range)
+    {
+        int firstRow = range.First.Row, firstColumn = range.First.Column, lastRow = range.Last.Row, lastColumn = range.Last.Column;
+        int found = -1;
+        for (int b = firstRow >> CellBlock.Shift; b <= Math.Min(lastRow >> CellBlock.Shift, bands.Length - 1); b++)
+        {
+            if (bands[b] is not { } band)
+            {
+                continue;
+            }
+
+            // Only blocks that reach past what is found so far can hold a later column.
+            for (int x = Math.Min(lastColumn >> CellBlock.Shift, band.Length - 1); x >= Math.Max(firstColumn, found + 1) >> CellBlock.Shift; x--)
+            {
+                if (band[x] is not { } block)
+                {
+                    continue;
+                }
+
+                int rowTo = Math.Min(lastRow, (b << CellBlock.Shift) | CellBlock.Mask);
+                for (int row = Math.Max(firstRow, b << CellBlock.Shift); row <= rowTo; row++)
+                {
+                    if (block.Rows[row & CellBlock.Mask] is not { } cells)
+                    {
+                        continue;
+                    }
+
+                    int from = Math.Max(Math.Max(firstColumn, x << CellBlock.Shift), found + 1);
+                    for (int column = Math.Min(lastColumn, (x << CellBlock.Shift) | CellBlock.Mask); column >= from; column--)
+                    {
+                        if (!cells[column & CellBlock.Mask].IsVacant)
+                        {
+                            found = column;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>The smallest range holding every cell that is not vacant, or null when there is none.</summary>
     public RangeAddress? Bounds()
     {

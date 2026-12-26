@@ -115,7 +115,25 @@ internal static partial class FormulaFunctions
             return Error(CellError.Number);
         }
 
-        return b == 1 ? Error(CellError.DivisionByZero) : Number(Math.Log(x) / Math.Log(b));
+        return b == 1 ? Error(CellError.DivisionByZero) : Number(Logarithm(x, b));
+    }
+
+    /// <summary>The logarithm of a number to a base, exact where the number is a whole power of the base, as in Excel.</summary>
+    private static double Logarithm(double x, double b)
+    {
+        if (b == 10)
+        {
+            return Math.Log10(x);
+        }
+
+        if (b == 2)
+        {
+            return Math.Log2(x);
+        }
+
+        // The quotient of two logarithms can be a hair off a whole number: LOG(243,3) is 5, not 4.999999999999999.
+        double quotient = Math.Log(x) / Math.Log(b), whole = Math.Round(quotient);
+        return whole != quotient && Math.Abs(quotient - whole) <= 1e-14 * Math.Abs(whole) && Math.Pow(b, whole) == x ? whole : quotient;
     }
 
     /// <summary>POWER and <c>^</c>: 0 to the power 0 is #NUM!, 0 to a negative power #DIV/0!.</summary>
@@ -501,6 +519,15 @@ internal static partial class FormulaFunctions
             grids[i] = grid;
         }
 
+        // An error anywhere in an argument is the result, the first argument's before the next one's.
+        foreach (Grid grid in grids)
+        {
+            if (grid.FirstError() is { } error)
+            {
+                return error;
+            }
+        }
+
         // Only the cells every argument fills can add anything; the first argument's cells in use say which.
         double total = 0;
         foreach ((int row, int column) in grids[0].Occupied())
@@ -509,11 +536,6 @@ internal static partial class FormulaFunctions
             for (int i = 0; i < grids.Length; i++)
             {
                 EvalValue value = grids[i][row, column];
-                if (value.IsError)
-                {
-                    return value;
-                }
-
                 product *= value.Kind == EvalKind.Number ? value.Number : 0;
             }
 

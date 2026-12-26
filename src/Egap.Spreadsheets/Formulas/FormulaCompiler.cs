@@ -176,7 +176,7 @@ internal sealed class FormulaCompiler
                 return (plain.Length == 0 || plain.Contains('.', StringComparison.Ordinal) ? null : plain.ToUpperInvariant(), optional);
             case ReferenceNode { Prefix: null, Area.Kind: AreaKind.Cell } reference when !reference.Text.Contains('$', StringComparison.Ordinal) && !FormulaParser.LooksLikeR1C1(reference.Text):
                 return (reference.Text.ToUpperInvariant(), false);
-            case StructuredNode { Table: null, Items: TableItems.None, FirstColumn: { } column, LastColumn: null } when column.All(c => char.IsLetterOrDigit(c) || c == '_'):
+            case StructuredNode { Table: null, Items: TableItems.None, FirstColumn: { } column, LastColumn: null } when column.All(c => c is not ('.' or '\\' or '?' or '$') && FormulaParser.IsWordChar(c)):
                 return (column.ToUpperInvariant(), true);
             default:
                 return (null, false);
