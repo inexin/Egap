@@ -135,6 +135,19 @@ public sealed class OdpFidelityTests
     }
 
     [Fact]
+    public void TextInTheWindowsColourIsOpaque()
+    {
+        string styles = "<style:style style:name=\"Auto\" style:family=\"paragraph\"><style:text-properties xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" style:use-window-font-color=\"true\" loext:opacity=\"0%\"/></style:style>"
+            + "<style:style style:name=\"Red\" style:family=\"paragraph\" style:parent-style-name=\"Auto\"><style:text-properties fo:color=\"#ff0000\"/></style:style>";
+        Presentation deck = Load(TextPage("<text:p text:style-name=\"Auto\">Window</text:p><text:p text:style-name=\"Red\">Red</text:p>", ""), common: styles);
+
+        XElement[] colours = [.. ((AutoShape)deck.Slides[0].Shapes.Single()).TextBody!.Element.Descendants(A + "r").Select(r => r.Element(A + "rPr")!.Element(A + "solidFill")!)];
+
+        Assert.Equal(["000000", "FF0000"], colours.Select(c => ((string)c.Element(A + "srgbClr")!.Attribute("val")!).ToUpperInvariant()));
+        Assert.All(colours, c => Assert.Null(c.Element(A + "srgbClr")!.Element(A + "alpha")));
+    }
+
+    [Fact]
     public void ALineSeriesOnASecondAxisKeepsItsPlotAndAxis()
     {
         Presentation deck = Load(ChartPage(), objects: [("Object 1", ChartObject("chart:bar",

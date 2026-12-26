@@ -280,7 +280,8 @@ internal sealed class OdpStyles
 
     /// <summary>
     /// Drops what a layer of properties replaces under another name, before it is merged over <paramref name="below"/>: a colour
-    /// of its own ends the use of the window's font colour, and a font face of its own ends an inherited font family.
+    /// of its own ends the use of the window's font colour and the opacity written beside that, and a font face of its own ends
+    /// an inherited font family.
     /// </summary>
     public static void Override(Dictionary<XName, string> below, Func<XNamespace, string, bool> sets)
     {
@@ -291,6 +292,11 @@ internal sealed class OdpStyles
 
         if (sets(FoNs, "color") && !sets(StyleNs, "use-window-font-color"))
         {
+            if (below.GetValueOrDefault(StyleNs + "use-window-font-color") == "true" && !sets(LoExtNs, "opacity"))
+            {
+                below.Remove(LoExtNs + "opacity");
+            }
+
             below.Remove(StyleNs + "use-window-font-color");
         }
 
