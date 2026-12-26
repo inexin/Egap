@@ -109,11 +109,17 @@ reads with its newest edits), the document, slides, masters, title masters and n
 <li>The slide size, the colour schemes of masters and slides, and the masters' text styles for each text type and level.</li>
 <li>Text: the characters, paragraph runs (alignment, indents, spacing, bullets with their character, font, colour and
 size, tab stops) and character runs (fonts, sizes, colours, bold, italics, underlines, shadows, raised and lowered
-text), the text rulers, automatic numbering from PowerPoint 2000's extension, slide number and date fields and links.</li>
-<li>Shapes drawn with OfficeArt records: the preset shapes by their type, freeforms from their vertices and segments,
+text), the text rulers with their tab stops, automatic numbering from PowerPoint 2000's extension (in outline text
+too), slide number and date fields and links.</li>
+<li>The footer, date and slide number that the headers and footers settings show: each slide gets placeholders like the
+master's (a footer as text, DrawingML having no footer field).</li>
+<li>Shapes drawn with OfficeArt records: the preset shapes by their type, with the adjust values of callouts, arrows,
+stars and the shapes one length adjusts (others take their preset's defaults), freeforms from their vertices and
+segments, their arcs, ellipses and curves too,
 text boxes, pictures (from the Pictures stream, EMF and WMF too, with crops, colour modes, brightness, contrast and a
 transparent colour), lines and connectors with their dashes and arrow heads, groups, rotations and flips. Fills
-(solid, the preset patterns, gradients, textures and pictures), outlines and shadows. A pattern starts at its shape's
+(solid, the preset patterns, gradients, textures and pictures), outlines and shadows, colours computed from the shape's
+own (darkened, lightened and the like) included. A pattern starts at its shape's
 corner and turns with the shape, as PowerPoint draws a deck of this format; the six line hatches stay on the slide's
 grid.</li>
 <li>Placeholders by their type, with the master's and layout's positions and styles they follow; title masters become a
