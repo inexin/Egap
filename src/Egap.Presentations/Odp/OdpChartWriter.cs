@@ -521,13 +521,14 @@ internal sealed class OdpChartWriter
             new XAttribute(ChartNs + "class", "chart:" + kind),
             new XAttribute(ChartNs + "attached-axis", axis),
             new XAttribute(ChartNs + "style-name", styles.Style("chart", chartProperties, graphic, labelText)));
-        element.Add(Points(s, plot, kind, count, chartProperties, graphic, labelText));
+        element.Add(Points(s, plot, kind, columns[values].Cells, chartProperties, graphic, labelText));
         return element;
     }
 
     /// <summary>The data points: one with a style of its own where it differs from its series (every slice of a pie of varied colours), runs of the rest.</summary>
-    private IEnumerable<XElement> Points(ChartSeries s, ChartPlot plot, string kind, int count, XElement chartProperties, XElement graphic, XElement? labelText)
+    private IEnumerable<XElement> Points(ChartSeries s, ChartPlot plot, string kind, List<Cell> values, XElement chartProperties, XElement graphic, XElement? labelText)
     {
+        int count = values.Count;
         bool vary = kind is "circle" or "ring" && plot.VaryColors != false;
         Dictionary<int, ChartPoint> own = [];
         foreach (ChartPoint point in s.Points)
@@ -552,6 +553,12 @@ internal sealed class OdpChartWriter
             {
                 yield return Repeated(plain);
                 plain = 0;
+            }
+
+            // A blank point's style counts as a cell: the data table counts only the cells with something in them.
+            if (values[i].IsBlank)
+            {
+                Count(1);
             }
 
             XElement pointGraphic = new(graphic);
@@ -1613,6 +1620,12 @@ internal sealed class OdpChartWriter
     /// <summary>The most columns or rows one table element stands for: what every reader of repeats takes.</summary>
     private const int MaxRepeat = 100;
 
+    /// <summary>The longest text an Excel cell holds, and so the longest label joined from levels.</summary>
+    private const int MaxLabel = 32_767;
+
+    /// <summary>The characters of a label that count as one more cell.</summary>
+    private const int CharactersPerCell = 32;
+
     private static string Header(string? name) => name ?? "";
 
     private int AddColumn(string? header, List<Cell> cells)
@@ -1622,7 +1635,7 @@ internal sealed class OdpChartWriter
     }
 
     /// <summary>The category column: the first series' categories, or for an XY plot its x values as text.</summary>
-    private static List<Cell> Categories(ChartPlot plot, bool xy)
+    private List<Cell> Categories(ChartPlot plot, bool xy)
     {
         ChartSeries? first = plot.Series.OrderBy(s => s.Order).FirstOrDefault();
         if (first is null)
@@ -1649,7 +1662,7 @@ internal sealed class OdpChartWriter
     /// Labels in levels as one label a point, outermost first ("2023 Q1"), as PowerPoint writes them: it shows only the first
     /// column of a category range. An outer label counts until the next one.
     /// </summary>
-    private static List<Cell> Joined(IReadOnlyList<IReadOnlyList<string?>> levels)
+    private List<Cell> Joined(IReadOnlyList<IReadOnlyList<string?>> levels)
     {
         if (levels.Count < 2)
         {
@@ -1659,28 +1672,41 @@ internal sealed class OdpChartWriter
         int depth = Math.Min(levels.Count, MaxLevels);
         string?[] current = new string?[depth];
         List<Cell> cells = new(levels[0].Count);
+        long joined = Cells;
         for (int i = 0; i < levels[0].Count; i++)
         {
             for (int level = depth - 1; level >= 0; level--)
             {
                 if (level == 0)
                 {
-                    current[level] = levels[level][i];
+                    current[level] = Cut(levels[level][i]);
                 }
                 else if (levels[level][i] is { } outer)
                 {
                     // A new group: the labels inside it start again.
-                    current[level] = outer;
+                    current[level] = Cut(outer);
                     Array.Clear(current, 0, level);
                 }
             }
 
-            string label = string.Join(' ', current.Reverse().Where(text => !string.IsNullOrEmpty(text)));
+            string label = Cut(string.Join(' ', current.Reverse().Where(text => !string.IsNullOrEmpty(text))))!;
+
+            // Each label is a copy of its own: stop making them where the data table could not take them.
+            joined += label.Length / CharactersPerCell;
+            if (joined > maxCells)
+            {
+                Count(joined - Cells);
+            }
+
             cells.Add(new Cell(null, label.Length == 0 ? null : label));
         }
 
         return cells;
     }
+
+    /// <summary>A label cut to the longest text an Excel cell holds, not between a surrogate pair.</summary>
+    private static string? Cut(string? text) =>
+        text is { Length: > MaxLabel } ? text[..(char.IsHighSurrogate(text[MaxLabel - 1]) ? MaxLabel - 1 : MaxLabel)] : text;
 
     private static List<Cell> Numbers(ChartData data)
     {
@@ -1715,6 +1741,7 @@ internal sealed class OdpChartWriter
         XElement header = new(TableNs + "table-row", new XElement(TableNs + "table-cell"));
         foreach (Column column in columns.Skip(1))
         {
+            Count((column.Header?.Length ?? 0) / CharactersPerCell);
             header.Add(column.Header is null ? new XElement(TableNs + "table-cell")
                 : new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "string"), new XElement(TextNs + "p", column.Header)));
         }
@@ -1768,10 +1795,7 @@ internal sealed class OdpChartWriter
 
                     AddBlanks(tableRow, blanks);
                     blanks = 0;
-                    if (++Cells > maxCells)
-                    {
-                        throw new DocumentLimitException("The presentation's charts have more data cells than the limit allows.");
-                    }
+                    Count(1 + ((cell.Text?.Length ?? 0) / CharactersPerCell));
 
                     tableRow.Add(cell.Value is { } value
                         ? new XElement(TableNs + "table-cell", new XAttribute(OfficeNs + "value-type", "float"), new XAttribute(OfficeNs + "value", Number(value)),
@@ -1792,6 +1816,16 @@ internal sealed class OdpChartWriter
             new XElement(TableNs + "table-columns", new XElement(TableNs + "table-column", new XAttribute(TableNs + "number-columns-repeated", Math.Max(columns.Count - 1, 1).ToString(CultureInfo.InvariantCulture)))),
             new XElement(TableNs + "table-header-rows", header),
             body);
+    }
+
+    /// <summary>Counts cells of the data table and points of their own against the limit, a long text as several.</summary>
+    private void Count(long cells)
+    {
+        Cells += cells;
+        if (Cells > maxCells)
+        {
+            throw new DocumentLimitException("The presentation's charts have more data cells than the limit allows.");
+        }
     }
 
     private bool IsBlankRow(int row)

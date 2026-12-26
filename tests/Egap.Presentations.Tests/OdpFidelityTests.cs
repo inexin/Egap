@@ -73,6 +73,68 @@ public sealed class OdpFidelityTests
     }
 
     [Fact]
+    public void BlankPointsWithStylesOfTheirOwnCountAsCells()
+    {
+        Chart chart = Chart.Create(ChartType.Doughnut);
+        chart.Plots[0].Series.Add([.. Enumerable.Repeat(double.NaN, 100)], name: "None");
+        Chart shown = Deck(chart).Slides[0].Shapes.OfType<GraphicFrame>().Single().Chart!;
+        Egap.Documents.Theme theme = new(new Document());
+
+        Assert.Throws<DocumentLimitException>(() => new OdpChartWriter(shown, theme, 400, 300, 150).Write());
+        new OdpChartWriter(shown, theme, 400, 300, 200).Write();
+    }
+
+    [Fact]
+    public void LongLabelsJoinedFromLevelsAreCutAndCounted()
+    {
+        Chart chart = Chart.Create(ChartType.Column);
+        ChartSeries series = chart.Plots[0].Series.Add([.. Enumerable.Repeat(1d, 100)], [.. Enumerable.Repeat("x", 100)], "One");
+        series.Categories.Reference = "Sheet1!$A$2:$B$101";
+        series.Categories.SetTextLevels([[.. Enumerable.Repeat("in", 100)], [new string('o', 100_000), .. Enumerable.Repeat<string?>(null, 99)]]);
+        Chart shown = Deck(chart).Slides[0].Shapes.OfType<GraphicFrame>().Single().Chart!;
+        Egap.Documents.Theme theme = new(new Document());
+
+        Assert.Throws<DocumentLimitException>(() => new OdpChartWriter(shown, theme, 400, 300, 10_000).Write());
+        OdpChartWriter writer = new(shown, theme, 400, 300, 200_000);
+        System.Xml.Linq.XElement written = writer.Write().Content;
+        Assert.Equal(32_767, written.Descendants().Where(e => e.Name.LocalName == "p").Max(e => e.Value.Length));
+        Assert.InRange(writer.Cells, 100 * 1024, 110_000);
+    }
+
+    [Fact]
+    public void TextCopiedIntoEverySeriesIsHeldToTheChartDataLimit()
+    {
+        string table = "<table:table-row><table:table-cell/><table:table-cell/></table:table-row>"
+            + $"<table:table-row table:number-rows-repeated=\"100\"><table:table-cell office:value-type=\"string\"><text:p>{new string('c', 10_000)}</text:p></table:table-cell>"
+            + "<table:table-cell office:value-type=\"float\" office:value=\"1\"/></table:table-row>";
+        string series = string.Concat(Enumerable.Repeat("<chart:series chart:values-cell-range-address=\"local-table.$B$2:.$B$101\"/>", 2));
+        string chart = "<office:body><office:chart><chart:chart chart:class=\"chart:bar\"><chart:plot-area><chart:axis chart:dimension=\"x\" chart:name=\"primary-x\">"
+            + "<chart:categories table:cell-range-address=\"local-table.$A$2:.$A$101\"/></chart:axis><chart:axis chart:dimension=\"y\" chart:name=\"primary-y\"/>"
+            + $"{series}</chart:plot-area><table:table table:name=\"local-table\"><table:table-rows>{table}</table:table-rows></table:table></chart:chart></office:chart></office:body>";
+
+        Assert.Throws<DocumentLimitException>(() => Load(ChartPage(), objects: [("Object 1", chart)], limits: new DocumentLimits { MaxEntries = 100 }));
+        Load(ChartPage(), objects: [("Object 1", chart)]);
+    }
+
+    [Fact]
+    public void AScatterChartOfManySeriesKeepsThemAll()
+    {
+        Chart chart = Chart.Create(ChartType.Scatter);
+        for (int i = 0; i < 140; i++)
+        {
+            ChartSeries series = chart.Plots[0].Series.Add([i, i + 1], name: "S" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            series.Categories.SetNumbers([1, 2]);
+        }
+
+        using MemoryStream saved = new();
+        Deck(chart).Save(saved, new PresentationSaveOptions { Format = PresentationFormat.Odp });
+        Chart back = Presentation.Load(new MemoryStream(saved.ToArray())).Slides[0].Shapes.OfType<GraphicFrame>().Single().Chart!;
+
+        Assert.Equal(140, back.Series.Count);
+        Assert.All(back.Series, s => Assert.Equal(2, s.Values.Numbers.Count(v => v is not null)));
+    }
+
+    [Fact]
     public void ALineSeriesOnASecondAxisKeepsItsPlotAndAxis()
     {
         Presentation deck = Load(ChartPage(), objects: [("Object 1", ChartObject("chart:bar",

@@ -27,6 +27,15 @@ internal static partial class OdpCharts
     /// <summary>The most levels of category labels read.</summary>
     private const int MaxLevels = 16;
 
+    /// <summary>The columns of a chart's data table that are read: an x, a y and a size for each series, and the categories in their levels.</summary>
+    private const int MaxColumns = (MaxSeries * 3) + 1 + MaxLevels;
+
+    /// <summary>The columns a row holds before each more counts against the chart data limit.</summary>
+    private const int FreeColumns = MaxSeries + 1 + MaxLevels;
+
+    /// <summary>The characters of a text copied into a chart that count as one more point.</summary>
+    private const int CharactersPerPoint = 32;
+
     /// <summary>The empty cells a range may name past the table's own rows.</summary>
     private const int MinRangeRows = 4000;
 
@@ -723,6 +732,7 @@ internal static partial class OdpCharts
         {
             string? styleName = title.Attr(ChartNs, "style-name");
             string text = string.Join("\n", title.Elements(TextNs + "p").Select(p => p.Value));
+            context.CountChartData(text.Length / CharactersPerPoint);
             XElement defRPr = RunProperties(styleName, "defRPr");
             List<XElement> paragraphs = [.. text.Split('\n').Select(line =>
                 new XElement(A + "p", new XElement(A + "pPr", new XElement(defRPr)), new XElement(A + "r", RunProperties(styleName, "rPr"), new XElement(A + "t", line))))];
@@ -850,7 +860,7 @@ internal static partial class OdpCharts
             {
                 if (cells.Texts[i] is { } text)
                 {
-                    context.CountChartData();
+                    CountText(text);
                     cache.Add(new XElement(C + "pt", new XAttribute("idx", i), new XElement(C + "v", text)));
                 }
             }
@@ -869,7 +879,7 @@ internal static partial class OdpCharts
                 {
                     if (cells.Texts[(row * cells.Columns) + column] is { Length: > 0 } text)
                     {
-                        context.CountChartData();
+                        CountText(text);
                         level.Add(new XElement(C + "pt", new XAttribute("idx", row), new XElement(C + "v", text)));
                     }
                 }
@@ -879,6 +889,9 @@ internal static partial class OdpCharts
 
             return new XElement(C + "multiLvlStrRef", new XElement(C + "f", cells.Formula), cache);
         }
+
+        /// <summary>Counts a text copied into a chart's cache, a long one as several points.</summary>
+        private void CountText(string text) => context.CountChartData(1 + (text.Length / CharactersPerPoint));
 
         private XElement NumberReference(Cells cells)
         {
@@ -982,11 +995,25 @@ internal static partial class OdpCharts
                     int repeat = Math.Clamp(int.TryParse(cell.Attr(TableNs, "number-columns-repeated"), out int r) ? r : 1, 1, 100);
                     double? value = cell.Attr(OfficeNs, "value-type") is "float" or "percentage" or "currency" ? Number(cell.Attr(OfficeNs, "value")) : null;
                     string? text = cell.Elements(TextNs + "p").Any() ? string.Join("\n", cell.Elements(TextNs + "p").Select(p => p.Value)) : value?.ToString(CultureInfo.InvariantCulture);
-                    for (int i = 0; i < repeat && cells.Count < MaxSeries + 1 + MaxLevels; i++)
+                    int fits = Math.Min(repeat, MaxColumns - cells.Count);
+                    for (int i = 0; i < fits; i++)
                     {
                         cells.Add((value, text));
                     }
+
+                    if (fits < repeat && text is not null)
+                    {
+                        context.Warn("A chart's data table has more columns than are read; the rest are left out.");
+                    }
                 }
+
+                // Blanks at a row's end are as good as none.
+                while (cells.Count > 0 && cells[^1] is (null, null))
+                {
+                    cells.RemoveAt(cells.Count - 1);
+                }
+
+                context.CountChartData(Math.Max(0, cells.Count - FreeColumns));
 
                 for (int i = 0; i < repeatRows && rows.Count <= ChartData.MaxPoints; i++)
                 {
