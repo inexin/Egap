@@ -80,14 +80,18 @@ public sealed class ImageSurveyTests
         PdfReference drawn = pdf.Objects.Add(Image(100, 100, Gradient(100, 100)));
         PdfStream pattern = new(new PdfDictionary
         {
-            ["PatternType"] = new PdfInteger(1), ["PaintType"] = new PdfInteger(1), ["TilingType"] = new PdfInteger(1),
+            ["PatternType"] = new PdfInteger(1),
+            ["PaintType"] = new PdfInteger(1),
+            ["TilingType"] = new PdfInteger(1),
             ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(10), new PdfInteger(10) },
-            ["XStep"] = new PdfInteger(10), ["YStep"] = new PdfInteger(10),
+            ["XStep"] = new PdfInteger(10),
+            ["YStep"] = new PdfInteger(10),
         });
         pattern.SetDecodedBytes("q 10 0 0 10 0 0 cm /Tile Do Q"u8.ToArray());
         PdfStream appearance = new(new PdfDictionary
         {
-            ["Type"] = PdfName.Get("XObject"), ["Subtype"] = PdfName.Get("Form"),
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Form"),
             ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(200), new PdfInteger(200) },
         });
         appearance.SetDecodedBytes("q 200 0 0 200 0 0 cm /Im Do Q"u8.ToArray());

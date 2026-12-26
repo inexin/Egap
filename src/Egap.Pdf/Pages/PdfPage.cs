@@ -470,7 +470,7 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             }
 
             // A pattern walked before is work done again, which all the patterns' walks share one limit on.
-            bool repeat = !walks.Walked.Add(pattern);
+            bool repeat = walks.Walked(pattern);
             if (repeat && walks.Repeated >= MaxRepeatedOperations)
             {
                 ReportRepeats();
@@ -509,8 +509,22 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
 
             public HashSet<(PdfStream, PdfMatrix)> Painted { get; } = new(new PatternUseComparer());
 
-            /// <summary>The patterns walked, in whichever space.</summary>
-            public HashSet<PdfStream> Walked { get; } = new(ReferenceEqualityComparer.Instance);
+            // The patterns walked, in whichever space: most content has one, which needs no set.
+            private PdfStream? first;
+            private HashSet<PdfStream>? others;
+
+            /// <summary>Notes a walk of a pattern and says whether it was walked before.</summary>
+            public bool Walked(PdfStream pattern)
+            {
+                if (first is null || first == pattern)
+                {
+                    bool again = first is not null;
+                    first = pattern;
+                    return again;
+                }
+
+                return !(others ??= new(ReferenceEqualityComparer.Instance)).Add(pattern);
+            }
 
             /// <summary>The operators and shown bytes the patterns' walks have gone through again.</summary>
             public long Repeated;

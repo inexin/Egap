@@ -24,6 +24,7 @@ public class PdfField : IEquatable<PdfField>
     internal const int LongKidsCount = 32;
 
     private static readonly PdfName ParentKey = "Parent";
+    private static readonly PdfName KidsKey = "Kids";
 
     private static readonly ConditionalWeakTable<PdfArray, KidList> Long = new();
 
@@ -120,10 +121,9 @@ public class PdfField : IEquatable<PdfField>
         }
 
         IEnumerable<(PdfDictionary Dictionary, PdfReference? Reference)> fields = LongKids is PdfArray kids
-            ? Sorted(kids).Fields.Where(k => !path.Contains(k.Dictionary))
-            : KidDictionaries().Where(k => IsField(k.Dictionary));
-        return [.. fields.Where(k => visited?.Contains(k.Dictionary) != true)
-            .Select(k => Create(k.Dictionary, k.Reference, this, Document, [.. path, k.Dictionary]))];
+            ? Sorted(kids).Fields.Where(k => !path.Contains(k.Dictionary) && visited?.Contains(k.Dictionary) != true)
+            : KidDictionaries().Where(k => visited?.Contains(k.Dictionary) != true && IsField(k.Dictionary));
+        return [.. fields.Select(k => Create(k.Dictionary, k.Reference, this, Document, [.. path, k.Dictionary]))];
     }
 
     /// <summary>
@@ -166,7 +166,7 @@ public class PdfField : IEquatable<PdfField>
     }
 
     /// <summary>The <c>/Kids</c> array when it is long enough to be looked at once for all the fields that share it.</summary>
-    internal PdfArray? LongKids => Dictionary.Get<PdfArray>("Kids") is { Count: > LongKidsCount } kids ? kids : null;
+    internal PdfArray? LongKids => Dictionary.Get<PdfArray>(KidsKey) is { Count: > LongKidsCount } kids ? kids : null;
 
     /// <summary><see cref="LongKids"/> when <see cref="Kids"/> goes into it, which it does not at the depth limit.</summary>
     internal PdfArray? LongKidsFollowed => path.Count < PdfForm.MaxDepth ? LongKids : null;
@@ -365,7 +365,7 @@ public class PdfField : IEquatable<PdfField>
     /// <summary>The kids that are dictionaries and not already on the path from the root, each once.</summary>
     private IEnumerable<(PdfDictionary Dictionary, PdfReference? Reference)> KidDictionaries()
     {
-        if (Dictionary.Get<PdfArray>("Kids") is not PdfArray kids)
+        if (Dictionary.Get<PdfArray>(KidsKey) is not PdfArray kids)
         {
             yield break;
         }
