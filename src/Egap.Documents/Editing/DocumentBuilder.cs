@@ -564,7 +564,7 @@ public sealed partial class DocumentBuilder
                 before = inline;
                 break;
             default:
-                throw new ArgumentException("The cursor goes before an inline in a Cursor or to the end of a Cursor.", nameof(target));
+                throw new ArgumentException("The cursor goes before an inline in a paragraph or to the end of a paragraph.", nameof(target));
         }
     }
 

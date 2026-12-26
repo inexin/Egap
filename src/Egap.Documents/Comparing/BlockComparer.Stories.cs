@@ -22,10 +22,9 @@ internal sealed partial class BlockComparer
     {
         List<(Section A, Section B, Section Target)> pairs = sectionPairs
             ?? [.. Enumerable.Range(0, Math.Min(a.Sections.Count, b.Sections.Count)).Select(k => (a.Sections[k], b.Sections[k], result.Sections[k]))];
-        // Gathered before any story changes: a side without a story of its own shows the one it inherits, and so does the
-        // result, which then gets that content to mark its changes in.
-        List<(IReadOnlyList<Block> A, IReadOnlyList<Block> B, HeaderFooter Target)> stories = [];
-        List<(HeaderFooter Target, List<Block> Blocks)> filled = [];
+        // Every side's story in force is found before any story is added or changed: a side without a story of its own shows
+        // the one it inherits, and so does the result, which then gets that content to mark its changes in.
+        List<(HeaderFooter? A, HeaderFooter? B, Section Target, HeaderFooterKind Kind)> found = [];
         foreach ((Section sectionA, Section sectionB, Section sectionTarget) in pairs)
         {
             foreach (HeaderFooterKind kind in Enum.GetValues<HeaderFooterKind>())
@@ -36,28 +35,33 @@ internal sealed partial class BlockComparer
                     continue;
                 }
 
-                storyA ??= Inherited(a, sectionA, kind);
-                storyB ??= Inherited(b, sectionB, kind);
-                bool added = sectionTarget.HeadersFooters[kind] is null;
-                HeaderFooter target = sectionTarget.HeadersFooters.GetOrAdd(kind);
-                IReadOnlyList<Block> blocksA = storyA is null ? [] : [.. storyA.Blocks];
-                IReadOnlyList<Block> blocksB = storyB is null ? [] : [.. storyB.Blocks];
-                if (added && (baseIsRevised ? storyB : storyA) is { } inherited)
-                {
-                    List<Block> copies = [.. inherited.Blocks.Select(block => (Block)block.Clone())];
-                    filled.Add((target, copies));
-                    if (baseIsRevised)
-                    {
-                        blocksB = copies;
-                    }
-                    else
-                    {
-                        blocksA = copies;
-                    }
-                }
-
-                stories.Add((blocksA, blocksB, target));
+                found.Add((storyA ?? Inherited(a, sectionA, kind), storyB ?? Inherited(b, sectionB, kind), sectionTarget, kind));
             }
+        }
+
+        List<(IReadOnlyList<Block> A, IReadOnlyList<Block> B, HeaderFooter Target)> stories = [];
+        List<(HeaderFooter Target, List<Block> Blocks)> filled = [];
+        foreach ((HeaderFooter? storyA, HeaderFooter? storyB, Section sectionTarget, HeaderFooterKind kind) in found)
+        {
+            bool added = sectionTarget.HeadersFooters[kind] is null;
+            HeaderFooter target = sectionTarget.HeadersFooters.GetOrAdd(kind);
+            IReadOnlyList<Block> blocksA = storyA is null ? [] : [.. storyA.Blocks];
+            IReadOnlyList<Block> blocksB = storyB is null ? [] : [.. storyB.Blocks];
+            if (added && (baseIsRevised ? storyB : storyA) is { } inherited)
+            {
+                List<Block> copies = [.. inherited.Blocks.Select(block => (Block)block.Clone())];
+                filled.Add((target, copies));
+                if (baseIsRevised)
+                {
+                    blocksB = copies;
+                }
+                else
+                {
+                    blocksA = copies;
+                }
+            }
+
+            stories.Add((blocksA, blocksB, target));
         }
 
         foreach ((HeaderFooter target, List<Block> copies) in filled)

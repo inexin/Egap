@@ -52,9 +52,12 @@ public sealed class CompareBehaviorTests
             first.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Annual report");
             Section second = document.AddSection();
             second.Body.AddParagraph("Two.");
+            Section third = document.AddSection();
+            third.Body.AddParagraph("Three.");
             if (own)
             {
                 second.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Appendix");
+                third.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Notes");
             }
 
             return document;
@@ -63,12 +66,14 @@ public sealed class CompareBehaviorTests
         static string Shown(Document document)
         {
             HeaderFooter? story = null;
+            List<string> shown = [];
             foreach (Section section in document.Sections)
             {
                 story = section.HeadersFooters[HeaderFooterKind.HeaderPrimary] ?? story;
+                shown.Add(story?.GetText().TrimEnd('\r') ?? "");
             }
 
-            return story?.GetText().TrimEnd('\r') ?? "";
+            return string.Join(", ", shown);
         }
 
         DocumentComparison comparison = DocumentCompare.Run(Make(ownInOriginal), Make(!ownInOriginal), new DocumentCompareOptions { Base = baseDocument });
@@ -77,8 +82,9 @@ public sealed class CompareBehaviorTests
         Document rejected = comparison.Document.Clone();
         rejected.Revisions.RejectAll();
 
-        Assert.Equal(ownInOriginal ? "Annual report" : "Appendix", Shown(accepted));
-        Assert.Equal(ownInOriginal ? "Appendix" : "Annual report", Shown(rejected));
+        const string Own = "Annual report, Appendix, Notes", Inherits = "Annual report, Annual report, Annual report";
+        Assert.Equal(ownInOriginal ? Inherits : Own, Shown(accepted));
+        Assert.Equal(ownInOriginal ? Own : Inherits, Shown(rejected));
     }
 
     [Theory]
