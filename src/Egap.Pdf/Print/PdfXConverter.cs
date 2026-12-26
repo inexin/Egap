@@ -5,7 +5,8 @@ namespace Egap.Pdf;
 /// converted; X-1a and X-3 too when the file has no transparency, which conversion does not flatten; X-4p, X-5g, X-5pg and
 /// X-6p are checked only; X-5n and X-6n are checked, with an n-colorant output intent. Conversion fixes in place what it
 /// can (output intent, trim and bleed boxes, identification and metadata, trapping key, fonts, colours through
-/// <see cref="PdfColorConverter"/>, transfer functions, annotations in the print area, actions) and reports every fix; when
+/// <see cref="PdfColorConverter"/>, transfer functions, annotations and form fields in the print area, scripts and event
+/// actions) and reports every fix; when
 /// a rule is known not to be met nothing is changed. Issues are <see cref="PdfAIssue"/>s, as for PDF/A. No open validator judges
 /// PDF/X: Acrobat Preflight or PackzView is the full judge.
 /// </summary>

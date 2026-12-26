@@ -15,7 +15,8 @@ public sealed record PdfSeparationOptions
 
     /// <summary>
     /// Gets the CMYK profile of the press: it names the process inks, and RGB, Lab and calibrated colours convert into them
-    /// through it. Null takes the document's CMYK output intent, or Egami's bundled FOGRA39 when there is none. Defaults to null.
+    /// through it. Null takes the document's CMYK output intent, or Egami's bundled FOGRA39 when there is none or colours cannot be
+    /// converted both ways through it. Defaults to null.
     /// </summary>
     /// <exception cref="ArgumentException">The profile is not a CMYK profile.</exception>
     public ColorProfile? Profile

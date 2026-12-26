@@ -40,6 +40,8 @@ public sealed partial class PdfDocument
     /// along once, for the first placement that asks for them; links come along for every placement. A link to another page
     /// of the same document leads to where that page is placed first, and is left out when the page is not placed; links to
     /// web addresses and other files are kept as they are.
+    /// A field placed turned by quarter turns is turned with its page; placed skewed, mirrored or at another angle it keeps
+    /// the appearance it had, with a warning.
     /// </summary>
     /// <example>
     /// <code>

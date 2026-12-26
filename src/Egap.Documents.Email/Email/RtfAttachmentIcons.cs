@@ -151,33 +151,55 @@ internal static class RtfAttachmentIcons
     /// <summary>The run's markers, each the next attachment's icon, the run split around them.</summary>
     private static void PlaceIn(Paragraph paragraph, Run run, IReadOnlyList<EmailAttachment> attachments, ref int next, Document document)
     {
-        while (run.Text.IndexOf(Marker, StringComparison.Ordinal) is int at and >= 0)
+        if (!run.Text.Contains(Marker, StringComparison.Ordinal))
         {
-            EmailAttachment? attachment = next < attachments.Count ? attachments[next++] : null;
-            string after = run.Text[(at + 1)..];
-            run.Text = run.Text[..at];
-            int index = paragraph.Inlines.IndexOf(run);
-            if (attachment is not null)
+            return;
+        }
+
+        // The text is taken apart once: each piece is split off the run's text only once however many markers it holds.
+        string[] pieces = run.Text.Split(Marker);
+        List<(string Before, EmailAttachment Attachment)> placed = [];
+        StringBuilder text = new(pieces[0]);
+        for (int i = 1; i < pieces.Length; i++)
+        {
+            if (next < attachments.Count)
             {
-                paragraph.Inlines.Insert(++index, Icon(document, attachment));
+                placed.Add((text.ToString(), attachments[next++]));
+                text.Clear();
             }
 
-            if (run.Text.Length == 0)
+            text.Append(pieces[i]);
+        }
+
+        string rest = text.ToString();
+        if (placed.Count == 0)
+        {
+            // Markers past the attachments are only taken out.
+            run.Text = rest;
+            return;
+        }
+
+        int index = paragraph.Inlines.IndexOf(run);
+        foreach ((string before, EmailAttachment attachment) in placed)
+        {
+            if (before.Length > 0)
             {
-                // The marker was the run's text, as a placeholder group gives it a run of its own.
-                paragraph.Inlines.Remove(run);
-                index--;
+                Run copy = run.Clone();
+                copy.Text = before;
+                paragraph.Inlines.Insert(index++, copy);
             }
 
-            if (after.Length == 0)
-            {
-                return;
-            }
+            paragraph.Inlines.Insert(index++, Icon(document, attachment));
+        }
 
-            Run rest = run.Clone();
-            rest.Text = after;
-            paragraph.Inlines.Insert(index + 1, rest);
-            run = rest;
+        if (rest.Length > 0)
+        {
+            run.Text = rest;
+        }
+        else
+        {
+            // The marker was the run's text, as a placeholder group gives it a run of its own.
+            paragraph.Inlines.Remove(run);
         }
     }
 

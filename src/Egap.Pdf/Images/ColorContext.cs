@@ -86,16 +86,33 @@ internal sealed class ColorContext
         {
             if (!shared.Transforms.TryGetValue((profile, Intent), out ColorTransform? transform))
             {
-                transform = ColorTransform.Create(profile, ColorProfile.Srgb, new ColorTransformOptions
-                {
-                    Intent = Intent,
-                    BlackPointCompensation = Intent == RenderingIntent.RelativeColorimetric,
-                });
+                transform = Between(profile, ColorProfile.Srgb, Intent);
                 shared.Transforms[(profile, Intent)] = transform;
             }
 
             return transform;
         }
+    }
+
+    /// <summary>
+    /// A transform between two profiles, relative colorimetric with black point compensation where their tables allow it.
+    /// Compensation reads a profile both ways, which one that only converts from itself cannot.
+    /// </summary>
+    public static ColorTransform Between(ColorProfile from, ColorProfile to, RenderingIntent intent)
+    {
+        if (intent == RenderingIntent.RelativeColorimetric)
+        {
+            try
+            {
+                return ColorTransform.Create(from, to, new ColorTransformOptions { Intent = intent, BlackPointCompensation = true });
+            }
+            catch (Egami.UnsupportedFormatException)
+            {
+                // Converted without compensation below.
+            }
+        }
+
+        return ColorTransform.Create(from, to, new ColorTransformOptions { Intent = intent });
     }
 
     /// <summary>

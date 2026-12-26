@@ -45,6 +45,9 @@ public sealed record PdfImageOptions
 
     /// <summary>For rendering: the document's colour context, with its output intent, intent and caches (Phase 4 design Q7).</summary>
     internal ColorContext? Colors { get; init; }
+
+    /// <summary>The most pixels a codec may give, for the image and its masks; null for the decoder's own limit.</summary>
+    internal long? PixelLimit { get; init; }
 }
 
 /// <summary>

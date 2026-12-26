@@ -148,7 +148,7 @@ internal static class ImageDecoder
     {
         stencilRaster = null;
         PdfDictionary d = image.Parameters;
-        (Samples samples, ImageColorSpace? ownSpace, byte[]? ownAlpha) = ReadSamples(image, d, options.MinimumSize);
+        (Samples samples, ImageColorSpace? ownSpace, byte[]? ownAlpha) = ReadSamples(image, d, options.MinimumSize, options.PixelLimit);
         int width = samples.Width, height = samples.Height;
         if (image.IsStencilMask)
         {
@@ -187,7 +187,7 @@ internal static class ImageDecoder
         if (options.ApplyMasks && options.KeepFinerMasks && depth == 0 && ownAlpha is null
             && (d.Get("SMask")?.Resolve() as PdfStream ?? d.Get("Mask")?.Resolve() as PdfStream) is PdfStream finer
             && finer.Dictionary.GetInt("Width") is long maskWidth && finer.Dictionary.GetInt("Height") is long maskHeight
-            && (maskWidth > width || maskHeight > height) && Stretchable(Math.Max(maskWidth, width), Math.Max(maskHeight, height), samples))
+            && (maskWidth > width || maskHeight > height) && Stretchable(Math.Max(maskWidth, width), Math.Max(maskHeight, height), samples, options.PixelLimit))
         {
             samples = Stretch(samples, (int)Math.Max(maskWidth, width), (int)Math.Max(maskHeight, height));
             (width, height) = (samples.Width, samples.Height);
@@ -455,7 +455,7 @@ internal static class ImageDecoder
     {
         try
         {
-            (Samples samples, ImageColorSpace? ownSpace, _) = ReadSamples(image, image.Parameters, null);
+            (Samples samples, ImageColorSpace? ownSpace, _) = ReadSamples(image, image.Parameters, null, null);
             if (ownSpace is not null)
             {
                 return null;
@@ -497,7 +497,7 @@ internal static class ImageDecoder
     {
         try
         {
-            (Samples samples, _, _) = ReadSamples(image, image.Parameters, null);
+            (Samples samples, _, _) = ReadSamples(image, image.Parameters, null, null);
             return samples.Bits == 1 && samples.Components == 1 && samples.Width == image.Width && samples.Height == image.Height ? samples.Data : null;
         }
         catch (Exception e) when (e is InvalidDataException or EgamiException or ArgumentException or OverflowException or IndexOutOfRangeException)
@@ -506,12 +506,12 @@ internal static class ImageDecoder
         }
     }
 
-    private static (Samples Samples, ImageColorSpace? Space, byte[]? Alpha) ReadSamples(PdfImage image, PdfDictionary d, Size? minimum)
+    private static (Samples Samples, ImageColorSpace? Space, byte[]? Alpha) ReadSamples(PdfImage image, PdfDictionary d, Size? minimum, long? limit)
     {
         (byte[] data, PdfName? codec) = image.DecodeFilters();
         int width = (int)(d.GetInt("Width") ?? 0), height = (int)(d.GetInt("Height") ?? 0);
         int bits = image.IsStencilMask ? 1 : (int)(d.GetInt("BitsPerComponent") ?? 8);
-        if (codec?.Value != "JPXDecode" && (width <= 0 || height <= 0 || (long)width * height > MaxPixels))
+        if (codec?.Value != "JPXDecode" && (width <= 0 || height <= 0 || (long)width * height > Math.Min(MaxPixels, limit ?? MaxPixels)))
         {
             throw new InvalidDataException($"The image is {width} by {height} pixels.");
         }
@@ -527,15 +527,15 @@ internal static class ImageDecoder
                 int components = image.IsStencilMask ? 1 : ComponentCount(image, d);
                 return (new Samples(width, height, components, bits, data), null, null);
             case "DCTDecode":
-                return (FromRaster(Jpeg(data, FilterChain.CodecParameters(d)?.GetInt("ColorTransform"), minimum)), null, null);
+                return (FromRaster(Jpeg(data, FilterChain.CodecParameters(d)?.GetInt("ColorTransform"), Within(limit), minimum)), null, null);
             case "JBIG2Decode":
                 Jbig2Globals? globals = FilterChain.CodecParameters(d)?.Get("JBIG2Globals")?.Resolve() is PdfStream g ? Jbig2Globals.Parse(g.GetDecodedBytes()) : null;
-                Raster bilevel = Raster.Load(data, Jbig2Format.Info, options: new Jbig2ReaderOptions { Globals = globals });
+                Raster bilevel = Raster.Load(data, Jbig2Format.Info, Within(limit), new Jbig2ReaderOptions { Globals = globals });
                 return (FromRaster(bilevel, bilevelBits: true), null, null);
             case "CCITTFaxDecode":
-                return (Ccitt(data, d, width, height), null, null);
+                return (Ccitt(data, d, width, height, Math.Min(MaxPixels, limit ?? MaxPixels)), null, null);
             case "JPXDecode":
-                return Jpx(data, d, minimum);
+                return Jpx(data, d, Within(limit), minimum);
             default:
                 throw new InvalidDataException($"The image filter {codec.Value} is not supported.");
         }
@@ -545,7 +545,7 @@ internal static class ImageDecoder
     /// A JPEG's components as stored: gray, RGB (YCbCr converted) or CMYK samples, by its frame header's component count; data
     /// before the start-of-image marker is skipped, as pdf.js does.
     /// </summary>
-    private static Raster Jpeg(byte[] data, long? colorTransform, Size? minimum = null)
+    private static Raster Jpeg(byte[] data, long? colorTransform, EgamiContext context, Size? minimum = null)
     {
         int start = data.AsSpan().IndexOf((byte[])[0xFF, 0xD8, 0xFF]);
         ReadOnlyMemory<byte> jpeg = start > 0 ? data.AsMemory(start) : data;
@@ -557,9 +557,9 @@ internal static class ImageDecoder
 
         return components switch
         {
-            1 => Raster.Load<Gray8>(jpeg, JpegFormat.Info, options: Reduced(minimum)),
-            4 => StoredCmyk(Raster.Load<Cmyk8>(jpeg, JpegFormat.Info, options: Reduced(minimum))),
-            _ => Raster.Load<Rgb8>(jpeg, JpegFormat.Info, options: Reduced(minimum)),
+            1 => Raster.Load<Gray8>(jpeg, JpegFormat.Info, context, Reduced(minimum)),
+            4 => StoredCmyk(Raster.Load<Cmyk8>(jpeg, JpegFormat.Info, context, Reduced(minimum))),
+            _ => Raster.Load<Rgb8>(jpeg, JpegFormat.Info, context, Reduced(minimum)),
         };
     }
 
@@ -611,6 +611,26 @@ internal static class ImageDecoder
         segment.CopyTo(marked.AsSpan(2));
         jpeg[2..].CopyTo(marked.AsSpan(2 + segment.Length));
         return marked;
+    }
+
+    /// <summary>The last context made for a pixel limit, as renders ask for the same one image after image.</summary>
+    private static EgamiContext? limited;
+
+    /// <summary>The Egami context whose codecs refuse to decode more than <paramref name="limit"/> pixels.</summary>
+    private static EgamiContext Within(long? limit)
+    {
+        if (limit is not long most || most >= EgamiContext.Default.Limits.MaxPixels)
+        {
+            return EgamiContext.Default;
+        }
+
+        EgamiContext? last = limited;
+        if (last is null || last.Limits.MaxPixels != most)
+        {
+            limited = last = EgamiContext.Default with { Limits = EgamiContext.Default.Limits with { MaxPixels = most } };
+        }
+
+        return last;
     }
 
     private static ReaderOptions? Reduced(Size? minimum)
@@ -673,14 +693,14 @@ internal static class ImageDecoder
     }
 
     /// <summary>JPEG 2000: its own colour space and alpha, unless the PDF names a colour space the components fit.</summary>
-    private static (Samples, ImageColorSpace?, byte[]?) Jpx(byte[] data, PdfDictionary d, Size? minimum)
+    private static (Samples, ImageColorSpace?, byte[]?) Jpx(byte[] data, PdfDictionary d, EgamiContext context, Size? minimum)
     {
         // With a colour space of its own the PDF wants the components as stored (an Indexed image's indices, a CMYK image's
         // inks); without one, the decoder's colour.
         int smaskInData = (int)(d.GetInt("SMaskInData") ?? 0);
         if (d.Get("ColorSpace") is not null)
         {
-            Raster stored = Raster.Load(data, Jpeg2000Format.Info, options: new Jpeg2000ReaderOptions { Components = Jpeg2000Components.Raw, MinimumSize = minimum });
+            Raster stored = Raster.Load(data, Jpeg2000Format.Info, context, new Jpeg2000ReaderOptions { Components = Jpeg2000Components.Raw, MinimumSize = minimum });
             Jpeg2000Channel? opacity = smaskInData is 1 or 2 && stored.Metadata.FormatDetails is Jpeg2000Details details
                 ? details.Channels.Cast<Jpeg2000Channel?>().FirstOrDefault(c => c!.Value.Type is Jpeg2000ChannelType.Opacity or Jpeg2000ChannelType.PremultipliedOpacity)
                 : null;
@@ -688,7 +708,7 @@ internal static class ImageDecoder
             return (raw, null, opacity is { } channel ? Opacity(raw, channel.Channel, smaskInData == 2 && !IsIndexed(d)) : null);
         }
 
-        Raster raster = Raster.Load(data, Jpeg2000Format.Info, options: new Jpeg2000ReaderOptions { MinimumSize = minimum });
+        Raster raster = Raster.Load(data, Jpeg2000Format.Info, context, new Jpeg2000ReaderOptions { MinimumSize = minimum });
 
         // Otherwise the decoder's own colour, as RGBA, with its alpha when the PDF asks for it (or always, without masks to say).
         using Raster<Rgba8> rgba = raster as Raster<Rgba8> ?? raster.As<Rgba8>();
@@ -759,7 +779,7 @@ internal static class ImageDecoder
     }
 
     /// <summary>CCITT fax data decoded by Egami with the filter's parameters, as PDF samples (1 = white unless BlackIs1).</summary>
-    private static Samples Ccitt(byte[] data, PdfDictionary d, int width, int height)
+    private static Samples Ccitt(byte[] data, PdfDictionary d, int width, int height, long limit)
     {
         PdfDictionary parms = FilterChain.CodecParameters(d) ?? [];
         int columns = (int)(parms.GetInt("Columns") ?? 1728);
@@ -777,6 +797,11 @@ internal static class ImageDecoder
             BlackIs1 = parms.GetBool("BlackIs1") == true,
             DamagedRowsBeforeError = (int)(parms.GetInt("DamagedRowsBeforeError") ?? 0),
         };
+        if ((long)parameters.Columns * parameters.Rows > limit)
+        {
+            throw new InvalidDataException($"The fax data is {parameters.Columns} by {parameters.Rows} pixels, past the limit of {limit:N0}.");
+        }
+
         byte[] packed = CcittFax.Decode(data, parameters, out int decoded);
         Samples samples = new(columns, decoded, 1, 1, packed);
         return columns == width ? samples : Crop(samples, Math.Min(width, columns));
@@ -893,9 +918,9 @@ internal static class ImageDecoder
     private const long MaxStretchedPixels = 1L << 26;
 
     /// <summary>Whether samples may be stretched to a size: its pixels, and the bytes they take, within the limits.</summary>
-    private static bool Stretchable(long width, long height, Samples samples)
+    private static bool Stretchable(long width, long height, Samples samples, long? limit)
     {
-        return width <= MaxStretchedPixels && height <= MaxStretchedPixels && width * height <= MaxStretchedPixels
+        return width <= MaxStretchedPixels && height <= MaxStretchedPixels && width * height <= Math.Min(MaxStretchedPixels, limit ?? MaxStretchedPixels)
             && width * height * samples.Components * samples.Bits / 8 <= MaxPixels;
     }
 

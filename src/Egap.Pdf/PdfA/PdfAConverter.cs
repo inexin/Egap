@@ -54,13 +54,21 @@ public static class PdfAConverter
             return new PdfAReport(conformance, false, found);
         }
 
+        PdfAConformance before = document.WriterConformance;
         List<PdfAIssue> fixes = PdfA.PdfARules.Run(document, conformance, options, fixing: true, allowLossy: true);
         document.WriterConformance = conformance;
 
         // Fixes can reveal what checking could not see (an appearance drawn with a font to embed): a second pass settles them.
         List<PdfAIssue> rest = PdfA.PdfARules.Run(document, conformance, options, fixing: true, allowLossy: true);
         List<PdfAIssue> all = [.. fixes, .. rest];
-        return new PdfAReport(conformance, all.All(i => i.Fixed), all);
+        bool succeeded = all.All(i => i.Fixed);
+        if (!succeeded)
+        {
+            // Saving must not then refuse the document for rules it was never brought to meet.
+            document.WriterConformance = before;
+        }
+
+        return new PdfAReport(conformance, succeeded, all);
     }
 
     /// <summary>

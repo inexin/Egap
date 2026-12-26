@@ -179,7 +179,7 @@ internal sealed class PsPath
     }
 
     /// <summary>Appends every segment of <paramref name="other"/>, as <c>charpath</c> and <c>uappend</c> add to the current path.</summary>
-    public void Append(PsPath other)
+    public void Append(PsPath other, double dx = 0, double dy = 0)
     {
         ReadOnlySpan<double> p = other.Points;
         int k = 0;
@@ -188,15 +188,15 @@ internal sealed class PsPath
             switch (verb)
             {
                 case PsPathVerb.Move:
-                    MoveTo(p[k], p[k + 1]);
+                    MoveTo(p[k] + dx, p[k + 1] + dy);
                     k += 2;
                     break;
                 case PsPathVerb.Line:
-                    LineTo(p[k], p[k + 1]);
+                    LineTo(p[k] + dx, p[k + 1] + dy);
                     k += 2;
                     break;
                 case PsPathVerb.Curve:
-                    CurveTo(p[k], p[k + 1], p[k + 2], p[k + 3], p[k + 4], p[k + 5]);
+                    CurveTo(p[k] + dx, p[k + 1] + dy, p[k + 2] + dx, p[k + 3] + dy, p[k + 4] + dx, p[k + 5] + dy);
                     k += 6;
                     break;
                 default:

@@ -5,8 +5,8 @@ namespace Egap.Pdf.Pages;
 /// <summary>
 /// Adds drawing to existing pages (Phase 3 design Q5) and resources to their resource dictionaries (Q6). The page's own
 /// streams are never rewritten: drawn over, its content is bracketed by a two-byte <c>q</c> stream in front and a <c>Q</c>
-/// before the new drawing at the end, so the new drawing starts from a clean graphics state whatever the old content left
-/// behind; drawn under, the new drawing comes first inside its own <c>q</c> and <c>Q</c>.
+/// before the new drawing at the end (more of each when the content's own <c>q</c> and <c>Q</c> do not pair up), so the new
+/// drawing starts from a clean graphics state whatever the old content left behind; drawn under, the new drawing comes first inside its own <c>q</c> and <c>Q</c>.
 /// </summary>
 internal static class PageDrawing
 {
@@ -30,16 +30,18 @@ internal static class PageDrawing
         }
         else
         {
+            // Enough q in front for the Q the old content has too many of, and enough Q after it to close what it leaves open.
+            (int stray, int open) = GraphicsStateBalance.Of(old, document);
             if (old.Count > 0)
             {
-                contents.Add(Stream(document, "q\n"u8));
+                contents.Add(Stream(document, Repeat("q\n"u8, stray + 1)));
                 foreach (PdfObject entry in old)
                 {
                     contents.Add(entry);
                 }
             }
 
-            contents.Add(Stream(document, old.Count > 0 ? [.. "\nQ\n"u8, .. drawing] : drawing));
+            contents.Add(Stream(document, old.Count > 0 ? [.. "\n"u8, .. Repeat("Q\n"u8, open + 1), .. drawing] : drawing));
         }
 
         page.Dictionary["Contents"] = contents.Count == 1 ? contents[0] : contents;
@@ -131,6 +133,17 @@ internal static class PageDrawing
                 return name;
             }
         }
+    }
+
+    private static byte[] Repeat(ReadOnlySpan<byte> line, int count)
+    {
+        byte[] lines = new byte[line.Length * count];
+        for (int i = 0; i < count; i++)
+        {
+            line.CopyTo(lines.AsSpan(i * line.Length));
+        }
+
+        return lines;
     }
 
     private static PdfReference Stream(PdfDocument document, ReadOnlySpan<byte> data)

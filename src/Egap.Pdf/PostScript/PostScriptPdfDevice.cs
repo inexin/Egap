@@ -337,7 +337,16 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
             content.Save();
             savedEmitted.Add(emitted);
             appliedClips.Add(chain[i]);
-            WritePath(chain[i].Path, capture);
+            if (chain[i].Path.IsEmpty)
+            {
+                // W needs a path before it (ISO 32000-1 8.5.4): an empty rectangle clips everything.
+                content.Rectangle(0, 0, 0, 0);
+            }
+            else
+            {
+                WritePath(chain[i].Path, capture);
+            }
+
             content.Clip(chain[i].EvenOdd).EndPath();
         }
     }
@@ -585,6 +594,12 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         if (space.Base is { } alternative)
         {
             key.Append('>').Append(SpaceKey(alternative));
+
+            // A tint function is sampled through all of a CIE-based alternative, not only its white point.
+            if (space.TintTransform.Reference is not null && alternative.Cie is { } through)
+            {
+                AppendCie(key, through);
+            }
         }
 
         if (space.TintTransform.Reference is { } tint)
@@ -593,6 +608,31 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
 
         return key.ToString();
+    }
+
+    /// <summary>Every parameter of a CIE-based space: numbers by value, procedures and tables by which they are.</summary>
+    private static void AppendCie(StringBuilder key, PsCie cie)
+    {
+        foreach (double[] numbers in (double[][])[cie.RangeIn, cie.RangeHijk, cie.RangeAbc, cie.MatrixAbc, cie.RangeLmn, cie.MatrixLmn, cie.BlackPoint])
+        {
+            key.Append('|').AppendJoin(',', numbers.Select(v => v.ToString("R", CultureInfo.InvariantCulture)));
+        }
+
+        foreach (PsObject[] procedures in (PsObject[][])[cie.DecodeIn, cie.DecodeAbc, cie.DecodeLmn])
+        {
+            key.Append('|');
+            foreach (PsObject procedure in procedures)
+            {
+                key.Append(procedure.Reference is { } body ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(body) : 0)
+                    .Append('@').Append(procedure.Start).Append('+').Append(procedure.Length).Append(',');
+            }
+        }
+
+        key.Append('|').AppendJoin(',', cie.TableSize);
+        foreach (byte[] table in cie.TableStrings)
+        {
+            key.Append('|').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(table)));
+        }
     }
 
     private PdfObject MakeSpace(PostScriptInterpreter interpreter, PsColorSpace space)

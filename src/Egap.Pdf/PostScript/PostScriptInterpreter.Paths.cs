@@ -415,7 +415,8 @@ internal sealed partial class PostScriptInterpreter
         double la = Math.Sqrt((ax * ax) + (ay * ay)), lb = Math.Sqrt((bx * bx) + (by * by));
         double cross = (ax * by) - (ay * bx);
         double t1x = x1, t1y = y1, t2x = x1, t2y = y1;
-        if (r == 0 || la == 0 || lb == 0 || cross == 0 || !double.IsFinite(cross))
+        // The current point has been through the matrix and back, so points on one line can be off it by rounding.
+        if (r == 0 || la == 0 || lb == 0 || Math.Abs(cross) <= 1e-9 * la * lb || !double.IsFinite(cross))
         {
             // No turn to round: a line to the corner.
             error = ToDevice(x1, y1, out double dx, out double dy);

@@ -450,6 +450,7 @@ internal sealed partial class PostScriptInterpreter
         PsObject o = Peek();
         if (o.Type == PsType.String)
         {
+            Charge(o.Length / 16);
             PsError error = NumberFromString(Peek(), out o);
             if (error != PsError.None)
             {
@@ -484,6 +485,7 @@ internal sealed partial class PostScriptInterpreter
         PsObject o = Peek();
         if (o.Type == PsType.String)
         {
+            Charge(o.Length / 16);
             PsError error = NumberFromString(Peek(), out o);
             if (error != PsError.None)
             {
@@ -554,13 +556,19 @@ internal sealed partial class PostScriptInterpreter
             return PsError.InvalidAccess;
         }
 
+        // A string's length is checked and counted before it is copied.
+        if (o.Type == PsType.String && o.Length > target.Length)
+        {
+            return PsError.RangeCheck;
+        }
+
+        Charge(o.Type == PsType.String ? o.Length / 64 : 0);
         byte[] text = TextOf(o);
         if (text.Length > target.Length)
         {
             return PsError.RangeCheck;
         }
 
-        Charge(text.Length / 64);
         text.CopyTo(target.StringSpan);
         return ReplaceTwo(target.Interval(0, text.Length));
     }
