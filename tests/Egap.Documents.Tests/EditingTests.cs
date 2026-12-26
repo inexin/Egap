@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace Egap.Documents.Tests;
 
@@ -9,6 +9,20 @@ namespace Egap.Documents.Tests;
 public class EditingTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 16, 14, 5, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void AFieldStartWithoutAnEndHidesNoTextFromFindAndReplace()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Paragraph first = body.AddParagraph();
+        first.Inlines.Add(new FieldStart(document));
+        first.AddRun(" code ");
+        body.AddParagraph("Hello");
+
+        Assert.Single(document.Find("Hello"));
+        Assert.Equal(1, document.Replace("Hello", "Bye"));
+    }
 
     [Fact]
     public void DateAndPropertyFieldsUpdate()
