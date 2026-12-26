@@ -193,7 +193,7 @@ internal static partial class PdfToPresentation
         /// colour, dashes, caps and joins); not ok when a blend mode, soft mask, clip or fill shapes cannot hold changes it, and
         /// no shape for one that paints nothing visible.
         /// </summary>
-        private (bool Ok, XElement? Shape) Path(PagePath path, bool roundedPreset = false)
+        private (bool Ok, XElement? Shape) Path(PagePath path)
         {
             PagePaint? paint = path.Paint;
             PageBox b = path.Bounds;
@@ -265,9 +265,6 @@ internal static partial class PdfToPresentation
             {
                 case SceneShapeKind.Rectangle:
                     geometry = Preset("rect");
-                    break;
-                case SceneShapeKind.RoundedRectangle when roundedPreset && known is not null:
-                    geometry = RoundedRectangle(known);
                     break;
                 case SceneShapeKind.Ellipse:
                     geometry = Preset("ellipse");
