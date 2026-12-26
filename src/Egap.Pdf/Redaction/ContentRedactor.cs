@@ -160,6 +160,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
                 if (redactedForm.Copy is PdfReference copy && resources is not null)
                 {
+                    counters.Replaced(form.Form, copy);
                     result.Add(new PdfOperation("Do", AddXObject(resources, copy, form.Name.Value)));
                     changed.Add(i);
                     continue;
@@ -192,7 +193,13 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 {
                     // Inline images too become XObjects of their own: an inline image cannot be written back in place.
                     counters.Images++;
-                    result.Add(new PdfOperation("Do", AddXObject(resources, document.Objects.Add(redactedImage), image.Name?.Value ?? "Im")));
+                    PdfReference replacement = document.Objects.Add(redactedImage);
+                    if (image.Image.Stream is PdfStream original)
+                    {
+                        counters.Replaced(original, replacement);
+                    }
+
+                    result.Add(new PdfOperation("Do", AddXObject(resources, replacement, image.Name?.Value ?? "Im")));
                     changed.Add(i);
                     continue;
                 }
@@ -1000,4 +1007,31 @@ internal sealed class RedactionCounters
 
     /// <summary>The annotations removed.</summary>
     public HashSet<PdfDictionary> Removed { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The page being redacted, or null outside one.</summary>
+    public PdfDictionary? Page { get; set; }
+
+    /// <summary>The redacted copies of XObjects, by the original and the page that draws the copy.</summary>
+    private readonly Dictionary<(PdfStream Original, PdfDictionary? Page), PdfReference> copies = [];
+
+    private readonly Dictionary<PdfStream, PdfReference> anyCopy = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Notes that <paramref name="copy"/> is drawn in place of <paramref name="original"/>.</summary>
+    public void Replaced(PdfStream original, PdfReference copy)
+    {
+        copies.TryAdd((original, Page), copy);
+        anyCopy.TryAdd(original, copy);
+    }
+
+    /// <summary>The copy drawn on a page in place of an XObject, or null when that page draws none.</summary>
+    public PdfReference? CopyOn(PdfStream original, PdfDictionary? page)
+    {
+        return copies.GetValueOrDefault((original, page));
+    }
+
+    /// <summary>A copy drawn anywhere in place of an XObject, or null when there is none.</summary>
+    public PdfReference? CopyOf(PdfStream original)
+    {
+        return anyCopy.GetValueOrDefault(original);
+    }
 }

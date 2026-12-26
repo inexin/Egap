@@ -206,12 +206,14 @@ internal static class DocumentSanitizer
         {
             PdfContent content = page.GetContent();
             ContentGraph.Use(content, page.Resources, counters.Candidates);
+            counters.Page = page.Dictionary;
             if (redactor.Redact(content, page.Resources, new PdfGraphicsState(PdfMatrix.Identity), page.Dictionary, 0) is PdfContent redacted)
             {
                 page.SetContent(redacted);
             }
         }
 
+        counters.Page = null;
         foreach ((PdfStream stream, PdfDictionary? resources) in ContentGraph.All(document).Streams)
         {
             PdfContent content;

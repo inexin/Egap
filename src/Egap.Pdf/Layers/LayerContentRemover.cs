@@ -49,7 +49,7 @@ internal static class LayerContentRemover
         foreach (PdfPage page in document.Pages)
         {
             PdfContent content = page.GetContent();
-            int count = Edit(document, content, page.Resources, visibility);
+            int count = Edit(document, content, page.Resources, visibility, page.Dictionary, counters.Tags);
             if (count > 0)
             {
                 page.SetContent(content);
@@ -70,7 +70,7 @@ internal static class LayerContentRemover
                 continue;
             }
 
-            int count = Edit(document, content, resources, visibility);
+            int count = Edit(document, content, resources, visibility, stream.Dictionary, counters.Tags);
             if (count > 0)
             {
                 stream.SetDecodedBytes(content.ToBytes(), compress: stream.Filters.Count > 0 || stream.EncodedLength == 0);
@@ -90,7 +90,8 @@ internal static class LayerContentRemover
     }
 
     /// <summary>Takes the group's content out of one content stream; returns how many sequences and draws went.</summary>
-    private static int Edit(PdfDocument document, PdfContent content, PdfDictionary? resources, Visibility visibility)
+    private static int Edit(
+        PdfDocument document, PdfContent content, PdfDictionary? resources, Visibility visibility, PdfDictionary owner, HashSet<(PdfDictionary, int)> tags)
     {
         List<(int Start, int End, bool Closed)> regions = [];
         Stack<(int Start, bool Ours)> open = new();
@@ -137,6 +138,7 @@ internal static class LayerContentRemover
             return 0;
         }
 
+        NoteTags(content, resources, regions, owner, tags);
         Dictionary<int, List<PdfOperation>>? withoutText = null;
         for (int r = regions.Count - 1; r >= 0; r--)
         {
@@ -153,6 +155,57 @@ internal static class LayerContentRemover
         }
 
         return regions.Count;
+    }
+
+    /// <summary>
+    /// Notes, for the structure tree, the marked content that loses something: every sequence in a region or around one. The
+    /// regions are in the order of the content and do not overlap.
+    /// </summary>
+    private static void NoteTags(
+        PdfContent content, PdfDictionary? resources, List<(int Start, int End, bool Closed)> regions, PdfDictionary owner, HashSet<(PdfDictionary, int)> tags)
+    {
+        Stack<PdfOperation> open = new();
+        int next = 0;
+        for (int i = 0; i < content.Count && next < regions.Count; i++)
+        {
+            PdfOperation op = content[i];
+            (int start, int end, _) = regions[next];
+            if (i == start)
+            {
+                foreach (PdfOperation around in open)
+                {
+                    Note(around);
+                }
+            }
+
+            switch (op.Operator)
+            {
+                case "BDC" or "BMC":
+                    if (i >= start)
+                    {
+                        Note(op);
+                    }
+
+                    open.Push(op);
+                    break;
+                case "EMC":
+                    open.TryPop(out _);
+                    break;
+            }
+
+            if (i == end)
+            {
+                next++;
+            }
+        }
+
+        void Note(PdfOperation begin)
+        {
+            if (begin.Operator == "BDC" && Properties(begin, resources)?.GetInt("MCID") is long mcid and >= 0 and <= int.MaxValue)
+            {
+                tags.Add((owner, (int)mcid));
+            }
+        }
     }
 
     /// <summary>

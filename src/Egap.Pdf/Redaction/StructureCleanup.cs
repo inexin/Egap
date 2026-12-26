@@ -2,8 +2,8 @@ namespace Egap.Pdf.Redaction;
 
 /// <summary>
 /// What a removal means for the structure tree (14.7): elements whose marked content or object lost something, and the
-/// elements above them, no longer repeat it in <c>/ActualText</c>, <c>/Alt</c> or <c>/E</c>, and references to removed
-/// annotations go.
+/// elements above them, no longer repeat it in <c>/ActualText</c>, <c>/Alt</c> or <c>/E</c>, references to removed
+/// annotations go, and references to a form or image that was replaced lead to its copy, or go with it.
 /// </summary>
 internal static class StructureCleanup
 {
@@ -36,10 +36,13 @@ internal static class StructureCleanup
     public static void Apply(PdfDocument document, RedactionCounters counters)
     {
         PdfStructureTree tree = document.Structure;
-        if (!tree.Exists || (counters.Tags.Count == 0 && counters.Removed.Count == 0))
+        if (!tree.Exists || (counters.Tags.Count == 0 && counters.Removed.Count == 0 && counters.Candidates.Count == 0))
         {
             return;
         }
+
+        // Read once, when the tree first names a form or image that was taken out of some content.
+        HashSet<PdfObject>? used = null;
 
         Dictionary<PdfDictionary, PdfDictionary> parents = new(ReferenceEqualityComparer.Instance);
         HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
@@ -67,6 +70,12 @@ internal static class StructureCleanup
                             affected.Add(element.Dictionary);
                         }
 
+                        if (marked.Stream is PdfStream form && counters.Candidates.Contains(form) && marked.Raw?.Resolve() is PdfDictionary content
+                            && Lead(content, "Stm", form, marked.PageDictionary, element.Dictionary, marked))
+                        {
+                            affected.Add(element.Dictionary);
+                        }
+
                         break;
                     case PdfObjectReference reference:
                         PdfDictionary? target = reference.Target is PdfStream stream ? stream.Dictionary : reference.Target as PdfDictionary;
@@ -74,10 +83,41 @@ internal static class StructureCleanup
                         {
                             affected.Add(element.Dictionary);
                         }
+                        else if (reference.Target is PdfStream drawn && counters.Candidates.Contains(drawn) && reference.Raw?.Resolve() is PdfDictionary objr
+                            && Lead(objr, "Obj", drawn, reference.PageDictionary, element.Dictionary, reference))
+                        {
+                            affected.Add(element.Dictionary);
+                        }
 
                         break;
                 }
             }
+        }
+
+        // Leads the reference under a key from an XObject to the copy its page draws, or, when nothing draws the XObject
+        // any more, to a copy drawn elsewhere or nowhere at all.
+        bool Lead(PdfDictionary reference, string key, PdfStream original, PdfDictionary? page, PdfDictionary owner, PdfStructureNode node)
+        {
+            PdfReference? copy = counters.CopyOn(original, page);
+            if (copy is null)
+            {
+                used ??= ContentGraph.Used(document);
+                if (used.Contains(original))
+                {
+                    return false;
+                }
+
+                copy = counters.CopyOf(original);
+            }
+
+            if (copy is null)
+            {
+                return tree.RemoveKid(owner, node);
+            }
+
+            reference[key] = copy;
+            tree.MarkChanged();
+            return true;
         }
 
         HashSet<PdfDictionary> cleaned = new(ReferenceEqualityComparer.Instance);
