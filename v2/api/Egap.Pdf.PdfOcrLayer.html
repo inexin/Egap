@@ -170,10 +170,11 @@ pdf.Save("searchable.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfOcrLayer_AddAlto_Egap_Pdf_PdfPage_System_IO_Stream_" data-uid="Egap.Pdf.PdfOcrLayer.AddAlto(Egap.Pdf.PdfPage,System.IO.Stream)">
   AddAlto(PdfPage, Stream)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L51"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L62"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Adds the words of an ALTO file's first page (its page size mapped onto the page's crop box).</p>
+  <div class="markdown level1 summary"><p>Adds the words of an ALTO file's first page, its page size mapped onto the page's crop box as the page shows it, on
+turned pages as <a class="xref" href="Egap.Pdf.PdfOcrLayer.html#Egap_Pdf_PdfOcrLayer_AddHocr_Egap_Pdf_PdfPage_System_IO_Stream_">AddHocr(PdfPage, Stream)</a> does. Returns how many words were added.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -209,10 +210,14 @@ pdf.Save("searchable.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfOcrLayer_AddHocr_Egap_Pdf_PdfPage_System_IO_Stream_" data-uid="Egap.Pdf.PdfOcrLayer.AddHocr(Egap.Pdf.PdfPage,System.IO.Stream)">
   AddHocr(PdfPage, Stream)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L43"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L49"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>Adds the words of an hOCR file's first page (its <code>ocr_page</code> box mapped onto the page's crop box).</p>
+  <div class="markdown level1 summary"><p>Adds the words of an hOCR file's first page, its <code>ocr_page</code> box mapped onto the page's crop box as the page shows
+it. On a page turned by <a class="xref" href="Egap.Pdf.PdfPage.html#Egap_Pdf_PdfPage_Rotate">Rotate</a> 90 or 270 the file may describe the page as shown or as stored:
+whichever has the shape nearer the <code>ocr_page</code> box's is taken, as shown when neither is nearer (a square page or
+box). On a page turned by 180 the file is taken to describe the page as shown. The words run the way the file's
+picture does. Returns how many words were added.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -248,7 +253,7 @@ pdf.Save("searchable.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfOcrLayer_AddLines_Egap_Pdf_PdfPage_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfOcrLine__" data-uid="Egap.Pdf.PdfOcrLayer.AddLines(Egap.Pdf.PdfPage,System.Collections.Generic.IEnumerable{Egap.Pdf.PdfOcrLine})">
   AddLines(PdfPage, IEnumerable&lt;PdfOcrLine&gt;)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L76"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L116"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds lines of words as invisible text over the page's content: each line one text object, each word placed at its
@@ -288,7 +293,7 @@ box's bottom left, sized to the box's height and scaled across its width. Return
 
   <h3 id="Egap_Pdf_PdfOcrLayer_AddResult_Egap_Pdf_PdfPage_Egami_Ocr_OcrResult_Egap_Pdf_PdfMatrix_System_Double_" data-uid="Egap.Pdf.PdfOcrLayer.AddResult(Egap.Pdf.PdfPage,Egami.Ocr.OcrResult,Egap.Pdf.PdfMatrix,System.Double)">
   AddResult(PdfPage, OcrResult, PdfMatrix, double)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L98"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L146"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds an OCR engine's words as invisible text over the page's content. Each word's quad is mapped from the image's
@@ -339,7 +344,7 @@ document is tagged. Returns how many words were added.</p>
 
   <h3 id="Egap_Pdf_PdfOcrLayer_ReadAlto_System_IO_Stream_Egap_Pdf_PdfRectangle_" data-uid="Egap.Pdf.PdfOcrLayer.ReadAlto(System.IO.Stream,Egap.Pdf.PdfRectangle)">
   ReadAlto(Stream, PdfRectangle)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L66"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L106"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads the lines of an ALTO file's first page, mapped onto <code class="paramref">pageBox</code>.</p>
@@ -378,7 +383,7 @@ document is tagged. Returns how many words were added.</p>
 
   <h3 id="Egap_Pdf_PdfOcrLayer_ReadHocr_System_IO_Stream_Egap_Pdf_PdfRectangle_" data-uid="Egap.Pdf.PdfOcrLayer.ReadHocr(System.IO.Stream,Egap.Pdf.PdfRectangle)">
   ReadHocr(Stream, PdfRectangle)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L59"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Ocr/PdfOcrLayer.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads the lines of an hOCR file's first page, mapped onto <code class="paramref">pageBox</code>.</p>

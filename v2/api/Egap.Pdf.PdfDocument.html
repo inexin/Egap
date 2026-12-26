@@ -2565,7 +2565,7 @@ importing a file twice adds its comments once.</p>
 
   <h3 id="Egap_Pdf_PdfDocument_MarkRedactions_System_String_Egap_Pdf_PdfFindOptions_" data-uid="Egap.Pdf.PdfDocument.MarkRedactions(System.String,Egap.Pdf.PdfFindOptions)">
   MarkRedactions(string, PdfFindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L68"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L71"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Finds a phrase and adds a redaction annotation over each match, without applying them, so the marks can be checked in
@@ -2611,7 +2611,7 @@ a viewer first; <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocu
 
   <h3 id="Egap_Pdf_PdfDocument_MarkRedactions_System_Text_RegularExpressions_Regex_Egap_Pdf_PdfFindOptions_" data-uid="Egap.Pdf.PdfDocument.MarkRedactions(System.Text.RegularExpressions.Regex,Egap.Pdf.PdfFindOptions)">
   MarkRedactions(Regex, PdfFindOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L75"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L78"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Adds a redaction annotation over each match of a regular expression, without applying them.</p>
@@ -3030,7 +3030,7 @@ seekable. Afterwards this document is read-only, as after <a class="xref" href="
 
   <h3 id="Egap_Pdf_PdfDocument_RedactText_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfRedactionOptions_" data-uid="Egap.Pdf.PdfDocument.RedactText(System.String,Egap.Pdf.PdfFindOptions,Egap.Pdf.PdfRedactionOptions)">
   RedactText(string, PdfFindOptions?, PdfRedactionOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L50"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L53"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Finds a phrase as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_FindText_System_String_Egap_Pdf_PdfFindOptions_System_Threading_CancellationToken_">FindText(string, PdfFindOptions?, CancellationToken)</a> does, marks each match for
@@ -3085,7 +3085,7 @@ pdf.Save("contract-redacted.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_RedactText_System_Text_RegularExpressions_Regex_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfRedactionOptions_" data-uid="Egap.Pdf.PdfDocument.RedactText(System.Text.RegularExpressions.Regex,Egap.Pdf.PdfFindOptions,Egap.Pdf.PdfRedactionOptions)">
   RedactText(Regex, PdfFindOptions?, PdfRedactionOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L57"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L60"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Redacts every match of a regular expression, as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_RedactText_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfRedactionOptions_">RedactText(string, PdfFindOptions?, PdfRedactionOptions?)</a> does.</p>
@@ -3278,13 +3278,15 @@ IReadOnlyList&lt;string&gt; files = pdf.RenderPagesToFiles("thumbs/page-{page:00
 
   <h3 id="Egap_Pdf_PdfDocument_ReplaceText_System_String_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfReplaceOptions_" data-uid="Egap.Pdf.PdfDocument.ReplaceText(System.String,System.String,Egap.Pdf.PdfFindOptions,Egap.Pdf.PdfReplaceOptions)">
   ReplaceText(string, string, PdfFindOptions?, PdfReplaceOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L106"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L111"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces a phrase with other text wherever it is shown. Each match's glyphs are removed from the content for real,
-and the new text is written where the match began, in the same font, size, colour and rendering mode (invisible OCR
-text stays invisible), when that font has a glyph for every character of it. Otherwise the match is written in
-<a class="xref" href="Egap.Pdf.PdfReplaceOptions.html#Egap_Pdf_PdfReplaceOptions_FallbackFont">FallbackFont</a>, or left as it was with a warning. Text after the match does not move.
+and the new text takes their place, in the same font, size and graphics state (colour, opacity, clip, layer, tags and
+rendering mode, so invisible OCR text stays invisible), when that font has a glyph for every character of it.
+Otherwise the match is written over the page in <a class="xref" href="Egap.Pdf.PdfReplaceOptions.html#Egap_Pdf_PdfReplaceOptions_FallbackFont">FallbackFont</a> with its colour and
+opacity, or left as it was with a warning, as it also is when it is in a layer or written vertically. A match that
+takes part of a ligature keeps the ligature's other letters. Text after the match does not move.
 Where anything is replaced, the editable copy a hybrid PDF carries is removed, as redaction removes it.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
@@ -3340,7 +3342,7 @@ pdf.Save("price-list-2026.pdf");</code></pre>
 
   <h3 id="Egap_Pdf_PdfDocument_ReplaceText_System_Text_RegularExpressions_Regex_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfReplaceOptions_" data-uid="Egap.Pdf.PdfDocument.ReplaceText(System.Text.RegularExpressions.Regex,System.String,Egap.Pdf.PdfFindOptions,Egap.Pdf.PdfReplaceOptions)">
   ReplaceText(Regex, string, PdfFindOptions?, PdfReplaceOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L119"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Text/PdfTextEditing.cs/#L124"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Replaces every match of a regular expression, as <a class="xref" href="Egap.Pdf.PdfDocument.html#Egap_Pdf_PdfDocument_ReplaceText_System_String_System_String_Egap_Pdf_PdfFindOptions_Egap_Pdf_PdfReplaceOptions_">ReplaceText(string, string, PdfFindOptions?, PdfReplaceOptions?)</a>

@@ -38534,6 +38534,19 @@ references:
   isSpec: "True"
   fullName: Egap.Pdf.PdfCanvas.OnDrawMesh
   nameWithType: PdfCanvas.OnDrawMesh
+- uid: Egap.Pdf.PdfCanvas.OnDrawPaint(Egami.Drawing.Paint)
+  name: OnDrawPaint(Paint)
+  href: api/Egap.Pdf.PdfCanvas.html#Egap_Pdf_PdfCanvas_OnDrawPaint_Egami_Drawing_Paint_
+  commentId: M:Egap.Pdf.PdfCanvas.OnDrawPaint(Egami.Drawing.Paint)
+  fullName: Egap.Pdf.PdfCanvas.OnDrawPaint(Egami.Drawing.Paint)
+  nameWithType: PdfCanvas.OnDrawPaint(Paint)
+- uid: Egap.Pdf.PdfCanvas.OnDrawPaint*
+  name: OnDrawPaint
+  href: api/Egap.Pdf.PdfCanvas.html#Egap_Pdf_PdfCanvas_OnDrawPaint_
+  commentId: Overload:Egap.Pdf.PdfCanvas.OnDrawPaint
+  isSpec: "True"
+  fullName: Egap.Pdf.PdfCanvas.OnDrawPaint
+  nameWithType: PdfCanvas.OnDrawPaint
 - uid: Egap.Pdf.PdfCanvas.OnDrawPatch(Egami.Drawing.Patch,Egami.Drawing.Paint,Egami.Operations.BlendMode,System.ReadOnlySpan{Egami.Drawing.GradientStop})
   name: OnDrawPatch(Patch, Paint, BlendMode, ReadOnlySpan<GradientStop>)
   href: api/Egap.Pdf.PdfCanvas.html#Egap_Pdf_PdfCanvas_OnDrawPatch_Egami_Drawing_Patch_Egami_Drawing_Paint_Egami_Operations_BlendMode_System_ReadOnlySpan_Egami_Drawing_GradientStop__
