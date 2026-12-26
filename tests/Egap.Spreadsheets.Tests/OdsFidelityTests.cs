@@ -152,6 +152,14 @@ public sealed class OdsFidelityTests
         Workbook book = Load(Flat(Row(Cell("date", $"office:date-value=\"{date}\""))));
 
         Assert.Equal(serial, book.Worksheets[0]["A1"].Value.Number);
+        book.Worksheets[0]["A1"].Style = book.Worksheets[0]["A1"].Style with { NumberFormat = "yyyy-mm-dd" };
+
+        using MemoryStream saved = new();
+        book.Save(saved, new WorkbookSaveOptions { Format = WorkbookFormat.Ods });
+        using ZipArchive zip = new(new MemoryStream(saved.ToArray()));
+        using StreamReader reader = new(zip.GetEntry("content.xml")!.Open());
+
+        Assert.Contains($"office:date-value=\"{date}\"", reader.ReadToEnd(), StringComparison.Ordinal);
     }
 
     [Fact]

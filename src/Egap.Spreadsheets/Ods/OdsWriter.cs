@@ -1474,7 +1474,9 @@ internal sealed class OdsWriter
             return null;
         }
 
-        long epoch = DaysFromCivil(nullDate.Year, nullDate.Month, nullDate.Day) + (long)days;
+        // Excel's 1900 system counts a 29 February 1900, so its serials before that day are one day later than the null
+        // date gives.
+        long epoch = DaysFromCivil(nullDate.Year, nullDate.Month, nullDate.Day) + (long)days + (!book.Date1904 && days is >= 1 and < 60 ? 1 : 0);
         (long year, int month, int day) = CivilFromDays(epoch);
         StringBuilder output = text.Clear();
         if (year < 0)
