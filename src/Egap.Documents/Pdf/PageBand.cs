@@ -181,7 +181,7 @@ internal sealed class PageBandContext(Document document, string? file, string? f
         {
             marked.Append(html, at, match.Index - at);
             at = match.Index + match.Length;
-            marked.Append(FieldCode(match) is { } code ? "" + code + "" : FillFixed(match.Value));
+            marked.Append(FieldCode(match) is { } code ? "" + code + "" : System.Net.WebUtility.HtmlEncode(FillFixed(match.Value)));
         }
 
         marked.Append(html, at, html.Length - at);

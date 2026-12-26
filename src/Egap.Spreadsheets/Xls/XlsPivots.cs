@@ -961,7 +961,7 @@ internal sealed class XlsPivots
                             Field field = view.Fields[^1];
                             field.Extra = reader.UInt32();
                             field.SortData = reader.Int16();
-                            reader.Skip(2);
+                            field.RankData = reader.Int16();
                             field.NumberFormat = reader.UInt16() is > 0 and int format ? numberFormat(format) : 0;
                             if (reader.Left >= 10)
                             {
@@ -1192,6 +1192,9 @@ internal sealed class XlsPivots
                     (extra & 0x200) != 0 ? new XAttribute("sortType", (extra & 0x400) != 0 ? "ascending" : "descending") : null,
                     (extra & 0x800) != 0 ? new XAttribute("autoShow", "1") : null,
                     (extra & 0x800) != 0 && (extra & 0x1000) == 0 ? new XAttribute("topAutoShow", "0") : null,
+                    // How many items AutoShow keeps, ranked by which data field.
+                    (extra & 0x800) != 0 && extra >> 24 != 0 ? new XAttribute("itemPageCount", XlsxNames.Integer((int)(extra >> 24))) : null,
+                    (extra & 0x800) != 0 && field.RankData >= 0 ? new XAttribute("rankBy", XlsxNames.Integer(field.RankData)) : null,
                     field.SubtotalCaption is null ? null : new XAttribute("subtotalCaption", XlsxNames.Encode(field.SubtotalCaption)),
                     legacy ? new XAttribute("includeNewItemsInFilter", "1") : null);
                 for (int s = 0; s < Subtotals.Length; s++)
@@ -1282,6 +1285,9 @@ internal sealed class XlsPivots
 
         /// <summary>The data field the items are sorted by, or -1 for their names.</summary>
         public int SortData { get; set; } = -1;
+
+        /// <summary>The data field AutoShow ranks the items by, or -1.</summary>
+        public int RankData { get; set; } = -1;
 
         public string? SubtotalCaption { get; set; }
 

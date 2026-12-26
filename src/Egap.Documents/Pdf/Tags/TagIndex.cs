@@ -58,7 +58,8 @@ internal sealed class TagIndex
     /// <summary>The deepest tree walked; deeper elements are left out, as broken files can nest without end.</summary>
     private const int MaxDepth = 256;
 
-    private readonly Dictionary<PdfDictionary, Dictionary<int, TagNode>> byPage = new(ReferenceEqualityComparer.Instance);
+    /// <summary>For each page, the elements by marked-content id and the form XObject it is in (null for the page's own content).</summary>
+    private readonly Dictionary<PdfDictionary, Dictionary<(PdfDictionary? Form, int Mcid), TagNode>> byPage = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<TagNode> marking = [];
 
     private TagIndex()
@@ -70,6 +71,26 @@ internal sealed class TagIndex
     /// columns or rows shorter than others. A page whose tables need more is read from its layout instead.
     /// </summary>
     public int SpanAllowance { get; set; } = 200_000;
+
+    private readonly Dictionary<TagNode, Dictionary<TagNode, int>> rowPlaces = [];
+
+    /// <summary>How many rows <paramref name="table"/> has from <paramref name="row"/> on, itself included; found once for each table.</summary>
+    public int RowsFrom(TagNode table, TagNode row)
+    {
+        if (!rowPlaces.TryGetValue(table, out Dictionary<TagNode, int>? places))
+        {
+            rowPlaces[table] = places = [];
+            foreach (TagNode node in table.DescendantsAndSelf())
+            {
+                if (node.Type == "TR" && node.Ancestors().FirstOrDefault(n => n.Type == "Table") == table)
+                {
+                    places.Add(node, places.Count);
+                }
+            }
+        }
+
+        return places.Count - places.GetValueOrDefault(row);
+    }
 
     /// <summary>The elements in document order.</summary>
     public List<TagNode> Nodes { get; } = [];
@@ -93,16 +114,41 @@ internal sealed class TagIndex
         return index.Nodes.Count == 0 ? null : index;
     }
 
-    /// <summary>The element that owns marked content <paramref name="mcid"/> on <paramref name="page"/>, or null.</summary>
-    public TagNode? Find(PdfPage page, int mcid)
+    /// <summary>
+    /// The element that owns marked content <paramref name="mcid"/> of <paramref name="content"/> on <paramref name="page"/>, or
+    /// null. An id inside a form is the form's: without an element of its own, the id around the form holds; only a form with
+    /// neither, and no tags of its own, is taken to be tagged with the page's ids.
+    /// </summary>
+    public TagNode? Find(PdfPage page, PageContent content, int mcid)
     {
-        return mcid >= 0 && byPage.TryGetValue(page.Dictionary, out Dictionary<int, TagNode>? ids) && ids.TryGetValue(mcid, out TagNode? node) ? node : null;
+        if (!byPage.TryGetValue(page.Dictionary, out Dictionary<(PdfDictionary? Form, int Mcid), TagNode>? ids))
+        {
+            return null;
+        }
+
+        while (mcid <= -2)
+        {
+            FormMark mark = content.FormMarks[-2 - mcid];
+            if (ids.TryGetValue((mark.Form, mark.Mcid), out TagNode? own))
+            {
+                return own;
+            }
+
+            if (mark.Outer == -1)
+            {
+                return mark.Form.ContainsKey(PdfName.Get("StructParents")) ? null : ids.GetValueOrDefault((null, mark.Mcid));
+            }
+
+            mcid = mark.Outer;
+        }
+
+        return mcid >= 0 ? ids.GetValueOrDefault((null, mcid)) : null;
     }
 
     /// <summary>The elements that own marked content on <paramref name="page"/>, glyphs or not (an empty paragraph has some).</summary>
     public IEnumerable<TagNode> OnPage(PdfPage page)
     {
-        return byPage.TryGetValue(page.Dictionary, out Dictionary<int, TagNode>? ids) ? ids.Values : [];
+        return byPage.TryGetValue(page.Dictionary, out Dictionary<(PdfDictionary? Form, int Mcid), TagNode>? ids) ? ids.Values : [];
     }
 
     /// <summary>Whether <paramref name="node"/> or an element inside it owns marked content on any page.</summary>
@@ -136,14 +182,14 @@ internal sealed class TagIndex
                 case PdfStructureElement kid:
                     Visit(kid, node, seen, depth + 1);
                     break;
-                case PdfMarkedContentReference marked when marked.Stream is null && (marked.PageDictionary ?? element.PageDictionary) is PdfDictionary page:
-                    if (!byPage.TryGetValue(page, out Dictionary<int, TagNode>? ids))
+                case PdfMarkedContentReference marked when (marked.PageDictionary ?? element.PageDictionary) is PdfDictionary page:
+                    if (!byPage.TryGetValue(page, out Dictionary<(PdfDictionary? Form, int Mcid), TagNode>? ids))
                     {
                         ids = [];
                         byPage[page] = ids;
                     }
 
-                    ids.TryAdd(marked.Mcid, node);
+                    ids.TryAdd((marked.Stream?.Dictionary, marked.Mcid), node);
                     marking.Add(node);
                     break;
             }

@@ -1,3 +1,4 @@
+using Egap.Documents;
 using Egap.Documents.Charts;
 
 namespace Egap.Spreadsheets.Xlsx;
@@ -12,15 +13,25 @@ internal static class ChartCells
     private const int MaxReference = 65536;
     private const int WholeRow = 16384;
 
-    /// <summary>What one chart may read before it keeps the rest of its values as they are: a file cannot make a save run for hours.</summary>
+    /// <summary>
+    /// What the workbook's charts may read between them before they keep the rest of their values as they are: each value is
+    /// kept as a point of XML, some 250 bytes, so a file cannot make a save or a printing take gigabytes. It follows
+    /// <see cref="DocumentLimits.MaxTotalSize"/>, 2,097,152 cells by default.
+    /// </summary>
     private sealed class Budget
     {
-        public long Cells { get; set; } = 1L << 24;
+        public long Cells { get; set; }
     }
 
-    public static void Fill(Chart chart, Workbook book)
+    /// <param name="chart">The chart to fill.</param>
+    /// <param name="book">The workbook its references name.</param>
+    /// <param name="kept">Whether the workbook keeps the chart; a copy made to draw from counts only against its own fill.</param>
+    public static void Fill(Chart chart, Workbook book, bool kept = true)
     {
-        Budget budget = new();
+        long limit = (book.Source?.Package.Limits ?? new DocumentLimits()).MaxTotalSize / 1024;
+        long others = kept ? book.FilledChartCells.Where(f => f.Key != chart).Sum(f => f.Value) : 0;
+        long given = Math.Max(0, limit - others);
+        Budget budget = new() { Cells = given };
         bool visibleOnly = chart.PlotVisibleOnly != false;
         foreach (ChartPlot plot in chart.Plots)
         {
@@ -58,6 +69,11 @@ internal static class ChartCells
             {
                 FillTitle(axis.Title, axisReference, axisCells);
             }
+        }
+
+        if (kept)
+        {
+            book.FilledChartCells[chart] = given - budget.Cells;
         }
     }
 

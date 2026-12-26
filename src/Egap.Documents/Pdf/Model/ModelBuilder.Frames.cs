@@ -89,6 +89,42 @@ internal sealed partial class ModelBuilder
         return frame;
     }
 
+    /// <summary>Whether a line has a gap wide enough that cutting it could part it: most lines have none.</summary>
+    private static bool HasGutter(PageLine line, LayoutThresholds thresholds)
+    {
+        for (int i = 1; i < line.Words.Count; i++)
+        {
+            if (line.Words[i].Box.Left - line.Words[i - 1].Box.Right > thresholds.GutterSize * line.Size)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A frame for a line that runs at an angle: as long as the line and as high as its text, around the same centre, and
+    /// turned the way the line runs.
+    /// </summary>
+    private Shape Turned(PageLine line)
+    {
+        (double dx, double dy) = line.Direction;
+        double from = double.MaxValue, to = double.MinValue;
+        foreach (PageGlyph glyph in line.Words.SelectMany(w => w.Glyphs))
+        {
+            double start = (glyph.Origin.X * dx) + (glyph.Origin.Y * dy), end = (glyph.End.X * dx) + (glyph.End.Y * dy);
+            from = Math.Min(from, Math.Min(start, end));
+            to = Math.Max(to, Math.Max(start, end));
+        }
+
+        double length = Math.Max(to - from, 1), height = line.Size * 1.2;
+        PageBox box = line.Box;
+        Shape frame = Frame(new PageBox(box.CenterX - (length / 2), box.CenterY - (height / 2), box.CenterX + (length / 2), box.CenterY + (height / 2)), WrapMode.InFrontOfText);
+        frame.Rotation = Math.Round((Math.Atan2(dy, dx) * 180 / Math.PI) + 360, 2) % 360;
+        return frame;
+    }
+
     /// <summary>A paragraph for a frame: its style's look, with no space around it.</summary>
     private Paragraph Framed(StyleEntry entry)
     {
@@ -148,7 +184,22 @@ internal sealed partial class ModelBuilder
             }
 
             List<PageBox> covered = [.. page.Tables.Select(t => t.Box), .. page.Figures.Select(f => f.Box)];
-            foreach (PageLine line in page.Content.Lines.Where(l => Placeable(l.Box)).OrderBy(l => l.Box.Top).ThenBy(l => l.Box.Left))
+            // Text on one baseline with a wide gap in it keeps each side where it is.
+            double? wordGap = null;
+            List<PageLine> pieces = new(page.Content.Lines.Count);
+            foreach (PageLine line in page.Content.Lines)
+            {
+                if (HasGutter(line, options.Layout.Thresholds) && !covered.Any(b => b.Contains(line.Box.Left, line.Box.Top) && b.Contains(line.Box.Right, line.Box.Bottom)))
+                {
+                    pieces.AddRange(BlockBuilder.Cut(line, wordGap ??= BlockBuilder.WordGap(page.Content.Lines), options.Layout.Thresholds));
+                }
+                else
+                {
+                    pieces.Add(line);
+                }
+            }
+
+            foreach (PageLine line in pieces.Where(l => Placeable(l.Box)).OrderBy(l => l.Box.Top).ThenBy(l => l.Box.Left))
             {
                 double x = (line.Box.Left + line.Box.Right) / 2, y = (line.Box.Top + line.Box.Bottom) / 2;
                 if (covered.Any(b => b.Contains(x, y)))
@@ -157,7 +208,7 @@ internal sealed partial class ModelBuilder
                 }
 
                 StyleEntry entry = owner.TryGetValue(line.Words[0].Glyphs[0], out BlockDraft? block) ? styles.For(block) : styles.Normal;
-                Shape frame = Frame(line.Box, WrapMode.InFrontOfText);
+                Shape frame = line.IsHorizontal ? Frame(line.Box, WrapMode.InFrontOfText) : Turned(line);
                 Paragraph text = Framed(entry);
                 writer.Write(text, [line], entry.Font);
                 frame.TextBox!.Blocks.Add(text);

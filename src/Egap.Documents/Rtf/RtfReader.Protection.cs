@@ -221,8 +221,14 @@ internal static class RtfProtection
     {
         return id switch
         {
+            0x8001 => "MD2",
+            0x8002 => "MD4",
             0x8003 => "MD5",
             0x8004 => "SHA-1",
+            0x8005 => "MAC",
+            0x8006 => "RIPEMD",
+            0x8007 => "RIPEMD-160",
+            0x8009 => "HMAC",
             0x800C => "SHA-256",
             0x800D => "SHA-384",
             0x800E => "SHA-512",
@@ -234,8 +240,7 @@ internal static class RtfProtection
     {
         return DocumentProtection.SidFromAlgorithm(algorithm) switch
         {
-            3 => 0x8003,
-            4 => 0x8004,
+            >= 1 and <= 9 and int old => 0x8000 + old,
             12 => 0x800C,
             13 => 0x800D,
             14 => 0x800E,

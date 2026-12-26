@@ -211,6 +211,13 @@ internal static class RuledTables
                     rules.Add(new Rule(false, b.Left, b.Top, b.Bottom));
                     rules.Add(new Rule(false, b.Right, b.Top, b.Bottom));
                 }
+                else
+                {
+                    foreach (PageBox bar in Bars(path))
+                    {
+                        rules.Add(bar.Width > bar.Height ? new Rule(true, bar.CenterY, bar.Left, bar.Right) : new Rule(false, bar.CenterX, bar.Top, bar.Bottom));
+                    }
+                }
 
                 continue;
             }
@@ -580,6 +587,47 @@ internal static class RuledTables
         {
             rules.Add(new Rule(false, (a.X + b.X) / 2, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y)));
         }
+    }
+
+    /// <summary>The subpaths of a filled path that are thin upright boxes: each a ruling line drawn as a bar.</summary>
+    internal static IEnumerable<PageBox> Bars(PagePath path)
+    {
+        PageBox box = PageBox.Empty;
+        bool straight = true;
+        PdfPoint last = default;
+        foreach (PdfPathSegment segment in path.Segments)
+        {
+            if (segment.Verb == PdfPathVerb.MoveTo)
+            {
+                if (straight && IsBar(box))
+                {
+                    yield return box;
+                }
+
+                box = PageBox.Around(segment.Point, segment.Point);
+                straight = true;
+                last = segment.Point;
+            }
+            else if (segment.Verb == PdfPathVerb.LineTo)
+            {
+                // Every side runs level or upright.
+                straight &= Math.Abs(segment.Point.X - last.X) < 0.5 || Math.Abs(segment.Point.Y - last.Y) < 0.5;
+                box = box.Union(PageBox.Around(segment.Point, segment.Point));
+                last = segment.Point;
+            }
+            else if (segment.Verb == PdfPathVerb.CurveTo)
+            {
+                straight = false;
+                last = segment.Point;
+            }
+        }
+
+        if (straight && IsBar(box))
+        {
+            yield return box;
+        }
+
+        static bool IsBar(PageBox b) => !b.IsEmpty && Math.Min(b.Width, b.Height) <= SceneRule.MaxBar && Math.Max(b.Width, b.Height) > Math.Min(b.Width, b.Height) * 2;
     }
 
     /// <summary>Whether a path is one axis-aligned rectangle (a <c>re</c>, or four lines that close).</summary>

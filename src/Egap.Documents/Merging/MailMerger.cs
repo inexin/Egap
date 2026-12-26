@@ -107,7 +107,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
                     copies.Add(copy);
                 }
 
-                FillScope(copies, new ScopedRecord(item, record, prefix), depth + 1);
+                FillScope(copies, new ScopedRecord(item, record, name, prefix), depth + 1);
             }
         }
 
@@ -279,6 +279,9 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
 
         // Fields in an IF's code stay fields until the IF is worked out, so that it reads each result as one operand.
         HashSet<FieldStart>? inCondition = null;
+
+        // An IF field that tests merged values is left as text; one that also reads the page stays a field, for each page.
+        HashSet<FieldStart>? flattened = null;
         foreach (Field field in roots.SelectMany(r => r.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>())
         {
             FieldKind kind = field.Kind;
@@ -288,9 +291,18 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             }
             else if (kind == FieldKind.If)
             {
+                bool merges = false, paged = false;
                 foreach (FieldStart nested in field.CodeNodes.OfType<FieldStart>())
                 {
                     (inCondition ??= []).Add(nested);
+                    FieldKind? inner = nested.GetField()?.Kind;
+                    merges |= inner is FieldKind.MergeField or FieldKind.MergeBarcode;
+                    paged |= inner is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef;
+                }
+
+                if (merges && !paged)
+                {
+                    (flattened ??= []).Add(field.Start);
                 }
             }
         }
@@ -355,6 +367,11 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         {
             if (field.Start.Parent is not null && field.Start.GetField() is { } current && current.Update() && current.Start.GetField() is { } updated)
             {
+                if (flattened?.Contains(updated.Start) != true)
+                {
+                    continue;
+                }
+
                 if (inCondition?.Contains(updated.Start) == true)
                 {
                     (held ??= []).Add(updated.Start);
@@ -380,7 +397,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             foreach (Paragraph paragraph in emptied)
             {
                 if (paragraph.Parent is BlockContainer { Blocks.Count: > 1 } or ContentControl { Blocks.Count: > 1 } && FieldUpdater.VisibleText(paragraph).Trim().Length == 0
-                    && !paragraph.Descendants().Any(n => n is Picture or Shape or FieldStart))
+                    && !paragraph.Descendants().Any(n => n is Inline and not (Run or Tab or BookmarkStart or BookmarkEnd or CommentRangeStart or CommentRangeEnd or CompositeInline)))
                 {
                     paragraph.Remove();
                 }
@@ -451,7 +468,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
     /// A region's record, with what it lacks read from the record holding the region, so a line can show the order's
     /// number; a row region's fields drop the region's name before the dot.
     /// </summary>
-    private sealed class ScopedRecord(IMergeData inner, IMergeData outer, string? prefix) : IMergeData
+    private sealed class ScopedRecord(IMergeData inner, IMergeData outer, string region, string? prefix) : IMergeData
     {
         public bool TryGetValue(string name, out object? value)
         {
@@ -463,9 +480,10 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             return MergeData.TryGetPath(inner, name, out value) || MergeData.TryGetPath(outer, name, out value);
         }
 
-        // A repeated row's own region is not looked for further out, which would repeat its lines inside each line.
-        public IEnumerable<IMergeData>? GetRegion(string name) => inner.GetRegion(name)
-            ?? (prefix is not null && prefix.AsSpan(0, prefix.Length - 1).Equals(name, StringComparison.OrdinalIgnoreCase) ? null : outer.GetRegion(name));
+        // A region being repeated is not looked for further out, which would repeat its records inside each of them.
+        public IEnumerable<IMergeData>? GetRegion(string name) => inner.GetRegion(name) ?? (Repeats(name) ? null : outer.GetRegion(name));
+
+        private bool Repeats(string name) => region.Equals(name, StringComparison.OrdinalIgnoreCase) || (outer is ScopedRecord scope && scope.Repeats(name));
     }
 
     /// <summary>A value as the field's switches write it: \# and \@ pictures, \* formats, \b and \f text around it.</summary>
@@ -539,29 +557,13 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         }
 
         Run? format = field.ResultNodes.OfType<Run>().FirstOrDefault() ?? field.CodeNodes.OfType<Run>().FirstOrDefault();
-        if (text.Length > 0)
+        NodeCollection<Inline>? inlines = start.Parent switch { Paragraph paragraph => paragraph.Inlines, CompositeInline composite => composite.Inlines, _ => null };
+        if (text.Length > 0 && inlines is not null)
         {
-            Run run = new(start.Document, text) { Style = format?.Style };
-            if (format is not null)
+            // Line breaks and tabs in a value are inlines of their own, as the formats write them.
+            foreach (Inline made in FieldUpdater.TextInlines(start.Document, text, format?.Format, format?.Style))
             {
-                run.Format.CopyRaw(format.Format);
-            }
-
-            if (start.PreviousSibling is Inline before)
-            {
-                FieldUpdater.Insert(before, run);
-            }
-            else
-            {
-                switch (start.Parent)
-                {
-                    case Paragraph paragraph:
-                        paragraph.Inlines.Insert(0, run);
-                        break;
-                    case CompositeInline composite:
-                        composite.Inlines.Insert(0, run);
-                        break;
-                }
+                inlines.Insert(start.IndexInParent, made);
             }
         }
 

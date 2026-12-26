@@ -96,7 +96,7 @@ internal static class SheetObjectReader
             Count(sheet, vml);
         }
 
-        HashSet<CellAddress> visible = VisibleNotes(source.VmlPart);
+        Dictionary<CellAddress, XElement> shapes = NoteShapes(source.VmlPart, Package(sheet).Limits);
         foreach (XElement comment in root.Element(ns + "commentList")?.Elements(ns + "comment") ?? [])
         {
             if (!CellAddress.TryParse((string?)comment.Attribute("ref"), out CellAddress cell) || sheet.Comments.Find(cell) is not null)
@@ -107,9 +107,11 @@ internal static class SheetObjectReader
             int author = XlsxNames.Int((string?)comment.Attribute("authorId"), -1);
             XElement? text = comment.Element(ns + "text");
             string plain = text is null ? "" : XlsxNames.Decode(string.Concat(text.Elements(ns + "t").Concat(text.Elements(ns + "r").Elements(ns + "t")).Select(t => t.Value)));
+            shapes.TryGetValue(cell, out XElement? shape);
             CellComment read = new(cell, plain, (uint)author < (uint)authors.Length ? authors[author] : "")
             {
-                Visible = visible.Contains(cell),
+                Visible = shape is not null && IsShown(shape),
+                Shape = shape,
             };
             read.RichText = text;
             read.ReadState = SheetObjectWriter.State(read);
@@ -200,10 +202,10 @@ internal static class SheetObjectReader
             ShowInputMessage = XlsxNames.Bool((string?)element.Attribute("showInputMessage"), false),
             ShowErrorMessage = XlsxNames.Bool((string?)element.Attribute("showErrorMessage"), false),
             ErrorStyle = ErrorStyle((string?)element.Attribute("errorStyle")),
-            PromptTitle = (string?)element.Attribute("promptTitle"),
-            Prompt = (string?)element.Attribute("prompt"),
-            ErrorTitle = (string?)element.Attribute("errorTitle"),
-            Error = (string?)element.Attribute("error"),
+            PromptTitle = Decoded(element.Attribute("promptTitle")),
+            Prompt = Decoded(element.Attribute("prompt")),
+            ErrorTitle = Decoded(element.Attribute("errorTitle")),
+            Error = Decoded(element.Attribute("error")),
             Source = element,
         });
     }
@@ -346,7 +348,7 @@ internal static class SheetObjectReader
             table.ColumnList.Add(new SheetTableColumn(XlsxNames.Decode((string?)column.Attribute("name") ?? ""))
             {
                 TotalsRowFunction = TotalsFunction((string?)column.Attribute("totalsRowFunction")),
-                TotalsRowLabel = (string?)column.Attribute("totalsRowLabel"),
+                TotalsRowLabel = Decoded(column.Attribute("totalsRowLabel")),
                 TotalsRowFormula = (string?)column.Element(ns + "totalsRowFormula"),
                 CalculatedFormula = (string?)column.Element(ns + "calculatedColumnFormula"),
                 Source = column,
@@ -498,32 +500,31 @@ internal static class SheetObjectReader
         return long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out long value) ? value : 0;
     }
 
-    /// <summary>The cells whose notes the VML drawing shows all the time; empty when the drawing cannot be read as XML.</summary>
-    internal static HashSet<CellAddress> VisibleNotes(OpcPart? vml)
+    /// <summary>The VML drawing's shape of each cell's note; empty when the drawing cannot be read as XML.</summary>
+    internal static Dictionary<CellAddress, XElement> NoteShapes(OpcPart? vml, DocumentLimits limits)
     {
-        HashSet<CellAddress> visible = [];
-        if (vml is null)
+        Dictionary<CellAddress, XElement> shapes = [];
+        if (vml is null || SafeXml.TryLoadVml(vml, limits) is not { Root: { } root })
         {
-            return visible;
+            return shapes;
         }
 
-        // Excel's VML is not always well-formed XML; the notes then read as hidden.
-        if (SafeXml.TryLoad(vml) is not { } document)
-        {
-            return visible;
-        }
-
+        XNamespace v = "urn:schemas-microsoft-com:vml";
         XNamespace x = "urn:schemas-microsoft-com:office:excel";
-        foreach (XElement data in document.Descendants(x + "ClientData"))
+        foreach (XElement shape in root.Elements(v + "shape"))
         {
-            if ((string?)data.Attribute("ObjectType") == "Note" && data.Element(x + "Visible") is not null
+            if (shape.Element(x + "ClientData") is { } data && (string?)data.Attribute("ObjectType") == "Note"
                 && int.TryParse((string?)data.Element(x + "Row"), out int row) && int.TryParse((string?)data.Element(x + "Column"), out int column)
                 && row is >= 0 and < CellAddress.MaxRows && column is >= 0 and < CellAddress.MaxColumns)
             {
-                visible.Add(new CellAddress(row, column));
+                shapes.TryAdd(new CellAddress(row, column), shape);
             }
         }
 
-        return visible;
+        return shapes;
     }
+
+    /// <summary>Whether a note's shape shows all the time.</summary>
+    internal static bool IsShown(XElement shape) =>
+        shape.Element(XName.Get("ClientData", "urn:schemas-microsoft-com:office:excel"))?.Element(XName.Get("Visible", "urn:schemas-microsoft-com:office:excel")) is not null;
 }

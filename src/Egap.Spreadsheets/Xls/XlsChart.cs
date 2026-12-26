@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Xml.Linq;
 
 using Egap.Documents.Charts;
 
@@ -299,11 +300,25 @@ internal static class XlsChart
             Group first = groups[0];
             chart = Chart.Create(Kind(first), first.ThreeD && first.Type is ChartType.Column or ChartType.Bar or ChartType.Line or ChartType.Area or ChartType.Pie or ChartType.Surface);
             plots.Add(chart.Plots[0]);
+            ChartPlot? onSecondary = null;
             foreach (Group other in groups.Skip(1))
             {
                 try
                 {
-                    plots.Add(chart.AddPlot(Kind(other), other.Secondary));
+                    // A stock plot is a chart of its own, so a high-low group after another is a line plot with its lines.
+                    ChartPlot added = chart.AddPlot(other.Type == ChartType.Line && other.HighLow ? ChartType.Line : Kind(other), other.Secondary && onSecondary is null);
+                    if (other.Secondary && onSecondary is not null)
+                    {
+                        // The secondary axis group's charts share its axes.
+                        added.Element.Elements(ChartNs.C + "axId").Remove();
+                        added.Element.Add(onSecondary.Element.Elements(ChartNs.C + "axId").Select(id => new XElement(id)));
+                    }
+                    else if (other.Secondary)
+                    {
+                        onSecondary = added;
+                    }
+
+                    plots.Add(added);
                 }
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException)
                 {
@@ -325,6 +340,13 @@ internal static class XlsChart
             if (i == 0 || !ReferenceEquals(plots[i], plots[0]))
             {
                 Apply(plots[i], groups[i]);
+                if (i > 0 && groups[i].Type == ChartType.Line && groups[i].HighLow && plots[i].Type == ChartType.Line)
+                {
+                    // Added as a line plot, which a stock plot's XML differs from in name and settings.
+                    plots[i].Element.Name = ChartNs.C + "stockChart";
+                    plots[i].Element.Elements().Where(e => e.Name.LocalName is "grouping" or "varyColors" or "marker").Remove();
+                    ChartOrder.Insert(plots[i].Element, new XElement(ChartNs.C + "hiLowLines"));
+                }
             }
         }
 
@@ -356,6 +378,11 @@ internal static class XlsChart
                     literal.NameReference = one.NameReference;
                 }
 
+                if (plot.Type == ChartType.Stock)
+                {
+                    NoLine(literal);
+                }
+
                 continue;
             }
 
@@ -363,6 +390,11 @@ internal static class XlsChart
             if (one.NameReference is null && one.Name is not null)
             {
                 added.Name = one.Name;
+            }
+
+            if (plot.Type == ChartType.Stock)
+            {
+                NoLine(added);
             }
         }
 
@@ -376,6 +408,13 @@ internal static class XlsChart
     }
 
     private static ChartType Kind(Group group) => group.Type == ChartType.Line && group.HighLow ? ChartType.Stock : group.Type;
+
+    // A stock plot's series are the ends of its high-low lines, with no line or marker of their own, as Excel writes them.
+    private static void NoLine(ChartSeries series)
+    {
+        series.Format.LineKind = ChartLineKind.None;
+        series.Marker.Symbol = ChartMarkerSymbol.None;
+    }
 
     private static void Apply(ChartPlot plot, Group group)
     {

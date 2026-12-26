@@ -7,7 +7,8 @@ namespace Egap.Documents.Pdf;
 /// <summary>
 /// Tags an untagged PDF from its layout (design Q11, Build Plan task 14): a structure tree through Phase 5's model, with
 /// headings, paragraphs, lists, tables, figures, captions, quotes, code and notes in reading order, page headers and footers
-/// and decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Figures
+/// and decoration marked as artifacts, and the page content wrapped in marked content that points at its element. Marked
+/// content left from earlier tags is taken out, so that no two parts of a page share an id. Figures
 /// get no alternate text: the report lists them, and writing it stays with the caller.
 /// </summary>
 /// <example>
@@ -195,12 +196,18 @@ public static class PdfAutoTagger
     {
         PdfContent content = page.GetContent();
         List<PdfOperation> result = new(content.Count + (votes.Count * 2));
+        OldMarks old = OldMarks.Of(page, content, votes);
         int mcid = 0;
         for (int i = 0; i < content.Count; i++)
         {
-            PdfOperation op = content[i];
+            if (old.Dropped.Contains(i))
+            {
+                continue;
+            }
+
+            PdfOperation op = old.Replaced.GetValueOrDefault(i) ?? content[i];
             bool paints = Drawing.Contains(op.Operator) || PathPaint.Contains(op.Operator);
-            if (!paints)
+            if (!paints || (old.InArtifact.Contains(i) && !votes.ContainsKey(i)))
             {
                 result.Add(op);
                 continue;
@@ -235,6 +242,73 @@ public static class PdfAutoTagger
         }
 
         page.SetContent(new PdfContent(result));
+    }
+
+    /// <summary>
+    /// What becomes of the marked content a page already has: the marks of earlier tags (an MCID) are taken out, an artifact
+    /// stays unless an element claims something in it, and optional content and <c>/Span</c> stay, a span without its MCID.
+    /// </summary>
+    private sealed record OldMarks(HashSet<int> Dropped, Dictionary<int, PdfOperation> Replaced, HashSet<int> InArtifact)
+    {
+        public static OldMarks Of(PdfPage page, PdfContent content, Dictionary<int, Dictionary<PdfStructureElement, int>> votes)
+        {
+            OldMarks marks = new([], [], []);
+            PdfDictionary? named = page.Resources?.Get<PdfDictionary>("Properties");
+            Stack<(int At, int Voted, bool Artifact)> open = new();
+            int voted = 0;
+            for (int i = 0; i < content.Count; i++)
+            {
+                PdfOperation op = content[i];
+                voted += votes.ContainsKey(i) ? 1 : 0;
+                if (op.Operator is "BMC" or "BDC")
+                {
+                    string tag = op.Operands.Count > 0 ? (op.Operands[0] as PdfName)?.Value ?? "" : "";
+                    PdfDictionary? properties = op.Operands.Count < 2 ? null
+                        : op.Operands[1] is PdfName name ? named?.Get(name)?.Resolve() as PdfDictionary : op.Operands[1] as PdfDictionary;
+                    bool id = properties?.ContainsKey(PdfName.Get("MCID")) == true;
+                    if (tag == "Span" && id)
+                    {
+                        PdfDictionary kept = [];
+                        foreach ((PdfName key, PdfObject value) in properties!)
+                        {
+                            if (key.Value != "MCID" && value is not PdfReference)
+                            {
+                                kept[key] = value switch
+                                {
+                                    PdfDictionary dictionary => dictionary.Clone(),
+                                    PdfArray array => array.Clone(),
+                                    _ => value,
+                                };
+                            }
+                        }
+
+                        marks.Replaced[i] = new PdfOperation("BDC", (PdfName)tag, kept);
+                        id = false;
+                    }
+
+                    bool artifact = tag == "Artifact";
+                    // What opens a mark that stays carries -1 for its position.
+                    open.Push((artifact || (id && tag != "OC") ? i : -1, voted, artifact));
+                }
+                else if (op.Operator == "EMC" && open.TryPop(out (int At, int Voted, bool Artifact) begun) && begun.At >= 0)
+                {
+                    if (begun.Artifact && voted == begun.Voted)
+                    {
+                        for (int k = begun.At + 1; k < i; k++)
+                        {
+                            marks.InArtifact.Add(k);
+                        }
+                    }
+                    else
+                    {
+                        marks.Dropped.Add(begun.At);
+                        marks.Dropped.Add(i);
+                    }
+                }
+            }
+
+            return marks;
+        }
     }
 
     private static PdfStructureType TypeOf(BlockDraft block)

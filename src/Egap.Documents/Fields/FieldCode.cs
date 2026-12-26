@@ -39,6 +39,7 @@ internal sealed class FieldCode
             "INDEX" => IndexTakesValue,
             "XE" => EntryTakesValue,
             "INCLUDETEXT" => IncludeTakesValue,
+            "TOC" => TocTakesValue,
             _ => TakesValue,
         };
         for (int i = 1; i < tokens.Count; i++)
@@ -65,6 +66,9 @@ internal sealed class FieldCode
     }
 
     private static bool TakesValue(string name) => name is "\\@" or "\\#" or "\\*" or "\\R" or "\\S" or "\\O" or "\\T" or "\\L" or "\\B" or "\\F" or "\\C";
+
+    /// <summary>TOC's <c>\n</c> (levels without page numbers) and <c>\p</c> (separator) take values too.</summary>
+    private static bool TocTakesValue(string name) => name is "\\N" or "\\P" || TakesValue(name);
 
     /// <summary>INCLUDETEXT's switches that take a value: <c>\c</c> (converter), <c>\n</c> (namespaces), <c>\t</c> (XSL transform) and <c>\x</c> (XPath).</summary>
     private static bool IncludeTakesValue(string name) => name is "\\C" or "\\N" or "\\T" or "\\X" or "\\*";
@@ -99,6 +103,22 @@ internal sealed class FieldCode
     /// <summary>Applies the \* text and number format switches (other than MERGEFORMAT and CHARFORMAT) to a result.</summary>
     public string ApplyGeneralFormat(string text)
     {
+        // Numbers in words come first, so that a case switch before or after one works on the words.
+        foreach ((string name, string? value) in Switches)
+        {
+            if (name == "\\*" && value is not null && NumberStyleOf(value) is { } style
+                && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
+            {
+                text = Numbering.Format(number, style);
+
+                // Word writes words in lower case; \* FirstCap or \* Caps raises them.
+                if (style is NumberStyle.CardinalText or NumberStyle.OrdinalText)
+                {
+                    text = text.ToLowerInvariant();
+                }
+            }
+        }
+
         foreach ((string name, string? value) in Switches)
         {
             if (name != "\\*" || value is null)
@@ -119,13 +139,6 @@ internal sealed class FieldCode
                     break;
                 case "CAPS":
                     text = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text.ToLowerInvariant());
-                    break;
-                default:
-                    if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number) && NumberStyleOf(value) is { } style)
-                    {
-                        text = Numbering.Format(number, style);
-                    }
-
                     break;
             }
         }
@@ -170,6 +183,12 @@ internal sealed class FieldCode
             {
                 format.Append(c is '/' or ':' ? "\\" + c : c.ToString());
             }
+        }
+
+        // A lone letter would name one of .NET's standard formats instead: % makes it a custom one.
+        if (format.Length == 1 && char.IsAsciiLetter(format[0]))
+        {
+            format.Insert(0, '%');
         }
 
         try

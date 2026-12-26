@@ -30,6 +30,16 @@ internal sealed class XlsbStyles
 
     private static readonly string[] Vertical = ["top", "center", "bottom", "justify", "distributed"];
 
+    // TSEType ([MS-XLSB] 2.5.150), in its order.
+    private static readonly string[] TableElements =
+    [
+        "wholeTable", "headerRow", "totalRow", "firstColumn", "lastColumn", "firstRowStripe", "secondRowStripe", "firstColumnStripe",
+        "secondColumnStripe", "firstHeaderCell", "lastHeaderCell", "firstTotalCell", "lastTotalCell", "firstSubtotalColumn",
+        "secondSubtotalColumn", "thirdSubtotalColumn", "firstSubtotalRow", "secondSubtotalRow", "thirdSubtotalRow", "blankRow",
+        "firstColumnSubheading", "secondColumnSubheading", "thirdColumnSubheading", "firstRowSubheading", "secondRowSubheading",
+        "thirdRowSubheading", "pageFieldLabels", "pageFieldValues",
+    ];
+
     private readonly List<XElement> fonts = [];
 
     /// <summary>The styleSheet element; null until <see cref="Read"/>.</summary>
@@ -69,6 +79,7 @@ internal sealed class XlsbStyles
         XElement indexed = new(Ns + "indexedColors");
         XElement mru = new(Ns + "mruColors");
         XElement? tableStyles = null;
+        XElement? tableStyle = null;
         bool inStyleXfs = false;
         bool inMru = false;
         XlsbRecords records = new(data);
@@ -129,11 +140,42 @@ internal sealed class XlsbStyles
                     break;
                 case 508: // BrtBeginTableStyles
                     {
-                        int count = record.Int32();
-                        DefaultTableStyle = record.WideString();
-                        string pivot = record.WideString();
-                        tableStyles = new XElement(Ns + "tableStyles", new XAttribute("count", Integer(Math.Max(count, 0))),
-                            new XAttribute("defaultTableStyle", DefaultTableStyle), new XAttribute("defaultPivotStyle", pivot));
+                        record.UInt32();
+                        DefaultTableStyle = record.NullableWideString();
+                        string? pivot = record.NullableWideString();
+                        tableStyles = new XElement(Ns + "tableStyles",
+                            DefaultTableStyle is null ? null : new XAttribute("defaultTableStyle", DefaultTableStyle),
+                            pivot is null ? null : new XAttribute("defaultPivotStyle", pivot));
+                        break;
+                    }
+
+                case 510 when tableStyles is not null: // BrtBeginTableStyle
+                    {
+                        int flags = record.UInt16();
+                        record.UInt32();
+                        string? name = record.NullableWideString();
+                        tableStyle = null;
+                        if (name is { Length: > 0 })
+                        {
+                            tableStyles.Add(tableStyle = new XElement(Ns + "tableStyle", new XAttribute("name", name),
+                                (flags & 0x02) == 0 ? new XAttribute("pivot", "0") : null, (flags & 0x04) == 0 ? new XAttribute("table", "0") : null));
+                        }
+
+                        break;
+                    }
+
+                case 512 when tableStyle is not null: // BrtTableStyleElement
+                    {
+                        uint kind = record.UInt32();
+                        uint size = record.UInt32();
+                        uint dxf = record.UInt32();
+                        if (kind < (uint)TableElements.Length)
+                        {
+                            tableStyle.Add(new XElement(Ns + "tableStyleElement", new XAttribute("type", TableElements[kind]),
+                                kind is >= 5 and <= 8 && size is > 1 and <= 9 ? new XAttribute("size", Integer((int)size)) : null,
+                                new XAttribute("dxfId", Integer((int)Math.Min(dxf, int.MaxValue)))));
+                        }
+
                         break;
                     }
             }
@@ -151,6 +193,12 @@ internal sealed class XlsbStyles
 
         if (tableStyles is not null)
         {
+            foreach (XElement style in tableStyles.Elements())
+            {
+                style.Add(new XAttribute("count", Integer(style.Elements().Count())));
+            }
+
+            tableStyles.Add(new XAttribute("count", Integer(tableStyles.Elements().Count())));
             root.Add(tableStyles);
         }
 

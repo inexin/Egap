@@ -203,38 +203,34 @@ internal static class TextRange
 {
     public static string Between(Inline start, Inline end)
     {
+        return Between(start, end, null);
+    }
+
+    /// <summary>
+    /// As <see cref="Between(Inline, Inline)"/>. With <paramref name="atStart"/>, the fields <paramref name="start"/> is
+    /// inside, the walk begins there instead of at the story's top.
+    /// </summary>
+    public static string Between(Inline start, Inline end, bool[]? atStart)
+    {
         if (start.OwnerStory is not { } story || end.OwnerStory != story)
         {
             return "";
         }
 
         System.Text.StringBuilder text = new();
-        bool inside = false;
-        Paragraph? lastParagraph = null;
+        bool inside = atStart is not null;
+        Paragraph? lastParagraph = inside ? start.Paragraph : null;
 
         // Field codes are not text: inside a field, only its result counts, as Word's REF shows it.
-        Stack<bool> inCode = new();
-        foreach (Node node in story.Descendants())
+        FieldLevels levels = atStart is null ? default : new FieldLevels(atStart);
+        foreach (Node node in atStart is null ? story.Descendants() : Node.After(start, story))
         {
-            switch (node)
-            {
-                case FieldStart:
-                    inCode.Push(true);
-                    continue;
-                case FieldSeparator when inCode.Count > 0:
-                    inCode.Pop();
-                    inCode.Push(false);
-                    continue;
-                case FieldEnd when inCode.Count > 0:
-                    inCode.Pop();
-                    continue;
-            }
-
-            if (inCode.Count > 0 && inCode.Peek() && node is Inline)
+            if (levels.See(node))
             {
                 continue;
             }
 
+            // The bookmark's ends count wherever they are, in a field's code too.
             if (node == start)
             {
                 inside = true;
@@ -247,7 +243,7 @@ internal static class TextRange
                 break;
             }
 
-            if (!inside || node.OwnerStory != story)
+            if (!inside || (levels.InCode && node is Inline) || node.OwnerStory != story)
             {
                 continue;
             }

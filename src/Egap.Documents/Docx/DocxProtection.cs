@@ -80,7 +80,11 @@ internal static class DocxProtection
             {
                 attributes.Add(new XAttribute(Ns.W + "algorithmName", algorithm));
                 attributes.Add(new XAttribute(Ns.W + "hashValue", hash));
-                attributes.Add(new XAttribute(Ns.W + "saltValue", salt));
+                if (salt.Length > 0)
+                {
+                    attributes.Add(new XAttribute(Ns.W + "saltValue", salt));
+                }
+
                 attributes.Add(new XAttribute(Ns.W + "spinCount", spins));
             }
             else
@@ -91,7 +95,10 @@ internal static class DocxProtection
                 attributes.Add(new XAttribute(Ns.W + "cryptAlgorithmSid", sid));
                 attributes.Add(new XAttribute(Ns.W + "cryptSpinCount", spins));
                 attributes.Add(new XAttribute(Ns.W + "hash", hash));
-                attributes.Add(new XAttribute(Ns.W + "salt", salt));
+                if (salt.Length > 0)
+                {
+                    attributes.Add(new XAttribute(Ns.W + "salt", salt));
+                }
             }
         }
 
