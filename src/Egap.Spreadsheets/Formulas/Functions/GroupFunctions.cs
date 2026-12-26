@@ -151,6 +151,9 @@ internal static partial class FormulaFunctions
     {
         private readonly Dictionary<(GroupNode, GroupNode, int), EvalValue> cells = [];
         private readonly Dictionary<(GroupNode, GroupNode), List<int>> shared = [];
+
+        /// <summary>What results are relative to, made once for all the groups that share it.</summary>
+        private readonly Dictionary<(GroupNode, GroupNode, int Value, bool Summed), EvalValue> bases = [];
         private EvalArray rows = null!;
         private EvalArray? columns;
         private EvalArray values = null!;
@@ -866,7 +869,21 @@ internal static partial class FormulaFunctions
                         (baseRow, baseColumn) = (rowRoot, columnRoot);
                     }
 
-                    result = Lambdas.Apply(callee, [subset, Column(Records(baseRow, baseColumn), which.Value)], context);
+                    bool summed = functions[which.Function].Function?.Name == "PERCENTOF";
+                    if (!bases.TryGetValue((baseRow, baseColumn, which.Value, summed), out EvalValue whole))
+                    {
+                        whole = Column(Records(baseRow, baseColumn), which.Value);
+
+                        // PERCENTOF only adds its second argument up, so its sum stands for it, added once.
+                        if (summed)
+                        {
+                            whole = PercentSum(whole, context, out double total, out EvalValue sumError) ? Number(total) : sumError;
+                        }
+
+                        bases[(baseRow, baseColumn, which.Value, summed)] = whole;
+                    }
+
+                    result = Lambdas.Apply(callee, [subset, whole], context);
                 }
                 else
                 {

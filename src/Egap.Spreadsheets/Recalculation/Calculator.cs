@@ -434,9 +434,24 @@ internal sealed class Calculator
                     AnalyzeName(new NameNode(null, function.Name), context, precedents, ref isVolatile);
                 }
 
+                // SUMIF and AVERAGEIF read their sum range at the size of the range the condition is on, however it is written.
+                bool stretches = function.Arguments.Length == 3 && called is "SUMIF" or "AVERAGEIF";
+                Precedent? conditions = null;
                 for (int i = 0; i < function.Arguments.Length; i++)
                 {
+                    int before = precedents.Count;
                     AnalyzeArgument(called, i, function.Arguments[i].Node, context, precedents, ref isVolatile);
+                    if (stretches && precedents.Count == before + 1)
+                    {
+                        if (i == 0)
+                        {
+                            conditions = precedents[before];
+                        }
+                        else if (i == 2 && conditions is { } tested)
+                        {
+                            AddStretched(context, precedents, tested.Range, precedents[before]);
+                        }
+                    }
                 }
 
                 break;
@@ -515,6 +530,26 @@ internal sealed class Calculator
         ParenthesesNode parentheses => parentheses.Items.All(item => IsPlainReference(item.Node)),
         _ => false,
     };
+
+    /// <summary>
+    /// Adds what a sum range covers once stretched from its first cell to the size of <paramref name="size"/>, when that
+    /// reaches past the range as written; the formula's own cell is left out, as it was not named.
+    /// </summary>
+    private void AddStretched(EvalContext context, List<Precedent> precedents, RangeAddress size, Precedent sum)
+    {
+        CellAddress first = sum.Range.First;
+        CellAddress last = new(
+            Math.Min(first.Row + size.RowCount - 1, CellAddress.MaxRows - 1),
+            Math.Min(first.Column + size.ColumnCount - 1, CellAddress.MaxColumns - 1));
+        if (last.Row <= sum.Range.Last.Row && last.Column <= sum.Range.Last.Column)
+        {
+            return;
+        }
+
+        int start = precedents.Count;
+        precedents.Add(new Precedent(sum.Sheet, new RangeAddress(first.Row, first.Column, last.Row, last.Column)));
+        LeaveOutOwnCell(context, precedents, start);
+    }
 
     /// <summary>Takes the formula's own cell out of the ranges from <paramref name="start"/> on, leaving the parts around it.</summary>
     private void LeaveOutOwnCell(EvalContext context, List<Precedent> precedents, int start)
