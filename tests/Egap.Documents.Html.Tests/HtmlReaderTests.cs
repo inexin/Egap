@@ -40,6 +40,16 @@ public class HtmlReaderTests
     }
 
     [Fact]
+    public void ATableOfAFixedWidthInACellKeepsItsWidth()
+    {
+        Document document = HtmlFormat.Parse(
+            "<table width=600><tr><td width=20></td><td><table width=560><tr><td>Text</td></tr></table></td><td width=20></td></tr></table>");
+
+        Table inner = Assert.Single(document.Descendants().OfType<Table>(), t => t.Parent is Cell);
+        Assert.Equal(TableWidth.Points(420), inner.Format.Width);
+    }
+
+    [Fact]
     public void BlocksInlinesAndPageSetup()
     {
         Document document = HtmlFormat.Parse(Page, out IReadOnlyList<ConversionWarning> warnings);

@@ -837,8 +837,9 @@ internal sealed partial class HtmlReader
         }
         else if (style.Length("width", available) is { } width)
         {
-            // A table wider than the page is fitted to it, as print shrinks a page to fit.
-            format.Width = TableWidth.Points(Math.Clamp(width, 0, available));
+            // A table wider than the page is fitted to it, as print shrinks a page to fit. A cell grows to fit a table in it,
+            // as it does a picture, so in a cell the limit is the outer table's width.
+            format.Width = TableWidth.Points(Math.Clamp(width, 0, Math.Max(1, flow.Room - frame.Left - frame.Right)));
         }
 
         bool autoLeft = style.Keyword("margin-left") == "auto";
