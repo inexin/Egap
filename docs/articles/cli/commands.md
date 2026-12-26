@@ -131,7 +131,7 @@ Read a range of cells from workbooks, as tab-separated text or JSON. Nothing is 
 | `--recursive`, `-r` | Take every file egap reads in folders given as inputs, at any depth. |
 | `--jobs <count>`, `-j` | How many files to work on at once; 0 (the default) for one per processor. |
 | `--fail-fast` | Stop at the first file that fails. |
-| `--range <range>`, `-r` | The cells, such as A1:C10, 'Sheet 2'!A1:C10 or Sheet2; the first visible sheet's used range by default. |
+| `--range <range>` | The cells, such as A1:C10, 'Sheet 2'!A1:C10 or Sheet2; the first visible sheet's used range by default. |
 | `--formulas` | Also give each cell's formula. |
 | `--shown` | Give values as the cells show them, formatted, instead of as they are. |
 | `--calculate` | Calculate every formula first, instead of reading the values the file saved. |
