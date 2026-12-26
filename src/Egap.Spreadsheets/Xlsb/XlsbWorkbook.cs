@@ -639,7 +639,7 @@ internal static class XlsbWorkbook
         }
 
         /// <summary>The comments part of a sheet ([MS-XLSB] 2.1.7.8): its notes, as the sheet's comments.</summary>
-        public void ReadComments(Worksheet sheet, OpcPart sheetPart, HashSet<CellAddress> visible)
+        public void ReadComments(Worksheet sheet, OpcPart sheetPart, Dictionary<CellAddress, XElement> shapes)
         {
             if (Related(sheetPart, CommentsRelationship) is not { } part)
             {
@@ -682,7 +682,8 @@ internal static class XlsbWorkbook
                             }
 
                             CellComment comment = sheet.Comments.Add(cell, text, (uint)note.Author < (uint)authors.Count ? authors[note.Author] : "");
-                            comment.Visible = visible.Contains(cell);
+                            comment.Shape = shapes.GetValueOrDefault(cell);
+                            comment.Visible = comment.Shape is not null && SheetObjectReader.IsShown(comment.Shape);
                             comment.RichText = rich;
                             break;
                         }

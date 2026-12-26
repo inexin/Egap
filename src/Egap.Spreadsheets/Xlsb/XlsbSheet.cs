@@ -50,14 +50,14 @@ internal sealed class XlsbSheet(XlsbWorkbook.State state, Worksheet sheet, OpcPa
         }
 
         Resolve();
-        HashSet<CellAddress> visible = [];
+        Dictionary<CellAddress, XElement> shapes = [];
         if (state.Target(part, vmlId) is { } vml)
         {
             state.Reads.Count(vml);
-            visible = SheetObjectReader.VisibleNotes(vml);
+            shapes = SheetObjectReader.NoteShapes(vml, state.Package.Limits);
         }
 
-        state.ReadComments(sheet, part, visible);
+        state.ReadComments(sheet, part, shapes);
         if (state.Target(part, drawingId) is { } drawing)
         {
             XlsbDrawings.Read(sheet, drawing, state.Package, state.Reads);

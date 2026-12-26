@@ -60,6 +60,7 @@ public sealed partial class Worksheet
             CellComment made = to.Comments.Add(copy.Offset(note.Cell), note.Text, note.Author);
             made.Visible = note.Visible;
             made.RichText = note.RichText is null ? null : new XElement(note.RichText);
+            made.Shape = to == this ? note.Shape : null;
         }
 
         foreach (Hyperlink old in to.Hyperlinks.Where(l => links.Exists(c => c.Lands.Intersects(l.Range))).ToList())
