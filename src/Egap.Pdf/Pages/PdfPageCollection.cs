@@ -162,11 +162,28 @@ public sealed class PdfPageCollection : IReadOnlyList<PdfPage>
                 added.Add(made);
             }
 
+            // Every page of the call is made ready before any is copied, as copying one reaches what others hold.
+            HashSet<PdfDictionary> begun = new(ReferenceEqualityComparer.Instance);
+            bool[] again = new bool[sourcePages.Count];
+            for (int i = 0; i < sourcePages.Count; i++)
+            {
+                if (!(again[i] = !begun.Add(sourcePages[i].Dictionary)))
+                {
+                    copier.BeginPage(sourcePages[i], added[i].Reference!);
+                }
+            }
+
             for (int i = 0; i < sourcePages.Count; i++)
             {
                 PdfPage from = sourcePages[i];
                 PdfDictionary into = added[i].Dictionary;
-                copier.BeginPage(from, added[i].Reference!);
+
+                // A page listed again in one call is copied anew.
+                if (again[i])
+                {
+                    copier.BeginPage(from, added[i].Reference!);
+                }
+
                 foreach ((PdfName key, PdfObject value) in from.Dictionary.Entries)
                 {
                     // Page tree keys stay behind; a page found by repair may carry /Kids, which would make the copy a node.
