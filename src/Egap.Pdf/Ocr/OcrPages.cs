@@ -4,6 +4,7 @@ using Egami;
 using Egami.Operations;
 using Egami.Pixels;
 
+using Egap.Pdf.Objects;
 using Egap.Pdf.Rendering;
 
 namespace Egap.Pdf.Ocr;
@@ -313,16 +314,61 @@ internal sealed class InvisibleTextRemover
             return null;
         }
 
+        // Whether shown text that stays is drawn from where each operator leaves the text position.
+        bool[] followed = new bool[content.Count];
+        bool visible = false;
+        for (int i = content.Count - 1; i >= 0; i--)
+        {
+            followed[i] = visible;
+            switch (content[i].Operator)
+            {
+                case "Tj" or "TJ" when !recorder.Invisible.ContainsKey(i):
+                    visible = true;
+                    break;
+                case "Td" or "TD" or "Tm" or "T*" or "'" or "\"" or "BT" or "ET":
+                    visible = false;
+                    break;
+            }
+        }
+
         PdfContent result = [];
         for (int i = 0; i < content.Count; i++)
         {
-            if (!(Shows.Contains(content[i].Operator) && recorder.Invisible.TryGetValue(i, out int glyphs)))
+            PdfOperation operation = content[i];
+            if (!(Shows.Contains(operation.Operator) && recorder.Invisible.TryGetValue(i, out (int Glyphs, double Advance) invisible)))
             {
-                result.Add(content[i]);
+                result.Add(operation);
                 continue;
             }
 
-            removed += glyphs;
+            removed += invisible.Glyphs;
+
+            // What the operator does besides showing: its line move and spacing (9.4.3), and its advance when kept text
+            // follows on the same line.
+            if (operation.Operator == "\"" && operation.Operands is [var wordSpacing, var characterSpacing, _])
+            {
+                result.Add(new PdfOperation("Tw", wordSpacing));
+                result.Add(new PdfOperation("Tc", characterSpacing));
+            }
+
+            if (operation.Operator is "'" or "\"")
+            {
+                result.Add(new PdfOperation("T*"));
+            }
+
+            if (followed[i])
+            {
+                double adjust = -invisible.Advance;
+                if (operation.Operator == "TJ" && operation.Operands is [PdfArray items])
+                {
+                    adjust += items.Sum(item => ObjectValues.Number(item.Resolve()) ?? 0);
+                }
+
+                if (adjust != 0)
+                {
+                    result.Add(new PdfOperation("TJ", new PdfObject[] { new PdfArray { new PdfReal(adjust) } }));
+                }
+            }
         }
 
         return result;
@@ -359,8 +405,8 @@ internal sealed class InvisibleTextRemover
         private int index = -1;
         private bool modeSet;
 
-        /// <summary>The invisible glyphs by the index of the operator that showed them.</summary>
-        public Dictionary<int, int> Invisible { get; } = [];
+        /// <summary>By the index of the operator that showed them, the invisible glyphs and their advance in TJ units.</summary>
+        public Dictionary<int, (int Glyphs, double Advance)> Invisible { get; } = [];
 
         public Dictionary<PdfStream, int> Forms { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -379,7 +425,9 @@ internal sealed class InvisibleTextRemover
         {
             if (Depth == 0 && Mode == 3)
             {
-                Invisible[index] = Invisible.GetValueOrDefault(index) + 1;
+                (int glyphs, double advance) = Invisible.GetValueOrDefault(index);
+                PdfFont metrics = PdfFont.FromDictionary(State.Font ?? []);
+                Invisible[index] = (glyphs + 1, advance + Redaction.ContentRedactor.Advance(State, metrics, glyph));
             }
         }
 

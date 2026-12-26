@@ -43,7 +43,7 @@ internal static partial class ShapePainter
             },
             Join = line.Element(A + "round") is not null ? LineJoin.Round : line.Element(A + "bevel") is not null ? LineJoin.Bevel : LineJoin.Miter,
         };
-        if (line.Element(A + "miter") is { } miter && DrawingNs.Double((string?)miter.Attribute("lim")) is { } limit and > 0)
+        if (line.Element(A + "miter") is { } miter && DrawingNs.Percent((string?)miter.Attribute("lim")) is { } limit and > 0)
         {
             stroke = stroke with { MiterLimit = Math.Max(1, (float)(limit / 100000)) };
         }
@@ -116,8 +116,8 @@ internal static partial class ShapePainter
             foreach (XElement ds in custom.Elements(A + "ds"))
             {
                 // Dash and space lengths are thousandths of a percent of the line's width.
-                list.Add((float)Math.Max(0.01, (DrawingNs.Double((string?)ds.Attribute("d")) ?? 0) / 100000 * width));
-                list.Add((float)Math.Max(0.01, (DrawingNs.Double((string?)ds.Attribute("sp")) ?? 0) / 100000 * width));
+                list.Add((float)Math.Max(0.01, (DrawingNs.Percent((string?)ds.Attribute("d")) ?? 0) / 100000 * width));
+                list.Add((float)Math.Max(0.01, (DrawingNs.Percent((string?)ds.Attribute("sp")) ?? 0) / 100000 * width));
             }
 
             lengths = list.Count == 0 ? null : [.. list];

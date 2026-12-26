@@ -80,7 +80,7 @@ internal sealed class OpcPackage
 
                 byte[] data = ReadEntry(entry, limits);
                 string name = NormalizeName(entry.FullName);
-                package.parts.TryAdd(name, new OpcPart(package, name, data));
+                package.parts.TryAdd(name, new OpcPart(package, name, data) { EntryName = entry.FullName });
             }
         }
         catch (InvalidDataException e)
@@ -303,6 +303,9 @@ internal sealed class OpcPart(OpcPackage package, string name, byte[] data)
     private Dictionary<string, OpcRelationship>? byId;
 
     public string Name { get; } = name;
+
+    /// <summary>The name of the ZIP entry it was read from, as written there.</summary>
+    public string? EntryName { get; init; }
 
     public string ContentType { get; set; } = "application/octet-stream";
 

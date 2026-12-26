@@ -458,7 +458,8 @@ internal abstract class PdfFunction
             }
 
             List<Instruction> code = [];
-            Compile(Parse(scanner, 0), code);
+            int items = 0;
+            Compile(Parse(scanner, 0, ref items), code);
             program = [.. code];
         }
 
@@ -808,14 +809,14 @@ internal abstract class PdfFunction
                         break;
                 }
 
-                if (code.Count > 100_000)
+                if (code.Count > MaxInstructions)
                 {
                     throw new InvalidDataException("A PostScript function is too long.");
                 }
             }
         }
 
-        private static List<object> Parse(PostScriptScanner scanner, int depth)
+        private static List<object> Parse(PostScriptScanner scanner, int depth, ref int count)
         {
             if (depth > 32)
             {
@@ -825,12 +826,20 @@ internal abstract class PdfFunction
             List<object> items = [];
             while (true)
             {
-                switch (scanner.Next())
+                PostScriptTokenKind kind = scanner.Next();
+
+                // A program within the instruction limit has at most twice as many tokens, counting if and ifelse.
+                if (kind is not (PostScriptTokenKind.EndOfData or PostScriptTokenKind.ProcedureEnd) && ++count > 2 * MaxInstructions)
+                {
+                    throw new InvalidDataException("A PostScript function is too long.");
+                }
+
+                switch (kind)
                 {
                     case PostScriptTokenKind.EndOfData or PostScriptTokenKind.ProcedureEnd:
                         return items;
                     case PostScriptTokenKind.ProcedureBegin:
-                        items.Add(Parse(scanner, depth + 1));
+                        items.Add(Parse(scanner, depth + 1, ref count));
                         break;
                     case PostScriptTokenKind.Integer:
                         items.Add((double)scanner.Integer);
@@ -854,6 +863,9 @@ internal abstract class PdfFunction
         }
 
         private readonly record struct Instruction(Op Op, double Value);
+
+        /// <summary>The most instructions a calculator function compiles to.</summary>
+        private const int MaxInstructions = 100_000;
     }
 
     protected static double Interpolate(double x, double xMin, double xMax, double yMin, double yMax)

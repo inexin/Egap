@@ -52,6 +52,9 @@ internal abstract class ImageColorSpace
         throw new InvalidOperationException("Only Separation and DeviceN spaces have an alternate.");
     }
 
+    /// <summary>Whether every component runs from 0 to 1, so decoded samples can be kept as they are.</summary>
+    public virtual bool UnitRange => true;
+
     /// <summary>The default <c>/Decode</c> array for a sample depth (8.9.5.2).</summary>
     public virtual double[] DefaultDecode(int bits)
     {
@@ -207,7 +210,32 @@ internal abstract class ImageColorSpace
                 4 => new CmykSpace(context),
                 _ => new RgbSpace(),
             };
-        return alternate.Components == n ? new IccBasedSpace(alternate, profile, context) : alternate;
+        return alternate.Components == n ? new IccBasedSpace(alternate, profile, context, range: IccRange(stream, n)) : alternate;
+    }
+
+    /// <summary>An ICCBased stream's <c>/Range</c>, a lowest and highest value per component; null when it is 0 to 1 (8.6.5.5).</summary>
+    private static double[]? IccRange(PdfStream? stream, int n)
+    {
+        if (stream?.Dictionary.Get("Range")?.Resolve() is not PdfArray array || array.Count < 2 * n)
+        {
+            return null;
+        }
+
+        double[] range = new double[2 * n];
+        bool unit = true;
+        for (int i = 0; i < n; i++)
+        {
+            double low = array.GetNumber(2 * i) ?? 0, high = array.GetNumber((2 * i) + 1) ?? 1;
+            if (!(double.IsFinite(low) && double.IsFinite(high) && low < high))
+            {
+                (low, high) = (0, 1);
+            }
+
+            (range[2 * i], range[(2 * i) + 1]) = (low, high);
+            unit &= low == 0 && high == 1;
+        }
+
+        return unit ? null : range;
     }
 
     /// <summary>DeviceGray or DeviceRGB: through the profile the context says it stands for (an output intent's), else as it is.</summary>
@@ -299,7 +327,7 @@ internal abstract class ImageColorSpace
     }
 
     /// <summary>ICCBased: colour through the profile into sRGB; the alternate says the family and converts when there is no profile.</summary>
-    private sealed class IccBasedSpace(ImageColorSpace alternate, ColorProfile? profile, ColorContext context, bool device = false) : ImageColorSpace
+    private sealed class IccBasedSpace(ImageColorSpace alternate, ColorProfile? profile, ColorContext context, bool device = false, double[]? range = null) : ImageColorSpace
     {
         private readonly ColorTransform? transform = profile is null ? null : context.Transform(profile);
 
@@ -311,6 +339,13 @@ internal abstract class ImageColorSpace
 
         public override ColorProfile? Profile => profile;
 
+        public override bool UnitRange => range is null;
+
+        public override double[] DefaultDecode(int bits)
+        {
+            return range is null ? base.DefaultDecode(bits) : [.. range];
+        }
+
         public override void ToRgb(ReadOnlySpan<double> c, Span<double> rgb)
         {
             if (transform is null)
@@ -319,17 +354,36 @@ internal abstract class ImageColorSpace
                 return;
             }
 
+            // The profile takes each component as its place within /Range.
+            if (range is not null)
+            {
+                Span<double> scaled = stackalloc double[Components];
+                for (int i = 0; i < scaled.Length; i++)
+                {
+                    scaled[i] = (c[i] - range[2 * i]) / (range[(2 * i) + 1] - range[2 * i]);
+                }
+
+                Through(scaled, rgb);
+                return;
+            }
+
+            Through(c, rgb);
+        }
+
+        private void Through(ReadOnlySpan<double> c, Span<double> rgb)
+        {
+
             Span<Egami.Pixels.Rgb16> to = stackalloc Egami.Pixels.Rgb16[1];
             switch (Components)
             {
                 case 1:
-                    transform.Apply<Egami.Pixels.Gray16, Egami.Pixels.Rgb16>([new Egami.Pixels.Gray16(Unit16(c[0]))], to);
+                    transform!.Apply<Egami.Pixels.Gray16, Egami.Pixels.Rgb16>([new Egami.Pixels.Gray16(Unit16(c[0]))], to);
                     break;
                 case 3:
-                    transform.Apply<Egami.Pixels.Rgb16, Egami.Pixels.Rgb16>([new Egami.Pixels.Rgb16(Unit16(c[0]), Unit16(c[1]), Unit16(c[2]))], to);
+                    transform!.Apply<Egami.Pixels.Rgb16, Egami.Pixels.Rgb16>([new Egami.Pixels.Rgb16(Unit16(c[0]), Unit16(c[1]), Unit16(c[2]))], to);
                     break;
                 default:
-                    transform.Apply<Egami.Pixels.Cmyk16, Egami.Pixels.Rgb16>([new Egami.Pixels.Cmyk16(Unit16(c[0]), Unit16(c[1]), Unit16(c[2]), Unit16(c[3]))], to);
+                    transform!.Apply<Egami.Pixels.Cmyk16, Egami.Pixels.Rgb16>([new Egami.Pixels.Cmyk16(Unit16(c[0]), Unit16(c[1]), Unit16(c[2]), Unit16(c[3]))], to);
                     break;
             }
 

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Xml.Linq;
 
+using Egap.Documents.DrawingML;
+
 namespace Egap.Presentations.Pptx;
 
 /// <summary>The XML namespaces and relationship types PresentationML uses, in their transitional spelling.</summary>
@@ -58,6 +60,9 @@ internal static class PptxNames
     {
         return long.TryParse((string?)element?.Attribute(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out long value) ? value : null;
     }
+
+    /// <summary>A percentage attribute in thousandths of a percent, or null: <c>62500</c>, or <c>62.5%</c>.</summary>
+    public static double? Percent(XElement? element, XName name) => DrawingNs.Percent((string?)element?.Attribute(name));
 
     /// <summary>An unsigned integer attribute, or null when it is missing or not a number.</summary>
     public static uint? UInt(XElement? element, XName name)

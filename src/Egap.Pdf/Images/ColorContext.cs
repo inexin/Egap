@@ -114,9 +114,12 @@ internal sealed class ColorContext
         ColorContext probe = new();
         foreach (PdfObject item in document.Catalog.Get<PdfArray>("OutputIntents") ?? [])
         {
-            if (item.Resolve() is PdfDictionary intent && intent.Get("DestOutputProfile")?.Resolve() is PdfStream stream && probe.Profile(stream) is ColorProfile profile)
+            // The profile's own colour model says which device space it stands for; one whose stream says otherwise, or
+            // with more inks than a device space has, is not used.
+            if (item.Resolve() is PdfDictionary intent && intent.Get("DestOutputProfile")?.Resolve() is PdfStream stream && probe.Profile(stream) is ColorProfile profile
+                && profile.Model != ColorModel.NColor && (stream.Dictionary.GetInt("N") ?? profile.ChannelCount) == profile.ChannelCount)
             {
-                return (stream.Dictionary.GetInt("N") ?? Components(profile)) switch
+                return profile.ChannelCount switch
                 {
                     1 => new ColorContext { Gray = profile, DefaultCmyk = fallback },
                     4 => new ColorContext { Cmyk = profile, DefaultCmyk = fallback },
@@ -126,16 +129,6 @@ internal sealed class ColorContext
         }
 
         return new ColorContext { DefaultCmyk = fallback };
-    }
-
-    private static int Components(ColorProfile profile)
-    {
-        return profile.Model switch
-        {
-            ColorModel.Gray => 1,
-            ColorModel.Cmyk => 4,
-            _ => 3,
-        };
     }
 
     private sealed class Shared

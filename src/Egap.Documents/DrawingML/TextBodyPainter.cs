@@ -53,8 +53,8 @@ internal static class TextBodyPainter
         }
 
         XElement? autofit = bodyPr?.Element(A + "normAutofit");
-        float fontScale = (float)((DrawingNs.Double((string?)autofit?.Attribute("fontScale")) ?? 100000) / 100000);
-        float spacingCut = (float)((DrawingNs.Double((string?)autofit?.Attribute("lnSpcReduction")) ?? 0) / 100000);
+        float fontScale = (float)((DrawingNs.Percent((string?)autofit?.Attribute("fontScale")) ?? 100000) / 100000);
+        float spacingCut = (float)((DrawingNs.Percent((string?)autofit?.Attribute("lnSpcReduction")) ?? 0) / 100000);
         bool wrap = (string?)bodyPr?.Attribute("wrap") != "none";
 
         FontProvider fonts = context.Fonts ?? new FontProvider(context.Theme.Document);
@@ -240,7 +240,7 @@ internal static class TextBodyPainter
             if (pPr.Element(A + "buChar") is { } character && (string?)character.Attribute("char") is { Length: > 0 } text)
             {
                 string font = (string?)Find(chain, "buFont")?.Attribute("typeface") ?? mark.Font;
-                double scale = (DrawingNs.Double((string?)Find(chain, "buSzPct")?.Attribute("val")) ?? 100000) / 100000;
+                double scale = (DrawingNs.Percent((string?)Find(chain, "buSzPct")?.Attribute("val")) ?? 100000) / 100000;
                 Rgba8 color = Find(chain, "buClr") is { } holder ? DrawingColors.Resolve(holder, theme, null) ?? mark.Color : mark.Color;
                 Look look = mark with { Font = font, Size = (float)(mark.Size * scale), Color = color, Underline = false, Strike = false, Caps = false };
                 return Egami.Fonts.Layout.Paragraph.Create(text, new Egami.Fonts.Layout.ParagraphStyle { DefaultStyle = Style(look, fonts), Fallback = fonts.Fallback }).Layout(1e5f);
@@ -302,7 +302,7 @@ internal static class TextBodyPainter
             return (float)(points / 100);
         }
 
-        if (DrawingNs.Double((string?)spacing.Element(A + "spcPct")?.Attribute("val")) is { } percent)
+        if (DrawingNs.Percent((string?)spacing.Element(A + "spcPct")?.Attribute("val")) is { } percent)
         {
             // Line spacing is a share of the font's line; spacing before and after a share of the text size's line.
             float unit = lineShare > 0 ? lineHeight : size * 1.2f;
@@ -347,7 +347,7 @@ internal static class TextBodyPainter
             }
         }
 
-        float baseline = (float)((Attribute(chain, "baseline") ?? 0) / 100000);
+        float baseline = (float)((DrawingNs.Percent(Text("baseline")) ?? 0) / 100000);
         return new Look(
             font,
             Math.Max(1, size),

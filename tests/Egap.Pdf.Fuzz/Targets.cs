@@ -3304,6 +3304,9 @@ internal static partial class Targets
         byte[] bytes = ReadAll(input);
         using PdfDocument pdf = PdfDocument.Create();
         PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 612, 792));
+
+        // Every quarter turn, so the words are placed on turned pages too.
+        page.Rotate = bytes.Length % 4 * 90;
         int words;
         try
         {

@@ -81,7 +81,7 @@ internal static class Redactor
     /// Removes what the areas cover from a page's content and the forms it draws, as applying redaction annotations does,
     /// without touching the page's annotations or drawing overlays; the document must then be saved whole.
     /// </summary>
-    public static void RedactContent(PdfDocument document, PdfPage page, IReadOnlyList<PdfRectangle> areas, PdfRedactionOptions options)
+    public static void RedactContent(PdfDocument document, PdfPage page, IReadOnlyList<PdfRectangle> areas, PdfRedactionOptions options, TextEdit? edit = null)
     {
         if (areas.Count == 0)
         {
@@ -92,7 +92,7 @@ internal static class Redactor
         document.MarkRedacted();
         RedactionCounters counters = new();
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
-        Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters), used);
+        Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters) { Edit = edit }, used);
         Prune(page, used, counters);
         Finish(document, counters);
     }

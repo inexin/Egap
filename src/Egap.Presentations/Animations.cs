@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 
+using Egap.Documents.Docx;
 using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations;
@@ -80,7 +81,10 @@ public enum AnimationTrigger
     AfterPrevious,
 }
 
-/// <summary>Reading and pruning a slide part's <c>p:timing</c>.</summary>
+/// <summary>
+/// Reading and pruning a slide part's <c>p:timing</c>, bare or written two ways in an <c>mc:AlternateContent</c>, as PowerPoint
+/// writes effects with newer settings: reading takes the branch this reader understands, removing works on every branch.
+/// </summary>
 internal static class Animations
 {
     private static readonly HashSet<string> TimeNodes = new(StringComparer.Ordinal)
@@ -91,7 +95,7 @@ internal static class Animations
     public static SlideTiming Read(XElement root)
     {
         List<AnimationEffect> effects = [];
-        if (root.Element(PptxNames.P + "timing")?.Element(PptxNames.P + "tnLst") is { } list)
+        if (Chosen(root)?.Element(PptxNames.P + "tnLst") is { } list)
         {
             foreach (XElement node in list.Descendants(PptxNames.P + "cTn"))
             {
@@ -133,13 +137,13 @@ internal static class Animations
     /// <summary>Removes the whole timing tree; returns whether there was one.</summary>
     public static bool RemoveAll(XElement root)
     {
-        if (root.Element(PptxNames.P + "timing") is not { } timing)
+        List<XElement> timings = Timings(root);
+        foreach (XElement timing in timings)
         {
-            return false;
+            Drop(root, timing);
         }
 
-        timing.Remove();
-        return true;
+        return timings.Count > 0;
     }
 
     /// <summary>
@@ -148,11 +152,61 @@ internal static class Animations
     /// </summary>
     public static bool RemoveFor(XElement root, IReadOnlySet<uint> shapeIds)
     {
-        if (shapeIds.Count == 0 || root.Element(PptxNames.P + "timing") is not { } timing)
+        if (shapeIds.Count == 0)
         {
             return false;
         }
 
+        bool changed = false;
+        foreach (XElement timing in Timings(root))
+        {
+            changed |= RemoveFrom(root, timing, shapeIds);
+        }
+
+        return changed;
+    }
+
+    /// <summary>The timing tree to read: the slide's own, else the one in the branch chosen of an <c>mc:AlternateContent</c>.</summary>
+    private static XElement? Chosen(XElement root)
+    {
+        foreach (XElement child in root.Elements())
+        {
+            if (child.Name == PptxNames.P + "timing")
+            {
+                return child;
+            }
+
+            if (MarkupCompatibility.IsAlternateContent(child)
+                && MarkupCompatibility.Choose(child, PptxNames.Understood).FirstOrDefault(e => e.Name == PptxNames.P + "timing") is { } chosen)
+            {
+                return chosen;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Every timing tree of the slide: its own, and those in every branch of an <c>mc:AlternateContent</c>.</summary>
+    private static List<XElement> Timings(XElement root) =>
+    [
+        .. root.Elements().SelectMany(child => child.Name == PptxNames.P + "timing" ? [child]
+            : MarkupCompatibility.IsAlternateContent(child) ? child.Elements().Elements(PptxNames.P + "timing")
+            : []),
+    ];
+
+    /// <summary>Removes a timing tree, and the <c>mc:AlternateContent</c> around it when no branch holds anything else.</summary>
+    private static void Drop(XElement root, XElement timing)
+    {
+        XElement? alternate = timing.Parent?.Parent;
+        timing.Remove();
+        if (alternate is not null && alternate != root && MarkupCompatibility.IsAlternateContent(alternate) && !alternate.Elements().Elements().Any())
+        {
+            alternate.Remove();
+        }
+    }
+
+    private static bool RemoveFrom(XElement root, XElement timing, IReadOnlySet<uint> shapeIds)
+    {
         bool changed = false;
         XElement? list = timing.Element(PptxNames.P + "tnLst");
         if (list is not null)
@@ -178,7 +232,7 @@ internal static class Animations
             if (!list.Descendants(PptxNames.P + "cTn").Any(n => n.Attribute("presetClass") is not null || n.Attribute("presetID") is not null)
                 && !list.Descendants().Any(e => e.Name == PptxNames.P + "audio" || e.Name == PptxNames.P + "video"))
             {
-                timing.Remove();
+                Drop(root, timing);
                 return true;
             }
         }
@@ -321,7 +375,7 @@ public sealed partial class Slide
     /// <exception cref="ArgumentOutOfRangeException">A duration or advance time is negative.</exception>
     public SlideTransition? Transition
     {
-        get => Transitions.Read(Xml.Root);
+        get => Transitions.Read(Xml.Root) is { } read ? (read.Sound is null ? read : read with { SoundFrom = this }) : null;
         set
         {
             if (value is not null)
@@ -333,6 +387,11 @@ public sealed partial class Slide
             if (value == Transition)
             {
                 return;
+            }
+
+            if (value is { Sound: { } sound, SoundFrom: { } from } && from != this)
+            {
+                value = value with { Sound = BringSound(sound, from), SoundFrom = this };
             }
 
             Transitions.Write(Xml, value);

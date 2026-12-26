@@ -160,7 +160,8 @@ public sealed class RedactTextTests
         using PdfDocument saved = Reopen(pdf);
         Assert.Contains("2026", saved.Pages[0].ExtractText(), StringComparison.Ordinal);
         Assert.All(saved.Pages[0].GetContent().Where(o => o.Operator == "Tr"), o => Assert.Equal(3, o.GetNumber(0)));
-        Assert.Equal(2, saved.Pages[0].GetContent().Count(o => o.Operator == "Tr"));
+        // The new codes stand in the old text's place, so no text object of their own sets the mode again.
+        Assert.Single(saved.Pages[0].GetContent(), o => o.Operator == "Tr");
     }
 
     [Fact]

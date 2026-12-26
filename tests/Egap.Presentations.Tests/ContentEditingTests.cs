@@ -462,7 +462,7 @@ public sealed class ContentEditingTests
         new(A + "r", new XElement(A + "rPr", new XAttribute("lang", "en-US"), new XAttribute("b", bold ? "1" : "0")), new XElement(A + "t", text));
 
     /// <summary>The cells of the first sheet of a chart frame's workbook, by reference, as their text.</summary>
-    private static Dictionary<string, string> Cells(Presentation deck, SlideShape frame)
+    internal static Dictionary<string, string> Cells(Presentation deck, SlideShape frame)
     {
         string chart = deck.Package.Relationships(frame.Owner.PartName).Single(r => r.Type.EndsWith("/chart", StringComparison.Ordinal)).TargetName;
         string book = deck.Package.Relationships(chart).Single(r => r.Type.EndsWith("/package", StringComparison.Ordinal)).TargetName;
@@ -490,7 +490,7 @@ public sealed class ContentEditingTests
     }
 
     /// <summary>A 1 by 1 BMP of one red pixel.</summary>
-    private static byte[] Bmp()
+    internal static byte[] Bmp()
     {
         byte[] bmp = new byte[58];
         "BM"u8.CopyTo(bmp);
