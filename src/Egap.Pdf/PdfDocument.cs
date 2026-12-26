@@ -524,7 +524,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="stamp"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside what it can mean.</exception>
-    /// <exception cref="InvalidOperationException">A tiled stamp would put more than 10,000 copies on a page, or the document is PDF/A and the stamp would break it: text without an embedded font, transparency in PDF/A-1, or an image without an RGB output intent. Text colours take the output intent's device space; a PDF/A file without an output intent gets an sRGB one.</exception>
+    /// <exception cref="InvalidOperationException">A tiled stamp would put more than 10,000 copies on a page, or the document is PDF/A and the stamp would break it: text without an embedded font, transparency in PDF/A-1, or an image without an RGB output intent, or a layer in PDF/A-1; or a text stamp without a <see cref="PdfStamp.Font"/> has characters Helvetica's encoding (WinAnsi) lacks, line breaks included. Nothing is stamped then. Text colours take the output intent's device space; a PDF/A file without an output intent gets an sRGB one.</exception>
     public PdfStampResult Stamp(PdfStamp stamp)
     {
         ArgumentNullException.ThrowIfNull(stamp);
@@ -564,8 +564,9 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Removes blank pages (Phase 7 design Q15): pages that paint nothing, and pages that render, without annotations, with
-    /// almost no pixel darker than white (see <see cref="BlankPageOptions"/>).
+    /// Removes blank pages (Phase 7 design Q15): pages that paint nothing, and pages that render with almost no pixel darker
+    /// than white (see <see cref="BlankPageOptions"/>). A page with text that shows, or with a visible annotation other than a
+    /// link, such as a form field, stamp or comment, is never blank.
     /// </summary>
     /// <param name="options">What counts as blank; null for <see cref="BlankPageOptions.Default"/>.</param>
     /// <param name="cancellationToken">Stops the work; no page is removed until every page has been judged.</param>

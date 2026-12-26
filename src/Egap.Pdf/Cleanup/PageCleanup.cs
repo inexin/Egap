@@ -39,9 +39,10 @@ namespace Egap.Pdf
 namespace Egap.Pdf.Cleanup
 {
     /// <summary>
-    /// Blank page removal and deskew (Phase 7 design Q14 and Q15, Build Plan task 18). A page that paints nothing is blank at
-    /// once; a page with more than a few words of text never is, even when they do not show; any other is rendered in gray
-    /// without annotations, and is blank when few enough pixels are darker than the white level. A page whose content is one image covering most of it, and nothing else that shows, is a scan: its skew is
+    /// Blank page removal and deskew (Phase 7 design Q14 and Q15, Build Plan task 18). A page with an annotation to see is
+    /// never blank; else a page that paints nothing is blank at once; a page with more than a few words of text never is, even
+    /// when they do not show, nor one with any text that does show; any other is rendered in gray without annotations, and is
+    /// blank when few enough pixels are darker than the white level. A page whose content is one image covering most of it, and nothing else that shows, is a scan: its skew is
     /// found and corrected with Egami's Deskew, the image keeping its size, a white background filling the corners, and its
     /// encoding (JPEG stays JPEG, bilevel scans go back to bilevel, as CCITT G4 or as 1-bit Flate where that is smaller).
     /// </summary>
@@ -52,6 +53,9 @@ namespace Egap.Pdf.Cleanup
 
         /// <summary>A page with more characters of text than this is never blank, however little of it shows.</summary>
         private const int MaxBlankText = 40;
+
+        /// <summary>A pixel darker than this shows, on a page that draws text.</summary>
+        private const int FaintLevel = 250;
 
         /// <summary>Removes the blank pages; their 1-based numbers as they were. Nothing is removed until every page is judged.</summary>
         public static List<int> RemoveBlank(PdfDocument document, BlankPageOptions options, CancellationToken cancellationToken)
@@ -81,6 +85,11 @@ namespace Egap.Pdf.Cleanup
         {
             try
             {
+                if (page.Annotations.Any(Shows))
+                {
+                    return false;
+                }
+
                 if (!page.GetContent().Any(op => Painting.Contains(op.Operator)))
                 {
                     return true;
@@ -93,21 +102,52 @@ namespace Egap.Pdf.Cleanup
                 }
 
                 using Raster<Gray8> shown = page.Render<Gray8>(new PdfRenderOptions { Dpi = options.Dpi, Annotations = PdfAnnotationRendering.None }, cancellationToken);
-                int limit = (int)Math.Round(options.WhiteLevel * 255), dark = 0;
+                int limit = (int)Math.Round(options.WhiteLevel * 255), dark = 0, darkest = 255;
                 for (int y = 0; y < shown.Height; y++)
                 {
                     foreach (Gray8 p in shown.Row(y))
                     {
                         dark += p.L < limit ? 1 : 0;
+                        darkest = Math.Min(darkest, p.L);
                     }
                 }
 
-                return dark <= options.MaxInkFraction * shown.Width * shown.Height;
+                if (dark > options.MaxInkFraction * shown.Width * shown.Height)
+                {
+                    return false;
+                }
+
+                // Text that shows keeps its page, however short.
+                if (darkest >= FaintLevel)
+                {
+                    return true;
+                }
+
+                TextFinder text = new();
+                text.Walk(page);
+                return !text.Found;
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
                 return false;
             }
+        }
+
+        /// <summary>Whether an annotation is something to see on the page: not a link or a popup, and not hidden.</summary>
+        private static bool Shows(PdfAnnotation annotation)
+        {
+            PdfAnnotationFlags flags = annotation.Flags;
+            return annotation.Subtype is not ("Link" or "Popup") && (flags & PdfAnnotationFlags.Hidden) == 0
+                && ((flags & PdfAnnotationFlags.NoView) == 0 || (flags & PdfAnnotationFlags.Print) != 0)
+                && (annotation.Subtype == "Text" || !annotation.Rectangle.IsEmpty);
+        }
+
+        /// <summary>Looks for a glyph that is drawn: not a space between words, and not in an invisible render mode.</summary>
+        private sealed class TextFinder : PdfContentWalker
+        {
+            public bool Found { get; private set; }
+
+            protected override void OnGlyph(PdfGlyph glyph) => Found |= State.TextRenderMode is not (3 or 7) && !glyph.IsWordSpace;
         }
 
         /// <summary>Straightens the scanned pages; the 1-based numbers of those it turned.</summary>
@@ -132,7 +172,10 @@ namespace Egap.Pdf.Cleanup
         {
             try
             {
-                if (page.GetContent().Count(op => Painting.Contains(op.Operator)) != 1 || page.GetImages() is not [PdfPlacedImage placed]
+                // Painting operators are counted inside forms too: text or graphics there show as much as the page's own.
+                PaintCounter painting = new();
+                painting.Walk(page);
+                if (painting.Count != 1 || page.GetImages() is not [PdfPlacedImage placed]
                     || placed.Image.Stream is null || placed.Image.IsStencilMask)
                 {
                     return null;
@@ -153,7 +196,7 @@ namespace Egap.Pdf.Cleanup
             Raster<Rgba8> raster;
             try
             {
-                raster = scan.ToRaster<Rgba8>(new PdfImageOptions { ApplyMasks = false });
+                raster = scan.ToRaster<Rgba8>(new PdfImageOptions { KeepFinerMasks = true });
             }
             catch (PdfException)
             {
@@ -162,6 +205,8 @@ namespace Egap.Pdf.Cleanup
 
             using (raster)
             {
+                // Nothing else shows on the page, so what a mask hides is the white paper.
+                OnWhite(raster);
                 float angle = raster.DetectSkew((float)options.MaxAngle);
                 if (!(Math.Abs(angle) >= options.MinAngle))
                 {
@@ -195,6 +240,43 @@ namespace Egap.Pdf.Cleanup
 
             document.ResetRenderCache();
             return true;
+        }
+
+        private static void OnWhite(Raster<Rgba8> raster)
+        {
+            for (int y = 0; y < raster.Height; y++)
+            {
+                foreach (ref Rgba8 p in raster.Row(y))
+                {
+                    if (p.A != 255)
+                    {
+                        int paper = 255 * (255 - p.A);
+                        p = new Rgba8((byte)(((p.R * p.A) + paper + 127) / 255), (byte)(((p.G * p.A) + paper + 127) / 255), (byte)(((p.B * p.A) + paper + 127) / 255), 255);
+                    }
+                }
+            }
+        }
+
+        private sealed class PaintCounter : PdfContentWalker
+        {
+            public int Count { get; private set; }
+
+            protected override void OnOperation(PdfOperation operation)
+            {
+                // Do paints what it names: a form's content is counted as it is walked, an image below.
+                if (operation.Operator != "Do" && Painting.Contains(operation.Operator))
+                {
+                    Count++;
+                }
+            }
+
+            protected override void OnImage(PdfStream? image, PdfInlineImage? inlineImage, PdfName? name)
+            {
+                if (image is not null)
+                {
+                    Count++;
+                }
+            }
         }
     }
 }
