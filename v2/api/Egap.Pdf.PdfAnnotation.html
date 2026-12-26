@@ -171,7 +171,7 @@ property the appearance shows is set.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_AppearanceState" data-uid="Egap.Pdf.PdfAnnotation.AppearanceState">
   AppearanceState
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L179"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L187"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The appearance state (<code>/AS</code>): which appearance of a sub-dictionary is shown, such as a check box's <code>On</code>.</p>
@@ -203,7 +203,7 @@ property the appearance shows is set.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_BorderDash" data-uid="Egap.Pdf.PdfAnnotation.BorderDash">
   BorderDash
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L164"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L172"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The dash pattern of a dashed border (<code>/BS /D</code>): lengths of dashes and gaps in turn; 3 on, 3 off when missing.</p>
@@ -235,7 +235,7 @@ property the appearance shows is set.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_BorderStyle" data-uid="Egap.Pdf.PdfAnnotation.BorderStyle">
   BorderStyle
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L137"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L145"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The border style (<code>/BS /S</code>); solid when missing or unknown.</p>
@@ -267,7 +267,7 @@ property the appearance shows is set.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_BorderWidth" data-uid="Egap.Pdf.PdfAnnotation.BorderWidth">
   BorderWidth
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L114"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L122"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The border width in points: <code>/BS /W</code>, else the third number of <code>/Border</code>, else 1 (12.5.2, 12.5.4). Setting
@@ -300,7 +300,7 @@ it writes <code>/BS /W</code> and keeps an old <code>/Border</code> in step.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_Color" data-uid="Egap.Pdf.PdfAnnotation.Color">
   Color
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L100"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L108"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The colour (<code>/C</code>): of the border, the title bar of a popup, or a link's border. Gray and CMYK colours are read as
@@ -333,10 +333,11 @@ RGB; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywo
 
   <h3 id="Egap_Pdf_PdfAnnotation_Contents" data-uid="Egap.Pdf.PdfAnnotation.Contents">
   Contents
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L62"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L65"><i class="bi bi-code-slash"></i></a>
   </h3>
 
-  <div class="markdown level1 summary"><p>The text shown for the annotation, or its description when it shows none (<code>/Contents</code>).</p>
+  <div class="markdown level1 summary"><p>The text shown for the annotation, or its description when it shows none (<code>/Contents</code>). Changing it removes a
+markup annotation's rich text (<code>/RC</code>), which viewers would show in its place.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -397,7 +398,7 @@ RGB; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywo
 
   <h3 id="Egap_Pdf_PdfAnnotation_Flags" data-uid="Egap.Pdf.PdfAnnotation.Flags">
   Flags
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L90"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L98"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The annotation flags (<code>/F</code>). Setting none removes the entry.</p>
@@ -429,7 +430,7 @@ RGB; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywo
 
   <h3 id="Egap_Pdf_PdfAnnotation_ModificationDate" data-uid="Egap.Pdf.PdfAnnotation.ModificationDate">
   ModificationDate
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L83"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L91"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>When the annotation was last changed (<code>/M</code>); <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when missing or not a date.</p>
@@ -461,7 +462,7 @@ RGB; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywo
 
   <h3 id="Egap_Pdf_PdfAnnotation_Name" data-uid="Egap.Pdf.PdfAnnotation.Name">
   Name
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L76"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L84"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The annotation's name, unique on its page (<code>/NM</code>, PDF 1.4).</p>
@@ -493,7 +494,7 @@ RGB; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywo
 
   <h3 id="Egap_Pdf_PdfAnnotation_Page" data-uid="Egap.Pdf.PdfAnnotation.Page">
   Page
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L189"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L197"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The page the annotation says it is on (<code>/P</code>); <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when it does not say or the annotation was
@@ -627,7 +628,7 @@ or not yet added to a page.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_Equals_Egap_Pdf_PdfAnnotation_" data-uid="Egap.Pdf.PdfAnnotation.Equals(Egap.Pdf.PdfAnnotation)">
   Equals(PdfAnnotation?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L244"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L253"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether both views wrap the same annotation dictionary.</p>
@@ -664,7 +665,7 @@ or not yet added to a page.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_Equals_System_Object_" data-uid="Egap.Pdf.PdfAnnotation.Equals(System.Object)">
   Equals(object?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L250"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L259"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Determines whether the specified object is equal to the current object.</p>
@@ -703,7 +704,7 @@ or not yet added to a page.</p>
 
   <h3 id="Egap_Pdf_PdfAnnotation_FromDictionary_Egap_Pdf_PdfDictionary_" data-uid="Egap.Pdf.PdfAnnotation.FromDictionary(Egap.Pdf.PdfDictionary)">
   FromDictionary(PdfDictionary)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L198"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L206"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The annotation for a dictionary, typed by its <code>/Subtype</code>. The view has no document, so named destinations and
@@ -741,7 +742,7 @@ the page are not looked up; read annotations through <a class="xref" href="Egap.
 
   <h3 id="Egap_Pdf_PdfAnnotation_GetAppearance_Egap_Pdf_PdfAppearanceKind_" data-uid="Egap.Pdf.PdfAnnotation.GetAppearance(Egap.Pdf.PdfAppearanceKind)">
   GetAppearance(PdfAppearanceKind)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L208"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L216"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The appearance stream of a kind (12.5.5): <code>/AP /N</code>, <code>/R</code> or <code>/D</code>, the rollover and down appearances
@@ -780,7 +781,7 @@ falling back to the normal one. When the entry holds one stream per state, the o
 
   <h3 id="Egap_Pdf_PdfAnnotation_GetHashCode" data-uid="Egap.Pdf.PdfAnnotation.GetHashCode">
   GetHashCode()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L256"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L265"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Serves as the default hash function.</p>
@@ -813,7 +814,7 @@ falling back to the normal one. When the entry holds one stream per state, the o
 
   <h3 id="Egap_Pdf_PdfAnnotation_ToString" data-uid="Egap.Pdf.PdfAnnotation.ToString">
   ToString()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L262"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L271"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The subtype and rectangle, for debugging.</p>
@@ -845,13 +846,14 @@ falling back to the normal one. When the entry holds one stream per state, the o
 
   <h3 id="Egap_Pdf_PdfAnnotation_UpdateAppearance" data-uid="Egap.Pdf.PdfAnnotation.UpdateAppearance">
   UpdateAppearance()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L236"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Annotations/PdfAnnotation.cs/#L245"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Draws the annotation's normal appearance (<code>/AP /N</code>) from its properties, replacing any it had (Phase 2 Q11):
 for square, circle, line, polygon, polyline, ink, highlight, underline, squiggly, strikeout, caret and text note
 annotations with paths, and for free text and stamps with the standard 14 fonts (Q12). Egap also draws it when a new
-annotation is added, and when a property the appearance shows is set on one read from a document.</p>
+annotation is added, and when a property the appearance shows is set on one read from a document; a stamp with an
+appearance Egap did not draw, such as a picture, keeps it unless its icon is set.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 

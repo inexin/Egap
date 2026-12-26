@@ -350,7 +350,7 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_Equals_Egap_Pdf_PdfLayer_" data-uid="Egap.Pdf.PdfLayer.Equals(Egap.Pdf.PdfLayer)">
   Equals(PdfLayer?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L104"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L105"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Whether both views wrap the same group dictionary.</p>
@@ -387,7 +387,7 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_Equals_System_Object_" data-uid="Egap.Pdf.PdfLayer.Equals(System.Object)">
   Equals(object?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L110"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L111"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Determines whether the specified object is equal to the current object.</p>
@@ -426,7 +426,7 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_GetHashCode" data-uid="Egap.Pdf.PdfLayer.GetHashCode">
   GetHashCode()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L116"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L117"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Serves as the default hash function.</p>
@@ -459,7 +459,7 @@ dictionary.</p>
 
   <h3 id="Egap_Pdf_PdfLayer_RemoveContent" data-uid="Egap.Pdf.PdfLayer.RemoveContent">
   RemoveContent()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L98"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L99"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Removes what the layer shows from every page and every form XObject the pages draw: content marked with the layer
@@ -491,7 +491,8 @@ is kept. The layer itself stays; remove it with <a class="xref" href="Egap.Pdf.P
 
   <h4 class="section" id="Egap_Pdf_PdfLayer_RemoveContent_remarks">Remarks</h4>
   <div class="markdown level1 remarks"><p>Hidden content still sets the graphics state, so a sequence whose state changes outlive it keeps them: its painting
-is taken out instead. Only page content streams that change are rewritten (Phase 3 design Q4).</p>
+is taken out instead, and its text gives way to displacements, so it cannot be extracted afterwards. Only page content
+streams that change are rewritten (Phase 3 design Q4).</p>
 </div>
 
 
@@ -501,7 +502,7 @@ is taken out instead. Only page content streams that change are rewritten (Phase
 
   <h3 id="Egap_Pdf_PdfLayer_ToString" data-uid="Egap.Pdf.PdfLayer.ToString">
   ToString()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L122"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Layers/PdfLayer.cs/#L123"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The name, for debugging.</p>
