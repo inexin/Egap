@@ -102,6 +102,64 @@ public sealed class SeparationPaintTests
         Assert.Equal(0, At(plates, "Magenta", 10, 10));
     }
 
+    // ISO 32000 8.7.4.3 and 11.4: the background and the shading are one object, which the blend mode takes once.
+    [Theory]
+    [InlineData(false, 1.0)]
+    [InlineData(false, 0.5)]
+    [InlineData(true, 1.0)]
+    [InlineData(true, 0.5)]
+    public void AShadingCoversItsBackgroundUnderABlendMode(bool mesh, double alpha)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfDictionary shading = new()
+        {
+            ["ColorSpace"] = PdfName.Get("DeviceCMYK"),
+            ["Background"] = new PdfArray { new PdfInteger(1), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0) },
+        };
+        PdfObject painted = shading;
+        if (mesh)
+        {
+            // One magenta triangle (0,0) (30,0) (0,30).
+            shading["ShadingType"] = new PdfInteger(4);
+            shading["BitsPerFlag"] = new PdfInteger(8);
+            shading["BitsPerCoordinate"] = new PdfInteger(8);
+            shading["BitsPerComponent"] = new PdfInteger(8);
+            shading["Decode"] = Numbers([0, 30, 0, 30, 0, 1, 0, 1, 0, 1, 0, 1]);
+            PdfStream stream = new(shading);
+            stream.SetDecodedBytes([0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0]);
+            painted = pdf.Objects.Add(stream);
+        }
+        else
+        {
+            shading["ShadingType"] = new PdfInteger(2);
+            shading["Coords"] = Numbers([0, 0, 20, 0]);
+            shading["Function"] = new PdfDictionary
+            {
+                ["FunctionType"] = new PdfInteger(2),
+                ["Domain"] = Numbers([0, 1]),
+                ["C0"] = Numbers([0, 1, 0, 0]),
+                ["C1"] = Numbers([0, 1, 0, 0]),
+                ["N"] = new PdfInteger(1),
+            };
+        }
+
+        PdfPage page = Page(pdf, "/M gs /Pattern cs /P scn 0 0 20 20 re f", new PdfDictionary
+        {
+            ["Pattern"] = new PdfDictionary { ["P"] = new PdfDictionary { ["PatternType"] = new PdfInteger(2), ["Shading"] = painted } },
+            ["ExtGState"] = new PdfDictionary { ["M"] = new PdfDictionary { ["BM"] = PdfName.Get("Multiply"), ["ca"] = new PdfReal(alpha) } },
+        });
+
+        using PdfSeparations plates = Plates(page);
+
+        // Under the triangle or gradient the background's cyan is covered; beyond the triangle it shows.
+        Assert.Equal(0, At(plates, "Cyan", 10, 10));
+        Assert.InRange(At(plates, "Magenta", 10, 10), (255 * alpha) - 2, (255 * alpha) + 2);
+        if (mesh)
+        {
+            Assert.InRange(At(plates, "Cyan", 19, 0), (255 * alpha) - 2, (255 * alpha) + 2);
+        }
+    }
+
     [Theory]
     [InlineData("0 0 200 200 re f")]
     [InlineData("q 0 0 200 200 re W n -50000 -50000 100000 100000 re f Q")]

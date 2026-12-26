@@ -540,7 +540,7 @@ internal sealed partial class PageRenderer
             int saved = canvas.Save();
             canvas.ClipPath(path, ClipOp.Intersect, smooth);
             canvas.SetMatrix(toUser * canvas.Matrix);
-            double shadingAlpha = alpha;
+            bool grouped = false;
             if (ready.Background is RgbaF32 background && background.A > 0)
             {
                 // The background and the shading are one object: under an alpha or blend mode they are drawn in one layer.
@@ -548,7 +548,7 @@ internal sealed partial class PageRenderer
                 if (alpha < 1 || mode != BlendMode.SourceOver)
                 {
                     canvas.SaveLayer(new LayerOptions { Opacity = (float)alpha, BlendMode = mode });
-                    shadingAlpha = 1;
+                    grouped = true;
                 }
 
                 SolidPaint under = ready.InkBackground is InkColor inked ? new SolidPaint(inked) : new SolidPaint(background);
@@ -562,12 +562,13 @@ internal sealed partial class PageRenderer
 
             if (ready.Paint is Paint gradient)
             {
-                Paint shaded = Shaded(gradient, shadingAlpha, Matrix3x2.Identity) with { Overprint = OverprintOf(fill, null, null) };
-                canvas.DrawPaint(shadingAlpha == alpha ? shaded : shaded with { BlendMode = BlendMode.SourceOver });
+                // In the layer the shading covers its background; the layer takes the alpha and the blend mode.
+                Paint shaded = Shaded(gradient, grouped ? 1 : alpha, Matrix3x2.Identity) with { Overprint = OverprintOf(fill, null, null) };
+                canvas.DrawPaint(grouped ? shaded with { BlendMode = BlendMode.SourceOver } : shaded);
             }
             else
             {
-                DrawMesh(ready, shadingAlpha, layered: shadingAlpha != alpha);
+                DrawMesh(ready, grouped ? 1 : alpha, layered: grouped);
             }
 
             canvas.RestoreToCount(saved);
