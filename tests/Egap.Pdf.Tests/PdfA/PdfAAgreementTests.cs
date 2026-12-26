@@ -269,6 +269,9 @@ public sealed class PdfAAgreementTests
         using PdfDocument pdf = Open("/P /MC0 BDC BT /F1 12 Tf 72 700 Td (x) Tj ET EMC");
         pdf.Pages[0].Resources!["Properties"] = new PdfDictionary { ["MC0"] = new PdfDictionary { ["MCID"] = new PdfInteger(0) } };
 
+        // The page is only looked through in a document that has a structure tree.
+        pdf.Catalog["StructTreeRoot"] = pdf.Objects.Add(new PdfDictionary { ["Type"] = PdfName.Get("StructTreeRoot") });
+
         PdfAReport report = PdfAConverter.CheckUniversalAccessibility(pdf);
 
         Assert.DoesNotContain(report.Issues, i => i.Description.Contains("neither tagged", StringComparison.Ordinal));

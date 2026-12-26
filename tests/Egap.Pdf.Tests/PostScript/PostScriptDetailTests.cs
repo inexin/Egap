@@ -91,7 +91,7 @@ public sealed class PostScriptDetailTests
     // PLRM 3.7: an object made in global VM, or after a restore, is not the local one made before.
     [Theory]
     [InlineData("/Helvetica findfont 12 scalefont setfont true setglobal globaldict /F /Helvetica findfont 12 scalefont put")]
-    [InlineData("save /Helvetica findfont 12 scalefont setfont restore /Helvetica findfont 12 scalefont save exch pop restore")]
+    [InlineData("save /Helvetica findfont 12 scalefont setfont restore /Helvetica findfont 12 scalefont save restore pop")]
     public void ScaledFontsFollowTheVmTheyAreMadeIn(string program)
     {
         Assert.Equal("", PostScriptTestRunner.Stack(program));
