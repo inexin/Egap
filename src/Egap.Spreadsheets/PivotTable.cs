@@ -14,9 +14,11 @@ namespace Egap.Spreadsheets;
 /// Egap reads pivot tables from .xlsx, .xlsb and .xls files and keeps them when it saves, and makes new ones with
 /// <see cref="PivotTableCollection.Add(CellAddress, string, PivotTableOptions, string?)"/>. A refresh works out
 /// sums, counts, averages, maxima, minima, products, counts of numbers, standard deviations and variances with subtotals and
-/// grand totals in the compact, outline, tabular and classic layouts, with page fields, hidden items and sorted fields. A
-/// table that shows values as a share or difference, has calculated fields or items, groups items or reads another workbook
-/// or a cube cannot be refreshed: see <see cref="CanRefresh"/>.
+/// grand totals in the compact, outline, tabular and classic layouts, with page fields, hidden items and fields sorted by
+/// their labels or by a value (equal values keep the field's order). A table that shows values as a share, difference, rank
+/// or running total, has calculated fields or items, label, value or Top 10 filters, groups items, sorts by a value in a
+/// particular row or column, has a field on its rows or columns twice or more than 256 fields on one of them, or reads
+/// another workbook or a cube cannot be refreshed: see <see cref="CanRefresh"/>.
 /// </remarks>
 public sealed class PivotTable
 {
@@ -61,10 +63,13 @@ public sealed class PivotTable
     /// <summary>Whether a refresh changed the definition, so a save writes it again.</summary>
     internal bool Changed { get; set; }
 
+    /// <summary>What the file holds about the table that its definition part does not, and that stops a refresh, or null.</summary>
+    internal string? Unsupported { get; init; }
+
     /// <summary>Why the pivot table cannot be refreshed, or null.</summary>
     internal string? Problem => Cache is null
         ? "The pivot table's cache could not be read."
-        : Cache.Problem ?? Cache.Tables.Select(t => t.Definition.Problem).FirstOrDefault(p => p is not null);
+        : Cache.Problem ?? Cache.Tables.Select(t => t.Unsupported ?? t.Definition.Problem).FirstOrDefault(p => p is not null);
 
     /// <summary>
     /// Reads the pivot table's source again and lays out every pivot table that shares its cache, as Excel's Refresh does:
@@ -73,7 +78,10 @@ public sealed class PivotTable
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The pivot table cannot be refreshed (see <see cref="CanRefresh"/>), its source cannot be found or no longer has the
-    /// cache's fields as its header row, or a table would grow over another pivot table or off the sheet. Nothing changes.
+    /// cache's fields as its header row, a table would grow over another pivot table or off the sheet, a value sorted by is
+    /// an error, or the source or the layout is far larger than a real table's (a source of over 4 million cells with less
+    /// than one in 16 filled, over 8 million items with no data, over 268 million value cells or 16 million written cells).
+    /// Nothing changes.
     /// </exception>
     public void Refresh()
     {
@@ -128,16 +136,16 @@ internal sealed class PivotModel
         else if (book.MadePivots?.Invoke() is { } made)
         {
             // An XLS file's pivot tables, made into the parts an .xlsx file holds them in.
-            foreach ((Worksheet sheet, OpcPart part) in made.Tables)
+            foreach ((Worksheet sheet, OpcPart part, string? problem) in made.Tables)
             {
-                model.Add(sheet, made.Package, part, caches);
+                model.Add(sheet, made.Package, part, caches, unsupported: problem);
             }
         }
 
         return model;
     }
 
-    private PivotTable? Add(Worksheet sheet, OpcPackage package, OpcPart part, Dictionary<string, PivotCache?> caches, bool made = false)
+    private PivotTable? Add(Worksheet sheet, OpcPackage package, OpcPart part, Dictionary<string, PivotCache?> caches, bool made = false, string? unsupported = null)
     {
         if (Xlsx.SafeXml.TryLoad(part) is not { Root: not null } document)
         {
@@ -163,7 +171,7 @@ internal sealed class PivotModel
             caches[cacheRelationship.TargetName] = cache;
         }
 
-        PivotTable table = new(sheet, part, definition, cache) { Made = made };
+        PivotTable table = new(sheet, part, definition, cache) { Made = made, Unsupported = unsupported };
         cache?.Tables.Add(table);
         if (!tables.TryGetValue(sheet, out List<PivotTable>? list))
         {
@@ -259,7 +267,7 @@ internal sealed class PivotModel
     public void Refresh(PivotCache cache)
     {
         List<PivotTable> members = [.. cache.Tables.Where(t => book.Worksheets.Any(s => s == t.Worksheet))];
-        if (members.Select(t => t.Definition.Problem).FirstOrDefault(p => p is not null) is { } invalid)
+        if (members.Select(t => t.Unsupported ?? t.Definition.Problem).FirstOrDefault(p => p is not null) is { } invalid)
         {
             throw new InvalidOperationException(invalid);
         }
@@ -311,6 +319,7 @@ internal sealed class PivotModel
             }
         }
 
+        SlicerModel? slicers = SlicerModel.ForRefresh(book);
         cache.Apply(data, book);
 
         // Every old area is cleared before any table is written, as one table may grow into cells another no longer takes.
@@ -350,6 +359,9 @@ internal sealed class PivotModel
             table.Definition = definition;
             table.Changed = true;
         }
+
+        // Slicer caches number their items as the pivot cache does, so they follow its new numbers.
+        slicers?.Renumber(cache, data);
 
         // "Autofit column widths on update": Excel fits each of the table's columns to the table's own cells, as its style
         // shows them, with room for the buttons beside the fields' captions.
