@@ -128,7 +128,8 @@ internal sealed class TextOutliner
             form.SetDecodedBytes(content.ToBytes());
             if (form.Dictionary.ContainsKey("PatternType"))
             {
-                PageRenderer.ForgetPattern(form);
+                // The pattern's recorded cells show the old content.
+                document.ResetRenderCache();
             }
         }
 

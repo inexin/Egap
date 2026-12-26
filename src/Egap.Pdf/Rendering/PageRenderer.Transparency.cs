@@ -54,7 +54,7 @@ internal sealed partial class PageRenderer
     protected override bool OnBeginForm(PdfStream form, PdfName name)
     {
         // A form inside hidden optional content, or hidden itself, is not walked (8.11.3.3).
-        if (hidden > 0 || settings.Layers?.IsVisible(form.Dictionary.Get<PdfDictionary>("OC")) == false)
+        if (hidden > 0 || !Visible(form.Dictionary.Get<PdfDictionary>("OC")))
         {
             return false;
         }
@@ -166,6 +166,10 @@ internal sealed partial class PageRenderer
         }
 
         PdfDictionary? resources = group.Dictionary.Get<PdfDictionary>("Resources") ?? Resources;
+
+        // A mask is drawn when the canvas asks for it, with this render's layers: a cell that holds one is not shared then.
+        layered |= settings.Layers is not null;
+
         // The mask's canvas starts with the layer's transform, which may be offset from this canvas (a mask raster cut to the
         // clip); the group is drawn through that difference.
         System.Numerics.Matrix3x2 layer = canvas.Matrix;
@@ -183,7 +187,7 @@ internal sealed partial class PageRenderer
         PdfContent content = [];
         if (PdfRectangle.FromArray(group.Dictionary.Get<PdfArray>("BBox")) is PdfRectangle box)
         {
-            content.AddRange(PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes(FormattableString.Invariant($"{box.Left} {box.Bottom} {box.Width} {box.Height} re W n"))));
+            content.AddRange(ClipTo(box));
         }
 
         try
