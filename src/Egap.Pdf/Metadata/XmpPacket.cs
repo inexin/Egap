@@ -318,8 +318,42 @@ internal sealed class XmpPacket
     public void SetAlternative(XName name, string? value)
     {
         value = Clean(value);
-        Set(name, value is null ? null : new XElement(name, new XElement(Rdf + "Alt", new XElement(Rdf + "li", new XAttribute(Xml + "lang", "x-default"), value))));
+        Set(name, value is null ? null : new XElement(name, new XElement(Rdf + "Alt", DefaultItem(value))));
     }
+
+    /// <summary>
+    /// Sets a language alternative's <c>x-default</c> item. Other languages are kept, except those that held the same text as
+    /// the old default, which change with it.
+    /// </summary>
+    public void SetDefaultAlternative(XName name, string value)
+    {
+        value = Clean(value);
+        XElement? old = Descriptions().Elements(name).FirstOrDefault(e => e.Element(Rdf + "Alt")?.Element(Rdf + "li") is not null);
+        if (old is null)
+        {
+            Set(name, new XElement(name, new XElement(Rdf + "Alt", DefaultItem(value))));
+            return;
+        }
+
+        XElement element = new(old);
+        XElement alternative = element.Element(Rdf + "Alt")!;
+        if (alternative.Elements(Rdf + "li").FirstOrDefault(li => (string?)li.Attribute(Xml + "lang") == "x-default") is XElement chosen)
+        {
+            string previous = chosen.Value;
+            foreach (XElement item in alternative.Elements(Rdf + "li").Where(li => li.Value == previous).ToList())
+            {
+                item.Value = value;
+            }
+        }
+        else
+        {
+            alternative.AddFirst(DefaultItem(value));
+        }
+
+        Set(name, element);
+    }
+
+    private static XElement DefaultItem(string text) => new(Rdf + "li", new XAttribute(Xml + "lang", "x-default"), text);
 
     /// <summary>Sets an ordered array with one item, or removes it.</summary>
     public void SetSequence(XName name, string? value)

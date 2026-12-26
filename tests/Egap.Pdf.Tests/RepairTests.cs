@@ -218,4 +218,67 @@ public sealed class RepairTests
     {
         Assert.Throws<PdfException>(() => PdfDocument.Open("%PDF-1.7\nno objects at all\n"u8.ToArray()));
     }
+
+    [Fact]
+    public void ObjectsOfAnOlderRevisionInAnObjectStreamAreAddedWhenItsSectionIsDamaged()
+    {
+        FileBuilder file = new FileBuilder()
+            .ObjectStream(10, (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"), (3, "<< /Type /Page /Parent 2 0 R >>"));
+        long broken = file.Position;
+        file.Raw("not a cross-reference section\n").Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        byte[] damaged = file.StartXref(file.XrefTable($"/Size 11 /Root 1 0 R /Prev {broken}")).ToArray();
+
+        using PdfDocument pdf = PdfDocument.Open(damaged);
+
+        Assert.False(pdf.Rebuilt);
+        Assert.Single(pdf.Pages);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("secret")]
+    public void RebuildFindsTheObjectsOfAnEncryptedObjectStream(string? password)
+    {
+        using PdfDocument original = PdfDocument.Create();
+        original.Pages.AddBlank();
+        original.Pages.AddBlank();
+        using MemoryStream saved = new();
+        original.Save(saved, new PdfSaveOptions { Compression = PdfCompression.Compact, Encryption = PdfEncryption.Aes256(password ?? "", "owner") });
+        byte[] damaged = Replace(saved.ToArray(), "startxref", "startxyz", last: true);
+
+        using PdfDocument pdf = PdfDocument.Open(damaged, new PdfReadOptions { Password = password });
+
+        Assert.True(pdf.Rebuilt);
+        Assert.Equal(2, pdf.Pages.Count);
+    }
+
+    [Fact]
+    public void ALaterObjectStreamWinsOverAnEarlierObjectWhenRebuilding()
+    {
+        byte[] file = new FileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .ObjectStream(10, (2, "<< /Type /Pages /Kids [] /Count 0 /Updated true >>"))
+            .ToArray();
+
+        using PdfDocument pdf = PdfDocument.Open(file);
+
+        Assert.True(pdf.Rebuilt);
+        Assert.True(pdf.Catalog.Get<PdfDictionary>("Pages")!.GetBool("Updated"));
+    }
+
+    [Fact]
+    public void RebuildKeepsARootThatLiesInAnObjectStream()
+    {
+        FileBuilder file = new FileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Attached true >>")
+            .ObjectStream(10, (50, "<< /Type /Catalog /Pages 51 0 R >>"), (51, "<< /Type /Pages /Kids [] /Count 0 >>"));
+        file.XrefStream(11, "/Root 50 0 R", compressed: [(50, 10, 0), (51, 10, 1)]);
+
+        using PdfDocument pdf = PdfDocument.Open(file.ToArray());
+
+        Assert.True(pdf.Rebuilt);
+        Assert.Null(pdf.Catalog.GetBool("Attached"));
+        Assert.Equal(50, Assert.IsType<PdfReference>(pdf.Trailer["Root"]).ObjectNumber);
+    }
 }

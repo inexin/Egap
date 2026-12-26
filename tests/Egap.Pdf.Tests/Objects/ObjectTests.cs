@@ -375,4 +375,15 @@ public sealed class ObjectTests
         Assert.Null(array.GetName(3));
         Assert.Null(array.GetText(0));
     }
+
+    [Fact]
+    public void ALongNameIsNotSharedBetweenDocuments()
+    {
+        byte[] name = new byte[1_000];
+        name.AsSpan().Fill((byte)'a');
+
+        Assert.NotSame(PdfName.Get(name), PdfName.Get(name));
+        Assert.Equal(PdfName.Get(name), PdfName.Get(name));
+        Assert.Same(PdfName.Get(name.AsSpan(0, 127)), PdfName.Get(name.AsSpan(0, 127)));
+    }
 }

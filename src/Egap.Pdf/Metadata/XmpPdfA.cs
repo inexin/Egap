@@ -235,31 +235,63 @@ internal static class XmpPdfA
     /// <summary>The properties extension schemas declare, as (namespace, name).</summary>
     private static HashSet<(string, string)> Declared(XDocument document)
     {
-        HashSet<(string, string)> declared = [];
-        foreach (XElement uri in document.Descendants(Schema + "namespaceURI"))
+        // Each name belongs to the nearest schema around it, so the names are walked once however many URIs a schema has.
+        Dictionary<XElement, string> fromElement = [];
+        Dictionary<XElement, string> fromAttribute = [];
+        foreach (XElement element in document.Descendants())
         {
-            XElement schema = uri.Parent!;
-            string ns = (uri.Value ?? "").Trim();
-            foreach (XElement name in schema.Descendants(Property + "name"))
+            if (element.Name == Schema + "namespaceURI" && element.Parent is XElement parent)
             {
-                declared.Add((ns, name.Value.Trim()));
+                fromElement.TryAdd(parent, element.Value.Trim());
             }
 
-            foreach (XAttribute name in schema.Descendants().Attributes(Property + "name"))
+            if (element.Attribute(Schema + "namespaceURI") is XAttribute uri)
             {
-                declared.Add((ns, name.Value.Trim()));
+                fromAttribute.Add(element, uri.Value.Trim());
             }
         }
 
-        foreach (XAttribute uri in document.Descendants().Attributes(Schema + "namespaceURI"))
+        HashSet<(string, string)> declared = [];
+        if (fromElement.Count == 0 && fromAttribute.Count == 0)
         {
-            foreach (XAttribute name in uri.Parent!.Descendants().Attributes(Property + "name"))
+            return declared;
+        }
+
+        foreach (XElement element in document.Descendants())
+        {
+            if (element.Name == Property + "name" && Nearest(element, fromElement) is string ns)
             {
-                declared.Add((uri.Value.Trim(), name.Value.Trim()));
+                declared.Add((ns, element.Value.Trim()));
+            }
+
+            if (element.Attribute(Property + "name") is XAttribute name)
+            {
+                if (Nearest(element, fromElement) is string nsOfElement)
+                {
+                    declared.Add((nsOfElement, name.Value.Trim()));
+                }
+
+                if (Nearest(element, fromAttribute) is string nsOfAttribute)
+                {
+                    declared.Add((nsOfAttribute, name.Value.Trim()));
+                }
             }
         }
 
         return declared;
+
+        static string? Nearest(XElement element, Dictionary<XElement, string> schemas)
+        {
+            for (XElement? at = element.Parent; at is not null && schemas.Count > 0; at = at.Parent)
+            {
+                if (schemas.TryGetValue(at, out string? ns))
+                {
+                    return ns;
+                }
+            }
+
+            return null;
+        }
     }
 
     /// <summary><c>u</c> for an undeclared property, <c>f</c> for a predefined one out of form, <c>k</c> when fine.</summary>

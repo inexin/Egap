@@ -46,8 +46,10 @@ internal static class Optimizer
     internal static PdfOptimizeReport EndExport(PdfDocument document, PdfOptimizeOptions options, bool measure, CancellationToken cancellationToken = default)
     {
         ExportImages? images = document.ExportImages;
-        document.ExportImages = null;
+        // Until every image is written the document stays in this state, so a cancelled call can be made again (a save does).
         images?.Finish(cancellationToken);
+        document.ExportImages = null;
+        document.EndOptimizingAsDrawn();
         PdfOptimizeReport report = Run(document, options with { OptimizeImages = false }, images?.Changed, images?.SavedBytes ?? 0, measure, cancellationToken);
         document.LastOptimizeReport = report;
         return report;

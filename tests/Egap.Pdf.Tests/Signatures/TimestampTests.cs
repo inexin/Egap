@@ -1,6 +1,8 @@
+﻿using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 
 using Egap.Pdf.Signatures.Cms;
 
@@ -33,6 +35,50 @@ public sealed class TimestampTests
             Assert.True(token.VerifySignatureForSignerInfo(SignerFor(signature), out X509Certificate2? tsaCertificate));
             Assert.Equal(tsa.Certificate.Thumbprint, tsaCertificate!.Thumbprint);
             Assert.Equal(1, tsa.Requests);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASignatureMayHaveSeveralTimestamps(bool secondIsWrong)
+    {
+        using TestTimestampAuthority tsa = new();
+        using HttpClient http = new(tsa, disposeHandler: false);
+        (X509Certificate2 certificate, AsymmetricAlgorithm key) = CmsTests.SelfSigned("p256");
+        using (certificate)
+        using (key)
+        {
+            PdfTimestampClient client = TestTimestampAuthority.Client(http);
+            PdfSignOptions options = new() { Signer = PdfSigner.FromKey(key, certificate), Level = PadesLevel.BaselineT, Timestamp = client };
+            byte[] file = await SigningTests.Sign(SignedFiles.Base, "Sig", options);
+            long start, end;
+            byte[] cms;
+            byte[] value;
+            using (PdfDocument pdf = PdfDocument.Open(file))
+            {
+                PdfSignature signature = Assert.Single(pdf.Signatures);
+                (start, end) = (signature.ByteRange[0].End, signature.ByteRange[1].Start);
+                value = Assert.Single(signature.DecodeCms().Signers).Signature;
+                AsnDecoder.ReadEncodedValue(signature.Contents.Span, AsnEncodingRules.BER, out _, out _, out int length);
+                cms = signature.Contents.Span[..length].ToArray();
+            }
+
+            byte[] token = await client.RequestAsync(client.Hash(secondIsWrong ? "other"u8 : value), TestContext.Current.CancellationToken);
+            SignedCms twice = new();
+            twice.Decode(cms);
+            twice.SignerInfos[0].AddUnsignedAttribute(new AsnEncodedData(CmsOids.SignatureTimestampToken, token));
+            byte[] hex = Encoding.ASCII.GetBytes(Convert.ToHexString(twice.Encode()));
+            Assert.True(hex.Length <= end - start - 2);
+            hex.CopyTo(file, (int)start + 1);
+
+            using PdfDocument changed = PdfDocument.Open(file);
+            PdfSignatureReport report = Assert.Single(changed.Signatures).Verify(new PdfVerifyOptions { TrustAnchors = [certificate, tsa.Certificate] });
+
+            Assert.Equal(PdfVerdict.Valid, report.Integrity);
+            Assert.Equal(PdfVerdict.Valid, report.Timestamp);
+            Assert.NotNull(report.TimestampTime);
+            Assert.Equal(secondIsWrong, report.Warnings.Any(w => w.Contains("timestamp", StringComparison.Ordinal)));
         }
     }
 
