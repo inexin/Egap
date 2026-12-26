@@ -237,7 +237,7 @@ internal static class FdfFormat
                 }
                 else
                 {
-                    to.InReplyToName = target.GetText("NM");
+                    to.InReplyToName = target.Get<PdfString>("NM") is PdfString own ? Text(own) : null;
                 }
             }
 

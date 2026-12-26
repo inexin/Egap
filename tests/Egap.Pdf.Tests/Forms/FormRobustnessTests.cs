@@ -56,6 +56,53 @@ public sealed class FormRobustnessTests
         pdf.Form.Reset([pdf.Form[0]]);
     }
 
+    private const string SharedWidget = "<< /Type /Annot /Subtype /Widget /Rect [10 10 50 50] >>";
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void FieldsThatShareOneLongKidsArrayReadItOnce()
+    {
+        string fields = string.Concat(Enumerable.Repeat("<< /T (a) /FT /Tx /Kids 11 0 R >>", 4000));
+        string kids = "[" + string.Concat(Enumerable.Repeat("12 0 R ", 100_000)) + "]";
+        using PdfDocument pdf = Open($"/Fields [{fields}]", (11, kids), (12, SharedWidget));
+
+        Bounded.Ends(
+            () =>
+            {
+                Assert.Equal(4000, pdf.Form.GetAllFields().Count);
+                Assert.Equal(4000, pdf.Form.GetTerminalFields().Count);
+                Assert.True(pdf.Form.TryGetField("a", out PdfField field));
+                Assert.Single(field.Widgets);
+                pdf.Form.Flatten();
+            },
+            seconds: 15);
+        Assert.False(pdf.Form.Exists);
+    }
+
+    [Fact]
+    public void ALongKidsArrayIsReadAgainAfterAChange()
+    {
+        string kids = string.Join(' ', Enumerable.Range(11, 40).Select(n => $"{n} 0 R"));
+        using PdfDocument pdf = Open(
+            "/Fields [10 0 R]",
+            [(10, $"<< /T (a) /FT /Tx /Kids [{kids}] >>"), .. Enumerable.Range(11, 40).Select(n => (n, SharedWidget))]);
+        PdfField field = pdf.Form[0];
+        Assert.Equal(40, field.Widgets.Count);
+        Assert.True(field.IsTerminal);
+
+        PdfArray array = field.Dictionary.Get<PdfArray>("Kids")!;
+        array.RemoveAt(0);
+        Assert.Equal(39, field.Widgets.Count);
+
+        array.Get<PdfDictionary>(0)!["T"] = PdfString.FromText("b");
+        Assert.False(field.IsTerminal);
+        Assert.Equal("b", Assert.Single(field.Kids).PartialName);
+        Assert.Equal(38, field.Widgets.Count);
+
+        pdf.Objects.Set((PdfReference)array[1], new PdfInteger(1));
+        Assert.Equal(37, field.Widgets.Count);
+    }
+
     [Fact]
     public void AMultiLineValueWithBreaksAndTabsIsDrawn()
     {

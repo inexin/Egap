@@ -209,6 +209,8 @@ public sealed partial class PdfDocument
             Log.Add(PdfWarningCode.FormDataIgnored, $"{tooLarge} comments were not exported: they hold more data than is copied.", objectNumber: null);
         }
 
+        // The name of a comment that is not exported, which many replies can point to, is turned into text once.
+        Dictionary<PdfString, string> texts = new(ReferenceEqualityComparer.Instance);
         foreach ((PdfMarkupAnnotation from, PdfFormComment to) in replies)
         {
             if (from.Dictionary.Get<PdfDictionary>("IRT") is PdfDictionary target)
@@ -219,7 +221,10 @@ public sealed partial class PdfDocument
                 }
                 else
                 {
-                    to.InReplyToName = target.GetText("NM");
+                    if (target.Get<PdfString>("NM") is PdfString name)
+                    {
+                        to.InReplyToName = texts.TryGetValue(name, out string? text) ? text : texts[name] = name.ToText();
+                    }
                 }
             }
         }

@@ -123,10 +123,18 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
 
         List<PdfField> chosen = [.. fields is null ? GetTerminalFields() : Terminals(fields)];
         bool redraw = NeedAppearances;
+        HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
+        Dictionary<PdfDictionary, PdfWidgetAnnotation> widgets = new(ReferenceEqualityComparer.Instance);
         foreach (PdfField field in chosen)
         {
             bool text = field is PdfTextField or PdfChoiceField;
-            if ((redraw && text) || field.Widgets.Any(w => w.GetAppearance() is null))
+            IReadOnlyList<PdfWidgetAnnotation> own = field.WidgetsNotListed(listed);
+            foreach (PdfWidgetAnnotation widget in own)
+            {
+                widgets.TryAdd(widget.Dictionary, widget);
+            }
+
+            if (own.Count > 0 && ((redraw && text) || own.Any(w => w.GetAppearance() is null)))
             {
                 try
                 {
@@ -148,12 +156,6 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
         }
 
         // Each widget goes with the page whose /Annots lists it; a widget on no page is only removed.
-        Dictionary<PdfDictionary, PdfWidgetAnnotation> widgets = new(ReferenceEqualityComparer.Instance);
-        foreach (PdfWidgetAnnotation widget in chosen.SelectMany(f => f.Widgets))
-        {
-            widgets.TryAdd(widget.Dictionary, widget);
-        }
-
         int drawn = 0;
         for (int i = 0; i < document.Pages.Count; i++)
         {
@@ -263,6 +265,7 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
     {
         HashSet<PdfDictionary> visited = new(ReferenceEqualityComparer.Instance);
         Stack<PdfField> pending = new(fields.Reverse());
+        HashSet<PdfArray>? followed = null;
         while (pending.TryPop(out PdfField? field))
         {
             if (!visited.Add(field.Dictionary))
@@ -271,6 +274,13 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
             }
 
             yield return field;
+
+            // A long /Kids array that an earlier field shares was followed there, and holds nothing more.
+            if (field.LongKidsFollowed is PdfArray shared && !(followed ??= new(ReferenceEqualityComparer.Instance)).Add(shared))
+            {
+                continue;
+            }
+
             IReadOnlyList<PdfField> kids = field.KidsExcept(visited);
             for (int i = kids.Count - 1; i >= 0; i--)
             {

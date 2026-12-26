@@ -172,6 +172,7 @@ internal static class DocumentSanitizer
     /// <summary>Takes the values out of fields that <see cref="PdfForm.Reset"/> leaves: parents', widgets' and rich copies.</summary>
     private static void ClearValues(PdfForm form)
     {
+        HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
         foreach (PdfField field in form.GetAllFields())
         {
             field.Dictionary.Remove("RV");
@@ -182,7 +183,7 @@ internal static class DocumentSanitizer
                 continue;
             }
 
-            foreach (PdfWidgetAnnotation widget in field.Widgets)
+            foreach (PdfWidgetAnnotation widget in field.WidgetsNotListed(listed))
             {
                 if (!ReferenceEquals(widget.Dictionary, field.Dictionary))
                 {

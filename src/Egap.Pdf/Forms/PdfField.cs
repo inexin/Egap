@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace Egap.Pdf;
 
 /// <summary>
@@ -15,7 +17,15 @@ namespace Egap.Pdf;
 /// </remarks>
 public class PdfField : IEquatable<PdfField>
 {
+    /// <summary>
+    /// A <c>/Kids</c> array longer than this is sorted into fields and widgets once, and that is kept until the document's
+    /// trees change, so that fields that share an array do not each read it.
+    /// </summary>
+    internal const int LongKidsCount = 32;
+
     private static readonly PdfName ParentKey = "Parent";
+
+    private static readonly ConditionalWeakTable<PdfArray, KidList> Long = new();
 
     /// <summary>The dictionaries from the root down to this field, against loops in <c>/Kids</c>.</summary>
     private readonly HashSet<PdfDictionary> path;
@@ -94,7 +104,9 @@ public class PdfField : IEquatable<PdfField>
     public PdfTextAlignment Alignment => Inherited("Q") is PdfObject q ? AlignmentOf(Objects.ObjectValues.Int(q)) : Document.Form.Alignment;
 
     /// <summary>Whether the field is terminal: it has no kids that are fields, only widgets.</summary>
-    public bool IsTerminal => !KidDictionaries().Any(k => IsField(k.Dictionary));
+    public bool IsTerminal => LongKids is PdfArray kids
+        ? !Sorted(kids).Fields.Any(k => !path.Contains(k.Dictionary))
+        : !KidDictionaries().Any(k => IsField(k.Dictionary));
 
     /// <summary>The kids that are fields, in <c>/Kids</c> order.</summary>
     public IReadOnlyList<PdfField> Kids => KidsExcept(null);
@@ -107,7 +119,10 @@ public class PdfField : IEquatable<PdfField>
             return [];
         }
 
-        return [.. KidDictionaries().Where(k => visited?.Contains(k.Dictionary) != true && IsField(k.Dictionary))
+        IEnumerable<(PdfDictionary Dictionary, PdfReference? Reference)> fields = LongKids is PdfArray kids
+            ? Sorted(kids).Fields.Where(k => !path.Contains(k.Dictionary))
+            : KidDictionaries().Where(k => IsField(k.Dictionary));
+        return [.. fields.Where(k => visited?.Contains(k.Dictionary) != true)
             .Select(k => Create(k.Dictionary, k.Reference, this, Document, [.. path, k.Dictionary]))];
     }
 
@@ -125,6 +140,19 @@ public class PdfField : IEquatable<PdfField>
                 widgets.Add(new PdfWidgetAnnotation(Dictionary, Reference, Document));
             }
 
+            if (LongKids is PdfArray kids)
+            {
+                foreach ((PdfDictionary kid, PdfReference? reference) in Sorted(kids).Widgets)
+                {
+                    if (!path.Contains(kid))
+                    {
+                        widgets.Add(new PdfWidgetAnnotation(kid, reference, Document));
+                    }
+                }
+
+                return widgets;
+            }
+
             foreach ((PdfDictionary kid, PdfReference? reference) in KidDictionaries())
             {
                 if (!IsField(kid))
@@ -135,6 +163,23 @@ public class PdfField : IEquatable<PdfField>
 
             return widgets;
         }
+    }
+
+    /// <summary>The <c>/Kids</c> array when it is long enough to be looked at once for all the fields that share it.</summary>
+    internal PdfArray? LongKids => Dictionary.Get<PdfArray>("Kids") is { Count: > LongKidsCount } kids ? kids : null;
+
+    /// <summary><see cref="LongKids"/> when <see cref="Kids"/> goes into it, which it does not at the depth limit.</summary>
+    internal PdfArray? LongKidsFollowed => path.Count < PdfForm.MaxDepth ? LongKids : null;
+
+    /// <summary>
+    /// <see cref="Widgets"/>, for a pass over many fields: the widgets of a long <c>/Kids</c> array are given to the first
+    /// field that lists it, and later ones get only the widget they are themselves.
+    /// </summary>
+    internal IReadOnlyList<PdfWidgetAnnotation> WidgetsNotListed(HashSet<PdfArray> listed)
+    {
+        return LongKids is not PdfArray kids || listed.Add(kids)
+            ? Widgets
+            : IsWidget(Dictionary) ? [new PdfWidgetAnnotation(Dictionary, Reference, Document)] : [];
     }
 
     /// <summary>The document the field belongs to.</summary>
@@ -335,6 +380,32 @@ public class PdfField : IEquatable<PdfField>
         }
     }
 
+    /// <summary>The kids of a long array that are dictionaries, each once, fields apart from widgets.</summary>
+    private KidList Sorted(PdfArray kids)
+    {
+        PdfObjectTable objects = Document.Objects;
+        long at = objects.TreeChangeCount;
+        if (Long.TryGetValue(kids, out KidList? list) && list.Objects == objects && list.At == at)
+        {
+            return list;
+        }
+
+        List<(PdfDictionary, PdfReference?)> fields = [];
+        List<(PdfDictionary, PdfReference?)> widgets = [];
+        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < kids.Count; i++)
+        {
+            if (kids.Get(i) is PdfDictionary kid && seen.Add(kid))
+            {
+                (IsField(kid) ? fields : widgets).Add((kid, kids[i] as PdfReference));
+            }
+        }
+
+        list = new KidList(objects, at, [.. fields], [.. widgets]);
+        Long.AddOrUpdate(kids, list);
+        return list;
+    }
+
     /// <summary>
     /// Whether a kid is a field rather than only a widget: it has a name, or kids of its own, or is not a widget at all.
     /// </summary>
@@ -349,6 +420,13 @@ public class PdfField : IEquatable<PdfField>
         return dictionary.GetName("Subtype")?.Value is string subtype ? subtype == "Widget" : dictionary.Get("Rect") is PdfArray;
     }
 }
+
+/// <summary>What a long <c>/Kids</c> array held at a count of the document's tree changes.</summary>
+internal sealed record KidList(
+    PdfObjectTable Objects,
+    long At,
+    (PdfDictionary Dictionary, PdfReference? Reference)[] Fields,
+    (PdfDictionary Dictionary, PdfReference? Reference)[] Widgets);
 
 /// <summary>Field flags (12.7.4.1, tables 227, 229, 231 and 233). Some bits mean different things for different field types.</summary>
 [Flags]
