@@ -65,7 +65,7 @@ public sealed partial class PdfDocument : IDisposable
 
         if (!rebuilt && log.ToArray().Any(w => w.Code is PdfWarningCode.MalformedXref or PdfWarningCode.BrokenXrefChain))
         {
-            XrefRebuilder.FillGaps(this.source, xref, options, log);
+            XrefRebuilder.FillGaps(this.source, xref, options, log, references);
         }
 
         Objects = OpenObjects(xref, references);
