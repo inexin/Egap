@@ -110,8 +110,9 @@ syntax, the way Excel writes it in an XLSX file, shared, array and dynamic array
 tables included, with the result Excel last calculated. A formula longer than Excel allows keeps that result and no
 formula. Cell values and rich text, cell styles, differential formats and
 number formats, merged cells, column widths, row heights, hidden and grouped rows and columns, sheet views, hidden sheets,
-defined names, links to other files with the values the workbook keeps for them, hyperlinks, notes, data validation,
-conditional formats, tables, sheet protection, print settings and the theme are read, and so are pictures, shapes and
+defined names, links to other files with the values and names the workbook keeps for them, DDE and OLE links,
+hyperlinks, notes, data validation, conditional formats, AutoFilters, tables and custom table styles, sheet protection and
+editable ranges, print settings with headers and footers, and the theme are read, and so are pictures, shapes and
 charts, which an XLSB keeps as DrawingML parts as an XLSX does. An encrypted XLSB opens with `WorkbookLoadOptions.Password`.
 
 ```csharp
