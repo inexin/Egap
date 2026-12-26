@@ -288,6 +288,23 @@ internal sealed class PptxPackage
         }
     }
 
+    /// <summary>Every relationship of <paramref name="type"/> in the package that points at <paramref name="name"/>, with the part it is from.</summary>
+    public List<(string Source, string Id)> RelationshipsTo(string name, string type)
+    {
+        List<(string, string)> found = [];
+        foreach (PackagePart rels in order.ToList())
+        {
+            if (SourceOf(rels.Name) is { } source)
+            {
+                found.AddRange(Relationships(source)
+                    .Where(r => !r.External && OpcRelationshipTypes.Same(r.Type, type) && string.Equals(r.TargetName, name, StringComparison.OrdinalIgnoreCase))
+                    .Select(r => (source, r.Id)));
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>Whether a relationship of any part left, or of the package, points at <paramref name="name"/>.</summary>
     public bool IsReferenced(string name)
     {

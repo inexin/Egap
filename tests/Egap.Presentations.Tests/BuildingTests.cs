@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Xml.Linq;
 
 using Egap.Documents;
+using Egap.Presentations.Pptx;
 
 namespace Egap.Presentations.Tests;
 
@@ -9,6 +10,39 @@ namespace Egap.Presentations.Tests;
 public sealed class BuildingTests
 {
     private static readonly byte[] Png = Convert.FromBase64String(PptxBuilder.PngBase64);
+
+    [Fact]
+    public void RemovingASlideRemovesTheLinksToIt()
+    {
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        Presentation presentation = Presentation.Create();
+        SlideLayout layout = presentation.SlideMasters[0].Layouts[6];
+        Slide first = presentation.Slides.Add(layout);
+        Slide second = presentation.Slides.Add(layout);
+        first.Shapes.AddTextBox(new ShapeTransform(0, 0, 3000000, 500000), "Go to two");
+        foreach (SlideBase page in new SlideBase[] { first, layout })
+        {
+            presentation.Package.AddRelationship(page.PartName, PptxNames.SlideRelationship, second.PartName, "rIdTwo", external: false);
+        }
+
+        XElement link = new(a + "hlinkClick", new XAttribute(r + "id", "rIdTwo"), new XAttribute("action", "ppaction://hlinksldjump"));
+        first.Xml.Root.Descendants(a + "rPr").First().Add(link);
+        first.Xml.MarkChanged();
+        layout.Xml.Root.Descendants().First(e => e.Name.LocalName == "cNvPr").Add(new XElement(link));
+        layout.Xml.MarkChanged();
+
+        Assert.True(presentation.Slides.Remove(second));
+        Presentation reloaded = Reload(presentation);
+
+        foreach (SlideBase page in new SlideBase[] { reloaded.Slides[0], reloaded.SlideMasters[0].Layouts[6] })
+        {
+            Assert.Empty(page.Xml.Root.Descendants(a + "hlinkClick"));
+            Assert.DoesNotContain(reloaded.Package.Relationships(page.PartName), relationship => relationship.Id == "rIdTwo");
+        }
+
+        Assert.Equal("Go to two", Assert.IsType<AutoShape>(reloaded.Slides[0].Shapes[0]).TextBody!.Text);
+    }
 
     [Fact]
     public void ANewPresentationHasOneMasterWithTheElevenLayouts()

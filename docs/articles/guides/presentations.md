@@ -136,6 +136,7 @@ colours, Calibri Light and Calibri) and the eleven standard layouts, from Title 
 `SlideMaster.GetLayout` finds a layout by its type. `Slides.Add` and `Slides.Insert` add a slide that follows a layout,
 with an empty placeholder for each of the layout's but the date, footer and slide number; `Remove`, `RemoveAt` and `Move`
 take a slide out or move it, and a removed slide's notes page, comments and the pictures only it used go with it.
+Click and hover links to it elsewhere in the deck are removed too; the shapes and text that had them stay.
 
 `Shapes.AddShape` adds a preset shape (`rect`, `roundRect`, `ellipse` and the rest) filled in the theme's first accent
 colour, `AddTextBox` a text box, `AddPicture` a PNG, JPEG, GIF, BMP or TIFF picture (an image stored once however often it
@@ -810,7 +811,6 @@ deck.Save("salaries-locked.pptx", new PresentationSaveOptions { Password = "Long
 - Transitions and animations are kept and can be set or removed, but not played; animation effects cannot be added.
 - New placeholders on a slide copy the layout's type and index only; the inherited text and list styles are not worked
   out, only the position (`EffectiveTransform`).
-- Removing a slide leaves links to it from other slides as they are.
 - Importing a slide leaves out the fonts embedded in its deck and its custom shows; a slide from a deck of another size
   keeps its positions (use `SetSlideSize` first to match).
 - PowerPoint 97-2003 files (PPT) and files protected with rights management (IRM) are not read.
