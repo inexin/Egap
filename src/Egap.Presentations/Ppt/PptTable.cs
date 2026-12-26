@@ -21,8 +21,14 @@ internal static class PptTable
     private static readonly XNamespace P = PptxNames.P;
     private static readonly XNamespace A = PptxNames.A;
 
-    /// <summary>The table a group of cells and lines (as <see cref="PptShapes"/> made it) draws, or null when it holds anything else.</summary>
-    public static XElement? From(XElement group)
+    /// <summary>The most grid places a table has: so many for each cell, and <see cref="SpareSpan"/> more.</summary>
+    private const int PlacesPerCell = 16, SpareSpan = 256;
+
+    /// <summary>
+    /// The table a group of cells and lines (as <see cref="PptShapes"/> made it) draws, or null when it holds anything else or
+    /// its grid is far larger than its cells. Each grid place counts against <paramref name="reader"/>'s limit on elements.
+    /// </summary>
+    public static XElement? From(XElement group, PptReader reader)
     {
         XElement? xfrm = group.Element(P + "grpSpPr")?.Element(A + "xfrm");
         if (xfrm is null || xfrm.Attribute("rot") is not null || xfrm.Attribute("flipH") is not null || xfrm.Attribute("flipV") is not null)
@@ -75,7 +81,8 @@ internal static class PptTable
 
         List<long> columns = Edges(cells.SelectMany(c => (long[])[c.X, c.X + c.W]));
         List<long> rows = Edges(cells.SelectMany(c => (long[])[c.Y, c.Y + c.H]));
-        if (columns.Count < 2 || rows.Count < 2 || (long)(columns.Count - 1) * (rows.Count - 1) > 100_000)
+        long places = (long)(columns.Count - 1) * (rows.Count - 1);
+        if (columns.Count < 2 || rows.Count < 2 || places > 100_000 || places > ((long)PlacesPerCell * cells.Count) + SpareSpan)
         {
             return null;
         }
@@ -105,6 +112,8 @@ internal static class PptTable
             }
         }
 
+        reader.Count((int)places);
+        Borders vertical = new(lines, vertical: true), horizontal = new(lines, vertical: false);
         XElement grid = new(A + "tblGrid");
         for (int c = 0; c + 1 < columns.Count; c++)
         {
@@ -121,7 +130,7 @@ internal static class PptTable
                 if (index < 0)
                 {
                     // A place no cell covers: an empty cell without borders.
-                    tr.Add(Cell(null, rows[r], rows[r + 1], columns[c], columns[c + 1], lines));
+                    tr.Add(Cell(null, rows[r], rows[r + 1], columns[c], columns[c + 1], vertical, horizontal));
                     continue;
                 }
 
@@ -134,7 +143,7 @@ internal static class PptTable
                 }
 
                 int span = Index(columns, x + w) - c0, rowSpan = Index(rows, y + h) - r0;
-                XElement tc = Cell(shape, y, y + h, x, x + w, lines);
+                XElement tc = Cell(shape, y, y + h, x, x + w, vertical, horizontal);
                 if (span > 1)
                 {
                     tc.Add(new XAttribute("gridSpan", span));
@@ -160,7 +169,7 @@ internal static class PptTable
     }
 
     /// <summary>A cell: the shape's text, margins and anchor, the lines along its four sides, and the shape's fill.</summary>
-    private static XElement Cell(XElement? shape, long top, long bottom, long left, long right, List<(long X, long Y, long W, long H, XElement Line)> lines)
+    private static XElement Cell(XElement? shape, long top, long bottom, long left, long right, Borders vertical, Borders horizontal)
     {
         XElement? txBody = shape?.Element(P + "txBody");
         XElement? bodyPr = txBody?.Element(A + "bodyPr");
@@ -179,10 +188,10 @@ internal static class PptTable
         }
 
         tcPr.Add(
-            Side("lnL", lines, vertical: true, left, top, bottom),
-            Side("lnR", lines, vertical: true, right, top, bottom),
-            Side("lnT", lines, vertical: false, top, left, right),
-            Side("lnB", lines, vertical: false, bottom, left, right));
+            vertical.Side("lnL", left, top, bottom),
+            vertical.Side("lnR", right, top, bottom),
+            horizontal.Side("lnT", top, left, right),
+            horizontal.Side("lnB", bottom, left, right));
         XElement? spPr = shape?.Element(P + "spPr");
         if (spPr?.Elements().FirstOrDefault(e => e.Name.LocalName is "noFill" or "solidFill" or "gradFill" or "blipFill" or "pattFill") is { } fill)
         {
@@ -195,25 +204,6 @@ internal static class PptTable
 
         XElement body = txBody is null ? EmptyText() : new XElement(A + "txBody", txBody.Elements().Select(e => new XElement(e)));
         return new XElement(A + "tc", body, tcPr);
-    }
-
-    /// <summary>The line on a cell's side (at <paramref name="at"/>, from <paramref name="from"/> to <paramref name="to"/>) as its border, or none.</summary>
-    private static XElement Side(string name, List<(long X, long Y, long W, long H, XElement Line)> lines, bool vertical, long at, long from, long to)
-    {
-        long middle = from + ((to - from) / 2);
-        foreach ((long x, long y, long w, long h, XElement line) in lines)
-        {
-            bool fits = vertical
-                ? w <= Tolerance && Math.Abs(x + (w / 2) - at) <= Tolerance && y <= middle && y + h >= middle
-                : h <= Tolerance && Math.Abs(y + (h / 2) - at) <= Tolerance && x <= middle && x + w >= middle;
-            if (fits)
-            {
-                XElement border = new(A + name, line.Attributes(), line.Elements().Select(e => new XElement(e)));
-                return border;
-            }
-        }
-
-        return new XElement(A + name, new XElement(A + "noFill"));
     }
 
     private static XElement EmptyText() => new(A + "txBody", new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), new XElement(A + "p"));
@@ -233,19 +223,17 @@ internal static class PptTable
         return edges;
     }
 
-    /// <summary>The index of the edge nearest <paramref name="value"/>.</summary>
+    /// <summary>The index of the edge nearest <paramref name="value"/>, the lower of two as near.</summary>
     private static int Index(List<long> edges, long value)
     {
-        int best = 0;
-        for (int i = 1; i < edges.Count; i++)
+        int at = edges.BinarySearch(value);
+        if (at >= 0)
         {
-            if (Math.Abs(edges[i] - value) < Math.Abs(edges[best] - value))
-            {
-                best = i;
-            }
+            return at;
         }
 
-        return best;
+        at = ~at;
+        return at == 0 ? 0 : at == edges.Count || value - edges[at - 1] <= edges[at] - value ? at - 1 : at;
     }
 
     private static (long, long) Point(XElement? element, string first, string second) =>
@@ -253,4 +241,52 @@ internal static class PptTable
 
     private static long Long(XAttribute? attribute) =>
         attribute is not null && long.TryParse(attribute.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long value) ? value : 0;
+
+    /// <summary>The border lines of one direction, sorted by where they are, so that a side looks at those near it only.</summary>
+    private sealed class Borders
+    {
+        private readonly (long At, long From, long To, int Order, XElement Line)[] lines;
+
+        public Borders(List<(long X, long Y, long W, long H, XElement Line)> all, bool vertical)
+        {
+            lines = [.. all.Select((l, order) => (l, order))
+                .Where(e => (vertical ? e.l.W : e.l.H) <= Tolerance)
+                .Select(e => vertical ? (At: e.l.X + (e.l.W / 2), From: e.l.Y, To: e.l.Y + e.l.H, Order: e.order, e.l.Line) : (At: e.l.Y + (e.l.H / 2), From: e.l.X, To: e.l.X + e.l.W, Order: e.order, e.l.Line))
+                .OrderBy(e => e.At)];
+        }
+
+        /// <summary>The line on a cell's side (at <paramref name="at"/>, from <paramref name="from"/> to <paramref name="to"/>) as its border, or none.</summary>
+        public XElement Side(string name, long at, long from, long to)
+        {
+            long middle = from + ((to - from) / 2);
+            int low = 0, high = lines.Length;
+            while (low < high)
+            {
+                int half = (low + high) / 2;
+                if (lines[half].At < at - Tolerance)
+                {
+                    low = half + 1;
+                }
+                else
+                {
+                    high = half;
+                }
+            }
+
+            // The first in drawing order of those that fit.
+            XElement? line = null;
+            int order = int.MaxValue;
+            for (int i = low; i < lines.Length && lines[i].At <= at + Tolerance; i++)
+            {
+                if (lines[i].From <= middle && lines[i].To >= middle && lines[i].Order < order)
+                {
+                    (order, line) = (lines[i].Order, lines[i].Line);
+                }
+            }
+
+            return line is null
+                ? new XElement(A + name, new XElement(A + "noFill"))
+                : new XElement(A + name, line.Attributes(), line.Elements().Select(e => new XElement(e)));
+        }
+    }
 }

@@ -23,7 +23,7 @@ internal static class PptCrypt
         int at = 0;
         while (at <= pictures.Length - 8)
         {
-            int end = Blip(pictures, at, pictures.Length, decryptor);
+            int end = Blip(pictures, at, pictures.Length, decryptor, embedded: false);
             if (end <= at)
             {
                 return;
@@ -33,8 +33,11 @@ internal static class PptCrypt
         }
     }
 
-    /// <summary>Decrypts the FBSE or BLIP record at <paramref name="at"/>; returns its end, or -1 when it is neither.</summary>
-    private static int Blip(byte[] data, int at, int limit, DocEncryption.IDecryptor decryptor)
+    /// <summary>
+    /// Decrypts the FBSE or BLIP record at <paramref name="at"/>; returns its end, or -1 when it is neither. The record an
+    /// FBSE holds (<paramref name="embedded"/>) is a BLIP only.
+    /// </summary>
+    private static int Blip(byte[] data, int at, int limit, DocEncryption.IDecryptor decryptor, bool embedded)
     {
         if (at < 0 || at > limit - 8)
         {
@@ -47,7 +50,7 @@ internal static class PptCrypt
         uint length = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at + 4));
         int end = (int)Math.Min((long)at + 8 + length, limit);
         int position = at + 8;
-        if (type == 0xF007)
+        if (type == 0xF007 && !embedded)
         {
             // OfficeArtFBSE ([MS-ODRAW] 2.2.32): btWin32, btMacOS, rgbUid, tag, size, cRef, foDelay, unused1, cbName,
             // unused2, unused3, then the name and the embedded BLIP.
@@ -60,7 +63,7 @@ internal static class PptCrypt
             position = Field(data, position, Math.Min(name, end - position), decryptor);
             if (position <= end - 8)
             {
-                Blip(data, position, end, decryptor);
+                Blip(data, position, end, decryptor, embedded: true);
             }
 
             return end;
