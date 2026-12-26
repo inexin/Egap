@@ -74,8 +74,10 @@ internal static class FindReplace
             bool dictionaryStart = DictionaryWords.IsComplexContext(find, first: true);
             bool dictionaryEnd = DictionaryWords.IsComplexContext(find, first: false);
             // No word character may join on at either end, whatever character the text itself starts or ends with: "C#" is a
-            // word of its own in "C# here" and not in "C#x".
-            pattern = (dictionaryStart ? string.Empty : @"(?<!\w)") + pattern + (dictionaryEnd ? string.Empty : @"(?!\w)");
+            // word of its own in "C# here" and not in "C#x". Beside a letter or digit, \b says that and is the quicker test.
+            string start = dictionaryStart ? string.Empty : char.IsLetterOrDigit(find[0]) ? @"\b" : @"(?<!\w)";
+            string end = dictionaryEnd ? string.Empty : char.IsLetterOrDigit(find[^1]) ? @"\b" : @"(?!\w)";
+            pattern = start + pattern + end;
             if (dictionaryStart || dictionaryEnd)
             {
                 return new DictionaryWords.WholeWordRegex(pattern, flags, Timeout, dictionaryStart, dictionaryEnd);
