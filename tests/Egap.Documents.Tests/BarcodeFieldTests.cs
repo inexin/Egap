@@ -186,6 +186,53 @@ public sealed class BarcodeFieldTests
     }
 
     [Fact]
+    public void AMergeBarcodeAnIfChoosesTakesTheIfsPlace()
+    {
+        Document template = WithCondition(" = \"1\" \"", " MERGEBARCODE Code QR ", "\" \"\" ");
+
+        Document chosen = template.MailMerge([MergeData.From(new Dictionary<string, object?> { ["Flag"] = "1", ["Code"] = "https://egap.dev" })]).Single();
+        Field barcode = chosen.Descendants<FieldStart>().Single().GetField()!;
+        Assert.Equal(FieldKind.DisplayBarcode, barcode.Kind);
+        using Raster<Rgba8> page = Render(chosen);
+        Assert.Equal("https://egap.dev", page.ReadBarcode()?.Text);
+
+        Document other = template.MailMerge([MergeData.From(new Dictionary<string, object?> { ["Flag"] = "2", ["Code"] = "https://egap.dev" })]).Single();
+        Assert.Empty(other.Descendants<FieldStart>());
+        Assert.Equal("", other.Sections[0].Body.Paragraphs.Single().GetText());
+    }
+
+    [Theory]
+    [InlineData("John R Smith")]
+    [InlineData("say \"no\" now")]
+    public void AMergedValueInAnIfThatStaysAFieldIsOneOperand(string name)
+    {
+        string quoted = name.Replace("\"", "\\\"", StringComparison.Ordinal);
+        Document template = WithCondition(" = \"" + quoted + "\" \"yes\" \"no", " PAGE ", "\" ");
+
+        Document merged = template.MailMerge([MergeData.From(new Dictionary<string, object?> { ["Flag"] = name })]).Single();
+        merged.UpdateFields();
+
+        Assert.Equal("yes", merged.Descendants<FieldStart>().First().GetField()!.Result);
+    }
+
+    /// <summary>A field <c>IF { MERGEFIELD Flag } before { nested } after</c>.</summary>
+    private static Document WithCondition(string before, string nested, string after)
+    {
+        Document document = WithField(" QUOTE ");
+        Paragraph paragraph = document.Sections[0].Body.Paragraphs.Single();
+        paragraph.Inlines.Clear();
+        foreach (Inline inline in (Inline[])[new FieldStart(document), new Run(document, " IF "),
+            new FieldStart(document), new Run(document, " MERGEFIELD Flag "), new FieldSeparator(document), new Run(document, "x"), new FieldEnd(document),
+            new Run(document, before), new FieldStart(document), new Run(document, nested), new FieldEnd(document), new Run(document, after),
+            new FieldSeparator(document), new FieldEnd(document)])
+        {
+            paragraph.Inlines.Add(inline);
+        }
+
+        return document;
+    }
+
+    [Fact]
     public void AMergeBarcodeBecomesADisplayBarcodeOfItsValue()
     {
         Document template = WithField(" MERGEBARCODE Code QR \\q 2 \\s 120 ");

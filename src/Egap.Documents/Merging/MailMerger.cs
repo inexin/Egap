@@ -282,6 +282,12 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
 
         // An IF field that tests merged values is left as text; one that also reads the page stays a field, for each page.
         HashSet<FieldStart>? flattened = null;
+
+        // The merged fields written straight in the code of an IF that stays a field, and that IF: their values are operands.
+        Dictionary<FieldStart, FieldStart>? operands = null;
+
+        // The barcodes in the code of an IF that is left as text: one the IF chooses takes the IF's place.
+        List<(FieldStart Barcode, FieldStart If)>? barcodes = null;
         foreach (Field field in roots.SelectMany(r => r.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>())
         {
             FieldKind kind = field.Kind;
@@ -300,9 +306,25 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
                     paged |= inner is FieldKind.Page or FieldKind.NumPages or FieldKind.SectionPages or FieldKind.PageRef;
                 }
 
-                if (merges && !paged)
+                if (merges)
                 {
-                    (flattened ??= []).Add(field.Start);
+                    if (!paged)
+                    {
+                        (flattened ??= []).Add(field.Start);
+                    }
+
+                    foreach (FieldStart nested in field.CodeNodes.OfType<FieldStart>())
+                    {
+                        FieldKind? inner = nested.GetField()?.Kind;
+                        if (paged && inner == FieldKind.MergeField)
+                        {
+                            (operands ??= [])[nested] = field.Start;
+                        }
+                        else if (!paged && inner == FieldKind.MergeBarcode)
+                        {
+                            (barcodes ??= []).Add((nested, field.Start));
+                        }
+                    }
                 }
             }
         }
@@ -362,6 +384,15 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             return;
         }
 
+        // An IF shows text: a barcode stands in it as a mark, to be put where the IF was.
+        for (int i = 0; i < (barcodes?.Count ?? 0); i++)
+        {
+            if (barcodes![i].Barcode is { Parent: not null } start && start.GetField() is { Kind: FieldKind.DisplayBarcode } barcode)
+            {
+                FieldUpdater.SetResult(barcode, Mark(i));
+            }
+        }
+
         // IF fields compare the values just written in their codes, and are left as their results, as merged fields are.
         foreach (Field field in roots.SelectMany(r => r.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>().Where(f => f.Kind == FieldKind.If).Reverse().ToList())
         {
@@ -376,7 +407,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
                 {
                     (held ??= []).Add(updated.Start);
                 }
-                else
+                else if (!ReplaceWithBarcode(updated, barcodes))
                 {
                     Replace(updated, updated.Result);
                 }
@@ -388,7 +419,9 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         {
             if (start.Parent is not null && start.GetField() is { } left)
             {
-                Replace(left, left.Result);
+                Replace(left, operands?.TryGetValue(start, out FieldStart? holder) == true && holder.GetField() is { } condition
+                    ? AsOperand(condition, start, left.Result)
+                    : left.Result);
             }
         }
 
@@ -403,6 +436,85 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
                 }
             }
         }
+    }
+
+    private static string Mark(int barcode) => "\uE000" + barcode.ToString(CultureInfo.InvariantCulture) + "\uE001";
+
+    /// <summary>
+    /// Puts the barcode an IF chose in the IF's place, when it is all the IF shows. A barcode among other text leaves the IF
+    /// a field, with a warning; false when the IF chose none.
+    /// </summary>
+    private bool ReplaceWithBarcode(Field condition, List<(FieldStart Barcode, FieldStart If)>? barcodes)
+    {
+        string result = barcodes is null ? "" : condition.Result;
+        for (int i = 0; i < (barcodes?.Count ?? 0); i++)
+        {
+            (FieldStart start, FieldStart holder) = barcodes![i];
+            if (holder != condition.Start || !result.Contains(Mark(i), StringComparison.Ordinal) || start.GetField() is not { } barcode)
+            {
+                continue;
+            }
+
+            FieldUpdater.SetResult(barcode, "");
+            if (result.Trim() != Mark(i))
+            {
+                warnings.Add(ConversionWarningKind.MergeFieldsRemoved, "An IF field shows a barcode among other text; it is left a field");
+                return true;
+            }
+
+            List<Inline> nodes = [barcode.Start];
+            while (nodes[^1] != barcode.End && nodes[^1].NextSibling is Inline next)
+            {
+                nodes.Add(next);
+            }
+
+            Inline after = condition.End!;
+            foreach (Inline node in nodes)
+            {
+                node.Remove();
+                FieldUpdater.Insert(after, node);
+                after = node;
+            }
+
+            Replace(condition, "");
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A merged value as an operand of <paramref name="condition"/>'s code: quoted where it would otherwise read as more or
+    /// none, with its quotes and backslashes escaped.
+    /// </summary>
+    private static string AsOperand(Field condition, FieldStart nested, string value)
+    {
+        bool quoted = false, escaped = false;
+        FieldLevels levels = default;
+        foreach (Inline inline in condition.CodeNodes)
+        {
+            if (inline == nested)
+            {
+                break;
+            }
+
+            if (!levels.See(inline) && levels.Depth == 0 && inline is Run run)
+            {
+                foreach (char c in run.Text)
+                {
+                    quoted ^= c == '"' && !escaped;
+                    escaped = c == '\\' && !escaped;
+                }
+            }
+        }
+
+        if (!quoted && value.Length > 0 && value.AsSpan().IndexOfAny(" \"\\") < 0)
+        {
+            return value;
+        }
+
+        string text = value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        return quoted ? text : "\"" + text + "\"";
     }
 
     /// <summary>
