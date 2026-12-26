@@ -15,6 +15,8 @@ internal static class GraphicsStateBalance
 {
     private static readonly ConditionalWeakTable<PdfStream, Counted> Cache = [];
 
+    private static readonly SearchValues<byte> Marks = SearchValues.Create("qQB(%</"u8);
+
     private sealed record Counted(StreamData Data, int Stray, int Open);
 
     /// <summary>The balance of content streams read one after another.</summary>
@@ -128,15 +130,20 @@ internal static class GraphicsStateBalance
         int at = 0;
         while (at < length)
         {
+            // Only these bytes can matter; the rest is skipped many at a time.
+            int next = content.AsSpan(at, length - at).IndexOfAny(Marks);
+            if (next < 0)
+            {
+                break;
+            }
+
+            at += next;
             byte b = content[at++];
             switch (b)
             {
                 case (byte)'%':
-                    while (at < length && content[at] is not ((byte)'\n' or (byte)'\r'))
-                    {
-                        at++;
-                    }
-
+                    int end = content.AsSpan(at, length - at).IndexOfAny((byte)'\n', (byte)'\r');
+                    at = end < 0 ? length : at + end;
                     break;
                 case (byte)'(':
                     for (int depth = 1; at < length && depth > 0; at++)
@@ -156,22 +163,22 @@ internal static class GraphicsStateBalance
                     at++;
                     break;
                 case (byte)'<':
-                    while (at < length && content[at++] != '>')
-                    {
-                    }
-
+                    int close = content.AsSpan(at, length - at).IndexOf((byte)'>');
+                    at = close < 0 ? length : at + close + 1;
                     break;
                 case (byte)'/':
                     at = EndOfToken(content, length, at);
                     break;
                 default:
-                    if (!IsRegular(b))
+                    // q, Q or B: an operator only where a token starts.
+                    int start = at - 1;
+                    bool within = start > 0 && IsRegular(content[start - 1]);
+                    at = EndOfToken(content, length, at);
+                    if (within)
                     {
                         break;
                     }
 
-                    int start = at - 1;
-                    at = EndOfToken(content, length, at);
                     ReadOnlySpan<byte> token = content.AsSpan(start, at - start);
                     if (token.SequenceEqual("q"u8))
                     {
