@@ -304,6 +304,7 @@ internal sealed partial class RtfReader
                     Push(tokens.Position - 1);
                     break;
                 case RtfTokenKind.GroupEnd:
+                    collected.Flush();
                     Pop();
                     more = depth >= groupDepth;
                     break;
@@ -325,6 +326,11 @@ internal sealed partial class RtfReader
                     break;
                 case RtfTokenKind.ControlWord when tokens.Word is "bxe" or "ixe":
                     switches.Append(tokens.Word == "bxe" ? " \\b" : " \\i");
+                    break;
+                case RtfTokenKind.ControlWord when tokens.Word == "f" && tokens.HasParameter:
+                    // The font's character set says which characters the entry's bytes are.
+                    collected.Flush();
+                    state.Font = tokens.Parameter;
                     break;
                 case RtfTokenKind.ControlWord when tokens.Word is "xef" or "tcf" && tokens.HasParameter && tokens.Parameter is > ' ' and <= 'z':
                     switches.Append(" \\f \"").Append(Quoted(((char)tokens.Parameter).ToString())).Append('"');

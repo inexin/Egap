@@ -61,6 +61,14 @@ public sealed class RtfFidelityTests
     }
 
     [Fact]
+    public void AnEntrysBytesAreReadInItsFontsCharacterSet()
+    {
+        Document document = Read(@"{\fonttbl{\f0\fcharset0 A;}{\f1\fcharset204 B;}}{\xe\pard\plain {\f1 \'cf\'f0}}\par");
+
+        Assert.Equal("XE \"\u041F\u0440\"", document.GetFields().Single().Code.Trim());
+    }
+
+    [Fact]
     public void ANegativeCropAddsSpaceAndIsKept()
     {
         Document document = Read(@"{\pict\pngblip\picwgoal1440\pichgoal1440\piccropl-720 " + Pixel + "}");

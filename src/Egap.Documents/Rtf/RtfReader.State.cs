@@ -296,7 +296,8 @@ internal sealed partial class RtfReader
             value.Clear();
         }
 
-        private void Flush()
+        /// <summary>Decodes the bytes taken so far in the current font's character set; called before the font changes.</summary>
+        public void Flush()
         {
             if (pending.Count == 0)
             {
