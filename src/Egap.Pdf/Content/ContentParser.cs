@@ -278,18 +278,50 @@ internal sealed class ContentParser
             return (int)(dataStart + length);
         }
 
+        // An ASCII filter's data says itself where it ends, and EI may follow with no white space between.
+        (PdfName? first, int filters) = (parameters.Get("F") ?? parameters.Get("Filter")) switch
+        {
+            PdfName name => (name, 1),
+            PdfArray { Count: > 0 } array => (array.GetName(0), array.Count),
+            _ => (null, 0),
+        };
+        ReadOnlySpan<byte> marker = first?.Value switch
+        {
+            "A85" or "ASCII85Decode" => "~>"u8,
+            "AHx" or "ASCIIHexDecode" => ">"u8,
+            _ => default,
+        };
+        if (!marker.IsEmpty)
+        {
+            int found = data.AsSpan(dataStart, end - dataStart).IndexOf(marker);
+            if (found >= 0 && IsEndAt(dataStart + found + marker.Length, out int past))
+            {
+                position = past;
+                return dataStart + found + marker.Length;
+            }
+        }
+
+        // A JPEG ends with its own marker, after which EI needs no white space either.
+        bool jpeg = filters == 1 && first?.Value is "DCT" or "DCTDecode";
+        int? unspaced = null;
         for (int i = dataStart; i + 1 < end; i++)
         {
-            if (data[i] == 'E' && data[i + 1] == 'I' && (i == dataStart || CharClass.IsWhiteSpace(data[i - 1]))
-                && (i + 2 == end || !CharClass.IsRegular(data[i + 2])) && LooksLikeContent(i + 2))
+            if (data[i] == 'E' && data[i + 1] == 'I' && (i + 2 == end || !CharClass.IsRegular(data[i + 2])) && LooksLikeContent(i + 2))
             {
+                if (i != dataStart && !CharClass.IsWhiteSpace(data[i - 1]) && !(jpeg && i - dataStart >= 2 && data[i - 2] == 0xFF && data[i - 1] == 0xD9))
+                {
+                    // Taken only when no EI stands after white space: filtered data may hold these two letters.
+                    unspaced ??= first is null ? null : i;
+                    continue;
+                }
+
                 if (known is not null)
                 {
                     Warn("An inline image's data is not as long as its parameters say; its end was found by searching.", start, PdfWarningCode.MalformedInlineImage);
                 }
 
                 position = i + 2;
-                int dataEnd = i > dataStart ? i - 1 : i;
+                int dataEnd = i > dataStart && CharClass.IsWhiteSpace(data[i - 1]) ? i - 1 : i;
                 if (dataEnd > dataStart && data[dataEnd] == '\n' && data[dataEnd - 1] == '\r')
                 {
                     dataEnd--;
@@ -297,6 +329,12 @@ internal sealed class ContentParser
 
                 return dataEnd;
             }
+        }
+
+        if (unspaced is int close)
+        {
+            position = close + 2;
+            return close;
         }
 
         EndedOpen = true;

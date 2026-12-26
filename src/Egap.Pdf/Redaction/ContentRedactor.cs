@@ -653,7 +653,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 double top = vertical.OriginY / 1000, x = vertical.OriginX / 1000;
                 box = glyph.Matrix.Transform(new PdfRectangle(x - half, top + (vertical.Advance / 1000), x + half, top));
                 double spacing = state.CharacterSpacing + (glyph.IsWordSpace ? state.WordSpacing : 0);
-                double move = (vertical.Advance / 1000 * state.FontSize) - spacing;
+                double move = (vertical.Advance / 1000 * state.FontSize) + spacing;
                 advance = state.FontSize == 0 ? 0 : move / state.FontSize * 1000;
             }
             else
