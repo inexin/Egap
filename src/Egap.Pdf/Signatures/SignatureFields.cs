@@ -10,13 +10,15 @@ internal static class SignatureFields
     /// <summary>
     /// Puts the signature dictionary into the field <paramref name="fieldName"/>, made when missing, and returns its
     /// dictionary. With an appearance, a new field's widget goes on the appearance's page and rectangle, and any field's
-    /// widget gets the appearance as its normal appearance (an existing field keeps its own place).
+    /// widgets get the appearance as their normal appearance (an existing field keeps its own places). What it changes is
+    /// noted in <paramref name="undo"/>, to be run last first when signing fails.
     /// </summary>
     /// <exception cref="ArgumentException">A field of that name exists but is not a signature field, or is signed already.</exception>
-    public static PdfDictionary Attach(PdfDocument document, string fieldName, PdfReference signature, PdfSignatureAppearance? appearance = null, Func<PdfReference>? drawAppearance = null)
+    public static void Attach(PdfDocument document, string fieldName, PdfReference signature, List<Action> undo, PdfSignatureAppearance? appearance = null, Func<PdfReference>? drawAppearance = null)
     {
-        PdfDictionary form = Form(document);
+        PdfDictionary form = Form(document, undo);
         PdfDictionary field;
+        List<PdfDictionary> widgets = [];
         if (document.Form.TryGetField(fieldName, out PdfField existing))
         {
             if (existing is not PdfSignatureField signatureField)
@@ -30,6 +32,9 @@ internal static class SignatureFields
             }
 
             field = signatureField.Dictionary;
+
+            // The look belongs on the annotations that show the field, which are its kids when the two are not merged.
+            widgets = [.. signatureField.Widgets.Select(w => w.Dictionary)];
         }
         else
         {
@@ -65,45 +70,57 @@ internal static class SignatureFields
             }
 
             PdfReference reference = document.Objects.Add(field);
+            undo.Add(() => document.Objects.Remove(reference));
             field = (PdfDictionary)document.Objects[reference];
-            if (page.Dictionary.Get<PdfArray>("Annots") is PdfArray annotations)
-            {
-                annotations.Add(reference);
-            }
-            else
-            {
-                page.Dictionary["Annots"] = new PdfArray { reference };
-            }
-
-            if (form.Get<PdfArray>("Fields") is PdfArray fields)
-            {
-                fields.Add(reference);
-            }
-            else
-            {
-                form["Fields"] = new PdfArray { reference };
-            }
+            Append(page.Dictionary, "Annots", reference, undo);
+            Append(form, "Fields", reference, undo);
         }
 
         if (drawAppearance is not null)
         {
-            field["AP"] = new PdfDictionary { ["N"] = drawAppearance() };
+            PdfReference drawn = drawAppearance();
+            foreach (PdfDictionary widget in widgets.Count > 0 ? widgets : [field])
+            {
+                Set(widget, "AP", new PdfDictionary { ["N"] = drawn }, undo);
+            }
         }
 
-        field["V"] = signature;
-        form["SigFlags"] = new PdfInteger((form.GetInt("SigFlags") ?? 0) | 3);
-        return field;
+        Set(field, "V", signature, undo);
+        Set(form, "SigFlags", new PdfInteger((form.GetInt("SigFlags") ?? 0) | 3), undo);
+    }
+
+    /// <summary>Sets an entry and notes how to put back what was there.</summary>
+    internal static void Set(PdfDictionary dictionary, string key, PdfObject value, List<Action> undo)
+    {
+        PdfObject? old = dictionary[key];
+        dictionary[key] = value;
+        undo.Add(() => dictionary[key] = old);
+    }
+
+    private static void Append(PdfDictionary dictionary, string key, PdfReference item, List<Action> undo)
+    {
+        if (dictionary.Get<PdfArray>(key) is PdfArray array)
+        {
+            array.Add(item);
+            undo.Add(() => array.RemoveAt(array.Count - 1));
+        }
+        else
+        {
+            Set(dictionary, key, new PdfArray { item }, undo);
+        }
     }
 
     /// <summary>The catalog's interactive form, made as an indirect dictionary when missing.</summary>
-    private static PdfDictionary Form(PdfDocument document)
+    private static PdfDictionary Form(PdfDocument document, List<Action> undo)
     {
         if (document.Catalog.Get<PdfDictionary>("AcroForm") is PdfDictionary form)
         {
             return form;
         }
 
-        document.Catalog["AcroForm"] = document.Objects.Add(new PdfDictionary { ["Fields"] = new PdfArray() });
+        PdfReference made = document.Objects.Add(new PdfDictionary { ["Fields"] = new PdfArray() });
+        undo.Add(() => document.Objects.Remove(made));
+        Set(document.Catalog, "AcroForm", made, undo);
         return document.Catalog.Get<PdfDictionary>("AcroForm")!;
     }
 }

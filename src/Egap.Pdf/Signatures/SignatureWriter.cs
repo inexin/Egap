@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -104,7 +104,7 @@ internal static class SignatureWriter
             ["Filter"] = PdfName.Get("Adobe.PPKLite"),
             ["SubFilter"] = PdfName.Get("ETSI.RFC3161"),
         };
-        Prepared prepared = await PrepareCoreAsync(document, fieldName, dictionary, reserved, client.DigestAlgorithm, output, cancellationToken, guard: false, copyBase: copyBase).ConfigureAwait(false);
+        Prepared prepared = await PrepareCoreAsync(document, fieldName, dictionary, reserved, client.DigestAlgorithm, output, cancellationToken, copyBase: copyBase).ConfigureAwait(false);
         prepared.Fill(await client.RequestAsync(prepared.Digest, cancellationToken).ConfigureAwait(false));
         await output.WriteAsync(prepared.Update, cancellationToken).ConfigureAwait(false);
         await output.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -208,6 +208,11 @@ internal static class SignatureWriter
                 parameters["Fields"] = new PdfArray([.. fieldLock.Fields.Select(f => (PdfObject)PdfString.FromText(f))]);
             }
 
+            if (fieldLock.Certification is { } locked)
+            {
+                parameters["P"] = new PdfInteger((int)locked);
+            }
+
             references.Add(Reference("FieldMDP", parameters));
         }
 
@@ -218,11 +223,17 @@ internal static class SignatureWriter
 
         DateTimeOffset time = options.SigningTime ?? document.Clock.GetLocalNow();
         Func<PdfReference>? draw = options.Appearance is { } appearance ? () => appearance.Build(document, name, time, options.Reason, options.Location) : null;
-        Action<PdfReference>? certify = options.Certification is null ? null : reference =>
+        Action<PdfReference, List<Action>>? certify = options.Certification is null ? null : (reference, undo) =>
         {
-            PdfDictionary perms = document.Catalog.Get<PdfDictionary>("Perms") is { } existingPerms ? existingPerms : [];
-            perms["DocMDP"] = reference;
-            document.Catalog["Perms"] = perms;
+            // An existing dictionary, which may be an indirect object, is changed where it is.
+            if (document.Catalog.Get<PdfDictionary>("Perms") is { } perms)
+            {
+                SignatureFields.Set(perms, "DocMDP", reference, undo);
+            }
+            else
+            {
+                SignatureFields.Set(document.Catalog, "Perms", new PdfDictionary { ["DocMDP"] = reference }, undo);
+            }
         };
         return PrepareCoreAsync(document, fieldName, signature, options.ReservedSize ?? EstimateSize(options), options.DigestAlgorithm, output, cancellationToken, options.Appearance, draw, certify, !options.AllowInvalidatingSignatures);
     }
@@ -244,7 +255,7 @@ internal static class SignatureWriter
     /// Puts the dictionary, with the byte range and contents placeholders added, into the field; builds the update; copies
     /// the original to <paramref name="output"/> while hashing it; patches the byte range and hashes the rest.
     /// </summary>
-    private static async Task<Prepared> PrepareCoreAsync(PdfDocument document, string fieldName, PdfDictionary signature, int reserved, HashAlgorithmName digestAlgorithm, Stream output, CancellationToken cancellationToken, PdfSignatureAppearance? appearance = null, Func<PdfReference>? drawAppearance = null, Action<PdfReference>? afterAdd = null, bool guard = true, bool copyBase = true)
+    private static async Task<Prepared> PrepareCoreAsync(PdfDocument document, string fieldName, PdfDictionary signature, int reserved, HashAlgorithmName digestAlgorithm, Stream output, CancellationToken cancellationToken, PdfSignatureAppearance? appearance = null, Func<PdfReference>? drawAppearance = null, Action<PdfReference, List<Action>>? afterAdd = null, bool guard = true, bool copyBase = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(fieldName);
         ArgumentNullException.ThrowIfNull(output);
@@ -265,43 +276,58 @@ internal static class SignatureWriter
         string marker = Marker();
         signature["ByteRange"] = new PdfArray([.. marker.Split(' ').Select(n => (PdfObject)new PdfInteger(long.Parse(n, CultureInfo.InvariantCulture)))]);
         signature["Contents"] = PdfString.FromBytes(new byte[reserved], hex: true);
-        PdfReference added = document.Objects.Add(signature);
-        SignatureFields.Attach(document, fieldName, added, appearance, drawAppearance);
-        afterAdd?.Invoke(added);
-        (byte[] update, long baseLength) = document.BuildUpdate(save) ?? throw new InvalidOperationException("Adding a signature changed nothing.");
-        if (guard)
+        // Nothing of a signature that cannot be written stays in the document, which may be signed again.
+        List<Action> undo = [];
+        try
         {
-            // Signing a document whose certification forbids it breaks that certification (design Q7).
-            SignatureGuard.Check(document, rewrite: false, update);
-        }
+            PdfReference added = document.Objects.Add(signature);
+                undo.Add(() => document.Objects.Remove(added));
+            SignatureFields.Attach(document, fieldName, added, undo, appearance, drawAppearance);
+            afterAdd?.Invoke(added, undo);
+            (byte[] update, long baseLength) = document.BuildUpdate(save) ?? throw new InvalidOperationException("Adding a signature changed nothing.");
+            if (guard)
+            {
+                // Signing a document whose certification forbids it breaks that certification (design Q7).
+                SignatureGuard.Check(document, rewrite: false, update);
+            }
 
-        // The byte range placeholder and the contents follow each other in the signature dictionary as written.
-        int rangeAt = IndexOf(update, Encoding.ASCII.GetBytes("[" + marker + "]"), 0);
-        int contentsAt = IndexOf(update, Encoding.ASCII.GetBytes("<" + new string('0', 2 * reserved) + ">"), 0);
-        if (rangeAt < 0 || contentsAt < 0)
+            // The byte range placeholder and the contents follow each other in the signature dictionary as written.
+            int rangeAt = IndexOf(update, Encoding.ASCII.GetBytes("[" + marker + "]"), 0);
+            int contentsAt = rangeAt < 0 ? -1 : IndexOf(update, Encoding.ASCII.GetBytes("<" + new string('0', 2 * reserved) + ">"), rangeAt);
+            if (rangeAt < 0 || contentsAt < 0)
+            {
+                throw new InvalidOperationException("The signature's placeholders were not found in the update.");
+            }
+
+            long contentsStart = baseLength + contentsAt;
+            long contentsEnd = contentsStart + (2L * reserved) + 2;
+            long total = baseLength + update.Length;
+            string range = string.Create(CultureInfo.InvariantCulture, $"[0 {contentsStart} {contentsEnd} {total - contentsEnd}]");
+            int width = marker.Length + 2;
+            if (range.Length > width)
+            {
+                throw new PdfException("The file is too large for the byte range placeholder.");
+            }
+
+            Encoding.ASCII.GetBytes(range.PadRight(width)).CopyTo(update, rangeAt);
+
+            using IncrementalHash hash = IncrementalHash.CreateHash(digestAlgorithm);
+            await document.CopyBaseAsync(copyBase ? output : null, hash, cancellationToken).ConfigureAwait(false);
+            hash.AppendData(update, 0, contentsAt);
+            hash.AppendData(update, (int)(contentsEnd - baseLength), (int)(total - contentsEnd));
+            byte[] digest = hash.GetHashAndReset();
+            document.MarkSignedElsewhere();
+            return new Prepared(update, baseLength, contentsAt, reserved, digest);
+        }
+        catch
         {
-            throw new InvalidOperationException("The signature's placeholders were not found in the update.");
+            for (int i = undo.Count - 1; i >= 0; i--)
+            {
+                undo[i]();
+            }
+
+            throw;
         }
-
-        long contentsStart = baseLength + contentsAt;
-        long contentsEnd = contentsStart + (2L * reserved) + 2;
-        long total = baseLength + update.Length;
-        string range = string.Create(CultureInfo.InvariantCulture, $"[0 {contentsStart} {contentsEnd} {total - contentsEnd}]");
-        int width = marker.Length + 2;
-        if (range.Length > width)
-        {
-            throw new PdfException("The file is too large for the byte range placeholder.");
-        }
-
-        Encoding.ASCII.GetBytes(range.PadRight(width)).CopyTo(update, rangeAt);
-
-        using IncrementalHash hash = IncrementalHash.CreateHash(digestAlgorithm);
-        await document.CopyBaseAsync(copyBase ? output : null, hash, cancellationToken).ConfigureAwait(false);
-        hash.AppendData(update, 0, contentsAt);
-        hash.AppendData(update, (int)(contentsEnd - baseLength), (int)(total - contentsEnd));
-        byte[] digest = hash.GetHashAndReset();
-        document.MarkSignedElsewhere();
-        return new Prepared(update, baseLength, contentsAt, reserved, digest);
     }
 
     /// <summary>The bytes to reserve: the certificates, the signature value, the attributes and, from B-T, a timestamp.</summary>

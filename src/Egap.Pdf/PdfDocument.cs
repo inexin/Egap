@@ -277,7 +277,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>
     /// Adds a document timestamp into <paramref name="output"/> (ISO 32000-2, 12.8.5): an incremental update with an RFC 3161
     /// token over the whole file, which proves when it existed and, over long-term validation data, is how PAdES B-LTA ends.
-    /// Afterwards this document is read-only, as after <see cref="SignAsync"/>.
+    /// Afterwards this document is read-only, as after <see cref="SignAsync"/>. The update also holds any other change made to
+    /// the document; one that breaks a signature is a <see cref="PdfWarningCode.SignatureInvalidated"/> warning.
     /// </summary>
     /// <param name="timestamp">The timestamp authority.</param>
     /// <param name="output">Where the timestamped file goes, from its current position.</param>
@@ -293,7 +294,8 @@ public sealed partial class PdfDocument : IDisposable
     /// its chain's certificates and an OCSP response or CRL for each, from <paramref name="revocation"/>, in the Document
     /// Security Store, as an incremental update; with <paramref name="archiveTimestamp"/>, a document timestamp over it all
     /// (PAdES B-LTA). Signatures made at B-T become B-LT, or B-LTA. Afterwards this document is read-only, as after
-    /// <see cref="SignAsync"/>.
+    /// <see cref="SignAsync"/>. The update also holds any other change made to the document; one that breaks a signature is a
+    /// <see cref="PdfWarningCode.SignatureInvalidated"/> warning.
     /// </summary>
     /// <param name="revocation">Where the OCSP responses and CRLs come from.</param>
     /// <param name="output">Where the file goes, from its current position.</param>
