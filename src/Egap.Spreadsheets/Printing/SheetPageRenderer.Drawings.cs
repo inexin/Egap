@@ -6,9 +6,10 @@ using Egami.Drawing;
 using Egami.Fonts;
 using Egami.Fonts.Layout;
 
-using ConversionWarningKind = Egap.Documents.ConversionWarningKind;
 using Egap.Documents.Charts;
 using Egap.Documents.Layout;
+
+using ConversionWarningKind = Egap.Documents.ConversionWarningKind;
 
 namespace Egap.Spreadsheets.Printing;
 
