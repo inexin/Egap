@@ -305,27 +305,27 @@ internal static partial class PdfToPresentation
                 return (false, null);
             }
 
-            // The clip that bounds it most closely gives the shape; the others must hold it whole.
-            PageClip? inner = paint.Clips.Where(c => !c.Bounds.IsEmpty).MinBy(c => c.Bounds.Area);
             PageBox box = shading.Bounds;
             if (box.IsEmpty || !Placeable(box))
             {
                 return (true, null);
             }
 
+            // A clip that is no rectangle gives the shape, when every other clip is a rectangle that holds it whole. Else the
+            // shading's box is the shape, when no clip cuts it.
+            PageClip? shaped = paint.Clips.FirstOrDefault(c => !c.Bounds.IsEmpty && !IsBox(c.Segments, out _));
             IReadOnlyList<PdfPathSegment>? outline = null;
-            if (inner is not null && !IsBox(inner.Segments, out _))
+            if (shaped is not null)
             {
-                foreach (PageClip other in paint.Clips)
+                if (paint.Clips.All(c => ReferenceEquals(c, shaped) || (IsBox(c.Segments, out PageBox r) && Holds(r, shaped.Bounds))))
                 {
-                    if (!ReferenceEquals(other, inner) && !(IsBox(other.Segments, out PageBox r) && Holds(r, inner.Bounds)))
-                    {
-                        return (false, null);
-                    }
+                    outline = shaped.Segments;
+                    box = shaped.Bounds;
                 }
-
-                outline = inner.Segments;
-                box = inner.Bounds;
+                else if (Fit(paint.Clips, box).Fit != ClipFit.Inside)
+                {
+                    return (false, null);
+                }
             }
 
             if (Gradient(shading.Shading, shading.Matrix, box, paint.FillAlpha) is not XElement fill)
@@ -532,12 +532,11 @@ internal static partial class PdfToPresentation
 
             // PowerPoint's circle gradient runs from its centre to the box's farthest corner.
             double reach = corners.Max(p => Math.Sqrt(((p.X - centre.X) * (p.X - centre.X)) + ((p.Y - centre.Y) * (p.Y - centre.Y))));
-            if (!(reach > 1e-9) || (!extendEnd && reach > outer * 1.01) || (!extendStart && inner > 0.01 && corners.Any(p => Inside(p))))
+            // The centre is in the box: without Extend at the start, the disc inside the inner circle stays unpainted.
+            if (!(reach > 1e-9) || (!extendEnd && reach > outer * 1.01) || (!extendStart && inner > 0.01))
             {
                 return null;
             }
-
-            bool Inside(PdfPoint p) => Math.Sqrt(((p.X - centre.X) * (p.X - centre.X)) + ((p.Y - centre.Y) * (p.Y - centre.Y))) < inner;
 
             // Stops along the radius from the centre (0) to the farthest corner (1), each the shading's colour at that distance.
             List<(double Position, Rgba8 Colour)> rings = Stops(0, reach, [inner, outer], r => At((r - inner) / (outer - inner)), r => r / reach);

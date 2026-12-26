@@ -67,6 +67,9 @@ internal sealed class PptTextBlock
                 case PptTypes.DateTimeMCAtom or PptTypes.GenericDateMCAtom or PptTypes.RtfDateTimeMCAtom when block is not null:
                     block.Fields[(int)record.U32(0)] = "datetime1";
                     break;
+                case PptTypes.FooterMCAtom when block is not null:
+                    block.Fields[(int)record.U32(0)] = "footer";
+                    break;
                 case PptTypes.InteractiveInfo:
                     pendingInfo = record;
                     break;
@@ -146,15 +149,32 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             }
             else if (record.Type == PptTypes.OfficeArtSpContainer)
             {
-                OfficeArtShape background = OfficeArt.Shape(record.Data, record.Start, record.End);
-                if ((background.Flags & 0x400) != 0 && Fill(new Props(background, reader.Defaults), placeholder: false, background: true) is { } fill)
-                {
-                    Background = new XElement(P + "bg", new XElement(P + "bgPr", fill, new XElement(A + "effectLst")));
-                }
+                BackgroundShape(record);
             }
         }
 
         return shapes;
+    }
+
+    /// <summary>Reads a drawing's <see cref="Background"/> alone, its colours and pictures for this sheet.</summary>
+    public void ReadBackground(PptRecord drawing)
+    {
+        foreach (PptRecord record in drawing.Child(PptTypes.OfficeArtDgContainer).Children())
+        {
+            if (record.Type == PptTypes.OfficeArtSpContainer)
+            {
+                BackgroundShape(record);
+            }
+        }
+    }
+
+    private void BackgroundShape(PptRecord record)
+    {
+        OfficeArtShape background = OfficeArt.Shape(record.Data, record.Start, record.End);
+        if ((background.Flags & 0x400) != 0 && Fill(new Props(background, reader.Defaults), placeholder: false, background: true) is { } fill)
+        {
+            Background = new XElement(P + "bg", new XElement(P + "bgPr", fill, new XElement(A + "effectLst")));
+        }
     }
 
     /// <summary>A shape or group record as a PresentationML element, or null when it is deleted or empty; notes its id by its spid.</summary>
@@ -256,7 +276,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             }
 
             blipFill.Add(new XElement(A + "stretch", new XElement(A + "fillRect")));
-            XElement picSpPr = new(P + "spPr", xfrm, PptGeometry.Geometry(shape, shape.Type == 0 ? 0 : shape.Type == 75 ? 1 : shape.Type));
+            XElement picSpPr = new(P + "spPr", xfrm, PptGeometry.Geometry(shape, shape.Type == 0 ? 0 : shape.Type == 75 ? 1 : shape.Type, xfrm));
             if (Line(props, ph is not null, pictureDefault: false) is { } picLine)
             {
                 picSpPr.Add(picLine);
@@ -275,7 +295,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         XElement spPr = new(P + "spPr", xfrm);
         if (ph is null || shape.Complex.ContainsKey(0x145) || (shape.Type is not (1 or 202 or 0)))
         {
-            spPr.Add(PptGeometry.Geometry(shape, shape.Type));
+            spPr.Add(PptGeometry.Geometry(shape, shape.Type, xfrm));
         }
 
         bool backgroundFill = props.Raw(0x180) == 9;
@@ -634,7 +654,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         XElement lstStyle = new(A + "lstStyle");
         if (text is not null && !text.Ruler.IsEmpty)
         {
-            Ruler(text.Ruler, lstStyle);
+            reader.Count(Ruler(text.Ruler, lstStyle));
         }
 
         XElement body = new(P + "txBody", bodyPr, lstStyle);
@@ -653,13 +673,20 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
             }
         }
 
-        body.Add(PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, text.Fields, links));
+        IReadOnlyDictionary<int, string> fields = text.Fields;
+        if (text.Fields.ContainsValue("footer"))
+        {
+            // DrawingML has no footer field: the footer's text stands where it was, as literal text ("=").
+            fields = text.Fields.ToDictionary(f => f.Key, f => f.Value == "footer" ? "=" + reader.FooterText : f.Value);
+        }
+
+        body.Add(PptText.Write(PptText.Paragraphs(reader, text.Text, text.Style, text.Style9), sheet.Style, fields, links));
         _ = shape;
         return body;
     }
 
-    /// <summary>A TextRulerAtom ([MS-PPT] 2.9.57) as the list style's level indents and tab size.</summary>
-    private static void Ruler(PptRecord ruler, XElement lstStyle)
+    /// <summary>A TextRulerAtom ([MS-PPT] 2.9.57) as the list style's level indents, tab stops and tab size; the number of stops.</summary>
+    private static int Ruler(PptRecord ruler, XElement lstStyle)
     {
         ReadOnlySpan<byte> data = ruler.Bytes;
         int at = 0;
@@ -670,11 +697,10 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         }
 
         int? tab = (masks & 0x1) != 0 ? PptText.U16(data, ref at) : null;
-        if ((masks & 0x4) != 0)
-        {
-            int count = PptText.U16(data, ref at);
-            at += count * 4;
-        }
+        // A list style's level holds 32 tab stops at most.
+        List<(int Position, int Kind)> tabs = (masks & 0x4) != 0 ? PptText.Tabs(data, ref at) : [];
+        List<XElement> stops = [.. tabs.OrderBy(t => t.Position).Take(32).Select(t => new XElement(A + "tab",
+            new XAttribute("pos", PptText.Emu(t.Position)), new XAttribute("algn", t.Kind switch { 1 => "ctr", 2 => "r", 3 => "dec", _ => "l" })))];
 
         int?[] left = new int?[5], indent = new int?[5];
         for (int level = 0; level < 5; level++)
@@ -692,7 +718,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
 
         for (int level = 0; level < 5; level++)
         {
-            if (left[level] is null && indent[level] is null && (tab is null || level > 0))
+            if (left[level] is null && indent[level] is null && stops.Count == 0 && (tab is null || level > 0))
             {
                 continue;
             }
@@ -714,8 +740,15 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
                 pPr.Add(new XAttribute("defTabSz", PptText.Emu(t)));
             }
 
+            if (stops.Count > 0)
+            {
+                pPr.Add(new XElement(A + "tabLst", stops));
+            }
+
             lstStyle.Add(pPr);
         }
+
+        return tabs.Count;
     }
 
     /// <summary>
@@ -1151,6 +1184,39 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
         return text.ToString();
     }
 
+    /// <summary>
+    /// A colour (red low) as a system index's procedure changes it ([MS-ODRAW] 2.2.2): darkened, lightened or shifted by the
+    /// blue byte, after gray scale and before inversion.
+    /// </summary>
+    private static uint Modified(uint color, uint colorRef)
+    {
+        int how = (int)(colorRef >> 8), parameter = (int)((colorRef >> 16) & 0xFF);
+        int red = (int)(color & 0xFF), green = (int)((color >> 8) & 0xFF), blue = (int)((color >> 16) & 0xFF);
+        if ((how & 0x80) != 0)
+        {
+            red = green = blue = ((red * 77) + (green * 151) + (blue * 28)) >> 8;
+        }
+
+        uint Channel(int c)
+        {
+            c = (how & 0x0F) switch
+            {
+                1 => c * parameter / 255,
+                2 => 255 - ((255 - c) * parameter / 255),
+                3 => c + parameter,
+                4 => c - parameter,
+                5 => parameter - c,
+                6 => c < parameter ? 0 : 255,
+                _ => c,
+            };
+            c = Math.Clamp(c, 0, 255);
+            c = (how & 0x20) != 0 ? 255 - c : c;
+            return (uint)((how & 0x40) != 0 ? c ^ 0x80 : c);
+        }
+
+        return Channel(red) | (Channel(green) << 8) | (Channel(blue) << 16);
+    }
+
     /// <summary>A COLORREF ([MS-ODRAW] 2.2.2 OfficeArtCOLORREF) as RGB (red low): a scheme index's colour, a reference to another of the shape's colours, or itself.</summary>
     private uint Rgb(uint colorRef, Props props, int depth = 0)
     {
@@ -1179,7 +1245,7 @@ internal sealed class PptShapes(PptPart part, PptSheet sheet)
                 0xF7 => props.Raw(0x181) ?? props.Raw(0x1C0),
                 _ => null,
             };
-            return other is { } value ? Rgb(value, props, depth + 1) : 0;
+            return other is { } value ? Modified(Rgb(value, props, depth + 1), colorRef) : 0;
         }
 
         return colorRef & 0xFFFFFF;

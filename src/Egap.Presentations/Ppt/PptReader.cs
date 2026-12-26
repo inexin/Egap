@@ -38,6 +38,10 @@ internal sealed class PptReader
     private readonly List<MasterInfo> masters = [];
     private List<ImageData?> blips = [];
     private PptMasterStyle?[] documentStyles = new PptMasterStyle?[9];
+
+    // The document's header and footer settings for slides, and the slides to give the placeholders of their settings.
+    private PptRecord documentHeaders;
+    private readonly List<(XElement Tree, PptPart Part, MasterInfo Master, PptRecord Settings, List<uint> Scheme)> footers = [];
     private readonly Dictionary<ImageData, Egami.Pixels.Rgba8[]?> patterns = new(ReferenceEqualityComparer.Instance);
 
     // The offsets of the persist objects read as a slide, master or notes slide: each is read for one only.
@@ -93,6 +97,9 @@ internal sealed class PptReader
     /// Opens a round-trip part; null when the bytes are not one or go past the limits, among them what is left of
     /// <see cref="DocumentLimits.MaxTotalSize"/> for all of them together.
     /// </summary>
+    /// <summary>The footer's text of the document's settings for slides, or an empty string.</summary>
+    public string FooterText => documentHeaders.IsEmpty ? "" : documentHeaders.Child(PptTypes.CString, 2) is { IsEmpty: false } text ? text.Utf16() : "";
+
     public PptRoundTrip? RoundTrip(ReadOnlySpan<byte> bytes) => PptRoundTrip.Open(bytes, Limits, ref roundTripBytes);
 
     /// <summary>The pixels of a picture that is 8 by 8, as a pattern fill's is, read once; else null.</summary>
@@ -389,6 +396,8 @@ internal sealed class PptReader
             slidePartsByNumber.Add(name);
         }
 
+        documentHeaders = document.Child(PptTypes.HeadersFooters, 3);
+        OutlineNumbering(document, slideInfos);
         ReadMasters(masterList);
         if (masters.Count == 0)
         {
@@ -425,6 +434,12 @@ internal sealed class PptReader
             WriteMaster(master);
             string rid = Package.AddRelationship(main.Name, PptxNames.SlideMasterRelationship, master.PartName);
             masterIds.Add(new XElement(P + "sldMasterId", new XAttribute("id", master.Id), new XAttribute(R + "id", rid)));
+        }
+
+        // The masters' placeholders are written now: the slides take their footers, dates and numbers from them.
+        foreach ((XElement tree, PptPart part, MasterInfo master, PptRecord settings, List<uint> scheme) in footers)
+        {
+            AddFooters(tree, part, master, settings, scheme);
         }
 
         Package.AddRelationship(main.Name, PptxNames.ThemeRelationship, masters[0].ThemeName);
@@ -729,14 +744,19 @@ internal sealed class PptReader
         master.Styles = Styles(container, documentStyles);
         master.MainMasterId = container.Child(0x041C) is { IsEmpty: false, Length: >= 4 } id ? (int)id.U32(0) : -1;
 
+        master.ThemeName = Package.UniqueName("/ppt/theme/theme", ".xml");
         XDocument? theme = null;
         if (container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && RoundTrip(themeAtom.Bytes) is { } trip && trip.Root.Name == A + "theme")
         {
-            theme = new XDocument(new XElement(trip.Root));
+            // Its pictures (of fills) come along; a theme that needs what the atom does not hold gives way to the scheme's.
+            XElement copy = new(trip.Root);
+            if (Adopt(copy, trip, new PptPart(this, master.ThemeName)))
+            {
+                theme = new XDocument(copy);
+            }
         }
 
         theme ??= SchemeTheme(master.Scheme);
-        master.ThemeName = Package.UniqueName("/ppt/theme/theme", ".xml");
         Package.AddXmlPart(master.ThemeName, DefaultTemplate.ThemeContentType, theme);
 
         if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom && RoundTrip(mapAtom.Bytes) is { } map && map.Root.Name == A + "clrMap")
@@ -746,7 +766,7 @@ internal sealed class PptReader
 
         if (container.Child(PptTypes.RoundTripOArtTextStyles12Atom) is { IsEmpty: false } stylesAtom && RoundTrip(stylesAtom.Bytes) is { } styles && styles.Root.Name == P + "txStyles")
         {
-            master.TextStyles = new XElement(styles.Root);
+            master.TextStyles = styles;
         }
 
         foreach (PptRecord layoutAtom in container.IsEmpty ? Enumerable.Empty<PptRecord>() : container.All(PptTypes.RoundTripContentMasterInfo12Atom).OrderBy(a => a.Instance))
@@ -843,6 +863,7 @@ internal sealed class PptReader
             shapes.Background ?? new XElement(P + "bg", new XElement(P + "bgPr", new XElement(A + "solidFill", PptStyleContext.Srgb(master.Scheme[0])), new XElement(A + "effectLst"))),
             SpTree(tree));
         part.Relate(PptxNames.ThemeRelationship, master.ThemeName);
+        master.Footers.AddRange(tree.Where(e => e.Name == P + "sp" && PlaceholderType(e) is "dt" or "ftr" or "sldNum"));
 
         if (master.Layouts.Count == 0)
         {
@@ -858,10 +879,22 @@ internal sealed class PptReader
         }
 
         nextLayoutId = id + 1;
+
+        // The text styles a newer PowerPoint saved, with their picture bullets, else the binary ones.
+        XElement? textStyles = null;
+        if (master.TextStyles is { } trip)
+        {
+            XElement copy = new(trip.Root);
+            if (Adopt(copy, trip, part))
+            {
+                textStyles = copy;
+            }
+        }
+
         XElement colorMap = master.ColorMap is { } map ? new XElement(P + "clrMap", map.Attributes()) : DefaultTemplate.Parse($"<p:clrMap {DefaultTemplate.Namespaces} {DefaultTemplate.StandardColorMap}/>").Root!;
         colorMap.Attributes().Where(a => a.IsNamespaceDeclaration).Remove();
         XElement root = new(P + "sldMaster", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
-            cSld, colorMap, layoutIds, master.TextStyles ?? TextStyles(master.Styles));
+            cSld, colorMap, layoutIds, textStyles ?? TextStyles(master.Styles, master.Scheme));
         Package.AddXmlPart(master.PartName, Ct + "slideMaster+xml", new XDocument(root));
     }
 
@@ -926,7 +959,7 @@ internal sealed class PptReader
             layout = LegacyLayout(master, (int)atom.U32(0));
         }
 
-        IReadOnlyList<uint> scheme = (flags & 0x2) == 0 && Scheme(container) is { } own ? own : master.Scheme;
+        List<uint> scheme = (flags & 0x2) == 0 && Scheme(container) is { } own ? own : master.Scheme;
         PptPart part = new(this, partName);
         PptShapes shapes = new(part, new PptSheet(PptSheetKind.Slide, new PptStyleContext(fonts, scheme)) { Outline = texts });
         List<XElement> tree = shapes.Shapes(container.Child(PptTypes.Drawing));
@@ -943,7 +976,35 @@ internal sealed class PptReader
             slide.Add(new XAttribute("show", "0"));
         }
 
-        slide.Add(new XElement(P + "cSld", (flags & 0x4) == 0 ? shapes.Background : null, SpTree(tree)), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
+        XElement? background = (flags & 0x4) == 0 ? shapes.Background : null;
+        if (!scheme.SequenceEqual(master.Scheme))
+        {
+            // The master's colours are written as they are, so what a slide with its own scheme takes from it is written here.
+            if ((flags & 0x4) != 0)
+            {
+                PptShapes behind = new(part, new PptSheet(PptSheetKind.Slide, new PptStyleContext(fonts, scheme)));
+                if (!master.Container.IsEmpty)
+                {
+                    behind.ReadBackground(master.Container.Child(PptTypes.Drawing));
+                }
+
+                background = behind.Background
+                    ?? new XElement(P + "bg", new XElement(P + "bgPr", new XElement(A + "solidFill", PptStyleContext.Srgb(scheme[0])), new XElement(A + "effectLst")));
+            }
+
+            if (master.TextStyles is null)
+            {
+                ColorText(tree, master, scheme);
+            }
+        }
+
+        XElement spTree = SpTree(tree);
+        slide.Add(new XElement(P + "cSld", background, spTree), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
+        PptRecord settings = container.Child(PptTypes.HeadersFooters) is { IsEmpty: false } mine ? mine : documentHeaders;
+        if (!settings.IsEmpty)
+        {
+            footers.Add((spTree, part, master, settings, scheme));
+        }
         if (Transition(show) is { } transition)
         {
             slide.Add(transition);
@@ -970,6 +1031,177 @@ internal sealed class PptReader
             notesPart.Relate(PptxNames.NotesMasterRelationship, notesMaster.Name);
             notesPart.Relate(PptxNames.SlideRelationship, partName);
             part.Relate(PptxNames.NotesSlideRelationship, notesName);
+        }
+    }
+
+    /// <summary>
+    /// Sets each slide's outline text's automatic numbering from the document's ___PPT9 tag ([MS-PPT] OutlineTextProps9):
+    /// a header naming the slide and the text's place among the slide's, then its StyleTextProp9Atom.
+    /// </summary>
+    private void OutlineNumbering(PptRecord document, List<(PptRecord Container, int SlideId, List<PptTextBlock> Texts, string PartName)> slideInfos)
+    {
+        Dictionary<int, List<PptTextBlock>> texts = [];
+        foreach ((_, int slideId, List<PptTextBlock> blocks, _) in slideInfos)
+        {
+            texts.TryAdd(slideId, blocks);
+        }
+
+        foreach (PptRecord tag in document.Child(PptTypes.List).Child(PptTypes.ProgTags).All(PptTypes.ProgBinaryTag))
+        {
+            if (tag.Child(PptTypes.CString).Utf16() != "___PPT9" || tag.Child(PptTypes.BinaryTagDataBlob) is not { IsEmpty: false } blob)
+            {
+                continue;
+            }
+
+            PptRecord all = new(blob.Data, blob.Start, 0xF, blob.Instance, blob.Type, blob.Length);
+            PptTextBlock? block = null;
+            foreach (PptRecord record in all.Child(PptTypes.OutlineTextProps9).Children())
+            {
+                Count();
+                if (record.Type == PptTypes.OutlineTextPropsHeaderExAtom)
+                {
+                    block = record.Length >= 8 && texts.TryGetValue(record.S32(0), out List<PptTextBlock>? of) && record.Instance < of.Count ? of[record.Instance] : null;
+                }
+                else if (record.Type == PptTypes.StyleTextProp9Atom && block is not null)
+                {
+                    block.Style9 = record;
+                    block = null;
+                }
+            }
+        }
+    }
+
+    private static string? PlaceholderType(XElement shape) =>
+        (string?)shape.Element(P + "nvSpPr")?.Element(P + "nvPr")?.Element(P + "ph")?.Attribute("type");
+
+    /// <summary>
+    /// A slide's footer, date and slide number: PowerPoint 97-2003 shows those of its master's placeholders that its settings
+    /// ([MS-PPT] 2.4.15 HeadersFootersAtom) turn on; DrawingML needs the slide's own, placed and formatted like the master's.
+    /// A slide that has a placeholder of the kind keeps it.
+    /// </summary>
+    private void AddFooters(XElement tree, PptPart part, MasterInfo master, PptRecord settings, List<uint> scheme)
+    {
+        int flags = settings.Child(PptTypes.HeadersFootersAtom).U16(2);
+        string Setting(int instance) => settings.Child(PptTypes.CString, instance) is { IsEmpty: false } text ? text.Utf16() : "";
+        foreach (XElement source in master.Footers)
+        {
+            string type = PlaceholderType(source)!;
+            bool shown = type switch
+            {
+                "dt" => (flags & 0x1) != 0,
+                "sldNum" => (flags & 0x8) != 0,
+                _ => (flags & 0x20) != 0 && Setting(2).Length > 0,
+            };
+            if (!shown || tree.Descendants(P + "sp").Any(s => PlaceholderType(s) == type) || source.Element(P + "txBody") is not { } body)
+            {
+                continue;
+            }
+
+            Count(8);
+            XElement? first = body.Element(A + "p");
+            XElement? format = first?.Elements().Where(e => e.Name == A + "r" || e.Name == A + "fld").Select(e => e.Element(A + "rPr")).FirstOrDefault()
+                ?? first?.Element(A + "endParaRPr");
+            XElement rPr = new(A + "rPr", format?.Attributes(), format?.Elements().Where(e => e.Name != A + "hlinkClick").Select(e => new XElement(e)));
+            string date = Setting(0);
+            XElement text = type == "ftr" ? new XElement(A + "r", rPr, new XElement(A + "t", Setting(2)))
+                : type == "dt" && (flags & 0x4) != 0 ? new XElement(A + "r", rPr, new XElement(A + "t", date))
+                : new XElement(A + "fld", new XAttribute("id", "{" + Guid.NewGuid().ToString().ToUpperInvariant() + "}"),
+                    new XAttribute("type", type == "dt" ? "datetime1" : "slidenum"), rPr,
+                    new XElement(A + "t", type == "dt" ? DateTime.Today.ToString("d", CultureInfo.CurrentCulture) : "‹#›"));
+
+            XElement shape = new(source);
+            int id = part.NextId();
+            shape.Element(P + "nvSpPr")?.Element(P + "cNvPr")?.ReplaceAttributes(new XAttribute("id", id),
+                new XAttribute("name", (type switch { "dt" => "Date", "sldNum" => "Slide Number", _ => "Footer" }) + " Placeholder " + (id - 1).ToString(CultureInfo.InvariantCulture)));
+            shape.Element(P + "nvSpPr")?.Element(P + "cNvPr")?.RemoveNodes();
+
+            // A picture fill names the master's relationships: the slide inherits it.
+            shape.Element(P + "spPr")?.Element(A + "blipFill")?.Remove();
+            XElement? pPr = first?.Element(A + "pPr") is { } own ? new XElement(own) : null;
+            XElement paragraph = new(A + "p", pPr, text);
+            XElement written = shape.Element(P + "txBody")!;
+            written.Elements(A + "p").Remove();
+            written.Add(paragraph);
+            written.Descendants().Where(e => e.Name == A + "buBlip" || e.Name == A + "hlinkClick").Remove();
+            tree.Add(shape);
+            if (!scheme.SequenceEqual(master.Scheme) && master.TextStyles is null)
+            {
+                ColorText([shape], master, scheme);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes into each text body of a slide with its own scheme the colours its levels take from the master's text styles, as
+    /// that scheme has them; runs and list styles that say a colour keep it.
+    /// </summary>
+    private void ColorText(List<XElement> tree, MasterInfo master, IReadOnlyList<uint> scheme)
+    {
+        PptStyleContext context = new(fonts, scheme);
+        Dictionary<int, List<XElement?>> colors = [];
+        foreach (XElement shape in tree.SelectMany(e => e.DescendantsAndSelf(P + "sp")))
+        {
+            if (shape.Element(P + "txBody")?.Element(A + "lstStyle") is not { } list)
+            {
+                continue;
+            }
+
+            Count();
+            XElement? ph = shape.Element(P + "nvSpPr")?.Element(P + "nvPr")?.Element(P + "ph");
+            int kind = (string?)ph?.Attribute("type") switch
+            {
+                "title" or "ctrTitle" => PptText.Title,
+                "dt" or "ftr" or "sldNum" => PptText.Other,
+                _ => ph is null ? PptText.Other : PptText.Body,
+            };
+            if (!colors.TryGetValue(kind, out List<XElement?>? levels))
+            {
+                colors[kind] = levels = [.. Levels(master.Styles[kind], context).Select(l => l.Element(A + "defRPr")?.Element(A + "solidFill"))];
+            }
+
+            for (int level = levels.Count - 1; level >= 0; level--)
+            {
+                if (levels[level] is not { } color)
+                {
+                    continue;
+                }
+
+                XName name = A + $"lvl{level + 1}pPr";
+                XElement? properties = list.Element(name);
+                if (properties is null)
+                {
+                    // Levels go from the deepest up, each before those already there.
+                    properties = new XElement(name);
+                    XElement? deeper = list.Elements().FirstOrDefault(e => e.Name.LocalName.StartsWith("lvl", StringComparison.Ordinal)
+                        && string.CompareOrdinal(e.Name.LocalName, name.LocalName) > 0);
+                    if (deeper is not null)
+                    {
+                        deeper.AddBeforeSelf(properties);
+                    }
+                    else
+                    {
+                        list.Add(properties);
+                    }
+                }
+
+                XElement? defaults = properties.Element(A + "defRPr");
+                if (defaults is null)
+                {
+                    properties.Add(defaults = new XElement(A + "defRPr"));
+                }
+
+                if (defaults.Element(A + "solidFill") is null && defaults.Element(A + "gradFill") is null && defaults.Element(A + "noFill") is null)
+                {
+                    if (defaults.Element(A + "ln") is { } line)
+                    {
+                        line.AddAfterSelf(new XElement(color));
+                    }
+                    else
+                    {
+                        defaults.AddFirst(new XElement(color));
+                    }
+                }
+            }
         }
     }
 
@@ -1044,9 +1276,9 @@ internal sealed class PptReader
     }
 
     /// <summary>A master's text styles from its TxMasterStyleAtoms: the title, body and other text types.</summary>
-    private XElement TextStyles(PptMasterStyle?[] styles)
+    private XElement TextStyles(PptMasterStyle?[] styles, IReadOnlyList<uint> scheme)
     {
-        PptStyleContext context = new(fonts, masters.Count > 0 ? masters[0].Scheme : [0xFFFFFF, 0]);
+        PptStyleContext context = new(fonts, scheme);
         return new XElement(P + "txStyles",
             new XElement(P + "titleStyle", Levels(styles[PptText.Title], context)),
             new XElement(P + "bodyStyle", Levels(styles[PptText.Body], context)),
@@ -1147,13 +1379,16 @@ internal sealed class PptReader
 
         public XElement? ColorMap { get; set; }
 
-        public XElement? TextStyles { get; set; }
+        public PptRoundTrip? TextStyles { get; set; }
 
         public string? TitleLayout { get; set; }
 
         public List<string> Layouts { get; } = [];
 
         public Dictionary<int, string> LayoutsByInstance { get; } = [];
+
+        /// <summary>The written date, footer and slide number placeholders.</summary>
+        public List<XElement> Footers { get; } = [];
 
         public Dictionary<int, string> LegacyLayouts { get; } = [];
     }

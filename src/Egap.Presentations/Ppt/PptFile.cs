@@ -20,6 +20,10 @@ internal sealed class PptFile
     private const int MaxEdits = 4096;
 
     private readonly Dictionary<int, int> persist = [];
+
+    // The persist directories read, and how many entries they held: each entry is four bytes of the stream.
+    private readonly HashSet<int> directories = [];
+    private long entries;
     private int documentId = -1;
     private int cryptId = -1;
 
@@ -173,6 +177,7 @@ internal sealed class PptFile
 
         DocEncryption.IDecryptor decryptor = keyFor(password) ?? throw new DocumentPasswordException("The password of the encrypted presentation is wrong.", wrongPassword: true);
         HashSet<int> done = [crypt.Start];
+        long decrypted = 0;
         foreach ((int id, int offset) in persist)
         {
             if (id == cryptId || offset < 0 || offset > Stream.Length - 8 || !done.Add(offset))
@@ -183,7 +188,19 @@ internal sealed class PptFile
             DocEncryption.IBlockRun run = decryptor.Run((uint)id)!;
             run.Apply(Stream.AsSpan(offset, 8));
             uint length = BinaryPrimitives.ReadUInt32LittleEndian(Stream.AsSpan(offset + 4));
-            run.Apply(Stream.AsSpan(offset + 8, (int)Math.Min(length, (uint)(Stream.Length - offset - 8))));
+            if (length > (uint)(Stream.Length - offset - 8))
+            {
+                // No record: it runs past the stream, so its body is left as it is.
+                continue;
+            }
+
+            // Persist objects are apart in the stream: all of them together are no longer than it.
+            if ((decrypted += length) > Stream.Length)
+            {
+                throw new DocumentException("The persist objects of the encrypted presentation overlap: the file is damaged.");
+            }
+
+            run.Apply(Stream.AsSpan(offset + 8, (int)length));
         }
 
         Pictures = [.. Pictures];
@@ -197,8 +214,9 @@ internal sealed class PptFile
     private void ReadDirectory(int at, DocumentLimits limits)
     {
         PptRecord directory = PptRecord.At(Stream, at, Stream.Length);
-        if (directory.Type != PptTypes.PersistDirectoryAtom)
+        if (directory.Type != PptTypes.PersistDirectoryAtom || !directories.Add(at))
         {
+            // Read for a newer user edit already: its entries are all there.
             return;
         }
 
@@ -213,6 +231,11 @@ internal sealed class PptFile
                 if (persist.Count > limits.MaxEntries)
                 {
                     throw new DocumentLimitException($"The presentation has more than {limits.MaxEntries} persist objects.");
+                }
+
+                if (++entries > Stream.Length / 4)
+                {
+                    throw new DocumentException("The persist directories of the presentation overlap: the file is damaged.");
                 }
 
                 // An older edit's entry fills in only what newer edits did not write.
