@@ -17,6 +17,23 @@ public sealed class DoclingReadingTests
         $$"""{"self_ref":"#/groups/{{index}}","label":"list","children":[{{string.Join(",", children.Select(Ref))}}]}""";
 
     [Fact]
+    public void BulletsUnderOrAfterNumberedItemsStayBullets()
+    {
+        static string Marked(int index, string text, string marker, string extra = "") => Item(index, text, "list_item", $$""","marker":"{{marker}}"{{extra}}""");
+
+        string texts = Marked(0, "step", "1.", $$""","children":[{{Ref("#/groups/1")}}]""") + "," + Marked(1, "a", "-") + "," + Marked(2, "b", "-") + ","
+            + Marked(3, "c", "-") + "," + Marked(4, "next", "2.");
+        string groups = Group(0, "#/texts/0", "#/texts/3", "#/texts/4") + "," + Group(1, "#/texts/1", "#/texts/2");
+
+        Document document = DoclingJson.ToDocument(Json(Ref("#/groups/0"), texts, groups));
+
+        Paragraph[] items = [.. document.Sections[0].Body.Paragraphs];
+        Assert.Equal([NumberStyle.Decimal, NumberStyle.Bullet, NumberStyle.Bullet, NumberStyle.Bullet, NumberStyle.Decimal],
+            items.Select(p => p.ListLabel!.List.Definition.Levels[p.ListLabel.Level].NumberStyle));
+        Assert.Equal("2.", items[4].ListLabel!.Text);
+    }
+
+    [Fact]
     public void ListGroupsInsideItemsNestTheList()
     {
         string texts = Item(0, "outer", "list_item", $$""","children":[{{Ref("#/groups/1")}}]""") + "," + Item(1, "inner", "list_item") + "," + Item(2, "after", "list_item");
