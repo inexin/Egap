@@ -44,6 +44,33 @@ public sealed class MarginBoxTests
     }
 
     [Fact]
+    public void HeaderTextInControlsAndLinksIsWrittenAndDeletedOrHiddenTextIsNot()
+    {
+        Document document = Page(out Section section);
+        section.Body.AddParagraph("Body");
+        HeaderFooter header = section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary);
+        Paragraph line = header.AddParagraph("");
+        line.AddRun("Draft ").Revision = new Revision(RevisionKind.Deletion, "a", DateTimeOffset.UnixEpoch);
+        line.AddRun("Secret ").Format.Hidden = true;
+        line.AddRun("Final ");
+        Hyperlink link = new(document) { Address = "https://example.com" };
+        link.Inlines.Add(new Run(document, "linked "));
+        line.Inlines.Add(link);
+        InlineContentControl inline = new(document);
+        inline.Inlines.Add(new Run(document, "inline"));
+        line.Inlines.Add(inline);
+        line.AddBreak(BreakKind.Line);
+        ContentControl control = new(document);
+        header.Blocks.Add(control);
+        control.Blocks.Add(new Paragraph(document));
+        control.Blocks.OfType<Paragraph>().Single().AddRun("boxed");
+
+        string html = HtmlFormat.ToHtml(document, out _);
+
+        Assert.Contains("@top-center { content: \"Final \" \"linked \" \"inline\" \"\\A\" \"\\A\" \"boxed\"; }", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FuzzFindingsSaveAndLayOut()
     {
         // Control characters in an HTML id (a bookmark name) and title are left out of the DOCX instead of failing the save.

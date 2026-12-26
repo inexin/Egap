@@ -360,7 +360,7 @@ internal sealed partial class HtmlWriter
             }).Append(';');
         }
 
-        if (box.Paragraphs.Skip(1).Any())
+        if (RunningParagraphs(box).Skip(1).Any() || text.Contains("\\A", StringComparison.Ordinal))
         {
             // The paragraphs are joined by line feeds, which break lines only where white space is kept.
             css.Append(" white-space: pre;");
@@ -379,22 +379,54 @@ internal sealed partial class HtmlWriter
     }
 
     /// <summary>A story's text and page numbers as a CSS content value, paragraphs joined by line breaks.</summary>
-    private static string ContentOf(Story story, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
+    private string ContentOf(Story story, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
     {
         StringBuilder content = new();
         bool firstParagraph = true;
-        foreach (Paragraph paragraph in story.Paragraphs)
+        foreach (Paragraph paragraph in RunningParagraphs(story))
         {
+            int before = content.Length;
             if (!firstParagraph)
             {
                 content.Append(" \"\\A\"");
             }
 
+            int joined = content.Length;
+            Stack<bool> open = new();
+            int code = 0;
+            FieldWalk(paragraph.Inlines, content, fields, open, ref code);
+
+            // A deleted paragraph with nothing left to show does not leave its line.
+            if (!markup && paragraph.MarkRevision is { Removes: true } && content.Length == joined)
+            {
+                content.Length = before;
+                continue;
+            }
+
             firstParagraph = false;
-            FieldWalk(paragraph.Inlines, content, fields);
         }
 
         return content.ToString().Trim();
+    }
+
+    /// <summary>A story's paragraphs, those of its content controls included; its tables are not ones a page rule holds.</summary>
+    private static IEnumerable<Paragraph> RunningParagraphs(Story story)
+    {
+        Stack<Block> blocks = new(story.Blocks.Reverse());
+        while (blocks.TryPop(out Block? block))
+        {
+            if (block is Paragraph paragraph)
+            {
+                yield return paragraph;
+            }
+            else if (block is ContentControl control)
+            {
+                foreach (Block inner in control.Blocks.Reverse())
+                {
+                    blocks.Push(inner);
+                }
+            }
+        }
     }
 
     private static string BoxName(MarginBoxPosition position) => position switch
@@ -417,14 +449,25 @@ internal sealed partial class HtmlWriter
         _ => "left-top",
     };
 
-    /// <summary>A header's inlines as a CSS content value: strings, with PAGE and NUMPAGES fields as counters.</summary>
-    private static void FieldWalk(NodeCollection<Inline> inlines, StringBuilder content, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
+    /// <summary>
+    /// A header's inlines as a CSS content value: strings, with PAGE and NUMPAGES fields as counters. <paramref name="open"/>
+    /// holds the open fields, true while in one's code: a field without a separator is all code, and ends at its end mark.
+    /// </summary>
+    private void FieldWalk(NodeCollection<Inline> inlines, StringBuilder content, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields,
+        Stack<bool> open, ref int code)
     {
-        // The open fields, true while in one's code: a field without a separator is all code, and ends at its end mark.
-        Stack<bool> open = new();
-        int code = 0;
         foreach (Inline inline in inlines)
         {
+            // Outside the marked view, what a tracked change removes is not there, as in the body.
+            if (!markup && inline.Revision is { } revision)
+            {
+                warnings.Add(ConversionWarningKind.ChangesAccepted, "tracked changes, written as if accepted");
+                if (revision.Removes)
+                {
+                    continue;
+                }
+            }
+
             switch (inline)
             {
                 case FieldStart start:
@@ -453,10 +496,24 @@ internal sealed partial class HtmlWriter
                     }
 
                     break;
-                case Run run when code == 0 && !fields.PageResults.Contains(run):
+                case Ruby or Footnote or Island when code == 0:
+                    warnings.Add(ConversionWarningKind.PageLayoutDropped, "notes, ruby annotations and equations in headers and footers");
+                    if (inline is Ruby ruby)
+                    {
+                        FieldWalk(ruby.Inlines, content, fields, open, ref code);
+                    }
+
+                    break;
+                case CompositeInline composite:
+                    FieldWalk(composite.Inlines, content, fields, open, ref code);
+                    break;
+                case Run run when code == 0 && !fields.PageResults.Contains(run) && !run.GetEffectiveFormat().Hidden:
                     content.Append(' ').Append(CssQuote(Printable(run.Text)));
                     break;
-                case Tab:
+                case Break { Kind: BreakKind.Line } when code == 0:
+                    content.Append(" \"\\A\"");
+                    break;
+                case Tab when code == 0:
                     content.Append(" \"  \"");
                     break;
             }
