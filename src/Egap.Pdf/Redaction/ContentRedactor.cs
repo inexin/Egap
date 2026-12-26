@@ -18,6 +18,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// <summary>The most forms redacted in one run, and the most operations walked in them; forms past it are removed.</summary>
     private const int MaxFormWalks = 20_000, MaxFormOperations = 20_000_000;
 
+    private List<List<PdfRectangle>>? apart;
+
     /// <summary>The forms being redacted, so one that draws itself is not entered again.</summary>
     private readonly HashSet<PdfStream> open = new(ReferenceEqualityComparer.Instance);
 
@@ -407,7 +409,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
     /// <summary>
     /// A clip that leaves the areas out, in the user space of <paramref name="ctm"/>: a rectangle far beyond the page with each
-    /// area cut out by the even-odd rule.
+    /// area cut out by the even-odd rule. Areas that overlap go in clips of their own, which intersect, as the rule would
+    /// put back what two of them share.
     /// </summary>
     private List<PdfOperation> ExclusionClip(PdfMatrix ctm)
     {
@@ -418,27 +421,54 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         }
 
         PdfRectangle far = inverse.Transform(new PdfRectangle(-100_000, -100_000, 100_000, 100_000));
-        clip.Add(new PdfOperation("re", Number(far.Left), Number(far.Bottom), Number(far.Width), Number(far.Height)));
-        foreach (PdfRectangle area in areas)
+        foreach (List<PdfRectangle> group in ApartGroups())
         {
+            clip.Add(new PdfOperation("re", Number(far.Left), Number(far.Bottom), Number(far.Width), Number(far.Height)));
+            foreach (PdfRectangle area in group)
+            {
             // Each corner mapped on its own, as the current space may be turned or skewed against the page.
             PdfPoint[] corners =
-            [
-                inverse.Transform(new PdfPoint(area.Left, area.Bottom)), inverse.Transform(new PdfPoint(area.Right, area.Bottom)),
-                inverse.Transform(new PdfPoint(area.Right, area.Top)), inverse.Transform(new PdfPoint(area.Left, area.Top)),
-            ];
-            clip.Add(new PdfOperation("m", Number(corners[0].X), Number(corners[0].Y)));
-            for (int i = 1; i < 4; i++)
-            {
-                clip.Add(new PdfOperation("l", Number(corners[i].X), Number(corners[i].Y)));
-            }
+                [
+                    inverse.Transform(new PdfPoint(area.Left, area.Bottom)), inverse.Transform(new PdfPoint(area.Right, area.Bottom)),
+                    inverse.Transform(new PdfPoint(area.Right, area.Top)), inverse.Transform(new PdfPoint(area.Left, area.Top)),
+                ];
+                clip.Add(new PdfOperation("m", Number(corners[0].X), Number(corners[0].Y)));
+                for (int i = 1; i < 4; i++)
+                {
+                    clip.Add(new PdfOperation("l", Number(corners[i].X), Number(corners[i].Y)));
+                }
 
             clip.Add(new PdfOperation("h"));
+            }
+
+            clip.Add(new PdfOperation("W*"));
+            clip.Add(new PdfOperation("n"));
         }
 
-        clip.Add(new PdfOperation("W*"));
-        clip.Add(new PdfOperation("n"));
         return clip;
+    }
+
+    /// <summary>The areas in as few groups as a first fit finds with no two of a group overlapping, found once.</summary>
+    private List<List<PdfRectangle>> ApartGroups()
+    {
+        if (apart is not null)
+        {
+            return apart;
+        }
+
+        apart = [];
+        foreach (PdfRectangle area in areas)
+        {
+            List<PdfRectangle>? group = apart.Find(g => !g.Exists(other => Overlaps(area, other)));
+            if (group is null)
+            {
+                apart.Add(group = []);
+            }
+
+            group.Add(area);
+        }
+
+        return apart;
     }
 
     /// <summary>
