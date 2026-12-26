@@ -140,7 +140,7 @@ internal static class MathRendering
     }
 
     /// <summary>The font size the equation's first run sets (<c>w:sz</c>, half-points), if any.</summary>
-    private static float? RunSize(MathNode tree)
+    internal static float? RunSize(MathNode tree)
     {
         foreach (MathRun run in Runs(tree))
         {
@@ -148,9 +148,10 @@ internal static class MathRendering
             {
                 XElement? sz = properties.Name.LocalName == "sz" ? properties : properties.Elements().FirstOrDefault(e => e.Name.LocalName == "sz");
                 string? value = sz?.Attributes().FirstOrDefault(a => a.Name.LocalName == "val")?.Value;
-                if (value is not null && float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float half) && half > 0)
+                if (value is not null && float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float half) && float.IsFinite(half) && half > 0)
                 {
-                    return half / 2;
+                    // Word's sizes run from 1 to 1,638 points.
+                    return Math.Clamp(half / 2, 1, 1638);
                 }
             }
 

@@ -166,6 +166,7 @@ internal sealed partial class ChartRenderer
         (DrawnAxis across, DrawnAxis up) = pair;
         bool sideways = plot.Type == ChartType.Bar;
         ChartAxis? seriesAxis = plot.Axes.FirstOrDefault(a => a.Kind == ChartAxisKind.Series);
+        bool backwards = seriesAxis?.Reversed == true;
         List<ChartSeries> series = Ordered(plot);
         ChartGrouping grouping = plot.Grouping ?? ChartGrouping.Standard;
         bool standard = grouping == ChartGrouping.Standard && plot.Type is not (ChartType.Column or ChartType.Bar)
@@ -293,13 +294,13 @@ internal sealed partial class ChartRenderer
         switch (plot.Type)
         {
             case ChartType.Column or ChartType.Bar:
-                BarFacets(plot, series, across, up, projection, sideways, standard, rows, facets);
+                BarFacets(plot, series, across, up, projection, sideways, standard, backwards, rows, facets);
                 break;
             case ChartType.Area:
-                AreaFacets(plot, series, across, up, projection, standard, rows, gapDepth, facets);
+                AreaFacets(plot, series, across, up, projection, standard, backwards, rows, gapDepth, facets);
                 break;
             case ChartType.Line:
-                LineFacets(series, across, up, projection, standard, rows, gapDepth, facets);
+                LineFacets(series, across, up, projection, standard, backwards, rows, gapDepth, facets);
                 break;
             case ChartType.Surface:
                 SurfaceFacets(plot, series, across, up, seriesAxis, projection, facets);
@@ -320,7 +321,7 @@ internal sealed partial class ChartRenderer
             }
         }
 
-        DrawAxes3D(projection, across, up, series, hasDepthAxis, sideways, top);
+        DrawAxes3D(projection, across, up, series, hasDepthAxis, backwards, sideways, top);
         DrawAxisTitle(across);
         DrawAxisTitle(up);
         DrawDataTable(plot, series, across);
@@ -542,6 +543,9 @@ internal sealed partial class ChartRenderer
         }
     }
 
+    /// <summary>A series's or column's place counted from the start of its axis, which may run backwards.</summary>
+    private static int DepthPlace(int index, int count, bool backwards) => backwards ? count - 1 - index : index;
+
     private static double PlaceOn(DrawnAxis axis, double value)
     {
         double place = Math.Clamp(axis.Scale.Place(value), 0, 1);
@@ -587,7 +591,7 @@ internal sealed partial class ChartRenderer
         return format.FillColor is { } own ? palette.Resolve(own) : automatic;
     }
 
-    private void BarFacets(ChartPlot plot, List<ChartSeries> series, DrawnAxis across, DrawnAxis up, ChartProjection view, bool sideways, bool standard, int rows, List<Facet> facets)
+    private void BarFacets(ChartPlot plot, List<ChartSeries> series, DrawnAxis across, DrawnAxis up, ChartProjection view, bool sideways, bool standard, bool backwards, int rows, List<Facet> facets)
     {
         if (series.Count == 0 || across.Count == 0)
         {
@@ -634,7 +638,7 @@ internal sealed partial class ChartRenderer
             Rgba8 own = SeriesColor(s);
             ChartBarShape shape = ChartPlot.ShapeOf(s) ?? shapeOfPlot;
             int slot = stacked || standard ? 0 : k;
-            float z = (standard ? (k + 0.5f) * cell : cell / 2) - (thick / 2);
+            float z = (standard ? (DepthPlace(k, series.Count, backwards) + 0.5f) * cell : cell / 2) - (thick / 2);
             for (int i = 0; i < values.Count; i++)
             {
                 if (values[i] is not { } raw || !double.IsFinite(raw))
@@ -661,7 +665,8 @@ internal sealed partial class ChartRenderer
 
                 float a = (float)PlaceOn(up, from) * along2;
                 float b = (float)PlaceOn(up, to) * along2;
-                float middle = ((float)CategoryOn(across, i) * along) + ((float)(slot * bar * (1 - overlap)) + (bar / 2) - (total / 2));
+                float inCluster = (float)(slot * bar * (1 - overlap)) + (bar / 2) - (total / 2);
+                float middle = ((float)CategoryOn(across, i) * along) + (across.Model.Reversed ? -inCluster : inCluster);
                 float start = middle - (bar / 2);
                 ChartPoint? point = PointOf(s, i);
                 ChartFormat format = point is not null && Has(point.Format) ? point.Format : s.Format;
@@ -673,7 +678,9 @@ internal sealed partial class ChartRenderer
                 marks[(s, i)] = sideways
                     ? new Mark(MarkKind.Bar, default, (foot.Y + head.Y) / 2, foot.X, head.X, false)
                     : new Mark(MarkKind.Bar, default, (foot.X + head.X) / 2, foot.Y, head.Y);
-                float tip = shape is ChartBarShape.ConeToMax or ChartBarShape.PyramidToMax ? along2 : b;
+                float tip = shape is ChartBarShape.ConeToMax or ChartBarShape.PyramidToMax
+                    ? (float)PlaceOn(up, to >= from ? up.Scale.Maximum : up.Scale.Minimum) * along2
+                    : b;
                 if (shape is ChartBarShape.Box)
                 {
                     Box(start, Math.Min(a, b), z, bar, Math.Abs(a - b), thick, color, view, sideways, facets, k);
@@ -717,7 +724,7 @@ internal sealed partial class ChartRenderer
         float far = sideways ? view.Far(0, cx, cz) * BoxOrder : view.Far(cx, 0, cz) * BoxOrder;
         far -= Math.Min(a, b) * 1e-3f * BoxOrder;
         float end = narrows ? tip : b;
-        float shareAtEnd = narrows && Math.Abs(tip - a) > 1e-3f ? 1 - (Math.Abs(b - a) / Math.Abs(tip - a)) : 1;
+        float shareAtEnd = narrows && Math.Abs(tip - a) > 1e-3f ? Math.Clamp(1 - (Math.Abs(b - a) / Math.Abs(tip - a)), 0, 1) : 1;
         Vector2 P(double angle, float at, float share)
         {
             float along = cx + (bar / 2 * share * (float)Math.Cos(angle));
@@ -725,7 +732,6 @@ internal sealed partial class ChartRenderer
             return sideways ? view.At(at, along, deep) : view.At(along, at, deep);
         }
 
-        // The end drawn first when it looks away, last when it looks at the eye.
         List<Facet> sidesOut = [];
         double turn = sides == 4 ? Math.PI / 4 : 0;
         for (int i = 0; i < sides; i++)
@@ -751,19 +757,24 @@ internal sealed partial class ChartRenderer
             facets.Add(facet with { Order = (order * 8) + (step++ % 7) });
         }
 
-        if (shareAtEnd > 0.01f)
+        // Only the end facing the eye shows: the higher one seen from above, the one further right seen from the right.
+        bool high = sideways ? view.FromRight : view.FromAbove;
+        bool atStart = a != b && (a > b) == high;
+        float capAt = atStart ? a : narrows ? b : end;
+        float capShare = atStart ? 1 : shareAtEnd;
+        if (capShare > 0.01f)
         {
             Vector2[] cap = new Vector2[sides];
             for (int i = 0; i < sides; i++)
             {
-                cap[i] = P(turn + (i * 2 * Math.PI / sides), narrows ? b : end, shareAtEnd);
+                cap[i] = P(turn + (i * 2 * Math.PI / sides), capAt, capShare);
             }
 
             facets.Add(new Facet(cap, Shade(color, TopShade), far - 0.001f, (order * 8) + 7));
         }
     }
 
-    private void AreaFacets(ChartPlot plot, List<ChartSeries> series, DrawnAxis across, DrawnAxis up, ChartProjection view, bool standard, int rows, float gapDepth, List<Facet> facets)
+    private void AreaFacets(ChartPlot plot, List<ChartSeries> series, DrawnAxis across, DrawnAxis up, ChartProjection view, bool standard, bool backwards, int rows, float gapDepth, List<Facet> facets)
     {
         ChartGrouping grouping = plot.Grouping ?? ChartGrouping.Standard;
         bool stacked = grouping is ChartGrouping.Stacked or ChartGrouping.PercentStacked;
@@ -794,7 +805,7 @@ internal sealed partial class ChartRenderer
         {
             ChartSeries s = series[k];
             Rgba8 color = SolidColor(s.Format, SeriesColor(s));
-            float z0 = (standard ? (k + 0.5f) * cell : cell / 2) - (thick / 2);
+            float z0 = (standard ? (DepthPlace(k, series.Count, backwards) + 0.5f) * cell : cell / 2) - (thick / 2);
             float z1 = z0 + thick;
             float front = view.FromFront ? z0 : z1;
             double[] low = new double[count];
@@ -820,31 +831,36 @@ internal sealed partial class ChartRenderer
             int step = 0;
 
             // The sides and top first, then the face looking at the eye, as one body.
-            int nearEnd = view.FromRight ? count - 1 : 0;
+            int[] joined = JoinOrder(across, count);
+            bool leftToRight = X(joined[^1]) >= X(joined[0]);
+            int nearEnd = view.FromRight == leftToRight ? joined[^1] : joined[0];
             facets.Add(new Facet(
                 [view.At(X(nearEnd), Y(low[nearEnd]), z0), view.At(X(nearEnd), Y(high[nearEnd]), z0), view.At(X(nearEnd), Y(high[nearEnd]), z1), view.At(X(nearEnd), Y(low[nearEnd]), z1)],
                 Shade(color, SideShade),
                 far,
                 order + step++));
-            for (int i = 0; i + 1 < count; i++)
+            for (int j = 0; j + 1 < count; j++)
             {
-                float dx = X(i + 1) - X(i);
-                float dy = Y(high[i + 1]) - Y(high[i]);
-                Vector3 normal = new(-dy, dx, 0);
+                (int i, int next) = (joined[j], joined[j + 1]);
+                float dx = X(next) - X(i);
+                float dy = Y(high[next]) - Y(high[i]);
+
+                // Facing up or down, whichever way the categories run.
+                Vector3 normal = dx < 0 ? new(dy, -dx, 0) : new(-dy, dx, 0);
                 if (view.FromAbove ? normal.Y < 0 : normal.Y > 0)
                 {
                     continue;
                 }
 
                 facets.Add(new Facet(
-                    [view.At(X(i), Y(high[i]), z0), view.At(X(i + 1), Y(high[i + 1]), z0), view.At(X(i + 1), Y(high[i + 1]), z1), view.At(X(i), Y(high[i]), z1)],
+                    [view.At(X(i), Y(high[i]), z0), view.At(X(next), Y(high[next]), z0), view.At(X(next), Y(high[next]), z1), view.At(X(i), Y(high[i]), z1)],
                     Shade(color, ShadeOf(normal)),
                     far,
                     order + step++));
             }
 
             List<Vector2> face = [];
-            for (int i = 0; i < count; i++)
+            foreach (int i in joined)
             {
                 face.Add(view.At(X(i), Y(high[i]), front));
                 if (i < given.Count && given[i] is { } shown && double.IsFinite(shown))
@@ -854,8 +870,9 @@ internal sealed partial class ChartRenderer
                 }
             }
 
-            for (int i = count - 1; i >= 0; i--)
+            for (int j = count - 1; j >= 0; j--)
             {
+                int i = joined[j];
                 face.Add(view.At(X(i), Y(low[i]), front));
             }
 
@@ -865,7 +882,7 @@ internal sealed partial class ChartRenderer
         }
     }
 
-    private void LineFacets(List<ChartSeries> series, DrawnAxis across, DrawnAxis up, ChartProjection view, bool standard, int rows, float gapDepth, List<Facet> facets)
+    private void LineFacets(List<ChartSeries> series, DrawnAxis across, DrawnAxis up, ChartProjection view, bool standard, bool backwards, int rows, float gapDepth, List<Facet> facets)
     {
         float cell = view.Depth / rows;
         float thick = cell / (1 + gapDepth);
@@ -873,7 +890,7 @@ internal sealed partial class ChartRenderer
         {
             ChartSeries s = series[k];
             Rgba8 color = LineOf(s.Format, SeriesColor(s), 2.25f)?.Color ?? SeriesColor(s);
-            float z0 = (standard ? (k + 0.5f) * cell : cell / 2) - (thick / 2);
+            float z0 = (standard ? (DepthPlace(k, series.Count, backwards) + 0.5f) * cell : cell / 2) - (thick / 2);
             float z1 = z0 + thick;
             IReadOnlyList<double?> values = Data(s).Values;
             for (int i = 0; i < values.Count; i++)
@@ -885,15 +902,17 @@ internal sealed partial class ChartRenderer
                 }
             }
 
-            for (int i = 0; i + 1 < values.Count; i++)
+            int[] joined = JoinOrder(across, values.Count);
+            for (int j = 0; j + 1 < joined.Length; j++)
             {
-                if (values[i] is not { } a || values[i + 1] is not { } b || !double.IsFinite(a) || !double.IsFinite(b))
+                (int i, int next) = (joined[j], joined[j + 1]);
+                if (values[i] is not { } a || values[next] is not { } b || !double.IsFinite(a) || !double.IsFinite(b))
                 {
                     continue;
                 }
 
                 float x0 = (float)CategoryOn(across, i) * view.Width;
-                float x1 = (float)CategoryOn(across, i + 1) * view.Width;
+                float x1 = (float)CategoryOn(across, next) * view.Width;
                 float y0 = (float)PlaceOn(up, a) * view.Height;
                 float y1 = (float)PlaceOn(up, b) * view.Height;
                 Vector3 normal = new(y0 - y1, x1 - x0, 0);
@@ -904,6 +923,23 @@ internal sealed partial class ChartRenderer
                     k));
             }
         }
+    }
+
+    /// <summary>The values a surface's bands lie between: the axis's ticks, and its end when that is not on one.</summary>
+    private static List<double> SurfaceLevels(ChartScale scale)
+    {
+        List<double> levels = scale.Ticks();
+        if (levels.Count < 2)
+        {
+            return [scale.Minimum, scale.Maximum];
+        }
+
+        if (scale.Maximum - levels[^1] > (scale.Maximum - scale.Minimum) * 1e-9)
+        {
+            levels.Add(scale.Maximum);
+        }
+
+        return levels;
     }
 
     /// <summary>What a surface's band of values looks like: a band format of its own, or the colour of its place.</summary>
@@ -932,16 +968,12 @@ internal sealed partial class ChartRenderer
             return;
         }
 
-        List<double> levels = up.Scale.Ticks();
-        if (levels.Count < 2)
-        {
-            levels = [up.Scale.Minimum, up.Scale.Maximum];
-        }
+        List<double> levels = SurfaceLevels(up.Scale);
 
         bool wire = plot.Wireframe == true;
         bool flat = Math.Abs(view.At(0, 0, 0).Y - view.At(0, view.Height, 0).Y) < 0.5f;
-        float Z(int k) => series.Count > 1 ? (seriesAxis?.Reversed == true ? series.Count - 1 - k : k) / (float)(series.Count - 1) * view.Depth : view.Depth / 2;
-        float X(int i) => columns > 1 ? i / (float)(columns - 1) * view.Width : view.Width / 2;
+        float Z(int k) => series.Count > 1 ? DepthPlace(k, series.Count, seriesAxis?.Reversed == true) / (float)(series.Count - 1) * view.Depth : view.Depth / 2;
+        float X(int i) => columns > 1 ? DepthPlace(i, columns, across.Model.Reversed) / (float)(columns - 1) * view.Width : view.Width / 2;
         double V(int k, int i) => i < given[k].Count && given[k][i] is { } n && double.IsFinite(n) ? n : 0;
         int rows = Math.Max(series.Count - 1, 1);
 
@@ -1066,7 +1098,7 @@ internal sealed partial class ChartRenderer
         }
     }
 
-    private void DrawAxes3D(ChartProjection view, DrawnAxis across, DrawnAxis up, List<ChartSeries> series, bool hasDepthAxis, bool sideways, bool top)
+    private void DrawAxes3D(ChartProjection view, DrawnAxis across, DrawnAxis up, List<ChartSeries> series, bool hasDepthAxis, bool backwards, bool sideways, bool top)
     {
         float w = view.Width;
         float h = view.Height;
@@ -1172,7 +1204,8 @@ internal sealed partial class ChartRenderer
             bool ends = plots.Any(p => p.Type == ChartType.Surface);
             for (int k = 0; k < rows; k++)
             {
-                float share = ends ? k / (float)Math.Max(rows - 1, 1) : (k + 0.5f) / rows;
+                int place = DepthPlace(k, rows, backwards);
+                float share = ends ? place / (float)Math.Max(rows - 1, 1) : (place + 0.5f) / rows;
                 Vector2 at = view.At(farEdgeX, floorY, share * d);
                 TextAt(SeriesName(series[k]), look, at.X + LabelMargin, at.Y + (look.Size * 0.32f) + 3, Egami.Fonts.Layout.TextAlign.Left);
             }
@@ -1189,7 +1222,7 @@ internal sealed partial class ChartRenderer
 
         ChartSeries s = Ordered(plot)[0];
         IReadOnlyList<double?> values = Data(s).Values;
-        double total = values.Sum(v => v is > 0 ? v.Value : 0);
+        double total = values.Sum(SliceSize);
         if (!(total > 0))
         {
             return;
@@ -1211,12 +1244,12 @@ internal sealed partial class ChartRenderer
         double angle = start;
         for (int i = 0; i < values.Count; i++)
         {
-            if (values[i] is not > 0)
+            if (!(SliceSize(values[i]) > 0))
             {
                 continue;
             }
 
-            double sweep = values[i]!.Value / total * 360;
+            double sweep = SliceSize(values[i]) / total * 360;
             ChartPoint? point = PointOf(s, i);
             ChartFormat format = point is not null && Has(point.Format) ? point.Format : s.Format;
             Rgba8 color = SolidColor(format, vary ? PointColor(i, values.Count) : SeriesColor(s));
@@ -1329,8 +1362,8 @@ internal sealed partial class ChartRenderer
         IReadOnlyList<double?> values = Data(s).Values;
         int count = values.Count;
         bool[] second = SecondPlotPoints(plot, values);
-        double total = values.Sum(v => v is > 0 ? v.Value : 0);
-        double other = Enumerable.Range(0, count).Where(i => second[i] && values[i] is > 0).Sum(i => values[i]!.Value);
+        double total = values.Sum(SliceSize);
+        double other = Enumerable.Range(0, count).Where(i => second[i]).Sum(i => SliceSize(values[i]));
         if (!(total > 0))
         {
             return;
@@ -1339,19 +1372,30 @@ internal sealed partial class ChartRenderer
         // The labels beside the bar take from the plots' size, not from where they are centred.
         RectF centred = room;
         ChartDataLabels shown = LabelsFor(s, plot);
+        IReadOnlyDictionary<int, ChartDataLabels> pointLabels = s.PointLabels;
+        ChartDataLabels At(int i) => pointLabels.TryGetValue(i, out ChartDataLabels? own) ? own : shown;
+
+        // A label beside the bar wraps rather than take more than half the plot's room.
+        float barLabelRoom = Math.Max((room.Width / 2) - BarLabelGap - BarLabelGap, 1);
+        string BarLabel(ChartDataLabels fallback, int i, Look look)
+        {
+            ChartDataLabels own = pointLabels.TryGetValue(i, out ChartDataLabels? point) ? point : fallback;
+            string text = AnyLabelText(own) ? LabelText(own, s, plot, i) : string.Empty;
+            return Measure(text, look).Width <= barLabelRoom ? text : CutTo(Wrapped(text, look, barLabelRoom), 3, look, barLabelRoom);
+        }
         if (plot.Type == ChartType.BarOfPie && AnyLabelText(shown))
         {
             // The bar's labels sit outside it, in the plot's room.
             Look look = LookOf(shown.TextFormat, baseSize);
-            float widest = Enumerable.Range(0, count).Where(i => second[i]).Select(i => Measure(LabelText(shown, s, plot, i), look).Width).DefaultIfEmpty(0).Max();
-            room = room with { Width = room.Width - widest - BarLabelGap - BarLabelGap };
+            float widest = Enumerable.Range(0, count).Where(i => second[i]).Select(i => Measure(BarLabel(shown, i, look), look).Width).DefaultIfEmpty(0).Max();
+            room = room with { Width = Math.Max(room.Width - widest - BarLabelGap - BarLabelGap, 1) };
         }
 
         double gap = Math.Clamp((plot.GapWidth ?? 100) / 100.0, 0, 5);
         double size = Math.Clamp(ChartText.Int((string?)plot.Element.Element(ChartNs.C + "secondPieSize")?.Attribute("val")) ?? 75, 5, 200) / 100.0;
         bool isBar = plot.Type == ChartType.BarOfPie;
         double gapShare = gap * (isBar ? BarGapShare : PieGapShare);
-        float side = Math.Min(room.Width / (float)(1 + (isBar ? size / 2 : size) + (gapShare / 2)), room.Height);
+        float side = Math.Max(Math.Min(room.Width / (float)(1 + (isBar ? size / 2 : size) + (gapShare / 2)), room.Height), 1);
         float radius = side / 2;
         float small = radius * (float)size;
         int largest = s.Points.Select(p => p.Explosion ?? 0).Append(s.Explosion ?? 0).Max();
@@ -1375,17 +1419,19 @@ internal sealed partial class ChartRenderer
             return new Vector2((float)Math.Cos(middle) * by, (float)Math.Sin(middle) * by);
         }
 
-        ChartDataLabels labels = LabelsFor(s, plot);
+        ChartDataLabels labels = shown;
         bool labelled = AnyLabelText(labels);
         Look labelLook = LookOf(labels.TextFormat, baseSize);
-        List<(string Text, Vector2 At, Egami.Fonts.Layout.TextAlign Align)> texts = [];
+        Look LookAt(int i) => At(i) is var own && own != labels && own.TextFormat.Size is not null ? LookOf(own.TextFormat, baseSize) : labelLook;
+        List<(string Text, Vector2 At, Egami.Fonts.Layout.TextAlign Align, Look Look)> texts = [];
         void Inside(int i, Vector2 center, float r, double from, double sweep)
         {
-            string text = labelled ? LabelText(labels, s, plot, i) : string.Empty;
+            string text = AnyLabelText(At(i)) ? LabelText(At(i), s, plot, i) : string.Empty;
             if (text.Length > 0)
             {
                 double middle = (from + (sweep / 2)) * Math.PI / 180;
-                texts.Add((text, center + (new Vector2((float)Math.Cos(middle), (float)Math.Sin(middle)) * r * PieLabelShare) + new Vector2(0, labelLook.Size * 0.32f), Egami.Fonts.Layout.TextAlign.Center));
+                Look look = LookAt(i);
+                texts.Add((text, center + (new Vector2((float)Math.Cos(middle), (float)Math.Sin(middle)) * r * PieLabelShare) + new Vector2(0, look.Size * 0.32f), Egami.Fonts.Layout.TextAlign.Center, look));
             }
         }
 
@@ -1393,12 +1439,12 @@ internal sealed partial class ChartRenderer
         double firstAfter = angle;
         for (int i = 0; i < count; i++)
         {
-            if (second[i] || values[i] is not > 0)
+            if (second[i] || !(SliceSize(values[i]) > 0))
             {
                 continue;
             }
 
-            double sweep = values[i]!.Value / total * 360;
+            double sweep = SliceSize(values[i]) / total * 360;
             Vector2 push = Pushed(i, firstAfter, sweep);
             Slice(new RectF(oval.X + push.X, oval.Y + push.Y, oval.Width, oval.Height), firstAfter, sweep, i);
             Inside(i, main + push, radius, firstAfter, sweep);
@@ -1415,11 +1461,22 @@ internal sealed partial class ChartRenderer
             otherPush = new Vector2(by, 0);
             RectF moved = new(oval.X + by, oval.Y, oval.Width, oval.Height);
             Path slice = Path.Pie(moved, (float)(-otherSweep / 2), (float)otherSweep);
-            canvas.FillPath(slice, Fill(format, moved, color) ?? new SolidPaint(color));
-            if (labelled && (labels.ShowValue || labels.ShowPercent))
+            if (Fill(format, moved, color) is { } otherFill)
             {
-                string text = labels.ShowValue ? other.ToString(culture) : (other / total).ToString("0%", culture);
-                texts.Add((text, main + otherPush + new Vector2(radius * PieLabelShare, labelLook.Size * 0.32f), Egami.Fonts.Layout.TextAlign.Center));
+                canvas.FillPath(slice, otherFill);
+            }
+
+            // The slice standing for the second plot is the point after the last.
+            ChartDataLabels otherLabels = At(count);
+            if (!otherLabels.Deleted)
+            {
+                string? text = otherLabels.CustomText(_ => null)
+                    ?? (otherLabels.ShowValue ? other.ToString(culture) : otherLabels.ShowPercent ? (other / total).ToString("0%", culture) : null);
+                if (text is not null)
+                {
+                    Look look = LookAt(count);
+                    texts.Add((text, main + otherPush + new Vector2(radius * PieLabelShare, look.Size * 0.32f), Egami.Fonts.Layout.TextAlign.Center, look));
+                }
             }
 
             if (LineOf(format, NoColor, 0.75f) is { } line)
@@ -1460,35 +1517,41 @@ internal sealed partial class ChartRenderer
             float y = aside.Y - small;
             for (int i = 0; i < count; i++)
             {
-                if (!second[i] || values[i] is not > 0)
+                if (!second[i] || !(SliceSize(values[i]) > 0))
                 {
                     continue;
                 }
 
                 if (bar)
                 {
-                    float tall = (float)(values[i]!.Value / other) * (2 * small);
+                    float tall = (float)(SliceSize(values[i]) / other) * (2 * small);
                     RectF rect = new(aside.X - (wide / 2), y, wide, tall);
                     ChartPoint? point = PointOf(s, i);
                     ChartFormat format = point is not null && Has(point.Format) ? point.Format : s.Format;
                     Rgba8 automatic = vary ? PointColor(i, count) : SeriesColor(s);
-                    canvas.FillRect(rect, Fill(format, rect, automatic) ?? new SolidPaint(automatic));
+                    if (Fill(format, rect, automatic) is { } fill)
+                    {
+                        canvas.FillRect(rect, fill);
+                    }
+
                     if (LineOf(format, NoColor, 0.75f) is { } line)
                     {
                         canvas.StrokeRect(rect, line.Stroke, line.Color);
                     }
 
-                    string text = labelled ? LabelText(labels, s, plot, i) : string.Empty;
+                    Look look = LookAt(i);
+                    string text = BarLabel(labels, i, look);
                     if (text.Length > 0)
                     {
-                        texts.Add((text, new Vector2(rect.Right + BarLabelGap, y + (tall / 2) + (labelLook.Size * 0.32f)), Egami.Fonts.Layout.TextAlign.Left));
+                        float wrapped = text.AsSpan().Count('\n');
+                        texts.Add((text, new Vector2(rect.Right + BarLabelGap, y + (tall / 2) + (look.Size * 0.32f) - (wrapped * Measure("0", look).Height / 2)), Egami.Fonts.Layout.TextAlign.Left, look));
                     }
 
                     y += tall;
                 }
                 else
                 {
-                    double sweep = values[i]!.Value / other * 360;
+                    double sweep = SliceSize(values[i]) / other * 360;
                     Slice(smallOval, at, sweep, i);
                     Inside(i, aside, small, at, sweep);
                     at += sweep;
@@ -1496,9 +1559,9 @@ internal sealed partial class ChartRenderer
             }
         }
 
-        foreach ((string text, Vector2 where, Egami.Fonts.Layout.TextAlign align) in texts)
+        foreach ((string text, Vector2 where, Egami.Fonts.Layout.TextAlign align, Look look) in texts)
         {
-            TextAt(text, labelLook, where.X, where.Y, align);
+            TextAt(text, look, where.X, where.Y, align);
         }
 
         void Slice(RectF box, double from, double sweep, int i)
@@ -1507,7 +1570,11 @@ internal sealed partial class ChartRenderer
             ChartFormat format = point is not null && Has(point.Format) ? point.Format : s.Format;
             Rgba8 automatic = vary ? PointColor(i, count) : SeriesColor(s);
             Path slice = sweep >= 359.999 ? Path.Oval(box) : Path.Pie(box, (float)from, (float)sweep);
-            canvas.FillPath(slice, Fill(format, box, automatic) ?? new SolidPaint(automatic));
+            if (Fill(format, box, automatic) is { } fill)
+            {
+                canvas.FillPath(slice, fill);
+            }
+
             if (LineOf(format, NoColor, 0.75f) is { } line)
             {
                 canvas.StrokePath(slice, line.Stroke, line.Color);
@@ -1539,7 +1606,7 @@ internal sealed partial class ChartRenderer
         XElement element = plot.Element;
         string? kind = (string?)element.Element(ChartNs.C + "splitType")?.Attribute("val");
         double? split = ChartText.Double((string?)element.Element(ChartNs.C + "splitPos")?.Attribute("val"));
-        double total = values.Sum(v => v is > 0 ? v.Value : 0);
+        double total = values.Sum(SliceSize);
         switch (kind)
         {
             case "val":
@@ -1552,7 +1619,7 @@ internal sealed partial class ChartRenderer
             case "percent":
                 for (int i = 0; i < count; i++)
                 {
-                    second[i] = total > 0 && values[i] / total * 100 < (split ?? 0);
+                    second[i] = total > 0 && values[i] is not null && SliceSize(values[i]) / total * 100 < (split ?? 0);
                 }
 
                 break;

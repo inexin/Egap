@@ -23,6 +23,7 @@ internal sealed class BlipImage
     private readonly Dictionary<string, Raster<Rgba8>?> adjusted = new(StringComparer.Ordinal);
     private readonly Queue<string> oldest = new();
     private readonly long keptLimit;
+    private readonly Lock decoding = new();
     private EncodedImage? image;
     private Raster<Rgba8>? pixels;
     private bool triedImage;
@@ -45,6 +46,9 @@ internal sealed class BlipImage
 
     /// <summary>The picture's size in pixels, or null when it cannot be decoded or draws as vectors.</summary>
     public (int Width, int Height)? PixelSize => Image() is { } decoded ? (decoded.Width, decoded.Height) : null;
+
+    /// <summary>The picture's pixels with the blip's changes, or null when it cannot be decoded.</summary>
+    internal Raster<Rgba8>? Samples(XElement blip, Theme theme) => BlipAdjustments.Has(blip) ? Adjusted(blip, theme) : Pixels();
 
     /// <summary>Whether the picture draws as vectors (a metafile or EPS), which takes no pixel changes.</summary>
     public bool IsVector => PictureDrawers.For(contentType) is not null;
@@ -100,7 +104,7 @@ internal sealed class BlipImage
     /// </summary>
     private Raster<Rgba8>? Adjusted(XElement blip, Theme theme)
     {
-        string key = BlipAdjustments.Key(blip);
+        string key = BlipAdjustments.Key(blip, theme);
         lock (adjusted)
         {
             if (adjusted.TryGetValue(key, out Raster<Rgba8>? kept))
@@ -136,40 +140,49 @@ internal sealed class BlipImage
 
     private Raster<Rgba8>? Pixels()
     {
-        if (!triedPixels)
+        // Flagged only once the picture is there, so another thread drawing it waits for it instead of finding none.
+        lock (decoding)
         {
-            triedPixels = true;
-            try
+            if (!triedPixels)
             {
-                pixels = Raster.Load<Rgba8>(data, Imaging.Context);
-            }
-            catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
-            {
-                pixels = null;
-            }
-        }
+                try
+                {
+                    pixels = Raster.Load<Rgba8>(data, Imaging.Context);
+                }
+                catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
+                {
+                    pixels = null;
+                }
 
-        return pixels;
+                triedPixels = true;
+            }
+
+            return pixels;
+        }
     }
 
     private EncodedImage? Image()
     {
-        if (!triedImage)
+        lock (decoding)
         {
-            triedImage = true;
-            if (PictureDrawers.For(contentType) is null)
+            if (!triedImage)
             {
-                try
+                if (PictureDrawers.For(contentType) is null)
                 {
-                    image = EncodedImage.Load(data, Imaging.Context);
+                    try
+                    {
+                        image = EncodedImage.Load(data, Imaging.Context);
+                    }
+                    catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
+                    {
+                        image = null;
+                    }
                 }
-                catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
-                {
-                    image = null;
-                }
-            }
-        }
 
-        return image;
+                triedImage = true;
+            }
+
+            return image;
+        }
     }
 }

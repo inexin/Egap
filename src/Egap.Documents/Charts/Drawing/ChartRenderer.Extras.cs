@@ -136,7 +136,7 @@ internal sealed partial class ChartRenderer
         if (labels.CustomText(field => field switch
         {
             "VALUE" or "YVALUE" => own is { } v ? Number(v, labels.NumberFormat ?? points.ValueFormat) : "",
-            "PERCENTAGE" => own is { } v && SpreadOf(points.Values).Positive is > 0 and var sum ? Number(v / sum, labels.NumberFormat ?? "0%") : "",
+            "PERCENTAGE" => own is { } v && SpreadOf(points.Values).Whole is > 0 and var sum ? Number(Math.Abs(v) / sum, labels.NumberFormat ?? "0%") : "",
             "SERIESNAME" => SeriesName(series),
             "CATEGORYNAME" or "XVALUE" => points.NumericCategories
                 ? (index < points.CategoryNumbers.Count && points.CategoryNumbers[index] is { } c ? Number(c, points.CategoryFormat) : "")
@@ -172,8 +172,8 @@ internal sealed partial class ChartRenderer
 
         if (labels.ShowPercent && own is { } share)
         {
-            double total = SpreadOf(points.Values).Positive;
-            parts.Add(total > 0 ? Number(share / total, labels.NumberFormat ?? "0%") : "");
+            double total = SpreadOf(points.Values).Whole;
+            parts.Add(total > 0 ? Number(Math.Abs(share) / total, labels.NumberFormat ?? "0%") : "");
         }
 
         if (labels.ShowBubbleSize && index < points.Sizes.Count && points.Sizes[index] is { } size)
@@ -401,7 +401,7 @@ internal sealed partial class ChartRenderer
     }
 
     /// <summary>The least-squares curve of a kind through the data; null when the data cannot give one, such as a logarithm of a negative.</summary>
-    private static Func<double, double>? Fit(ChartTrendlineType type, int order, List<(double X, double Y)> data, double? intercept)
+    internal static Func<double, double>? Fit(ChartTrendlineType type, int order, List<(double X, double Y)> data, double? intercept)
     {
         switch (type)
         {
@@ -419,7 +419,7 @@ internal sealed partial class ChartRenderer
 
             case ChartTrendlineType.Exponential when data.All(p => p.Y > 0):
                 {
-                    (double a, double b) = Line([.. data.Select(p => (p.X, Math.Log(p.Y)))], null);
+                    (double a, double b) = Line([.. data.Select(p => (p.X, Math.Log(p.Y)))], intercept is > 0 ? Math.Log(intercept.Value) : null);
                     return x => Math.Exp(a + (b * x));
                 }
 
@@ -430,7 +430,7 @@ internal sealed partial class ChartRenderer
                 }
 
             case ChartTrendlineType.Polynomial:
-                return Polynomial(data, Math.Clamp(order, 2, 6));
+                return Polynomial(data, Math.Clamp(order, 2, 6), intercept);
             default:
                 return null;
         }
@@ -453,21 +453,48 @@ internal sealed partial class ChartRenderer
         return ((sy - (b * sx)) / n, b);
     }
 
-    private static Func<double, double>? Polynomial(List<(double X, double Y)> data, int order)
+    /// <summary>
+    /// The least-squares polynomial, fitted over X shifted and scaled to -1 to 1, so that neither very small nor very large X
+    /// values lose the sums to rounding. A set intercept is the value at X of 0, so X is then only scaled.
+    /// </summary>
+    private static Func<double, double>? Polynomial(List<(double X, double Y)> data, int order, double? intercept)
     {
-        int size = order + 1;
+        if (data.Count == 0)
+        {
+            return null;
+        }
+
+        double low = data.Min(p => p.X);
+        double high = data.Max(p => p.X);
+        double shift = intercept is null ? (low + high) / 2 : 0;
+        double span = intercept is null ? (high - low) / 2 : Math.Max(Math.Abs(low), Math.Abs(high));
+        if (!(span > 0) || !double.IsFinite(span))
+        {
+            return null;
+        }
+
+        // With the intercept set, the constant term is given and left out of the unknowns.
+        int first = intercept is null ? 0 : 1;
+        int size = order + 1 - first;
         double[,] m = new double[size, size + 1];
         foreach ((double x, double y) in data)
         {
+            double at = (x - shift) / span;
             for (int r = 0; r < size; r++)
             {
                 for (int c = 0; c < size; c++)
                 {
-                    m[r, c] += Math.Pow(x, r + c);
+                    m[r, c] += Math.Pow(at, r + c + (2 * first));
                 }
 
-                m[r, size] += y * Math.Pow(x, r);
+                m[r, size] += (y - (intercept ?? 0)) * Math.Pow(at, r + first);
             }
+        }
+
+        double largest = 0;
+        for (int r = 0; r < size; r++)
+        {
+            largest = Math.Max(largest, Math.Abs(m[r, r]));
         }
 
         for (int i = 0; i < size; i++)
@@ -481,7 +508,7 @@ internal sealed partial class ChartRenderer
                 }
             }
 
-            if (Math.Abs(m[pivot, i]) < 1e-12)
+            if (!(Math.Abs(m[pivot, i]) > largest * 1e-12))
             {
                 return null;
             }
@@ -504,18 +531,20 @@ internal sealed partial class ChartRenderer
             }
         }
 
-        double[] terms = new double[size];
+        double[] terms = new double[order + 1];
+        terms[0] = intercept ?? 0;
         for (int i = 0; i < size; i++)
         {
-            terms[i] = m[i, size] / m[i, i];
+            terms[i + first] = m[i, size] / m[i, i];
         }
 
         return x =>
         {
+            double at = (x - shift) / span;
             double sum = 0;
-            for (int i = size - 1; i >= 0; i--)
+            for (int i = order; i >= 0; i--)
             {
-                sum = (sum * x) + terms[i];
+                sum = (sum * at) + terms[i];
             }
 
             return sum;
@@ -658,7 +687,7 @@ internal sealed partial class ChartRenderer
             DrawnAxis? axis = surfaceAxis;
             if (axis is not null)
             {
-                List<double> ticks = axis.Scale.Ticks();
+                List<double> ticks = SurfaceLevels(axis.Scale);
                 for (int i = 0; i + 1 < ticks.Count; i++)
                 {
                     entries.Add(new Entry(TickText(axis, ticks[i], false) + "-" + TickText(axis, ticks[i + 1], false), new ChartFormat(ChartNode.Nowhere(ChartNs.C + "spPr")), BandColor(surface, i, ticks.Count - 1), false, null, false));

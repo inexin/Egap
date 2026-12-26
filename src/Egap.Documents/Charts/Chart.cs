@@ -317,7 +317,10 @@ public sealed class Chart
         return known.GetValueOrDefault(series.Element, -1);
     }
 
-    /// <summary>A new chart of a type, with empty axes where the type has them, a legend where Excel gives it one, and no series.</summary>
+    /// <summary>
+    /// A new chart of a type, with empty axes where the type has them, a legend where Excel gives it one, and no series. A chart
+    /// of the newer types (waterfall and after) holds one empty series, which the first series added fills.
+    /// </summary>
     /// <param name="type">What the chart draws.</param>
     /// <param name="threeD">Draws it in 3D: column, bar, line, area, pie and surface charts.</param>
     /// <exception cref="ArgumentException">The type has no 3D form, or it is <see cref="ChartType.Unknown"/>.</exception>
@@ -506,6 +509,13 @@ public sealed class Chart
         if (IsExtended)
         {
             List<XElement> all = [.. plot.SeriesElements()];
+
+            // A new chart of these types holds one series with nothing in it: the first series added is that one.
+            if (all.Find(IsUnfilled) is { } unfilled)
+            {
+                return SeriesOf(unfilled);
+            }
+
             string layout = (string?)all.FirstOrDefault()?.Attribute("layoutId") ?? "clusteredColumn";
             XElement? template = all.FirstOrDefault()?.Element(ChartNs.Cx + "layoutPr");
             HashSet<string?> taken = [.. all.Select(s => (string?)s.Attribute("uniqueId"))];
@@ -554,6 +564,10 @@ public sealed class Chart
 
         return added;
     }
+
+    /// <summary>Whether a cx: series has no name and its data element holds nothing.</summary>
+    private bool IsUnfilled(XElement series) =>
+        series.Element(ChartNs.Cx + "tx") is null && FindExtendedData(SeriesOf(series)) is { HasElements: false };
 
     /// <summary>A cx: series's data element, or null if the file has none, as a Pareto chart's line has none.</summary>
     internal XElement? FindExtendedData(ChartSeries series)
@@ -632,7 +646,8 @@ public sealed class Chart
                 area.Add(CategoryAxis(X, Y, sideways ? "l" : "b", false), ValueAxis(Y, X, sideways ? "b" : "l", false, "autoZero"));
             }
 
-            if (type is ChartType.Surface)
+            // A surface has a series axis, and the schema gives a 3D line plot three axes.
+            if (type is ChartType.Surface || (type is ChartType.Line && threeD))
             {
                 plot.Add(new XElement(ChartNs.C + "axId", new XAttribute("val", Z)));
                 area.Add(new XElement(

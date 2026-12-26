@@ -351,6 +351,8 @@ internal static class MathMLWriter
                 return new XElement(Ns + "munder", A("e"), A("lim"));
             case MathKind.UpperLimit:
                 return new XElement(Ns + "mover", A("e"), A("lim"));
+            case MathKind.BorderBox:
+                return new XElement(Ns + "menclose", new XAttribute("notation", Notation(p)), A("e"));
             case MathKind.Phantom:
                 return p?.On("show", absent: true) ?? true ? A("e") : new XElement(Ns + "mphantom", A("e"));
             case MathKind.EquationArray:
@@ -360,6 +362,38 @@ internal static class MathMLWriter
             default:
                 return new XElement(Ns + "mrow", A("e"));
         }
+    }
+
+    /// <summary>The <c>menclose</c> notation for a border box's sides and strikes.</summary>
+    private static string Notation(MathProperties? p)
+    {
+        bool Has(string name) => p?.On(name) ?? false;
+        List<string> parts = [];
+        if (!Has("hideTop") && !Has("hideBot") && !Has("hideLeft") && !Has("hideRight"))
+        {
+            parts.Add("box");
+        }
+        else
+        {
+            foreach ((string name, string side) in (ReadOnlySpan<(string, string)>)[("hideTop", "top"), ("hideBot", "bottom"), ("hideLeft", "left"), ("hideRight", "right")])
+            {
+                if (!Has(name))
+                {
+                    parts.Add(side);
+                }
+            }
+        }
+
+        foreach ((string name, string strike) in (ReadOnlySpan<(string, string)>)[("strikeH", "horizontalstrike"), ("strikeV", "verticalstrike"), ("strikeBLTR", "updiagonalstrike"), ("strikeTLBR", "downdiagonalstrike")])
+        {
+            if (Has(name))
+            {
+                parts.Add(strike);
+            }
+        }
+
+        // An empty notation would be read as the default, so a box with nothing drawn names none.
+        return parts.Count > 0 ? string.Join(' ', parts) : "none";
     }
 
     /// <summary>The MathML of <paramref name="node"/> as text, with the namespace declared.</summary>

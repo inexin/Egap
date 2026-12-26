@@ -315,15 +315,16 @@ internal sealed partial class ChartRenderer
                 }
             }
 
-            builder.MoveTo(top[0]);
-            foreach (Vector2 p in top.Skip(1))
+            int[] joined = JoinOrder(across, count);
+            builder.MoveTo(top[joined[0]]);
+            foreach (int i in joined.Skip(1))
             {
-                builder.LineTo(p);
+                builder.LineTo(top[i]);
             }
 
-            for (int i = under.Count - 1; i >= 0; i--)
+            for (int i = joined.Length - 1; i >= 0; i--)
             {
-                builder.LineTo(under[i]);
+                builder.LineTo(under[joined[i]]);
             }
 
             builder.Close();
@@ -345,6 +346,13 @@ internal sealed partial class ChartRenderer
             DrawTrendlines(s, across, up, area);
             DrawErrorBars(s, across, up, area);
         }
+    }
+
+    /// <summary>The order points join in: as the cells give them, but by date on a date axis.</summary>
+    private static int[] JoinOrder(DrawnAxis across, int count)
+    {
+        int[] order = [.. Enumerable.Range(0, count)];
+        return across.Places.Length == 0 ? order : [.. order.OrderBy(across.CategoryPlace)];
     }
 
     private static Vector2 Point(DrawnAxis across, float along, float value) => across.Horizontal ? new Vector2(along, value) : new Vector2(value, along);
@@ -424,7 +432,8 @@ internal sealed partial class ChartRenderer
             {
                 canvas.Save();
                 canvas.ClipRect(area);
-                StrokeSeries(all[k], line, s.Smooth == true, blanks == ChartBlanks.Span);
+                List<Vector2?> along = across.Places.Length == 0 ? all[k] : [.. JoinOrder(across, all[k].Count).Select(i => all[k][i])];
+                StrokeSeries(along, line, s.Smooth == true, blanks == ChartBlanks.Span);
                 canvas.Restore();
             }
 
@@ -899,12 +908,12 @@ internal sealed partial class ChartRenderer
                 }
 
                 IReadOnlyList<double?> values = Data(s).Values;
-                double total = SpreadOf(values).Positive;
+                double total = SpreadOf(values).Whole;
                 for (int i = 0; i < values.Count && i < 256; i++)
                 {
                     string text = LabelLines(LabelText(labels, s, plot, i), look);
                     (float w, float h) = Measure(text, look);
-                    float sweep = total > 0 && values[i] is > 0 ? (float)(values[i]!.Value / total * 2 * Math.PI) : 0;
+                    float sweep = total > 0 ? (float)(SliceSize(values[i]) / total * 2 * Math.PI) : 0;
                     if (labels.Position is null or ChartLabelPosition.BestFit && FitsInSlice(sweep, side / 2, w, h))
                     {
                         continue;
@@ -927,7 +936,7 @@ internal sealed partial class ChartRenderer
 
         ChartSeries s = Ordered(plot)[0];
         IReadOnlyList<double?> values = Data(s).Values;
-        double total = values.Sum(v => v is > 0 ? v.Value : 0);
+        double total = values.Sum(SliceSize);
         if (!(total > 0))
         {
             return;
@@ -940,12 +949,12 @@ internal sealed partial class ChartRenderer
         double angle = (plot.FirstSliceAngle ?? 0) - 90;
         for (int i = 0; i < values.Count; i++)
         {
-            if (values[i] is not > 0)
+            if (!(SliceSize(values[i]) > 0))
             {
                 continue;
             }
 
-            double sweep = values[i]!.Value / total * 360;
+            double sweep = SliceSize(values[i]) / total * 360;
             ChartPoint? point = PointOf(s, i);
             double middle = (angle + (sweep / 2)) * Math.PI / 180;
             float push = outer * Math.Clamp(point?.Explosion ?? s.Explosion ?? 0, 0, 400) / 100f;
@@ -985,7 +994,7 @@ internal sealed partial class ChartRenderer
         {
             ChartSeries s = series[k];
             IReadOnlyList<double?> values = Data(s).Values;
-            double total = values.Sum(v => v is > 0 ? v.Value : 0);
+            double total = values.Sum(SliceSize);
             if (!(total > 0))
             {
                 continue;
@@ -996,12 +1005,12 @@ internal sealed partial class ChartRenderer
             double angle = (plot.FirstSliceAngle ?? 0) - 90;
             for (int i = 0; i < values.Count; i++)
             {
-                if (values[i] is not > 0)
+                if (!(SliceSize(values[i]) > 0))
                 {
                     continue;
                 }
 
-                double sweep = Math.Min(values[i]!.Value / total * 360, 359.999);
+                double sweep = Math.Min(SliceSize(values[i]) / total * 360, 359.999);
                 marks[(s, i)] = new Mark(MarkKind.Ring, center, Radius: rim, Inner: inner, Middle: (float)((angle + (sweep / 2)) * Math.PI / 180));
                 Path slice = RingSlice(center, inner, rim, angle, sweep);
                 ChartPoint? point = PointOf(s, i);

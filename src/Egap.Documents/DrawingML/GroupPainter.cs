@@ -29,7 +29,8 @@ internal static class GroupPainter
         }
 
         space ??= ChildSpace(xfrm) ?? Extent(group);
-        if (space is not { Width: > 0, Height: > 0 } child)
+        // A group of level or upright lines has no extent in one direction, and still draws.
+        if (space is not { } child || (child.Width <= 0 && child.Height <= 0))
         {
             return;
         }
@@ -38,8 +39,8 @@ internal static class GroupPainter
         try
         {
             ShapePainter.Transform(canvas, box, xfrm);
-            double sx = box.Width / child.Width;
-            double sy = box.Height / child.Height;
+            double sx = child.Width > 0 ? box.Width / child.Width : 1 / DrawingNs.EmuPerPoint;
+            double sy = child.Height > 0 ? box.Height / child.Height : 1 / DrawingNs.EmuPerPoint;
             foreach (XElement element in group.Elements())
             {
                 string name = element.Name.LocalName;
@@ -148,9 +149,18 @@ internal static class GroupPainter
                 GeometryLayout layout = geometry.Layout(rect.Width, rect.Height, spPr?.Element(A + "prstGeom")?.Element(A + "avLst"));
                 int clip = canvas.Save();
                 canvas.Translate(rect.X, rect.Y);
+                Egami.Drawing.Path? shown = null;
                 foreach (GeometryPath path in layout.Paths)
                 {
-                    canvas.ClipPath(path.Path);
+                    if (path.Fill != PathFill.None)
+                    {
+                        shown = shown is null ? path.Path : shown.Op(path.Path, PathOp.Union);
+                    }
+                }
+
+                if (shown is not null)
+                {
+                    canvas.ClipPath(shown);
                 }
 
                 draw(canvas, id, new RectF(0, 0, rect.Width, rect.Height));

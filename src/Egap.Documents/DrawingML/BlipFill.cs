@@ -1,6 +1,12 @@
+using System.Numerics;
 using System.Xml.Linq;
 
+using Egami;
 using Egami.Drawing;
+using Egami.Operations;
+using Egami.Pixels;
+
+using Egap.Documents.Layout;
 
 namespace Egap.Documents.DrawingML;
 
@@ -14,6 +20,9 @@ internal static class BlipFill
 {
     private static readonly XNamespace A = DrawingNs.A;
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /// <summary>The most tiles drawn one by one; more are painted as one repeating picture.</summary>
+    private const int MostDrawnTiles = 20_000;
 
     /// <summary>Pixels a picture is taken to have per inch when tiled, as Office takes them.</summary>
     private const double PixelsPerInch = 96;
@@ -127,21 +136,27 @@ internal static class BlipFill
             y0 += (rect.Height - height) / 2;
         }
 
+        float anchorX = x0;
+        float anchorY = y0;
+
         // Back the start up to the box's corner, so tiles cover it whatever the offset; the anchor tile keeps its parity.
         int backX = (int)MathF.Ceiling((x0 - rect.X) / width);
         int backY = (int)MathF.Ceiling((y0 - rect.Y) / height);
         x0 -= backX * width;
         y0 -= backY * height;
-        int columns = (int)Math.Min(4096, Math.Ceiling((rect.Right - x0) / width));
-        int rows = (int)Math.Min(4096, Math.Ceiling((rect.Bottom - y0) / height));
-        if ((long)columns * rows > 20000)
-        {
-            return;
-        }
-
+        double across = Math.Ceiling((rect.Right - x0) / width);
+        double down = Math.Ceiling((rect.Bottom - y0) / height);
         string flip = (string?)tile.Attribute("flip") ?? "none";
         bool mirrorX = flip is "x" or "xy";
         bool mirrorY = flip is "y" or "xy";
+        if (across * down > MostDrawnTiles)
+        {
+            Repeat(canvas, rect, new RectF(anchorX, anchorY, width, height), picture, blip, theme, mirrorX, mirrorY);
+            return;
+        }
+
+        int columns = (int)across;
+        int rows = (int)down;
         int saved = canvas.Save();
         canvas.ClipRect(rect);
         for (int row = 0; row < rows; row++)
@@ -166,5 +181,27 @@ internal static class BlipFill
         }
 
         canvas.RestoreToCount(saved);
+    }
+
+    /// <summary>Fills <paramref name="rect"/> with the picture repeated from the tile at <paramref name="first"/>, as one paint.</summary>
+    private static void Repeat(Canvas canvas, RectF rect, RectF first, BlipImage picture, XElement blip, Theme theme, bool mirrorX, bool mirrorY)
+    {
+        try
+        {
+            if (picture.Samples(blip, theme) is not { } samples)
+            {
+                return;
+            }
+
+            ImagePaint paint = new(samples, mirrorX ? TileMode.Mirror : TileMode.Repeat, mirrorY ? TileMode.Mirror : TileMode.Repeat, new SamplingOptions())
+            {
+                LocalMatrix = Matrix3x2.CreateScale(first.Width / samples.Width, first.Height / samples.Height) * Matrix3x2.CreateTranslation(first.X, first.Y),
+            };
+            canvas.FillRect(rect, paint);
+        }
+        catch (Exception e) when (PictureDrawers.IsDrawFailure(e))
+        {
+            // As in BlipImage.Draw: a picture that cannot be read leaves the fill empty.
+        }
     }
 }
