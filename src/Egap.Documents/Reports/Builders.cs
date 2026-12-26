@@ -447,19 +447,24 @@ public sealed class TableBuilder
         return In(RowKind.Footer, cells);
     }
 
-    /// <summary>A row of text for each item, its cells from <paramref name="cells"/>.</summary>
+    /// <summary>
+    /// A row of text for each item, its cells from <paramref name="cells"/>: a row begun before is ended, and an item with
+    /// fewer values than there are columns leaves the rest of its row empty.
+    /// </summary>
     public TableBuilder Rows<T>(IEnumerable<T> items, Func<T, object?[]> cells)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(cells);
         foreach (T item in items)
         {
+            EndRow();
             foreach (object? value in cells(item))
             {
                 Cell().Text(Convert.ToString(value, System.Globalization.CultureInfo.CurrentCulture) ?? "");
             }
         }
 
+        EndRow();
         return this;
     }
 
@@ -492,7 +497,13 @@ public sealed class TableBuilder
             cell.Format.Shading = Shading.Solid(background);
         }
 
-        return new Container(Slot.ForCell(slot.Report, cell, slot.Style, Width(placed[^1].Column, columnSpan)));
+        return new Container(Slot.ForCell(slot.Report, cell, slot.Style, Width(placed[^1].Column, columnSpan), () => padding));
+    }
+
+    private void EndRow()
+    {
+        CloseRow();
+        row = null;
     }
 
     private TableBuilder In(RowKind rows, Action<TableBuilder> cells)

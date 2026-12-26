@@ -118,7 +118,10 @@ public sealed class ReportBuilder
         return this;
     }
 
-    /// <summary>Adds a page, a section of the document: its size and margins, header, footer and content.</summary>
+    /// <summary>
+    /// Adds a page, a section of the document: its size and margins, header, footer and content. Each page has only the
+    /// header, footer and letterhead it declares; none carries over from the page before.
+    /// </summary>
     public ReportBuilder Page(Action<PageDescriptor> page)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -240,6 +243,15 @@ public sealed class PageDescriptor
 
     internal void Finish()
     {
+        // A story a section does not have is shown from the section before it: one a page did not declare is made empty.
+        foreach (HeaderFooterKind kind in (ReadOnlySpan<HeaderFooterKind>)[HeaderFooterKind.HeaderPrimary, HeaderFooterKind.FooterPrimary])
+        {
+            if (section.HeadersFooters[kind] is null && report.Document.Sections.Any(s => s != section && s.HeadersFooters[kind] is not null))
+            {
+                PdfLetterhead.Thin(section.HeadersFooters.GetOrAdd(kind).AddParagraph());
+            }
+        }
+
         if (letterhead is not null)
         {
             section.SetLetterhead(letterhead);

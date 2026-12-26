@@ -103,6 +103,13 @@ internal sealed class ColumnSpans
         }
     }
 
+    /// <summary>Adds a run of columns that no run holds yet, in its place.</summary>
+    public void Fill(ColumnSpan span)
+    {
+        int at = Spans.FindIndex(s => s.First > span.First);
+        Spans.Insert(at < 0 ? Spans.Count : at, span);
+    }
+
     /// <summary>Adds a run read from a file; a run that overlaps one already there is cut to the columns still free.</summary>
     public void AddRead(ColumnSpan span)
     {
@@ -187,7 +194,8 @@ public sealed class SheetColumn
     /// <exception cref="ArgumentOutOfRangeException">The width is outside 0 to 255.</exception>
     public double? Width
     {
-        get => Span is { } span && !double.IsNaN(span.Width) ? span.Width : null;
+        // Excel writes its widest column as 255.7109375, its padding included; that is kept and saved, and read here as 255.
+        get => Span is { } span && !double.IsNaN(span.Width) ? Math.Min(span.Width, 255) : null;
         set
         {
             if (value is { } width && !(width is >= 0 and <= 255))

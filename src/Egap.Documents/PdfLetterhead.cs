@@ -92,11 +92,9 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
         if (OtherPages is not null && !differentFirst)
         {
             // The first page gets its own header and footer now: start them as copies of the others, so nothing else changes.
-            Own(section, HeaderFooterKind.HeaderFirst, HeaderFooterKind.HeaderPrimary);
-            if (Inherited(section, HeaderFooterKind.FooterPrimary) is not null)
-            {
-                Own(section, HeaderFooterKind.FooterFirst, HeaderFooterKind.FooterPrimary);
-            }
+            // A first-page story kept while the section showed none is not used.
+            AsOthers(section, HeaderFooterKind.HeaderFirst, HeaderFooterKind.HeaderPrimary);
+            AsOthers(section, HeaderFooterKind.FooterFirst, HeaderFooterKind.FooterPrimary);
 
             section.PageSetup.DifferentFirstPage = true;
         }
@@ -140,6 +138,30 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
         return null;
     }
 
+    /// <summary>
+    /// Makes what the section shows for <paramref name="first"/> its own copy of what it shows for <paramref name="others"/>.
+    /// </summary>
+    private static void AsOthers(Section section, HeaderFooterKind first, HeaderFooterKind others)
+    {
+        if (Inherited(section, first) is null)
+        {
+            if (Inherited(section, others) is not null)
+            {
+                Own(section, first, others);
+            }
+
+            return;
+        }
+
+        HeaderFooter story = section.HeadersFooters.GetOrAdd(first);
+        story.Blocks.Clear();
+        CopyWithoutLetterhead(Inherited(section, others), story);
+        if (story.Blocks.Count == 0)
+        {
+            Thin(story.AddParagraph());
+        }
+    }
+
     /// <summary>The section's own story of <paramref name="kind"/>: made, when it has none, as a copy of what it shows for <paramref name="from"/>, without its letterhead.</summary>
     private static HeaderFooter Own(Section section, HeaderFooterKind kind, HeaderFooterKind from)
     {
@@ -150,6 +172,12 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
 
         HeaderFooter? source = Inherited(section, from);
         HeaderFooter copy = section.HeadersFooters.GetOrAdd(kind);
+        CopyWithoutLetterhead(source, copy);
+        return copy;
+    }
+
+    private static void CopyWithoutLetterhead(HeaderFooter? source, HeaderFooter copy)
+    {
         foreach (Block block in source?.Blocks.ToList() ?? [])
         {
             Block clone = (Block)block.Clone();
@@ -160,8 +188,6 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
 
             copy.Blocks.Add(clone);
         }
-
-        return copy;
     }
 
     private static void Put(HeaderFooter story, Picture picture)

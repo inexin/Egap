@@ -63,6 +63,21 @@ internal sealed class OpcPackageWriter
         AddPart(name, contentType, Serialize(xml));
     }
 
+    /// <summary>
+    /// Writes again each part <paramref name="change"/> gives new XML for; <paramref name="source"/> says how parts are read.
+    /// </summary>
+    public void ChangeXmlParts(OpcPackage source, Func<OpcPart, XDocument?> change)
+    {
+        for (int i = 0; i < parts.Count; i++)
+        {
+            (string name, string contentType, byte[] data) = parts[i];
+            if (change(new OpcPart(source, name, data) { ContentType = contentType }) is { } xml)
+            {
+                parts[i] = (name, contentType, Serialize(xml));
+            }
+        }
+    }
+
     /// <summary>Removes a part and its own relationships.</summary>
     public void RemovePart(string name)
     {

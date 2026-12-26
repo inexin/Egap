@@ -15,6 +15,17 @@ public sealed class PageBandTests
     private static readonly string TwoPages = "<title>Report</title><p>One</p><p style='break-before: page'>Two</p>";
 
     [Fact]
+    public void ATitleIsWrittenIntoAnHtmlBandAsText()
+    {
+        using PdfDocument pdf = Reopen(PdfConvert.FromHtml("<title>R&amp;D &lt;Draft&gt; &amp;amp;copy</title><p>One</p>", Isolated with
+        {
+            Header = PageBand.Html("<div>{title}</div>"),
+        }));
+
+        Assert.Contains("R&D <Draft> &amp;copy", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ATextFooterFillsThePlaceholdersOnEachPage()
     {
         using PdfDocument pdf = Reopen(PdfConvert.FromHtml(TwoPages, Isolated with

@@ -120,7 +120,8 @@ internal sealed class PdfTagger
         {
             switch (block)
             {
-                case Paragraph paragraph when paragraph.ListLabel is not null:
+                // A numbered heading, and a paragraph the document gives a role, is that and not a list item.
+                case Paragraph paragraph when paragraph.ListLabel is not null && Role(paragraph) is null && paragraph.GetEffectiveFormat().OutlineLevel >= 6:
                     {
                         list ??= parent.Add(PdfStructureType.L);
                         PdfStructureElement item = list.Add(PdfStructureType.LI);
@@ -138,18 +139,7 @@ internal sealed class PdfTagger
                 case Table table:
                     PdfStructureElement tableElement = parent.Add(Role(table) ?? PdfStructureType.Table);
                     elements[table] = tableElement;
-                    foreach (Row row in table.Rows)
-                    {
-                        PdfStructureElement tr = tableElement.Add(PdfStructureType.TR);
-                        bool header = row.Format.IsHeader == true;
-                        foreach (Cell cell in row.Cells)
-                        {
-                            PdfStructureElement td = tr.Add(header ? PdfStructureType.TH : PdfStructureType.TD);
-                            elements[cell] = td;
-                            AddBlocks(td, cell.Blocks);
-                        }
-                    }
-
+                    AddRows(tableElement, table);
                     break;
                 case ContentControl control:
                     AddBlocks(parent, control.Blocks);
@@ -176,6 +166,88 @@ internal sealed class PdfTagger
             }
 
             list = null;
+        }
+    }
+
+    /// <summary>
+    /// A table's rows and cells. A cell that continues a vertical merge is part of the cell that starts it, which says how
+    /// many rows it covers (ISO 32000, 14.8.5.7); cells over several columns say so too, and a header cell is its column's.
+    /// </summary>
+    private void AddRows(PdfStructureElement tableElement, Table table)
+    {
+        // By grid column, the merged cells that further rows may continue.
+        Dictionary<int, (PdfStructureElement Element, int Rows)> open = [];
+        List<(PdfStructureElement Element, int Rows, int Columns, bool Header)> cells = [];
+        foreach (Row row in table.Rows)
+        {
+            PdfStructureElement tr = tableElement.Add(PdfStructureType.TR);
+            bool header = row.Format.IsHeader == true;
+            int column = row.Format.GridBefore ?? 0;
+            foreach (Cell cell in row.Cells)
+            {
+                int at = column, columns = Math.Max(cell.Format.GridSpan ?? 1, 1);
+                column += columns;
+                VerticalMerge merge = cell.Format.VerticalMerge ?? VerticalMerge.None;
+                if (merge == VerticalMerge.Continue && open.TryGetValue(at, out (PdfStructureElement Element, int Rows) above))
+                {
+                    open[at] = (above.Element, above.Rows + 1);
+                    elements[cell] = above.Element;
+                    continue;
+                }
+
+                Close(at);
+                PdfStructureElement td = tr.Add(header ? PdfStructureType.TH : PdfStructureType.TD);
+                elements[cell] = td;
+                if (merge == VerticalMerge.Restart)
+                {
+                    open[at] = (td, 1);
+                }
+
+                if (header || columns > 1 || merge == VerticalMerge.Restart)
+                {
+                    cells.Add((td, 1, columns, header));
+                }
+
+                AddBlocks(td, cell.Blocks);
+            }
+        }
+
+        foreach (int at in open.Keys.ToList())
+        {
+            Close(at);
+        }
+
+        foreach ((PdfStructureElement element, int rows, int columns, bool header) in cells)
+        {
+            PdfDictionary attributes = [];
+            if (rows > 1)
+            {
+                attributes["RowSpan"] = new PdfInteger(rows);
+            }
+
+            if (columns > 1)
+            {
+                attributes["ColSpan"] = new PdfInteger(columns);
+            }
+
+            if (header)
+            {
+                attributes["Scope"] = PdfName.Get("Column");
+            }
+
+            if (attributes.Count > 0)
+            {
+                element.AddAttributes("Table", attributes);
+            }
+        }
+
+        void Close(int at)
+        {
+            if (open.Remove(at, out (PdfStructureElement Element, int Rows) merged) && merged.Rows > 1)
+            {
+                int index = cells.FindLastIndex(c => ReferenceEquals(c.Element, merged.Element));
+                cells[index] = cells[index] with { Rows = merged.Rows };
+            }
         }
     }
 

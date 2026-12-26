@@ -23,6 +23,12 @@ internal sealed class XlsSupBook
     /// <summary>An XLSB file's linked names' sheets, by index in <see cref="Sheets"/>; -1, or none, for a workbook's name.</summary>
     public List<int> NameSheets { get; } = [];
 
+    /// <summary>An XLSB file's linked names' references, by index in <see cref="Names"/>; null for one without.</summary>
+    public Dictionary<int, string> NameReferences { get; } = [];
+
+    /// <summary>An XLSB file's DDE or OLE link as the <c>ddeLink</c> or <c>oleLink</c> element an XLSX file holds; null for another.</summary>
+    public System.Xml.Linq.XElement? DataLink { get; set; }
+
     /// <summary>The number Excel's formula text gives the linked file, <c>[n]</c>; 0 when it is not one.</summary>
     public int Number { get; set; }
 }
@@ -445,7 +451,20 @@ internal static class XlsFormula
         XlsSupBook book = links.Books[links.Sheets[sheet].Book];
         if (book.Kind == XlsSupBookKind.Self)
         {
-            return (uint)index < (uint)links.Names.Count ? links.Names[index] : "#NAME?";
+            if ((uint)index >= (uint)links.Names.Count)
+            {
+                return "#NAME?";
+            }
+
+            // A name of one sheet, which the formula reaches from elsewhere: Excel writes that sheet in front.
+            int scope = index < links.NameSheets.Count ? links.NameSheets[index] : -1;
+            if ((uint)scope >= (uint)links.SheetNames.Count)
+            {
+                return links.Names[index];
+            }
+
+            string owner = links.SheetNames[scope];
+            return (SheetNames.IsPlain(owner) ? owner : "'" + owner.Replace("'", "''", StringComparison.Ordinal) + "'") + "!" + links.Names[index];
         }
 
         if ((uint)index >= (uint)book.Names.Count)

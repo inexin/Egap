@@ -76,6 +76,9 @@ internal sealed partial class FieldUpdater
                 return null;
             }
 
+            // As the bookmark is spelled, for the cut below: the field may name it in another case.
+            bookmark = found.Name;
+
             first = blocks.IndexOf(TopBlock(found.Start)!);
             last = blocks.IndexOf(TopBlock(end)!);
             if (first < 0 || last < first)
@@ -97,7 +100,7 @@ internal sealed partial class FieldUpdater
             Trim(copies, bookmark);
         }
 
-        HashSet<string> taken = [.. document.Descendants<BookmarkStart>().Select(b => b.Name)];
+        HashSet<string> taken = new(document.Descendants<BookmarkStart>().Select(b => b.Name), StringComparer.OrdinalIgnoreCase);
         foreach (Block block in copies)
         {
             foreach (Inline mark in block.Descendants().OfType<Inline>().Where(m => m is BookmarkStart s && taken.Contains(s.Name) || m is BookmarkEnd e && taken.Contains(e.Name)).ToList())
@@ -150,6 +153,8 @@ internal sealed partial class FieldUpdater
     /// </summary>
     private List<Node> InsertBlocks(Field field, List<Block> blocks, bool endsWithMark)
     {
+        // Clearing an old result joins the field's end to its start: the look of the end's paragraph is the one to keep there.
+        Paragraph? ending = field.End.Paragraph;
         FieldSeparator separator = ClearResult(field);
         List<Node> inserted = [];
         if (separator.Parent is not Paragraph host || host.Parent is not (BlockContainer or ContentControl))
@@ -166,9 +171,10 @@ internal sealed partial class FieldUpdater
             tail.Add(next);
         }
 
-        ParagraphStyle? hostStyle = host.Style;
+        Paragraph look = ending is { Parent: null } ? ending : host;
+        ParagraphStyle? hostStyle = look.Style;
         ParagraphFormat hostFormat = new();
-        hostFormat.CopyRaw(host.Format);
+        hostFormat.CopyRaw(look.Format);
         Paragraph current = host;
         Block previous = host;
         for (int i = 0; i < blocks.Count; i++)

@@ -52,6 +52,24 @@ public sealed class PdfAutoTaggerTests
     }
 
     [Fact]
+    public void MarkedContentLeftFromEarlierTagsDoesNotShareItsIds()
+    {
+        using PdfDocument pdf = RawPdf.Page(
+            "/H1 <</MCID 1>> BDC BT /F1 24 Tf 72 720 Td (Heading) Tj ET EMC "
+            + "/P <</MCID 0>> BDC BT /F1 11 Tf 72 680 Td (A paragraph of body text on the page.) Tj ET EMC "
+            + "/Artifact BMC BT /F1 11 Tf 72 640 Td (Another paragraph of body text here.) Tj ET EMC "
+            + "/Span <</MCID 7 /ActualText (x)>> BDC BT /F1 11 Tf 72 600 Td (y) Tj ET EMC");
+
+        PdfAutoTagger.Tag(pdf, cancellationToken: TestContext.Current.CancellationToken);
+
+        List<int> ids = [.. pdf.Pages[0].GetContent()
+            .Where(o => o.Operator == "BDC" && o.Operands[1] is PdfDictionary d && d.ContainsKey(PdfName.Get("MCID")))
+            .Select(o => (int)((PdfDictionary)o.Operands[1]).GetInt("MCID")!.Value)];
+        Assert.Equal(Enumerable.Range(0, ids.Count), ids);
+        Assert.Contains(pdf.Pages[0].GetContent(), o => o.Operator == "BDC" && o.Operands[0] is PdfName { Value: "Span" });
+    }
+
+    [Fact]
     public void FiguresWithoutAltTextAreReportedAndTaggedFilesLeftAlone()
     {
         using PdfDocument created = PdfDocument.Create();
