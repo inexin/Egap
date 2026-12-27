@@ -141,6 +141,59 @@ public sealed class SheetObjectTests
         Assert.Equal(loaded.Worksheets[0]["B4"].Formula, loaded.Worksheets[0].Tables["Fruit"].Columns[1].TotalsRowFormula);
     }
 
+    [Theory]
+    [InlineData("XLOOKUP([@Item],[Item],[Qty])", "_xlfn.XLOOKUP(Fruit[[#This Row],[Item]],Fruit[Item],Fruit[Qty])")]
+    [InlineData("=[@Qty]*2", "Fruit[[#This Row],[Qty]]*2")]
+    [InlineData("LET(n,[@Qty],n+1)", "_xlfn.LET(_xlpm.n,Fruit[[#This Row],[Qty]],_xlpm.n+1)")]
+    [InlineData("\"a\u0001b\"&[@Qty]", "\"a_x0001_b\"&Fruit[[#This Row],[Qty]]")]
+    public void ACalculatedColumnFormulaIsStoredAsAFileHasIt(string typed, string stored)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Item";
+        sheet["B1"].Value = "Qty";
+        sheet["C1"].Value = "Twice";
+        sheet["A2"].Value = "Apple";
+        sheet["B2"].Value = 2;
+        sheet.Tables.Add("A1:C3", "Fruit").Columns[2].CalculatedFormula = typed;
+
+        (Workbook loaded, MemoryStream package) = XlsxSeed.RoundTrip(book);
+        Assert.Equal(stored, ColumnFormula(package, "calculatedColumnFormula"));
+
+        // What the file held comes back from a save, also after the table is written again.
+        loaded.Worksheets[0].Tables["Fruit"].ShowRowStripes = false;
+        (_, MemoryStream again) = XlsxSeed.RoundTrip(loaded);
+        Assert.Equal(stored, ColumnFormula(again, "calculatedColumnFormula"));
+
+        // As it does after an edit that rewrites the formula's text.
+        loaded.Worksheets[0].InsertRows(0);
+        (_, MemoryStream moved) = XlsxSeed.RoundTrip(loaded);
+        Assert.Equal(stored, ColumnFormula(moved, "calculatedColumnFormula"));
+    }
+
+    [Fact]
+    public void ATotalsFormulaOfAHiddenTotalsRowIsStoredAsAFileHasIt()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Qty";
+        sheet["A2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:A2", "Fruit");
+        table.Columns[0].TotalsRowFunction = TableTotalsFunction.Custom;
+        table.Columns[0].TotalsRowFormula = "TEXTJOIN(\",\",TRUE,[Qty])";
+
+        (_, MemoryStream package) = XlsxSeed.RoundTrip(book);
+
+        Assert.Equal("_xlfn.TEXTJOIN(\",\",TRUE,Fruit[Qty])", ColumnFormula(package, "totalsRowFormula"));
+    }
+
+    private static string ColumnFormula(MemoryStream package, string element)
+    {
+        using ZipArchive zip = new(package, ZipArchiveMode.Read, leaveOpen: true);
+        using Stream part = zip.Entries.Single(e => e.FullName.StartsWith("xl/tables/", StringComparison.Ordinal)).Open();
+        return XDocument.Load(part).Descendants().Single(e => e.Name.LocalName == element).Value;
+    }
+
     [Fact]
     public void HyperlinkTextXmlCannotHoldIsEscaped()
     {
