@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Egap.Spreadsheets.Formulas;
 
@@ -416,7 +417,7 @@ internal static class FormulaEvaluator
                         int mark = large ? HoldAll(context, stack, sp, locals) : -1;
                         stack[sp] = Name((NameNode)formula.Operands[instruction.A], context);
                         Release(context, mark);
-                        Fit(context, stack, ++sp, locals, ref large);
+                        large |= Fit(context, stack, ++sp, locals);
                         break;
                     }
 
@@ -426,12 +427,12 @@ internal static class FormulaEvaluator
                 case OpCode.Negate:
                     stack[sp - 1] = Map(Operand(stack[sp - 1], context), context, static (v, c) =>
                         ExcelValues.TryNumber(v, c, out double n, out EvalValue e) ? EvalValue.FromNumber(-n) : e);
-                    Fit(context, stack, sp, locals, ref large);
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.Percent:
                     stack[sp - 1] = Map(Operand(stack[sp - 1], context), context, static (v, c) =>
                         ExcelValues.TryNumber(v, c, out double n, out EvalValue e) ? EvalValue.FromNumber(n / 100) : e);
-                    Fit(context, stack, sp, locals, ref large);
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.Intersect:
                     stack[sp - 1] = Intersect(stack[sp - 1], context);
@@ -447,7 +448,7 @@ internal static class FormulaEvaluator
                         context.NotedIndex(stack[sp - 1]);
                     }
 
-                    Fit(context, stack, sp, locals, ref large);
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.Union:
                     sp -= instruction.A - 1;
@@ -460,7 +461,7 @@ internal static class FormulaEvaluator
                     EvalValue result = Call(call.Function, stack.AsSpan(sp, call.Count), context, call.Whole);
                     Release(context, held);
                     stack[sp++] = result;
-                    Fit(context, stack, sp, locals, ref large);
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.IfTest:
                     {
@@ -469,7 +470,7 @@ internal static class FormulaEvaluator
                         {
                             stack[sp++] = condition;
                             (pending ??= []).Add(pc);
-                            Fit(context, stack, sp, locals, ref large);
+                            large |= Fit(context, stack, sp, locals);
                         }
                         else if (!ExcelValues.TryBoolean(condition, out bool test, out EvalValue error))
                         {
@@ -497,7 +498,7 @@ internal static class FormulaEvaluator
                         pending.RemoveAt(pending.Count - 1);
                         sp -= 2;
                         stack[sp - 1] = ChooseElements(stack[sp - 1], Operand(stack[sp], context), Operand(stack[sp + 1], context), context);
-                        Fit(context, stack, sp, locals, ref large);
+                        large |= Fit(context, stack, sp, locals);
                     }
 
                     break;
@@ -508,7 +509,7 @@ internal static class FormulaEvaluator
                         {
                             stack[sp++] = value;
                             (pending ??= []).Add(pc);
-                            Fit(context, stack, sp, locals, ref large);
+                            large |= Fit(context, stack, sp, locals);
                         }
                         else if (!Catches(value, instruction.B == 1))
                         {
@@ -536,13 +537,13 @@ internal static class FormulaEvaluator
                         stack[sp - 1] = Broadcast(stack[sp - 1], Operand(stack[sp], context), context, onlyNotAvailable
                             ? static (v, alternative, _) => Catches(v, true) ? alternative : v
                             : static (v, alternative, _) => Catches(v, false) ? alternative : v);
-                        Fit(context, stack, sp, locals, ref large);
+                        large |= Fit(context, stack, sp, locals);
                     }
 
                     break;
                 case OpCode.LocalGet:
                     stack[sp++] = locals![instruction.A];
-                    Fit(context, stack, sp, locals, ref large);
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.LocalSet:
                     locals![instruction.A] = stack[--sp];
@@ -555,7 +556,7 @@ internal static class FormulaEvaluator
                     sp -= instruction.A;
                     stack[sp - 1] = Lambdas.Apply(stack[sp - 1], stack.AsSpan(sp, instruction.A), context);
                     Release(context, before);
-                    Fit(context, stack, sp, locals, ref large);
+                    large |= Fit(context, stack, sp, locals);
                     break;
             }
         }
@@ -565,17 +566,21 @@ internal static class FormulaEvaluator
 
     /// <summary>
     /// When the value just pushed is a large array, counts it with everything else the run holds and makes it #VALUE! past
-    /// <see cref="EvalContext.MaxHeldCells"/>.
+    /// <see cref="EvalContext.MaxHeldCells"/>; true for a large array.
     /// </summary>
-    private static void Fit(EvalContext context, EvalValue[] stack, int sp, EvalValue[]? locals, ref bool large)
+    // Most values are not arrays: the look at the kind is inlined, so that they cost no call.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Fit(EvalContext context, EvalValue[] stack, int sp, EvalValue[]? locals) =>
+        stack[sp - 1].Kind == EvalKind.Array && FitArray(context, stack, sp, locals);
+
+    private static bool FitArray(EvalContext context, EvalValue[] stack, int sp, EvalValue[]? locals)
     {
         ref EvalValue top = ref stack[sp - 1];
-        if (top.Kind != EvalKind.Array || top.Array.Items.Length < EvalContext.LargeArrayCells)
+        if (top.Array.Items.Length < EvalContext.LargeArrayCells)
         {
-            return;
+            return false;
         }
 
-        large = true;
         int mark = context.HeldMark;
         bool fits = true;
         for (int i = 0; i < sp && fits; i++)
@@ -593,6 +598,8 @@ internal static class FormulaEvaluator
         {
             top = EvalValue.FromError(CellError.Value);
         }
+
+        return true;
     }
 
     /// <summary>Counts what a run holds while it calls further; the mark to release it to.</summary>
