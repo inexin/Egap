@@ -75,7 +75,9 @@ internal static class XlsxReader
                         "veryHidden" => SheetVisibility.VeryHidden,
                         _ => SheetVisibility.Visible,
                     };
-                    book.ChartSheetList.Add(new ChartSheet(book, (string?)entry.Attribute("name") ?? "", visibility, part, package));
+                    ChartSheet page = new(book, (string?)entry.Attribute("name") ?? "", visibility, part, package);
+                    page.CountReads(source.Reads);
+                    book.ChartSheetList.Add(page);
                 }
 
                 positions.Add((null, source.KeptSheets.Count - 1));

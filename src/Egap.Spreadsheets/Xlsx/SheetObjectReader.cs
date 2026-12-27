@@ -453,6 +453,12 @@ internal static class SheetObjectReader
                 && part.GetRelationship(chartId) is { External: false } chartRelationship)
             {
                 drawing.ChartPart = Package(sheet).GetPart(chartRelationship.TargetName);
+
+                // Each frame reads its own copy of the chart, so a part many frames name counts as read again.
+                if (drawing.ChartPart is { } chartPart)
+                {
+                    Count(sheet, chartPart);
+                }
             }
 
             if (objectKind == SheetDrawingKind.Group)

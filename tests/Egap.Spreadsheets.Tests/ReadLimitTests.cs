@@ -140,6 +140,47 @@ public sealed class ReadLimitTests
     }
 
     [Fact]
+    public void CountsAChartPartNamedByManyFramesAgainstTheLimit()
+    {
+        // Each frame gets its own copy of its chart, so each frame reads the part.
+        string chart = Chart(extra: Filler(5000));
+        Workbook two = Workbook.Load(XlsxWithDrawing(chart, Anchor(Frame()) + Anchor(Frame(name: "Chart 2"))), Total(8 << 20));
+        Assert.NotSame(two.Worksheets[0].Drawings[0].Chart, two.Worksheets[0].Drawings[1].Chart);
+
+        MemoryStream often = XlsxWithDrawing(chart, string.Concat(Enumerable.Repeat(Anchor(Frame()), 20)));
+        Assert.Throws<DocumentLimitException>(() => Workbook.Load(often, Total(8 << 20)));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(20)]
+    public void CountsAChartPartNamedByManyChartSheetsAgainstTheLimit(int count)
+    {
+        IEnumerable<int> pages = Enumerable.Range(1, count);
+        MemoryStream file = XlsxFile(
+            sheets: "<sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/>"
+                + string.Concat(pages.Select(n => $"<sheet name=\"Page{n}\" sheetId=\"{n + 1}\" r:id=\"rId{n + 1}\"/>")),
+            workbookRels: [.. pages.Select(n => ($"rId{n + 1}", "chartsheet", $"chartsheets/sheet{n}.xml"))],
+            parts:
+            [
+                .. pages.Select(n => ($"xl/chartsheets/sheet{n}.xml", $"<chartsheet xmlns=\"{Main}\" xmlns:r=\"{Rel.TrimEnd('/')}\"><drawing r:id=\"rId1\"/></chartsheet>")),
+                .. pages.Select(n => ($"xl/chartsheets/_rels/sheet{n}.xml.rels", Relationships(("rId1", "drawing", "../drawings/drawing1.xml")))),
+                ("xl/drawings/drawing1.xml", Drawing(Anchor(Frame()))),
+                ("xl/drawings/_rels/drawing1.xml.rels", Relationships(("rId1", "chart", "../charts/chart1.xml"))),
+                ("xl/charts/chart1.xml", Chart(extra: Filler(5000))),
+            ]);
+
+        if (count == 2)
+        {
+            Assert.All(Workbook.Load(file, Total(8 << 20)).ChartSheets, page => Assert.NotNull(page.Chart));
+        }
+        else
+        {
+            Assert.Throws<DocumentLimitException>(() => Workbook.Load(file, Total(8 << 20)));
+        }
+    }
+
+    [Fact]
     public void CountsALinkPartReadAgainAgainstTheLimit()
     {
         byte[] link = Join(Record(360, (ushort)0, "rId1", new byte[] { 255, 255, 255, 255 }), Record(359, 1, new string('s', 2000)), Record(588));
