@@ -240,7 +240,29 @@ public sealed class BarcodeFieldTests
         Assert.DoesNotContain(merged.Descendants<Run>(), r => r.Text.Contains('\uE000', StringComparison.Ordinal));
     }
 
-    private static Document Merge(object[] code)
+    [Fact]
+    public void AMergeBarcodeWithoutAValueIsAnEmptyOperandOfItsIf()
+    {
+        object[] sku = [" MERGEFIELD Sku "], barcode = [" MERGEBARCODE Sku CODE128 "];
+
+        Document merged = Merge([" IF ", sku, " <> \"\" ", barcode, " \"no code\" "], ("Sku", ""));
+
+        Assert.Equal("no code", merged.Sections[0].Body.Paragraphs.Single().GetText());
+    }
+
+    [Fact]
+    public void AMergedIfInAnIfThatStaysAFieldIsOneOperand()
+    {
+        object[] gender = [" MERGEFIELD Gender "];
+        object[] inner = [" IF ", gender, " = \"M\" \"Dear Sir\" \"Dear Madam\" "];
+
+        Document merged = Merge([" IF ", new object[] { " PAGE " }, " = 1 ", inner, " \"\" "], ("Gender", "M"));
+
+        Field outer = merged.Descendants<FieldStart>().First().GetField()!;
+        Assert.Equal(["Dear Sir", ""], FieldCode.Parse(outer.Code).Arguments.Skip(2));
+    }
+
+    private static Document Merge(object[] code, params (string Name, string Value)[] data)
     {
         Document template = WithField(" QUOTE ");
         Paragraph paragraph = template.Sections[0].Body.Paragraphs.Single();
@@ -250,7 +272,10 @@ public sealed class BarcodeFieldTests
             paragraph.Inlines.Add(inline);
         }
 
-        return template.MailMerge([MergeData.From(new Dictionary<string, object?> { ["Flag"] = "1", ["Code"] = "https://egap.dev" })]).Single();
+        Dictionary<string, object?> record = data.Length == 0
+            ? new() { ["Flag"] = "1", ["Code"] = "https://egap.dev" }
+            : data.ToDictionary(d => d.Name, d => (object?)d.Value);
+        return template.MailMerge([MergeData.From(record)]).Single();
     }
 
     /// <summary>A field of code parts: a string is text, an array a nested field.</summary>
