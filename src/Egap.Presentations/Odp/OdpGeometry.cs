@@ -438,6 +438,11 @@ internal static class OdpGeometry
             {
                 throw new FormatException("The SVG path does not start with a command.");
             }
+            else if (last == 'Z')
+            {
+                // Only a command may follow one that takes no numbers (SVG 1.1, 8.3.3).
+                throw new FormatException("The SVG path has a number after Z.");
+            }
 
             bool relative = char.IsLower(command);
             char upper = char.ToUpperInvariant(command);

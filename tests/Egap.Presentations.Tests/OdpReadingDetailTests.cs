@@ -258,6 +258,31 @@ public sealed class OdpReadingDetailTests
         Assert.Equal((100000L, 100000L), ((long)end.Attribute("x")!, (long)end.Attribute("y")!));
     }
 
+    [Fact]
+    [Trait("Category", "Timing")]
+    public async Task APathWithANumberAfterAClosingCommandIsLeftUnread()
+    {
+        Task<bool> read = Task.Run(() => Egap.Presentations.Odp.OdpGeometry.PathBounds("Z 5") is null, TestContext.Current.CancellationToken);
+
+        // A time limit, so that a path never finished fails the test and does not hang the run.
+        Assert.True(await read.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("<number:currency-symbol number:language=\"en\" number:country=\"US\">$</number:currency-symbol>", "$#,##0")]
+    [InlineData("<number:currency-symbol>\u20ac</number:currency-symbol>", "\"\u20ac\"#,##0")]
+    public void AnAxisKeepsItsCurrencySymbol(string symbol, string expected)
+    {
+        string styles = $"<number:currency-style style:name=\"N1\">{symbol}<number:number number:decimal-places=\"0\" number:min-integer-digits=\"1\" number:grouping=\"true\"/></number:currency-style>"
+            + "<style:style style:name=\"ax\" style:family=\"chart\" style:data-style-name=\"N1\"/>";
+        string content = "<chart:plot-area><chart:axis chart:dimension=\"x\"/><chart:axis chart:dimension=\"y\" chart:style-name=\"ax\"/><chart:series/></chart:plot-area>"
+            + "<table:table><table:table-rows><table:table-row><table:table-cell office:value-type=\"float\" office:value=\"1000\"/></table:table-row></table:table-rows></table:table>";
+
+        Presentation deck = Load(Page(Chart(content, "chart:bar", styles)));
+
+        Assert.Contains(deck.Charts().Single().Descendants(C + "numFmt"), f => (string?)f.Attribute("formatCode") == expected);
+    }
+
     [Theory]
     [InlineData(false, "s s s")]
     [InlineData(true, "s s s s")]

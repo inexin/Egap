@@ -128,9 +128,10 @@ internal static class EmbeddedWorkbook
         IReadOnlyList<ChartSeries> series = chart.Series;
         Sheet first = book.Sheets[0];
 
-        // New columns go after every column the chart reads already, from B; new categories go in column A, and labels in
-        // levels in a column a level from there, the values after them.
-        int nextColumn = series.SelectMany(References).All(r => Range.Parse(r) is null)
+        // New columns go after every column the chart reads already, from B; new categories go in column A. Labels in levels
+        // take a column a level from there, the values after them, where the chart reads no cells yet.
+        bool unplaced = series.SelectMany(References).All(r => Range.Parse(r) is null);
+        int nextColumn = unplaced
             ? series.Select(s => s.Categories).Where(c => c.Count > 0).Select(c => c.TextLevels.Count).FirstOrDefault() is > 1 and var depth ? depth + 1 : 2
             : 2;
         foreach (ChartSeries s in series)
@@ -176,7 +177,7 @@ internal static class EmbeddedWorkbook
                 if (sharedCategories is null)
                 {
                     sharedData = categories;
-                    sharedCategories = new Range(first.Name, 1, 2, Math.Max(1, Math.Min(categories.TextLevels.Count, nextColumn - 1)), categories.Count + 1).ToString();
+                    sharedCategories = new Range(first.Name, 1, 2, unplaced ? Math.Max(1, categories.TextLevels.Count) : 1, categories.Count + 1).ToString();
                     categories.Reference = sharedCategories;
                 }
                 else if (SameData(categories, sharedData!))

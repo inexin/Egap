@@ -97,6 +97,9 @@ internal sealed class PptBuilder
     /// </summary>
     public (int[] Scheme, uint? Background)? TitleMaster { get; set; }
 
+    /// <summary>Whether the title master's SlideAtom says it uses its main master's scheme (0x2).</summary>
+    public bool TitleMasterFollowsScheme { get; set; }
+
     /// <summary>The first slide's colour scheme, which its SlideAtom flags (0x1) make it use; null writes the master's.</summary>
     public int[]? SlideScheme { get; set; }
 
@@ -329,7 +332,7 @@ internal sealed class PptBuilder
             0xF004, Record(0xF009, new byte[16], version: 1), Record(0xF00A, Ints(0x2800, 0x5), 0, 2))),
             background is { } color ? Container(0xF004, Record(0xF00A, Ints(0x2801, 0x400), 1, 2),
                 Record(0xF00B, [0x81, 0x01, .. BitConverter.GetBytes(color), 0xBF, 0x01, 0x10, 0x00, 0x10, 0x00], 2, 3)) : []));
-        return Container(0x03EE, SlideAtom(SecondMaster is null ? MasterId : MasterId + 1, 0, background is null ? 0x5 : 0x1), drawing, Record(0x07F0, Ints(scheme), 1));
+        return Container(0x03EE, SlideAtom(SecondMaster is null ? MasterId : MasterId + 1, 0, (background is null ? 0x5 : 0x1) | (TitleMasterFollowsScheme ? 0x2 : 0)), drawing, Record(0x07F0, Ints(scheme), 1));
     }
 
     private byte[] Document(int titleMaster)
