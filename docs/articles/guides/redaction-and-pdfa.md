@@ -8,7 +8,8 @@ is left in older revisions. What goes with them:
 - the original images and forms, unless something else still draws them;
 - the words that repeat the covered content (`/ActualText`, `/Alt` and `/E`) on its marked content and structure elements,
   and the titles (`/T`) of those elements;
-- the pronunciation (`/Phoneme`) and associated files (`/AF`) of that marked content and those elements;
+- the pronunciation (`/Phoneme`) and associated files (`/AF`) of that marked content, those elements and the elements above
+  them;
 - what a soft mask's group draws under an area. A mask whose group cannot be redacted is left empty;
 - a covered form field with its value, when no other widget shows it;
 - the thumbnail and private application data of each redacted page;

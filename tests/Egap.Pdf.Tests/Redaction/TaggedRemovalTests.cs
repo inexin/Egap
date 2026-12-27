@@ -103,6 +103,28 @@ public sealed class TaggedRemovalTests
     }
 
     [Fact]
+    public void FilesOfTheElementsAboveRedactedContentGo()
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            Stream("/TD << /MCID 0 >> BDC BT /F1 12 Tf 72 700 Td (Cell) Tj ET EMC"),
+            Helvetica,
+            "<< /Type /StructTreeRoot /K 7 0 R >>",
+            "<< /Type /StructElem /S /Table /P 6 0 R /K 8 0 R /AF [10 0 R] >>",
+            "<< /Type /StructElem /S /TR /P 7 0 R /K 9 0 R >>",
+            "<< /Type /StructElem /S /TD /P 8 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /Filespec /F (table.csv) /EF << /F 11 0 R >> >>",
+            Stream("table source", "/Type /EmbeddedFile"));
+
+        Redact(pdf, OverText);
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "table source"));
+    }
+
+    [Fact]
     public void AFormAnotherPageStillDrawsKeepsItsTagThere()
     {
         using PdfDocument pdf = Build(

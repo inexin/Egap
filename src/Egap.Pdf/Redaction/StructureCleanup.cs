@@ -167,16 +167,11 @@ internal static class StructureCleanup
         HashSet<PdfDictionary> cleaned = new(ReferenceEqualityComparer.Instance);
         foreach (PdfDictionary start in affected)
         {
-            // What an element holds of itself goes from it alone, not from those around it.
-            foreach (string key in Holds)
-            {
-                start.Remove(key);
-            }
-
+            // An element above holds the content too: a table's file or words cover its cells.
             for (PdfDictionary? element = start; element is not null && cleaned.Add(element); element = parents.GetValueOrDefault(element))
             {
                 // An element's title can say what its content said; a property list has none.
-                Strip(element);
+                StripAll(element);
                 element.Remove("T");
             }
         }
