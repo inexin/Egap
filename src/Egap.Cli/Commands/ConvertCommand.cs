@@ -850,6 +850,12 @@ internal static class ConvertCommand
             return null;
         }
 
+        // No file name holds a NUL, and a full path cannot be made of one.
+        if (path.Contains('\0'))
+        {
+            return null;
+        }
+
         string full = Path.GetFullPath(path);
         return folders.Any(folder => full.StartsWith(Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar, comparison)) ? full : null;
     }
