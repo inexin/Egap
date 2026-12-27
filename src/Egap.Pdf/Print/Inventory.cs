@@ -234,6 +234,7 @@ internal sealed class Inventory
             b.ColorSpaceName = described.Name;
             b.ProfileName = described.Profile;
             b.Spots = described.Spots;
+            b.ProcessTint = described.ProcessTint;
             b.Name = described.ResourceName;
         });
     }
@@ -310,7 +311,7 @@ internal sealed class Inventory
                 return colorant switch
                 {
                     "None" => null,
-                    "All" => new Space(PdfColorSpaceKinds.DeviceCmyk, "Separation", null, [], "Separation:All"),
+                    "All" => new Space(PdfColorSpaceKinds.DeviceCmyk, "Separation", null, [], "Separation:All") { ProcessTint = true },
                     _ => Colorants("Separation", [colorant]),
                 };
             case "DeviceN" when array.Count > 1 && array[1].Resolve() is PdfArray names:
@@ -348,7 +349,7 @@ internal sealed class Inventory
     {
         string[] spots = [.. names.Where(n => n is not ("Cyan" or "Magenta" or "Yellow" or "Black" or "None" or "All")).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         PdfColorSpaceKinds kind = spots.Length > 0 ? PdfColorSpaceKinds.Spot : PdfColorSpaceKinds.DeviceCmyk;
-        return new Space(kind, family, null, spots, $"{family}:{string.Join('|', names)}");
+        return new Space(kind, family, null, spots, $"{family}:{string.Join('|', names)}") { ProcessTint = spots.Length == 0 };
     }
 
     /// <summary>The kind of an ICC profile, read once per stream.</summary>
@@ -510,6 +511,9 @@ internal sealed class Inventory
     internal sealed record Space(PdfColorSpaceKinds Kind, string Name, string? Profile, IReadOnlyList<string> Spots, string Key)
     {
         public string? ResourceName { get; init; }
+
+        /// <summary>A Separation or DeviceN space that names no spot ink: its kind says process colours, its alternate what paints.</summary>
+        public bool ProcessTint { get; init; }
     }
 
     /// <summary>An item as it is counted on the page.</summary>
@@ -528,6 +532,8 @@ internal sealed class Inventory
         public string? ProfileName { get; set; }
 
         public IReadOnlyList<string> Spots { get; set; } = [];
+
+        public bool ProcessTint { get; set; }
 
         public double? Dpi { get; set; }
 
@@ -559,6 +565,7 @@ internal sealed class Inventory
                 ColorSpaceName = ColorSpaceName,
                 ProfileName = ProfileName,
                 Spots = Spots,
+                ProcessTint = ProcessTint,
                 Dpi = Dpi is double d ? Math.Round(d, 1) : null,
                 LineWidth = LineWidth,
                 Bleed = Bleed,
@@ -660,6 +667,7 @@ internal sealed class Inventory
                 b.ColorSpaceName = space?.Name;
                 b.ProfileName = space?.Profile;
                 b.Spots = space?.Spots ?? [];
+                b.ProcessTint = space?.ProcessTint == true;
                 b.BitsPerComponent = pdfImage.BitsPerComponent;
             }, b => b.Dpi = dpi is double d && (b.Dpi is null || d < b.Dpi) ? d : b.Dpi);
             if (space is not null && !stencil)
@@ -670,6 +678,7 @@ internal sealed class Inventory
                     b.ColorSpaceName = space.Name;
                     b.ProfileName = space.Profile;
                     b.Spots = space.Spots;
+                    b.ProcessTint = space.ProcessTint;
                     b.Name = space.ResourceName;
                 });
             }

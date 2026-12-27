@@ -481,7 +481,9 @@ internal sealed class PdfXRules
             allowed &= ~(PdfColorSpaceKinds.DeviceRgb | PdfColorSpaceKinds.DeviceCmyk);
         }
 
-        PdfPreflightItem[] wrong = [.. items.Where(i => i.Kind is PdfPreflightItemKind.ColorSpace or PdfPreflightItemKind.Image && (i.ColorSpace & ~allowed) != 0)];
+        // Separation /All, and spaces naming process inks alone, are legal whatever the intent: what they paint with where those
+        // inks are not the device's is their alternate, which is judged below.
+        PdfPreflightItem[] wrong = [.. items.Where(i => i.Kind is PdfPreflightItemKind.ColorSpace or PdfPreflightItemKind.Image && !i.ProcessTint && (i.ColorSpace & ~allowed) != 0)];
         (PdfColorSpaceKinds Kind, int Page, string Name)[] alternates = [.. inventory.Alternates.Where(a => (a.Kind & ~allowed) != 0).OrderBy(a => a.Page)];
         if (wrong.Length > 0 || alternates.Length > 0)
         {
@@ -502,7 +504,7 @@ internal sealed class PdfXRules
             }
         }
 
-        foreach ((PdfStream form, int page) in Forms())
+        foreach ((PdfStream form, int? page) in Forms())
         {
             if (form.Dictionary.GetName("Subtype")?.Value == "PS")
             {
@@ -630,8 +632,11 @@ internal sealed class PdfXRules
         }
     }
 
-    /// <summary>Every XObject the pages' resources reach, with the page that first does.</summary>
-    private IEnumerable<(PdfStream XObject, int Page)> Forms()
+    /// <summary>
+    /// Every XObject of the file's resources: those the pages' own reach with the page that first does, then those of patterns,
+    /// appearances and Type 3 fonts, without one.
+    /// </summary>
+    private IEnumerable<(PdfStream XObject, int? Page)> Forms()
     {
         HashSet<PdfObject> seen = new(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < document.Pages.Count; i++)
@@ -651,6 +656,17 @@ internal sealed class PdfXRules
                         yield return (xobject, i + 1);
                         stack.Push((xobject.Dictionary.Get<PdfDictionary>("Resources"), next.Depth + 1));
                     }
+                }
+            }
+        }
+
+        foreach (PdfDictionary resources in ResourceWalker.Walk(document).Resources)
+        {
+            foreach (PdfObject value in ResourceWalker.Values(resources.Get<PdfDictionary>("XObject")))
+            {
+                if (value is PdfStream xobject && seen.Add(xobject))
+                {
+                    yield return (xobject, null);
                 }
             }
         }
@@ -776,6 +792,24 @@ internal sealed class PdfXRules
         }
     }
 
+    /// <summary>The actions of the outline items, each item once however the file links them.</summary>
+    private void OutlineActions()
+    {
+        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+        Stack<PdfDictionary?> pending = new([document.Catalog.Get<PdfDictionary>("Outlines")?.Get<PdfDictionary>("First")]);
+        while (pending.TryPop(out PdfDictionary? item))
+        {
+            if (item is null || !seen.Add(item))
+            {
+                continue;
+            }
+
+            Action(item, "A", "an outline item runs a script or starts a program", null);
+            pending.Push(item.Get<PdfDictionary>("Next"));
+            pending.Push(item.Get<PdfDictionary>("First"));
+        }
+    }
+
     /// <summary>JavaScript and actions that run on opening or events have no place in a print file.</summary>
     private void Actions()
     {
@@ -791,6 +825,7 @@ internal sealed class PdfXRules
         }
 
         Action(catalog, "OpenAction", "the document runs an action when it opens", null);
+        OutlineActions();
         for (int i = 0; i < document.Pages.Count; i++)
         {
             PdfPage page = document.Pages[i];

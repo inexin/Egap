@@ -63,6 +63,9 @@ public sealed record PdfPreflightItem(PdfPreflightItemKind Kind, int? Page, stri
     /// <summary>Gets the spot inks a Separation or DeviceN space names, without All and None.</summary>
     public IReadOnlyList<string> Spots { get; init; } = [];
 
+    /// <summary>Whether the item's space is a Separation or DeviceN one that names process colorants alone.</summary>
+    internal bool ProcessTint { get; init; }
+
     /// <summary>Gets an image's effective resolution in pixels per inch where it is placed largest.</summary>
     public double? Dpi { get; init; }
 
