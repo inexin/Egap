@@ -323,6 +323,7 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
 
         int row = widths[0] + widths[1] + widths[2];
         int at = 0;
+        long read = 0;
         foreach ((long start, long count) in ranges)
         {
             for (long i = 0; i < count; i++)
@@ -347,9 +348,10 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
                     throw new PdfLimitException(nameof(PdfReadOptions.MaxObjects), $"The cross-reference lists more than {options.MaxObjects} objects.");
                 }
 
-                if ((i & 0xFFF) == 0)
+                // Rows that list nothing count too: they are work all the same.
+                if ((read++ & 0xFFF) == 0)
                 {
-                    CheckEntriesFit(entries.Count, offset);
+                    CheckEntriesFit(Math.Max(entries.Count, read), offset);
                 }
 
                 switch (type)
@@ -364,7 +366,7 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
                     case 2 when second is > 0 and <= int.MaxValue && third is >= 0 and <= int.MaxValue:
                         entries[(int)number] = new XrefEntry(XrefEntryKind.InObjectStream, second, (int)third);
                         break;
-                    case 1 or 2:
+                    case 1 or 2 when !log.IsFull:
                         log.Add(PdfWarningCode.MalformedXref, $"The cross-reference stream entry for object {number} is out of range; it was skipped.", offset);
                         break;
                     default:
@@ -383,7 +385,7 @@ internal sealed class XrefReader(PdfSource source, PdfReadOptions options, Warni
     /// <see cref="EntriesAlwaysAllowed"/>): a few compressed bytes can list millions, and each takes memory. The file is
     /// then read by scanning it instead.
     /// </summary>
-    private void CheckEntriesFit(int count, long offset)
+    private void CheckEntriesFit(long count, long offset)
     {
         if (count > Math.Max(EntriesAlwaysAllowed, source.Length))
         {

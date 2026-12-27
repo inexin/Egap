@@ -54,7 +54,9 @@ internal static class ObjectDecryption
                         break;
                     }
 
-                    stream.ReplaceData(new DecryptedData(stream.Data, handler, number, generation, CryptFilter(stream, handler)));
+                    // Whether a stream without a type is an embedded file is known from the whole document, so it is asked when read.
+                    PdfStream? untyped = type is null && handler.FilesDiffer && stream.Filters is not [{ Value: "Crypt" }, ..] ? stream : null;
+                    stream.ReplaceData(new DecryptedData(stream.Data, handler, number, generation, untyped is null ? CryptFilter(stream, handler) : null, untyped));
                     break;
             }
         }
@@ -89,13 +91,20 @@ internal static class ObjectDecryption
 
     /// <summary>
     /// The crypt filter of a stream (7.6.6): the one it names with a leading <c>/Crypt</c> filter, else the one for embedded
-    /// files when it is one, or null for the default.
+    /// files when it is one, or null for the default. <paramref name="original"/> is the stream <paramref name="stream"/> was
+    /// copied from, when it was.
     /// </summary>
-    internal static string? CryptFilter(PdfStream stream, StandardSecurityHandler handler)
+    internal static string? CryptFilter(PdfStream stream, StandardSecurityHandler handler, PdfStream? original = null)
     {
         if (stream.Filters is not [{ Value: "Crypt" }, ..])
         {
-            return handler.EmbeddedFileFilter is { } embedded && stream.Dictionary.GetName("Type")?.Value == "EmbeddedFile" ? embedded : null;
+            if (handler.EmbeddedFileFilter is not { } embedded)
+            {
+                return null;
+            }
+
+            string? type = stream.Dictionary.GetName("Type")?.Value;
+            return type == "EmbeddedFile" || (type is null && handler.FilesDiffer && handler.Files?.Contains(original ?? stream) == true) ? embedded : null;
         }
 
         PdfDictionary? parameters = stream.Dictionary.Get("DecodeParms") switch
@@ -109,7 +118,7 @@ internal static class ObjectDecryption
 }
 
 /// <summary>Stream data decrypted when read.</summary>
-internal sealed class DecryptedData(StreamData encrypted, StandardSecurityHandler handler, int number, int generation, string? cryptFilter) : StreamData
+internal sealed class DecryptedData(StreamData encrypted, StandardSecurityHandler handler, int number, int generation, string? cryptFilter, PdfStream? untyped = null) : StreamData
 {
     private long? length;
 
@@ -124,7 +133,8 @@ internal sealed class DecryptedData(StreamData encrypted, StandardSecurityHandle
 
     public override byte[] Read()
     {
-        byte[] plain = handler.DecryptStream(encrypted.Read(), number, generation, cryptFilter);
+        string? filter = untyped is null ? cryptFilter : ObjectDecryption.CryptFilter(untyped, handler);
+        byte[] plain = handler.DecryptStream(encrypted.Read(), number, generation, filter);
         length = plain.Length;
         return plain;
     }

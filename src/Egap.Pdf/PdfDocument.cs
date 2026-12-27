@@ -107,6 +107,7 @@ public sealed partial class PdfDocument : IDisposable
         {
             byte[] firstId = (xref.Trailer.Get<PdfArray>("ID") is { Count: > 0 } ids ? ids.Get<PdfString>(0)?.Bytes.ToArray() : null) ?? [];
             security = global::Egap.Pdf.Security.StandardSecurityHandler.Open(encrypt, firstId, Options.Password, log);
+            security.Files = new global::Egap.Pdf.Security.ListedFiles(objects);
             loader.EncryptNumber = (encryption as PdfReference)?.ObjectNumber;
             EncryptNumber = loader.EncryptNumber;
             loader.Decryptor = security;
@@ -1063,7 +1064,7 @@ public sealed partial class PdfDocument : IDisposable
         string temporary = TemporaryBeside(target);
         try
         {
-            using (FileStream output = new(temporary, FileMode.CreateNew, FileAccess.Write))
+            using (FileStream output = NewPrivateFile(temporary))
             {
                 write(output);
             }
@@ -1083,6 +1084,21 @@ public sealed partial class PdfDocument : IDisposable
         {
             File.Delete(temporary);
         }
+    }
+
+    /// <summary>
+    /// A new file only its owner can read (on Unix): what is written into it is as private as the file it will replace can
+    /// be, until it takes that file's permissions.
+    /// </summary>
+    private static FileStream NewPrivateFile(string path, FileAccess access = FileAccess.Write, FileOptions options = FileOptions.None)
+    {
+        FileStreamOptions created = new() { Mode = FileMode.CreateNew, Access = access, Options = options };
+        if (!OperatingSystem.IsWindows())
+        {
+            created.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, created);
     }
 
     private static string TemporaryBeside(string path)
@@ -1320,7 +1336,7 @@ public sealed partial class PdfDocument : IDisposable
         string temporary = TemporaryBeside(path);
         try
         {
-            using (FileStream output = new(temporary, FileMode.CreateNew, FileAccess.Write))
+            using (FileStream output = NewPrivateFile(temporary))
             {
                 write(output);
             }

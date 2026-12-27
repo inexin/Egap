@@ -539,7 +539,9 @@ public sealed class PdfStructureTree
         }
 
         long next = used.Count == 0 ? 0 : used.Max() + 1;
+        // In the document from the start, so the tree knows of its own changes and is not read whole for every entry.
         PdfDictionary treeRoot = [];
+        PdfReference treeReference = document.Objects.Add(treeRoot);
         NumberTree tree = new(treeRoot, document.Objects, document.Log);
         int padding = MaxParentTreePadding;
         bool skipped = false;
@@ -604,7 +606,7 @@ public sealed class PdfStructureTree
             }
         }
 
-        root["ParentTree"] = document.Objects.Add(treeRoot);
+        root["ParentTree"] = treeReference;
         root["ParentTreeNextKey"] = new PdfInteger(next);
     }
 

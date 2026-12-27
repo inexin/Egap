@@ -25,6 +25,25 @@ public sealed class StructureEditingTests
     }
 
     [Fact]
+    public void SavingALongParentTreeAllocatesInProportion()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank();
+        PdfStructureElement paragraph = pdf.Structure.Add(PdfStructureType.P);
+        for (int mcid = 0; mcid < 4000; mcid++)
+        {
+            paragraph.AddMarkedContent(page, mcid);
+        }
+
+        using MemoryStream output = new();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        pdf.Save(output);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 40_000_000, $"{allocated:N0} bytes");
+    }
+
+    [Fact]
     public void ANewTagTakesAnIdAfterThoseNamedInPropertiesAndElements()
     {
         using PdfDocument pdf = PdfDocument.Create();

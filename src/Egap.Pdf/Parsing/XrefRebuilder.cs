@@ -158,6 +158,10 @@ internal static class XrefRebuilder
 
         Security.StandardSecurityHandler? security = OpenEncryption(table, trailer, look, options, quiet);
         PdfObject? found = null;
+
+        // Each stream is within its own limit; all of them together are held to it too, or to what a large file may hold.
+        long limit = Math.Max(options.MaxDecodedStreamBytes, 64 * look.Length);
+        long total = 0;
         foreach ((int streamNumber, int generation, long streamOffset, PdfStream stream) in streams)
         {
             StoredObject?[] stored;
@@ -168,11 +172,17 @@ internal static class XrefRebuilder
                     Security.ObjectDecryption.Decrypt(stream, streamNumber, generation, security);
                 }
 
-                stored = ObjectStreamReader.Read(stream, streamNumber, options, quiet, new ForwardingResolver());
+                stored = ObjectStreamReader.Read(stream, streamNumber, options, quiet, new ForwardingResolver(), out int decoded);
+                total += decoded;
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
                 continue;
+            }
+
+            if (total > limit)
+            {
+                throw new PdfLimitException(nameof(PdfReadOptions.MaxDecodedStreamBytes), $"The object streams decode to more than {limit} bytes together.");
             }
 
             for (int index = 0; index < stored.Length; index++)
@@ -234,6 +244,9 @@ internal static class XrefRebuilder
     private sealed class Look(PdfSource source, PdfReadOptions options, WarningLog quiet, IObjectResolver references)
     {
         private long budget = (4 * source.Length) + (1024 * 1024);
+
+        /// <summary>The length of the file.</summary>
+        public long Length => source.Length;
 
         /// <summary>The indirect object at <paramref name="start"/>.</summary>
         public PdfObject Object(long start, long next)

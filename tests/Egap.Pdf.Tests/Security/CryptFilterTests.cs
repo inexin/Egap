@@ -45,6 +45,32 @@ public sealed class CryptFilterTests
     }
 
     [Theory]
+    [InlineData(PdfSaveMode.Incremental)]
+    [InlineData(PdfSaveMode.Rewrite)]
+    public void AnEmbeddedFileWithoutATypeUsesTheFilesCryptFilter(PdfSaveMode mode)
+    {
+        byte[] file = Aes256File(dictionary =>
+        {
+            dictionary["StmF"] = PdfName.Get("Identity");
+            dictionary["StrF"] = PdfName.Get("Identity");
+            dictionary["EFF"] = PdfName.Get("StdCF");
+        }, "", "StdCF");
+
+        using MemoryStream saved = new();
+        using (PdfDocument pdf = PdfDocument.Open(file, new PdfReadOptions { Password = Password }))
+        {
+            PdfStream stream = Attachment(pdf, "a.bin").Stream!;
+            Assert.Equal(Secret, stream.GetDecodedBytes());
+            stream.Dictionary["Subtype"] = PdfName.Get("application/octet-stream");
+            pdf.Save(saved, new PdfSaveOptions { Mode = mode });
+        }
+
+        Assert.Equal(-1, saved.ToArray().AsSpan(mode == PdfSaveMode.Incremental ? file.Length : 0).IndexOf(Secret.AsSpan(0, 64)));
+        using PdfDocument reopened = PdfDocument.Open(saved.ToArray(), new PdfReadOptions { Password = Password, Strict = true });
+        Assert.Equal(Secret, Attachment(reopened, "a.bin").GetBytes());
+    }
+
+    [Theory]
     [InlineData("DocCF")]
     [InlineData("Identity")]
     public void NewEncryptionEncryptsStreamsThatNamedACryptFilter(string name)
