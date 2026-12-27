@@ -522,7 +522,7 @@ internal static partial class FormulaFunctions
                 {
                     foreach ((int row, int column) in area.Sheet.Store.Occupied(area.Range))
                     {
-                        if ((skipHidden || area.Sheet.HasFilterCriteria) && area.Sheet.Rows[row].Hidden)
+                        if (skipHidden && area.Sheet.Rows[row].Hidden)
                         {
                             continue;
                         }

@@ -171,6 +171,34 @@ public sealed class FunctionLimitTests
     }
 
     [Theory]
+    [InlineData("AGGREGATE(9,0,B2:B9)", "315")]
+    [InlineData("AGGREGATE(9,2,B2:B9)", "315")]
+    [InlineData("AGGREGATE(9,4,B2:B9)", "315")]
+    [InlineData("AGGREGATE(9,6,B2:B9)", "315")]
+    [InlineData("AGGREGATE(9,1,B2:B9)", "103")]
+    [InlineData("AGGREGATE(9,3,B2:B9)", "103")]
+    [InlineData("AGGREGATE(9,5,B2:B9)", "103")]
+    [InlineData("AGGREGATE(9,7,B2:B9)", "103")]
+    [InlineData("AGGREGATE(14,4,B2:B9,1)", "200")]
+    [InlineData("AGGREGATE(14,5,B2:B9,1)", "100")]
+    [InlineData("SUBTOTAL(9,B2:B9)", "103")]
+    [InlineData("SUBTOTAL(109,B2:B9)", "103")]
+    public void OnAFilteredSheetOnlyTheOptionsForHiddenRowsLeaveThemOut(string formula, string expected)
+    {
+        static string Row(int row, int value, bool hidden = false) =>
+            $"<row r=\"{row}\"{(hidden ? " hidden=\"1\"" : "")}><c r=\"B{row}\"><v>{value}</v></c></row>";
+
+        // The filter hides rows 4 and 5; row 9 is hidden by hand below it.
+        string rows = Row(2, 1) + Row(3, 2) + Row(4, 4, hidden: true) + Row(5, 8, hidden: true) + Row(8, 100) + Row(9, 200, hidden: true);
+        using MemoryStream file = WorkbookPackages.XlsxFile(
+            rows,
+            "<autoFilter ref=\"A1:B5\"><filterColumn colId=\"0\"><filters><filter val=\"n0\"/></filters></filterColumn></autoFilter>");
+        Workbook book = Workbook.Load(file);
+
+        Assert.Equal(expected, Text(book.Worksheets[0].Evaluate(formula)));
+    }
+
+    [Theory]
     [InlineData("SUMXMY2(Sheet2!1:1048576,Sheet2!1:1048576)", "0")]
     [InlineData("SUMX2PY2(Sheet2!A:XFD,Sheet2!A:XFD)", "10")]
     [InlineData("TEXTJOIN(\",\",TRUE,Sheet2!A:XFD)", "1,2")]
