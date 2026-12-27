@@ -78,7 +78,7 @@ internal static class SignatureFields
 
         if (drawAppearance is not null)
         {
-            PdfReference drawn = drawAppearance();
+            PdfReference drawn = document.DrawApart(drawAppearance, undo);
             foreach (PdfDictionary widget in widgets.Count > 0 ? widgets : [field])
             {
                 Set(widget, "AP", new PdfDictionary { ["N"] = drawn }, undo);

@@ -699,7 +699,40 @@ public sealed partial class PdfDocument : IDisposable
     /// The fonts, images and other objects Egap has written for drawing, by what they were made from, so that 1,000 pages
     /// drawn with one font or image write it once (Phase 3 design Q6).
     /// </summary>
-    internal Content.ResourceCache WrittenResources { get; } = new();
+    internal Content.ResourceCache WrittenResources { get; private set; } = new();
+
+    /// <summary>
+    /// Runs <paramref name="draw"/> with a drawing cache of its own, so what it writes (a form, fonts, images) is its alone,
+    /// and notes in <paramref name="undo"/> how to take that away again.
+    /// </summary>
+    internal PdfReference DrawApart(Func<PdfReference> draw, List<Action> undo)
+    {
+        Content.ResourceCache shared = WrittenResources;
+        int first = Objects.PeekNextNumber(), end = first;
+        undo.Add(() =>
+        {
+            for (int number = first; number < end; number++)
+            {
+                if (Objects.GetReference(number) is { } added)
+                {
+                    Objects.Remove(added);
+                }
+            }
+        });
+
+        WrittenResources = new();
+        try
+        {
+            PdfReference drawn = draw();
+            WrittenResources.Finish();
+            return drawn;
+        }
+        finally
+        {
+            WrittenResources = shared;
+            end = Objects.PeekNextNumber();
+        }
+    }
 
     /// <summary>What renders of this document's pages share: colour spaces, fonts and decoded images (Phase 4 design Q3).</summary>
     internal Rendering.RenderCache RenderCache => LazyInitializer.EnsureInitialized(ref renderCache, () => new Rendering.RenderCache(this));

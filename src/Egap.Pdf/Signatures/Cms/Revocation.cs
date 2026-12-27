@@ -26,6 +26,7 @@ internal static class Ocsp
     private const string BasicResponse = "1.3.6.1.5.5.7.48.1.1";
     private const string NonceExtension = "1.3.6.1.5.5.7.48.1.2";
     private const string OcspSigning = "1.3.6.1.5.5.7.3.9";
+    private const string ArchiveCutoff = "1.3.6.1.5.5.7.48.1.6";
 
     /// <summary>An OCSP request for one certificate, with SHA-1 CertID hashes (what every responder understands) and a nonce.</summary>
     public static byte[] Request(X509Certificate2 certificate, X509Certificate2 issuer, byte[]? nonce = null)
@@ -141,6 +142,20 @@ internal static class Ocsp
                 DateTimeOffset thisUpdate = single.ReadGeneralizedTime();
                 DateTimeOffset? nextUpdate = single.HasData && single.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0))
                     ? single.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadGeneralizedTime() : null;
+                if (status == RevocationStatus.Good)
+                {
+                    DateTimeOffset? kept = Cutoff(single);
+                    while (responses.HasData)
+                    {
+                        responses.ReadEncodedValue();
+                    }
+
+                    if (!RevocationStillListed(certificate, thisUpdate, kept ?? Cutoff(data)))
+                    {
+                        return null;
+                    }
+                }
+
                 return new RevocationAnswer(status, thisUpdate, nextUpdate, revokedAt, "OCSP");
             }
 
@@ -150,6 +165,45 @@ internal static class Ocsp
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Whether data issued at <paramref name="thisUpdate"/> would still list the certificate had it been revoked: an issuer
+    /// may drop a certificate once it has expired (RFC 5280, 3.3), unless it says it keeps those that expired since
+    /// <paramref name="keptFrom"/> (expiredCertsOnCRL, or OCSP's archive cutoff, RFC 6960 4.4.4).
+    /// </summary>
+    internal static bool RevocationStillListed(X509Certificate2 certificate, DateTimeOffset thisUpdate, DateTimeOffset? keptFrom)
+    {
+        DateTimeOffset expires = certificate.NotAfter.ToUniversalTime();
+        return thisUpdate <= expires || keptFrom <= expires;
+    }
+
+    /// <summary>The archive cutoff of the <c>[1]</c> extensions next in <paramref name="reader"/>, or null for none.</summary>
+    private static DateTimeOffset? Cutoff(AsnReader reader)
+    {
+        Asn1Tag tag = new(TagClass.ContextSpecific, 1);
+        if (!reader.HasData || !reader.PeekTag().HasSameClassAndValue(tag))
+        {
+            return null;
+        }
+
+        AsnReader extensions = reader.ReadSequence(tag).ReadSequence();
+        while (extensions.HasData)
+        {
+            AsnReader extension = extensions.ReadSequence();
+            string oid = extension.ReadObjectIdentifier();
+            if (extension.PeekTag().HasSameClassAndValue(Asn1Tag.Boolean))
+            {
+                extension.ReadBoolean();
+            }
+
+            if (oid == ArchiveCutoff)
+            {
+                return new AsnReader(extension.ReadOctetString(), AsnEncodingRules.BER).ReadGeneralizedTime();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The certificates an OCSP response carries, for the DSS.</summary>
@@ -281,6 +335,7 @@ internal static class Crl
     private const string DeltaCrlIndicator = "2.5.29.27";
     private const string IssuingDistributionPoint = "2.5.29.28";
     private const string CrlDistributionPoints = "2.5.29.31";
+    private const string ExpiredCertsOnCrl = "2.5.29.60";
 
     private static readonly Asn1Tag Context0 = new(TagClass.ContextSpecific, 0);
     private static readonly Asn1Tag Context1 = new(TagClass.ContextSpecific, 1);
@@ -316,7 +371,7 @@ internal static class Crl
             DateTimeOffset thisUpdate = ReadTime(tbs);
             DateTimeOffset? nextUpdate = tbs.HasData && (tbs.PeekTag().HasSameClassAndValue(Asn1Tag.UtcTime) || tbs.PeekTag().HasSameClassAndValue(Asn1Tag.GeneralizedTime)) ? ReadTime(tbs) : null;
             AsnReader? revoked = tbs.HasData && tbs.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence) ? tbs.ReadSequence() : null;
-            if (ReadScope(tbs, certificate) is not bool complete)
+            if (ReadScope(tbs, certificate, out DateTimeOffset? keptFrom) is not bool complete)
             {
                 return null;
             }
@@ -331,7 +386,7 @@ internal static class Crl
                 }
             }
 
-            return complete ? new RevocationAnswer(RevocationStatus.Good, thisUpdate, nextUpdate, null, "CRL") : null;
+            return complete && Ocsp.RevocationStillListed(certificate, thisUpdate, keptFrom) ? new RevocationAnswer(RevocationStatus.Good, thisUpdate, nextUpdate, null, "CRL") : null;
         }
         catch (Exception e) when (e is AsnContentException or CryptographicException or ArgumentException)
         {
@@ -343,8 +398,9 @@ internal static class Crl
     /// What the CRL's extensions say about its reach: true when not being listed means the certificate is not revoked, false
     /// when only a listing counts (it covers some revocation reasons only), null when the CRL does not speak for the certificate.
     /// </summary>
-    private static bool? ReadScope(AsnReader tbs, X509Certificate2 certificate)
+    private static bool? ReadScope(AsnReader tbs, X509Certificate2 certificate, out DateTimeOffset? keptFrom)
     {
+        keptFrom = null;
         bool complete = true;
         if (!tbs.HasData || !tbs.PeekTag().HasSameClassAndValue(Context0))
         {
@@ -361,6 +417,12 @@ internal static class Crl
             if (oid == DeltaCrlIndicator || (critical && oid != IssuingDistributionPoint))
             {
                 return null;
+            }
+
+            if (oid == ExpiredCertsOnCrl)
+            {
+                keptFrom = new AsnReader(value, AsnEncodingRules.BER).ReadGeneralizedTime();
+                continue;
             }
 
             if (oid != IssuingDistributionPoint)

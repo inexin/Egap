@@ -293,6 +293,27 @@ public sealed class SigningTests
         }
     }
 
+    [Fact]
+    public async Task ASigningThatFailedLeavesNothingBehind()
+    {
+        using TestCertificateAuthority ca = new();
+        PdfSignOptions options = new() { Signer = PdfSigner.FromKey(ca.SignerKey, ca.Signer, [ca.Root]) };
+        using PdfDocument pdf = PdfDocument.Open(await Sign(SignedFiles.Base, "First", options));
+        PdfSignOptions shown = options with { Appearance = PdfSignatureAppearance.Default(0, new Egami.Drawing.RectF(20, 20, 200, 50)) };
+        using CancellationTokenSource cancelled = new();
+        await cancelled.CancelAsync();
+        int objects = pdf.Objects.Count;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pdf.SignAsync("Second", shown, new MemoryStream(), cancelled.Token));
+
+        Assert.Equal(objects, pdf.Objects.Count);
+        using MemoryStream output = new();
+        await pdf.SignAsync("Second", shown, output, TestContext.Current.CancellationToken);
+        using PdfDocument signed = PdfDocument.Open(output.ToArray());
+        PdfSignatureReport report = signed.Signatures[0].Verify(new PdfVerifyOptions { TrustAnchors = [ca.Root] });
+        Assert.Equal(PdfVerdict.Valid, report.ChangesSince);
+    }
+
     internal static async Task<byte[]> Sign(byte[] input, string field, PdfSignOptions options)
     {
         using PdfDocument pdf = PdfDocument.Open(input);

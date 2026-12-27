@@ -267,6 +267,53 @@ public sealed class ChangeJudgementTests
         Assert.NotEqual(PdfVerdict.Valid, ChangeAnalyzer.Verdict(changes));
     }
 
+    [Fact]
+    public void ANewSignatureFieldMayKeepItsWidgetApart()
+    {
+        byte[] updated = Update(Signed(Certification(2)), f => f
+            .Object(1, Catalog("", "20 0 R"))
+            .Object(3, Page(annotations: "7 0 R 23 0 R"))
+            .Object(20, "<< /FT /Sig /T (Second) /V 21 0 R /Kids [23 0 R] >>")
+            .Object(21, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>")
+            .Object(23, "<< /Type /Annot /Subtype /Widget /Parent 20 0 R /Rect [0 0 0 0] >>"));
+
+        Assert.Equal(PdfVerdict.Valid, Judge(updated));
+    }
+
+    [Theory]
+    [InlineData("<< /FT /Tx /T (Gone) /Kids [14 0 R] >>", "<< /Type /Annot /Subtype /Widget /Parent 13 0 R /Rect [10 60 90 80] >>")]
+    [InlineData("<< /T (Gone) /Kids [14 0 R] >>", "<< /Type /Annot /Subtype /Widget /FT /Tx /Parent 13 0 R /Rect [10 60 90 80] >>")]
+    public void AFieldWithWidgetsOfItsOwnCannotLeaveAFormsFieldsArray(string field, string widget)
+    {
+        FileBuilder builder = new("");
+        builder.Raw(SignedFiles.Base);
+        builder.Object(13, field).Object(14, widget).Object(20, "[7 0 R 13 0 R]");
+        byte[] signed = SignedFiles.Signed(signatureEntries: Certification(3), catalogEntries: "/AcroForm << /Fields 20 0 R /SigFlags 3 >>",
+            source: Section(builder, SignedFiles.Base), annotations: "14 0 R", size: Size);
+
+        byte[] updated = Update(signed, f => f.Object(20, "[7 0 R]"));
+
+        Assert.Equal(PdfVerdict.Invalid, Judge(updated));
+    }
+
+    [Theory]
+    [InlineData("<< /Type /Annot /Subtype /Widget /Parent 13 0 R /T (B) /Rect [0 0 0 0] >>")]
+    [InlineData("<< /Type /Annot /Subtype /Widget /Parent 13 0 R /T (B) /Rect [0 0 0 0] /V 17 0 R >>")]
+    public void ASignatureUnderAParentFieldCannotBeTakenAway(string after)
+    {
+        FileBuilder builder = new("");
+        builder.Raw(SignedFiles.Base);
+        builder.Object(13, "<< /FT /Sig /T (G) /Kids [14 0 R] >>")
+            .Object(14, "<< /Type /Annot /Subtype /Widget /Parent 13 0 R /T (B) /Rect [0 0 0 0] /V 16 0 R >>")
+            .Object(16, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>")
+            .Object(17, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <01> >>");
+        byte[] signed = SignedFiles.Signed(source: Section(builder, SignedFiles.Base), annotations: "14 0 R", fields: "13 0 R", size: Size);
+
+        byte[] updated = Update(signed, f => f.Object(14, after));
+
+        Assert.Equal(PdfVerdict.Invalid, Judge(updated));
+    }
+
     private const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 80 30]";
 
     private static string Certification(int level) => $"/Reference [<< /TransformMethod /DocMDP /TransformParams << /P {level} >> >>]";

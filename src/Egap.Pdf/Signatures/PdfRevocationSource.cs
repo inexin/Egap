@@ -130,6 +130,8 @@ public abstract class PdfRevocationSource
     {
         internal override async Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken)
         {
+            // Answers that do not settle it, an unknown or out of date one, in case no other source does better.
+            List<RevocationData> others = [];
             foreach (string url in OcspUrls(certificate))
             {
                 byte[] nonce = RandomNumberGenerator.GetBytes(16);
@@ -148,7 +150,13 @@ public abstract class PdfRevocationSource
                         byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
                         if (Ocsp.Read(bytes, certificate, issuer, out X509Certificate2? responder) is { } answer)
                         {
-                            return new RevocationData(bytes, null, answer, responder);
+                            RevocationData data = new(bytes, null, answer, responder);
+                            if (Settles(answer))
+                            {
+                                return data;
+                            }
+
+                            others.Add(data);
                         }
                     }
                 }
@@ -170,7 +178,13 @@ public abstract class PdfRevocationSource
                     byte[] bytes = await http.GetByteArrayAsync(listUri, cancellationToken).ConfigureAwait(false);
                     if (Crl.Read(bytes, certificate, issuer) is { } answer)
                     {
-                        return new RevocationData(null, bytes, answer, issuer);
+                        RevocationData data = new(null, bytes, answer, issuer);
+                        if (Settles(answer))
+                        {
+                            return data;
+                        }
+
+                        others.Add(data);
                     }
                 }
                 catch (Exception e) when (IsUnreachable(e, cancellationToken))
@@ -178,7 +192,12 @@ public abstract class PdfRevocationSource
                 }
             }
 
-            return null;
+            return Best(others, DateTimeOffset.UtcNow);
+        }
+
+        private static bool Settles(RevocationAnswer answer)
+        {
+            return answer.Status == RevocationStatus.Revoked || (answer.Status == RevocationStatus.Good && Covers(answer, DateTimeOffset.UtcNow));
         }
 
         /// <summary>A request that failed or ran out of time, not one the caller canceled.</summary>
