@@ -64,6 +64,12 @@ agile encryption, AES-256 with SHA-512 and 100,000 spins as Excel writes it, unl
 asks for `WorkbookEncryption.Standard`. Excel opens Egap's encrypted files with the password. CSV and TSV files cannot be
 encrypted: saving one with a password throws `NotSupportedException`.
 
+An agile-encrypted XLSX or XLSB may hold no integrity record. It opens, and `IntegrityNotChecked` on the `Workbook` or the
+`SheetReader` is true: refuse the file when its content has to be checked. `ToDocument`, `Document.Load` and PDF saving
+then report `ConversionWarningKind.IntegrityNotChecked`. A record that is there is always checked, and loading fails when
+the content does not match it. Standard encryption (Excel 2007) and XLS encryption have no such record, and the property
+is false for them.
+
 ```csharp
 using Egap.Spreadsheets;
 

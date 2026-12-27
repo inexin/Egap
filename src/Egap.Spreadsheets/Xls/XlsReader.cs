@@ -27,11 +27,11 @@ internal static class XlsReader
     /// The XLSX package an encrypted compound file holds. Without a password, Excel's default one is tried first, as Excel does.
     /// </summary>
     /// <exception cref="DocumentPasswordException">The password is missing or wrong.</exception>
-    public static byte[] DecryptPackage(CompoundFile file, DocumentLimits limits, string? password)
+    public static byte[] DecryptPackage(CompoundFile file, DocumentLimits limits, string? password, out bool notChecked)
     {
         try
         {
-            return OfficeEncryption.Decrypt(file, password ?? DefaultPassword, null, limits);
+            return OfficeEncryption.Decrypt(file, password ?? DefaultPassword, null, limits, out notChecked);
         }
         catch (DocumentPasswordException) when (password is null)
         {
@@ -53,7 +53,9 @@ internal static class XlsReader
 
         if (file.Find("EncryptedPackage") is not null)
         {
-            XlsxReader.Read(book, new MemoryStream(DecryptPackage(file, limits, password), writable: false), limits);
+            byte[] package = DecryptPackage(file, limits, password, out bool notChecked);
+            XlsxReader.Read(book, new MemoryStream(package, writable: false), limits);
+            book.IntegrityNotChecked = notChecked;
             return;
         }
 

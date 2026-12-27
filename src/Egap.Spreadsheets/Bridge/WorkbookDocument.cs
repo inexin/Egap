@@ -21,6 +21,11 @@ internal static class WorkbookDocument
         long left = maxTotalCells;
         Document document = new();
         List<ConversionWarning> found = [];
+        if (book.IntegrityNotChecked)
+        {
+            found.Add(new ConversionWarning(ConversionWarningKind.IntegrityNotChecked, Egap.Documents.Office.OfficeEncryption.NotCheckedMessage, 1));
+        }
+
         foreach (Worksheet sheet in book.VisibleSheets)
         {
             Section section = document.AddSection();
