@@ -110,8 +110,9 @@ public sealed class WorksheetCollection : IReadOnlyList<Worksheet>
         }
 
         workbook.Names.RemoveLocalTo(sheet);
+        HashSet<string> tables = new(sheet.Tables.Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
         sheet.Detach();
-        workbook.SheetRemoved(sheet.Name, order);
+        workbook.SheetRemoved(sheet.Name, order, tables);
         workbook.Recompile();
         return true;
     }

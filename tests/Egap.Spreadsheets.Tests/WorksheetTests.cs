@@ -63,4 +63,24 @@ public sealed class WorksheetTests
         Assert.Throws<ArgumentException>(() => book.Worksheets.Move(sheet, 0));
         book.Worksheets.Add("Gone");
     }
+
+    [Fact]
+    public void ReferencesToARemovedSheetsTablesReadAsRefErrors()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet report = book.Worksheets[0];
+        Worksheet data = book.Worksheets.Add("Data");
+        data["A1"].Value = "Qty";
+        data["A2"].Value = 1;
+        data.Tables.Add("A1:A2", "Sales");
+        report["A1"].Formula = "SUM(Sales[Qty])";
+        report["A2"].Formula = "ROWS(sales)";
+        book.Names.Add("Total", "SUM(Sales[Qty])");
+
+        book.Worksheets.Remove(data);
+
+        Assert.Equal("SUM(#REF!)", report["A1"].Formula);
+        Assert.Equal("ROWS(#REF!)", report["A2"].Formula);
+        Assert.Equal("SUM(#REF!)", book.Names.Single(n => n.Name == "Total").Formula);
+    }
 }
