@@ -273,7 +273,7 @@ public sealed partial class Workbook
             {
                 foreach (SheetTableColumn column in table.Columns)
                 {
-                    column.TotalsRowFormula = Optional(column.TotalsRowFormula, table.Range.First);
+                    column.RewriteTotalsRowFormula(Optional(column.TotalsRowFormula, table.Range.First));
                     column.CalculatedFormula = Optional(column.CalculatedFormula, table.Range.First);
                 }
             }
@@ -391,7 +391,7 @@ public sealed partial class Workbook
             {
                 foreach (SheetTableColumn column in table.Columns)
                 {
-                    column.TotalsRowFormula = ShiftOrNull(column.TotalsRowFormula, table.Range.First, sheet);
+                    column.RewriteTotalsRowFormula(ShiftOrNull(column.TotalsRowFormula, table.Range.First, sheet));
                     column.CalculatedFormula = ShiftOrNull(column.CalculatedFormula, table.Range.First, sheet);
                 }
             }
@@ -489,7 +489,7 @@ public sealed partial class Workbook
             {
                 foreach (SheetTableColumn column in table.Columns)
                 {
-                    column.TotalsRowFormula = MoveOrNull(column.TotalsRowFormula, table.Range.First, sheet);
+                    column.RewriteTotalsRowFormula(MoveOrNull(column.TotalsRowFormula, table.Range.First, sheet));
                     column.CalculatedFormula = MoveOrNull(column.CalculatedFormula, table.Range.First, sheet);
                 }
             }

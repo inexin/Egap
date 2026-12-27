@@ -41,7 +41,7 @@ internal sealed class PptReader
     private readonly OfficeArtPictures pictures;
 
     // The title masters' layouts by the ids slides name them by, and the containers of those with a background of their own.
-    private readonly Dictionary<int, (MasterInfo Master, string Layout)> titleMasters = [];
+    private readonly Dictionary<int, (MasterInfo Master, string Layout, List<uint> Scheme)> titleMasters = [];
     private readonly Dictionary<string, PptRecord> titleBackgrounds = [];
     private PptMasterStyle?[] documentStyles = new PptMasterStyle?[9];
 
@@ -732,11 +732,11 @@ internal sealed class PptReader
             }
 
             string name = LayoutName();
-            List<uint> scheme = Scheme(container) ?? master.Scheme;
+            PptRecord atom = container.Child(PptTypes.SlideAtom);
+            List<uint> scheme = (atom.U16(20) & 0x2) == 0 && Scheme(container) is { } own ? own : master.Scheme;
             PptStyleContext style = new(fonts, scheme);
             PptPart part = new(this, name);
             PptShapes shapes = new(part, new PptSheet(PptSheetKind.Layout, style) { Outline = texts });
-            PptRecord atom = container.Child(PptTypes.SlideAtom);
             List<XElement> tree = shapes.Shapes(container.Child(PptTypes.Drawing));
             OtherText(tree, master, scheme);
             XElement layout = new(P + "sldLayout", new XAttribute(XNamespace.Xmlns + "a", A.NamespaceName), new XAttribute(XNamespace.Xmlns + "r", R.NamespaceName), new XAttribute(XNamespace.Xmlns + "p", P.NamespaceName),
@@ -752,7 +752,7 @@ internal sealed class PptReader
             part.Relate(PptxNames.SlideMasterRelationship, master.PartName);
             master.Layouts.Add(name);
             master.TitleLayout = name;
-            titleMasters.TryAdd(slideId, (master, name));
+            titleMasters.TryAdd(slideId, (master, name, scheme));
             if ((atom.U16(20) & 0x4) == 0)
             {
                 titleBackgrounds[name] = container;
@@ -973,9 +973,10 @@ internal sealed class PptReader
         int masterRef = atom.S32(12);
         MasterInfo? named = masters.FirstOrDefault(m => m.SlideId == masterRef);
         string? titled = null;
-        if (named is null && titleMasters.TryGetValue(masterRef, out (MasterInfo Master, string Layout) follows))
+        List<uint>? titledScheme = null;
+        if (named is null && titleMasters.TryGetValue(masterRef, out (MasterInfo Master, string Layout, List<uint> Scheme) follows))
         {
-            (named, titled) = follows;
+            (named, titled, titledScheme) = follows;
         }
 
         MasterInfo master = named ?? masters[0];
@@ -997,7 +998,7 @@ internal sealed class PptReader
             layout = LegacyLayout(master, (int)atom.U32(0));
         }
 
-        List<uint> scheme = (flags & 0x2) == 0 && Scheme(container) is { } own ? own : master.Scheme;
+        List<uint> scheme = (flags & 0x2) == 0 && Scheme(container) is { } own ? own : titledScheme ?? master.Scheme;
         PptPart part = new(this, partName);
         PptShapes shapes = new(part, new PptSheet(PptSheetKind.Slide, new PptStyleContext(fonts, scheme)) { Outline = texts });
         List<XElement> tree = shapes.Shapes(container.Child(PptTypes.Drawing));

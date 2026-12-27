@@ -422,6 +422,23 @@ public sealed class PptDetailTests
         Assert.Equal(shown, Color(slide.Element(P + "cSld")!.Element(P + "bg")!));
     }
 
+    [Theory]
+    [InlineData(false, "123456")]
+    // A title master that says it follows its main master's scheme leaves its own unused.
+    [InlineData(true, "000000")]
+    public void ASlideFollowingItsTitleMastersSchemeTakesThatScheme(bool titleFollows, string shown)
+    {
+        PptBuilder builder = TitledSecondDesign();
+        builder.TitleMaster = ([0x563412, 0xFFFFFF, 0x808080, 0xEEEEEE, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00], null);
+        builder.TitleMasterFollowsScheme = titleFollows;
+        builder.SlideFlags = 0x7;
+        Presentation deck = Load(builder);
+        XElement? background = Root(deck, "/ppt/slides/slide1.xml").Element(P + "cSld")!.Element(P + "bg");
+
+        // A slide in the main master's scheme writes no background of its own.
+        Assert.Equal(titleFollows ? null : shown, background is null ? null : Color(background));
+    }
+
     [Fact]
     public void APentagonArrowsAndAChevronsTipIsAsLongAsOfficeArtHasIt()
     {

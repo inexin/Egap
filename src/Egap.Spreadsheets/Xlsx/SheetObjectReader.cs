@@ -182,6 +182,8 @@ internal static class SheetObjectReader
 
     private static string? Decoded(XAttribute? attribute) => attribute is null ? null : XlsxNames.Decode(attribute.Value);
 
+    private static string? Decoded(XElement? element) => element is null ? null : XlsxNames.Decode(element.Value);
+
     internal static void ReadValidation(Worksheet sheet, XElement element)
     {
         XNamespace ns = element.Name.Namespace;
@@ -195,8 +197,8 @@ internal static class SheetObjectReader
         sheet.DataValidations.AddRead(new DataValidation(ranges, type)
         {
             Operator = Operator((string?)element.Attribute("operator")),
-            Formula1 = (string?)element.Element(ns + "formula1"),
-            Formula2 = (string?)element.Element(ns + "formula2"),
+            Formula1 = Decoded(element.Element(ns + "formula1")),
+            Formula2 = Decoded(element.Element(ns + "formula2")),
             AllowBlank = XlsxNames.Bool((string?)element.Attribute("allowBlank"), false),
             ShowDropDown = !XlsxNames.Bool((string?)element.Attribute("showDropDown"), false),
             ShowInputMessage = XlsxNames.Bool((string?)element.Attribute("showInputMessage"), false),
@@ -292,7 +294,7 @@ internal static class SheetObjectReader
             };
             foreach (XElement formula in rule.Elements(ns + "formula"))
             {
-                read.FormulaList.Add(formula.Value);
+                read.FormulaList.Add(XlsxNames.Decode(formula.Value));
             }
 
             if ((string?)rule.Attribute("dxfId") is { } dxf && XlsxNames.Int(dxf, -1) is int index and >= 0)
@@ -353,9 +355,9 @@ internal static class SheetObjectReader
             {
                 TotalsRowFunction = TotalsFunction((string?)column.Attribute("totalsRowFunction")),
                 TotalsRowLabel = Decoded(column.Attribute("totalsRowLabel")),
-                TotalsRowFormula = (string?)column.Element(ns + "totalsRowFormula"),
+                TotalsRowFormula = Decoded(column.Element(ns + "totalsRowFormula")),
                 TotalsFormulaInCell = column.Element(ns + "totalsRowFormula") is not null,
-                CalculatedFormula = (string?)column.Element(ns + "calculatedColumnFormula"),
+                CalculatedFormula = Decoded(column.Element(ns + "calculatedColumnFormula")),
                 Source = column,
             });
         }

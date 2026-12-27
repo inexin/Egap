@@ -437,6 +437,27 @@ public sealed partial class Worksheet
 
     internal bool HasFormula(int row, int column) => store.Get(row, column).Kind == CellKind.Formula;
 
+    /// <summary>
+    /// The formula <paramref name="text"/> of a cell as an XLSX file stores it, as the cell is written: one typed takes its
+    /// prefixes and structured references in full, one read stays as it is. Null when the cell does not hold that formula.
+    /// </summary>
+    internal string? StoredFormula(int row, int column, string text)
+    {
+        ref readonly CellRecord record = ref store.Get(row, column);
+        if (record.Kind != CellKind.Formula || GetFormula(row, column) != text)
+        {
+            return null;
+        }
+
+        if (formulas.IsRead((int)record.Payload))
+        {
+            return text;
+        }
+
+        FormulaEntry entry = formulas[(int)record.Payload];
+        return FormulaPrinter.StoredForm(text, new CellAddress(row, column), IsDynamic(entry) || entry.Attribute("t") == "array", Workbook, this);
+    }
+
     internal void SetFormula(int row, int column, string? formula, CellValue result, XAttribute[]? attributes = null, bool dynamic = false)
     {
         if (string.IsNullOrEmpty(formula) || formula == "=")

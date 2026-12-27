@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 
@@ -79,6 +80,118 @@ public sealed class SheetObjectTests
         SheetTableColumn column = cleared.Worksheets[0].Tables["Fruit"].Columns[0];
         Assert.Null(cleared.Worksheets[0]["A3"].Formula);
         Assert.Equal((TableTotalsFunction.None, null), (column.TotalsRowFunction, column.TotalsRowFormula));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClearedCustomTotalsFormulaStaysClearedThroughAnEditThatRewritesIt(bool rename)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        data["B2"].Value = 2;
+        Worksheet sheet = book.Worksheets.Add("Sheet2");
+        sheet["A1"].Value = "Qty";
+        sheet["A2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:A3", "Fruit");
+        table.ShowTotalsRow = true;
+        table.Columns[0].TotalsRowFunction = TableTotalsFunction.Custom;
+        table.Columns[0].TotalsRowFormula = "SUM(Data!B2:B9)*2";
+        (Workbook loaded, _) = XlsxSeed.RoundTrip(book);
+
+        loaded.Worksheets[1]["A3"].Value = CellValue.Empty;
+        if (rename)
+        {
+            loaded.Worksheets[0].Name = "Other";
+        }
+        else
+        {
+            loaded.Worksheets[0].InsertRows(0);
+        }
+
+        (Workbook cleared, _) = XlsxSeed.RoundTrip(loaded);
+
+        Worksheet read = cleared.Worksheets[1];
+        Assert.Null(read["A3"].Formula);
+        Assert.Equal((TableTotalsFunction.None, null), (read.Tables["Fruit"].Columns[0].TotalsRowFunction, read.Tables["Fruit"].Columns[0].TotalsRowFormula));
+    }
+
+    [Theory]
+    [InlineData("TEXTJOIN(\",\",TRUE,Fruit[Qty])", "_xlfn.TEXTJOIN(\",\",TRUE,Fruit[Qty])")]
+    [InlineData("SUM([Qty])*2", "SUM(Fruit[Qty])*2")]
+    [InlineData("\"a\u0001b\"&1", "\"a_x0001_b\"&1")]
+    public void ATypedTotalsFormulaIsStoredAsItsCellIs(string typed, string stored)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Item";
+        sheet["B1"].Value = "Qty";
+        sheet["B2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:B4", "Fruit");
+        table.ShowTotalsRow = true;
+        sheet["B4"].Formula = typed;
+
+        (Workbook loaded, MemoryStream package) = XlsxSeed.RoundTrip(book);
+
+        using ZipArchive zip = new(package, ZipArchiveMode.Read);
+        using Stream part = zip.Entries.Single(e => e.FullName.StartsWith("xl/tables/", StringComparison.Ordinal)).Open();
+        XDocument xml = XDocument.Load(part);
+        Assert.Equal(stored, xml.Descendants().Single(e => e.Name.LocalName == "totalsRowFormula").Value);
+        Assert.Equal(loaded.Worksheets[0]["B4"].Formula, loaded.Worksheets[0].Tables["Fruit"].Columns[1].TotalsRowFormula);
+    }
+
+    [Theory]
+    [InlineData("XLOOKUP([@Item],[Item],[Qty])", "_xlfn.XLOOKUP(Fruit[[#This Row],[Item]],Fruit[Item],Fruit[Qty])")]
+    [InlineData("=[@Qty]*2", "Fruit[[#This Row],[Qty]]*2")]
+    [InlineData("LET(n,[@Qty],n+1)", "_xlfn.LET(_xlpm.n,Fruit[[#This Row],[Qty]],_xlpm.n+1)")]
+    [InlineData("\"a\u0001b\"&[@Qty]", "\"a_x0001_b\"&Fruit[[#This Row],[Qty]]")]
+    public void ACalculatedColumnFormulaIsStoredAsAFileHasIt(string typed, string stored)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Item";
+        sheet["B1"].Value = "Qty";
+        sheet["C1"].Value = "Twice";
+        sheet["A2"].Value = "Apple";
+        sheet["B2"].Value = 2;
+        sheet.Tables.Add("A1:C3", "Fruit").Columns[2].CalculatedFormula = typed;
+
+        (Workbook loaded, MemoryStream package) = XlsxSeed.RoundTrip(book);
+        Assert.Equal(stored, ColumnFormula(package, "calculatedColumnFormula"));
+
+        // What the file held comes back from a save, also after the table is written again.
+        loaded.Worksheets[0].Tables["Fruit"].ShowRowStripes = false;
+        (_, MemoryStream again) = XlsxSeed.RoundTrip(loaded);
+        Assert.Equal(stored, ColumnFormula(again, "calculatedColumnFormula"));
+
+        // As it does after an edit that rewrites the formula's text.
+        loaded.Worksheets[0].InsertRows(0);
+        (_, MemoryStream moved) = XlsxSeed.RoundTrip(loaded);
+        Assert.Equal(stored, ColumnFormula(moved, "calculatedColumnFormula"));
+    }
+
+    [Fact]
+    public void ATotalsFormulaOfAHiddenTotalsRowIsStoredAsAFileHasIt()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Qty";
+        sheet["A2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:A2", "Fruit");
+        table.Columns[0].TotalsRowFunction = TableTotalsFunction.Custom;
+        table.Columns[0].TotalsRowFormula = "TEXTJOIN(\",\",TRUE,[Qty])";
+
+        (_, MemoryStream package) = XlsxSeed.RoundTrip(book);
+
+        Assert.Equal("_xlfn.TEXTJOIN(\",\",TRUE,Fruit[Qty])", ColumnFormula(package, "totalsRowFormula"));
+    }
+
+    private static string ColumnFormula(MemoryStream package, string element)
+    {
+        using ZipArchive zip = new(package, ZipArchiveMode.Read, leaveOpen: true);
+        using Stream part = zip.Entries.Single(e => e.FullName.StartsWith("xl/tables/", StringComparison.Ordinal)).Open();
+        return XDocument.Load(part).Descendants().Single(e => e.Name.LocalName == element).Value;
     }
 
     [Fact]
@@ -461,6 +574,62 @@ public sealed class SheetObjectTests
         Assert.Throws<ArgumentOutOfRangeException>(() => sheet.Drawings.AddPicture(CellAddress.Parse("A1"), Png, 0, 5));
         Assert.Empty(sheet.Drawings);
         Assert.Throws<ArgumentException>(() => sheet.Comments.Add("A1", "x") is { } && sheet.Comments.Add("A1", "y") is { });
+    }
+
+    [Fact]
+    public void TypedRuleFormulasAreStoredAsAFileHasThem()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        CellStyle style = CellStyle.Default with { Fill = CellFill.Solid(CellColor.FromRgb(255, 0, 0)) };
+        sheet.ConditionalFormats.Add("B2:B3", ConditionalFormatRule.Expression("=B2<STDEV.S($B$2:$B$3)+2", style));
+        sheet.ConditionalFormats.Add("C2:C3", ConditionalFormatRule.CellIs(ComparisonOperator.Between, "IFS(TRUE,1)", "=IFS(TRUE,3)", style));
+        sheet.DataValidations.Add(RangeAddress.Parse("D2:D3"), DataValidationType.Custom, "=ISFORMULA(D2)");
+        sheet.DataValidations.Add(RangeAddress.Parse("E2:E3"), DataValidationType.WholeNumber, "IFS(TRUE,1)", "SUM(1,2)");
+
+        (Workbook loaded, MemoryStream package) = XlsxSeed.RoundTrip(book);
+        string[] stored =
+        [
+            "B2<_xlfn.STDEV.S($B$2:$B$3)+2", "_xlfn.IFS(TRUE,1)", "_xlfn.IFS(TRUE,3)",
+            "_xlfn.ISFORMULA(D2)", "_xlfn.IFS(TRUE,1)", "SUM(1,2)",
+        ];
+        Assert.Equal(stored, RuleFormulas(package));
+
+        // What is read is written back as it was, and a formula set since is stored like a typed one.
+        (Workbook again, MemoryStream second) = XlsxSeed.RoundTrip(loaded);
+        Assert.Equal(stored, RuleFormulas(second));
+        Worksheet read = again.Worksheets[0];
+        read.ConditionalFormats[0].Rules[0].Formulas[0] = "=B2<IFS(TRUE,9)";
+        read.DataValidations[0].Formula1 = "ISFORMULA(D3)";
+        (_, MemoryStream third) = XlsxSeed.RoundTrip(again);
+        Assert.Equal(["B2<_xlfn.IFS(TRUE,9)", stored[1], stored[2], "_xlfn.ISFORMULA(D3)", stored[4], stored[5]], RuleFormulas(third));
+    }
+
+    [Fact]
+    public void AFilesRuleFormulasAreKeptAsWritten()
+    {
+        Dictionary<string, string> seed = XlsxSeed.Features();
+        seed["xl/worksheets/sheet1.xml"] = seed["xl/worksheets/sheet1.xml"]
+            .Replace("<cfRule type=\"dataBar\" priority=\"1\">", "<cfRule type=\"expression\" priority=\"2\"><formula>B2&gt;IFS(TRUE,1)</formula></cfRule><cfRule type=\"dataBar\" priority=\"1\">", StringComparison.Ordinal)
+            .Replace("<formula1>0</formula1>", "<formula1>LEN(\"a_x000A_b\")</formula1>", StringComparison.Ordinal);
+
+        Workbook book = Workbook.Load(XlsxSeed.Package(seed));
+        Worksheet data = book.Worksheets["Data"];
+        Assert.Equal("LEN(\"a\nb\")", data.DataValidations[0].Formula1);
+
+        (_, MemoryStream package) = XlsxSeed.RoundTrip(book);
+        Assert.Equal(["B2>IFS(TRUE,1)", "LEN(\"a_x000A_b\")", "100"], RuleFormulas(package));
+    }
+
+    /// <summary>The text of the first sheet's rule formulas as the package holds them: conditional formats, then validation.</summary>
+    private static string[] RuleFormulas(MemoryStream package)
+    {
+        XDocument sheet = XlsxSeed.Xml(XlsxSeed.Parts(package), "xl/worksheets/sheet1.xml");
+        return
+        [
+            .. sheet.Descendants(Ns + "cfRule").Elements(Ns + "formula").Select(e => e.Value),
+            .. sheet.Descendants(Ns + "dataValidation").Elements().Select(e => e.Value),
+        ];
     }
 
     private static string Original(Dictionary<string, string> seed, string name) => seed[name].Trim();

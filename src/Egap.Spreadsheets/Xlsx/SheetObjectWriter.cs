@@ -7,6 +7,7 @@ using System.Xml.Linq;
 using Egap.Documents.Charts;
 
 using Egap.Documents.Docx;
+using Egap.Spreadsheets.Formulas;
 using Egap.Spreadsheets.Storage;
 
 namespace Egap.Spreadsheets.Xlsx;
@@ -287,7 +288,7 @@ internal static class SheetObjectWriter
             element.SetAttributeValue("sqref", Sqref(format.Ranges));
             foreach (ConditionalFormatRule rule in format.Rules)
             {
-                element.Add(Rule(rule, priorities[rule], state));
+                element.Add(Rule(rule, priorities[rule], sheet, format.RangeList, state));
             }
 
             if (format.Source is not null)
@@ -299,7 +300,7 @@ internal static class SheetObjectWriter
         }
     }
 
-    private static XElement Rule(ConditionalFormatRule rule, int priority, SheetObjectState state)
+    private static XElement Rule(ConditionalFormatRule rule, int priority, Worksheet sheet, List<RangeAddress> ranges, SheetObjectState state)
     {
         XElement element = Patch(rule.Source, Ns + "cfRule");
         if (rule.Source is null)
@@ -315,8 +316,16 @@ internal static class SheetObjectWriter
             rule.Type == ConditionalFormatType.CellIs || rule.Operator != ComparisonOperator.Between ? Operator(rule.Operator) : null);
         element.SetAttributeValue("text", rule.Text);
         XNamespace ns = element.Name.Namespace;
-        element.Elements(ns + "formula").Remove();
-        XElement[] formulas = [.. rule.Formulas.Take(3).Select(f => new XElement(ns + "formula", ConditionalFormatRule.Stored(f)))];
+        XName formula = ns + "formula";
+        element.Elements(formula).Remove();
+        XElement[] formulas = new XElement[Math.Min(rule.Formulas.Count, 3)];
+        XElement? held = rule.Source?.Element(formula);
+        for (int i = 0; i < formulas.Length; i++)
+        {
+            formulas[i] = Formula(formula, ConditionalFormatRule.Stored(rule.Formulas[i]), held, sheet, ranges);
+            held = held?.NextNode as XElement is { } next && next.Name == formula ? next : null;
+        }
+
         if (element.HasElements)
         {
             element.AddFirst(formulas);
@@ -377,16 +386,31 @@ internal static class SheetObjectWriter
             item.SetAttributeValue("promptTitle", Encoded(rule.PromptTitle));
             item.SetAttributeValue("prompt", Encoded(rule.Prompt));
             item.SetAttributeValue("sqref", Sqref(rule.Ranges));
-            item.Elements(ns + "formula1").Remove();
-            item.Elements(ns + "formula2").Remove();
-            XElement[] formulas = [.. new[] { ("formula1", rule.Formula1), ("formula2", rule.Formula2) }
-                .Where(f => !string.IsNullOrEmpty(f.Item2)).Select(f => new XElement(ns + f.Item1, f.Item2))];
-            item.AddFirst(formulas);
+            XName first = ns + "formula1", second = ns + "formula2";
+            item.Elements(first).Remove();
+            item.Elements(second).Remove();
+            if (!string.IsNullOrEmpty(rule.Formula2))
+            {
+                item.AddFirst(Formula(second, rule.Formula2, rule.Source?.Element(second), sheet, rule.RangeList));
+            }
+
+            if (!string.IsNullOrEmpty(rule.Formula1))
+            {
+                item.AddFirst(Formula(first, rule.Formula1, rule.Source?.Element(first), sheet, rule.RangeList));
+            }
+
             element.Add(item);
         }
 
         return element;
     }
+
+    // A rule's formula as a file stores it: the file's own text while the rule still has it, and otherwise the typed
+    // formula's stored form, written for the first cell of the rule's ranges.
+    private static XElement Formula(XName name, string formula, XElement? held, Worksheet sheet, List<RangeAddress> ranges) =>
+        new(name, held?.Value is { } text && XlsxNames.Decode(text) == formula
+            ? text
+            : XlsxNames.Encode(FormulaPrinter.StoredForm(formula, ConditionalFormatEvaluation.TopLeft(ranges), dynamic: false, sheet.Workbook, sheet)));
 
     // Hyperlinks (18.3.1.47).
     private static XElement? Hyperlinks(Worksheet sheet, List<OpcRelationship> relationships, Func<string> nextId)
@@ -466,6 +490,26 @@ internal static class SheetObjectWriter
         return element;
     }
 
+    /// <summary>
+    /// A table column's formula as its part holds it: as the cell at <paramref name="at"/> is written where that holds it,
+    /// else the file's own text while the column still has it, else the stored form of the text, as for a formula typed there.
+    /// </summary>
+    private static string ColumnFormula(SheetTable table, SheetTableColumn column, string element, string formula, CellAddress at)
+    {
+        string? stored = table.Worksheet.StoredFormula(at.Row, at.Column, formula);
+        if (stored is null)
+        {
+            if (column.Source is { } source && source.Element(source.Name.Namespace + element) is { } held && XlsxNames.Decode(held.Value) == formula)
+            {
+                return held.Value;
+            }
+
+            stored = FormulaPrinter.StoredForm(ConditionalFormatRule.Stored(formula), at, dynamic: false, table.Worksheet.Workbook, table.Worksheet);
+        }
+
+        return XlsxNames.Encode(stored);
+    }
+
     private static XElement TableXml(SheetTable table, int? newId)
     {
         XElement? source = table.Source?.Element;
@@ -501,8 +545,10 @@ internal static class SheetObjectWriter
         HashSet<int> usedIds = [.. table.Columns.Select(c => XlsxNames.Int((string?)c.Source?.Attribute("id"), 0)).Where(i => i > 0)];
         int nextColumn = 1;
         HashSet<int> written = [];
+        int index = -1;
         foreach (SheetTableColumn column in table.Columns)
         {
+            index++;
             XElement item = column.Source is null ? new XElement(ns + "tableColumn") : new XElement(column.Source.Name, column.Source.Attributes());
             int columnId = XlsxNames.Int((string?)column.Source?.Attribute("id"), 0);
             if (columnId <= 0 || !written.Add(columnId))
@@ -529,12 +575,13 @@ internal static class SheetObjectWriter
             item.SetAttributeValue("totalsRowLabel", Encoded(column.TotalsRowLabel));
             if (column.CalculatedFormula is { Length: > 0 } calculated)
             {
-                item.Add(new XElement(ns + "calculatedColumnFormula", calculated));
+                int firstData = Math.Min(range.First.Row + (table.ShowHeaderRow ? 1 : 0), range.Last.Row);
+                item.Add(new XElement(ns + "calculatedColumnFormula", ColumnFormula(table, column, "calculatedColumnFormula", calculated, new CellAddress(firstData, range.First.Column + index))));
             }
 
             if (column.TotalsRowFunction == TableTotalsFunction.Custom && column.TotalsRowFormula is { Length: > 0 } totals)
             {
-                item.Add(new XElement(ns + "totalsRowFormula", totals));
+                item.Add(new XElement(ns + "totalsRowFormula", ColumnFormula(table, column, "totalsRowFormula", totals, new CellAddress(range.Last.Row, range.First.Column + index))));
             }
 
             if (column.Source is not null)

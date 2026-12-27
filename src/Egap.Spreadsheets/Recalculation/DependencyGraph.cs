@@ -581,7 +581,15 @@ internal sealed class DependencyGraph
             else if (Formulas(c) > 0)
             {
                 plain[l] ??= new CellKey[plainCount[l]];
-                plain[l][plainFill[l]++] = walk.Nodes[members[first[c]]].Key;
+                // The formula need not be the component's first member: a range or a block it reads round to may be.
+                int m = first[c];
+                Node node = walk.Nodes[members[m]];
+                while (node.Targets is not null)
+                {
+                    node = walk.Nodes[members[++m]];
+                }
+
+                plain[l][plainFill[l]++] = node.Key;
             }
         }
 
