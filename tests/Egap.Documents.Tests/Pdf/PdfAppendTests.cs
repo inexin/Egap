@@ -306,6 +306,24 @@ public sealed class PdfAppendTests
         });
     }
 
+    [Fact]
+    public void ALaterSectionWithABlankFirstPageKeepsItBlank()
+    {
+        Document document = Letter();
+        document.Sections[0].HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Running head");
+        document.Sections[0].HeadersFooters.GetOrAdd(HeaderFooterKind.FooterPrimary).AddParagraph("Running foot");
+        Section later = document.AddSection();
+        later.PageSetup.DifferentFirstPage = true;
+        later.Body.AddParagraph("Annex");
+
+        document.Sections[0].SetLetterhead(new PdfLetterhead(ImageData.FromPdf(Paper("FIRST")), ImageData.FromPdf(Paper("OTHERS"))));
+
+        using PdfDocument pdf = PdfDocument.Open(Save(document));
+        string annex = pdf.Pages[^1].ExtractText();
+        Assert.Contains("Annex", annex, StringComparison.Ordinal);
+        Assert.DoesNotContain("Running", annex, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(DocumentFormatKind.Docx)]
     [InlineData(DocumentFormatKind.Odt)]
