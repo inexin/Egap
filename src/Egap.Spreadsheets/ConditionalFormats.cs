@@ -81,7 +81,7 @@ public sealed class ConditionalFormatRule
     /// <summary>The rule's formulas, without the leading <c>=</c>: one for an expression, one or two for a comparison.</summary>
     public IList<string> Formulas => FormulaList;
 
-    internal List<string> FormulaList { get; } = [];
+    internal FormulaTexts FormulaList { get; } = [];
 
     /// <summary>The text a text rule looks for, or null.</summary>
     public string? Text { get; set; }
@@ -207,6 +207,14 @@ public sealed class ConditionalFormatRule
 
     /// <summary>A formula as a file holds it, without a leading <c>=</c>.</summary>
     internal static string Stored(string formula) => formula.StartsWith('=') ? formula[1..] : formula;
+
+    /// <summary>A rule's formulas, each held as a file holds it, so that references in it follow edits.</summary>
+    internal sealed class FormulaTexts : System.Collections.ObjectModel.Collection<string>
+    {
+        protected override void InsertItem(int index, string item) => base.InsertItem(index, item is null ? null! : Stored(item));
+
+        protected override void SetItem(int index, string item) => base.SetItem(index, item is null ? null! : Stored(item));
+    }
 
     private static ConditionalFormatRule Scale((string Type, string? Value, CellColor Color)[] stops)
     {

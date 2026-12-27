@@ -616,7 +616,11 @@ public sealed partial class Worksheet
                     StatedFlags = rule.StatedFlags,
                     Drawing = rule.Drawing is null ? null : new XElement(rule.Drawing),
                 };
-                copied.FormulaList.AddRange(rule.FormulaList.Select(f => Carried(f, anchor, ranges[0].First, move, moving)!));
+                foreach (string formula in rule.FormulaList)
+                {
+                    copied.FormulaList.Add(Carried(formula, anchor, ranges[0].First, move, moving)!);
+                }
+
                 copy.Rules.Add(copied);
             }
 

@@ -100,6 +100,23 @@ public sealed class RowColumnEditTests
     }
 
     [Fact]
+    public void RuleFormulasTypedWithAnEqualsSignFollowTheRowsInserted()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["D1"].Value = "a";
+        DataValidation list = sheet.DataValidations.Add(RangeAddress.Parse("B1:B5"), DataValidationType.List, "=$D$1:$D$3");
+        sheet.ConditionalFormats.Add("B1:B5", ConditionalFormatRule.DataBar(CellColor.FromRgb(0, 0, 255)));
+        ConditionalFormatRule rule = sheet.ConditionalFormats[0].Rules[0];
+        rule.Formulas.Add("=$D$1>0");
+
+        sheet.InsertRows(0, 1);
+
+        Assert.Equal("$D$2:$D$4", list.Formula1);
+        Assert.Equal("$D$2>0", rule.Formulas[0]);
+    }
+
+    [Fact]
     public void AGoneIntersectionOrSpillIsWrittenAsExcelWritesIt()
     {
         // Excel 16.0: after deleting row 2 these read M2 #REF!, A1:C1 #REF! and #REF!# (stored ANCHORARRAY(#REF!)).

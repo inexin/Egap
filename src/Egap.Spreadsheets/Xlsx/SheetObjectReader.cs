@@ -290,7 +290,11 @@ internal static class SheetObjectReader
                 StopIfTrue = XlsxNames.Bool((string?)rule.Attribute("stopIfTrue"), false),
                 Source = rule,
             };
-            read.FormulaList.AddRange(rule.Elements(ns + "formula").Select(f => f.Value));
+            foreach (XElement formula in rule.Elements(ns + "formula"))
+            {
+                read.FormulaList.Add(formula.Value);
+            }
+
             if ((string?)rule.Attribute("dxfId") is { } dxf && XlsxNames.Int(dxf, -1) is int index and >= 0)
             {
                 CellStyle? style = index < book.Styles.DifferentialStyles.Count ? book.Styles.DifferentialStyles[index] : null;
