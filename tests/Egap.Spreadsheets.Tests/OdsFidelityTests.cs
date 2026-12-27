@@ -386,6 +386,20 @@ public sealed class OdsFidelityTests
         Assert.Equal("_xlfn." + formula, RoundTrip(book).Worksheets[0]["A1"].Formula);
     }
 
+    [Theory]
+    [InlineData("<number:text>% of total</number:text>", "0%\" of total\"", "50% of total")]
+    [InlineData("<number:text>&#160;%</number:text>", "0\"\u00a0\"%", "50\u00a0%")]
+    [InlineData("<number:text> of which %</number:text>", "0\" of which \"%", "50 of which %")]
+    public void APercentSignAmongOtherTextStillScales(string text, string code, string shown)
+    {
+        Cell cell = Formatted(
+            $"<number:percentage-style style:name=\"N0\"><number:number number:decimal-places=\"0\" number:min-integer-digits=\"1\"/>{text}</number:percentage-style>",
+            "0.5");
+
+        Assert.Equal(code, cell.NumberFormat);
+        Assert.Equal(shown, cell.Text);
+    }
+
     private static Cell Formatted(string dataStyle, string value) => Load(Flat(
         Row($"<table:table-cell table:style-name=\"ce1\" office:value-type=\"float\" office:value=\"{value}\"/>"),
         dataStyle + "<style:style style:name=\"ce1\" style:family=\"table-cell\" style:data-style-name=\"N0\"/>")).Worksheets[0]["A1"];

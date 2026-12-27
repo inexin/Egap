@@ -583,6 +583,7 @@ internal sealed class OdsStyles
             : style.Element(NumberNs + "hours") is not null ? "hours"
             : style.Element(NumberNs + "minutes") is not null ? "minutes"
             : "seconds";
+        bool scaled = false;
         foreach (XElement part in style.Elements())
         {
             if (code.Length > MaxCode)
@@ -624,7 +625,19 @@ internal sealed class OdsStyles
 
                     break;
                 case "text":
-                    Literal(code, part.Value, percent, amount);
+                    // A percentage's sign stays outside any quotes, where it makes the code scale the number.
+                    if (percent && !scaled && part.Value.IndexOf('%', StringComparison.Ordinal) is int sign and >= 0)
+                    {
+                        Literal(code, part.Value[..sign], percent, amount);
+                        code.Append('%');
+                        Literal(code, part.Value[(sign + 1)..], percent, amount);
+                        scaled = true;
+                    }
+                    else
+                    {
+                        Literal(code, part.Value, percent, amount);
+                    }
+
                     break;
                 case "currency-symbol":
                     string symbol = part.Value;
@@ -694,7 +707,7 @@ internal sealed class OdsStyles
             }
         }
 
-        if (percent && !code.ToString().Contains('%', StringComparison.Ordinal))
+        if (percent && !scaled)
         {
             code.Append('%');
         }
