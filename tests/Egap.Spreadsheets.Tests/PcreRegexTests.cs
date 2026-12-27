@@ -110,4 +110,30 @@ public sealed class PcreRegexTests
 
         Assert.Equal(expected, regex.For(text).IsMatch(text));
     }
+
+    // The values Excel gives: a character beyond U+FFFF is one character, and no half of it is one.
+    [Theory]
+    [InlineData("REGEXTEST(\"a\"&A1&\"b\",\"[\\x{80}-\\x{FFFF}]\")", "FALSE")]
+    [InlineData("REGEXREPLACE(A1,\"[\\x{80}-\\x{FFFF}]\",\"\")=A1", "TRUE")]
+    [InlineData("REGEXTEST(A1,\"[\\x{D000}-\\x{E000}]\")", "FALSE")]
+    [InlineData("REGEXTEST(A1,\"[\\x{E000}-\\x{10FFFF}]\")", "TRUE")]
+    [InlineData("REGEXREPLACE(\"ok \"&A1,\"\\p{C}\",\"\")=\"ok \"&A1", "TRUE")]
+    [InlineData("REGEXREPLACE(\"ok \"&A1,\"[\\p{C}]\",\"\")=\"ok \"&A1", "TRUE")]
+    [InlineData("REGEXTEST(A1,\"\\p{C}\")", "FALSE")]
+    [InlineData("REGEXTEST(A1,\"\\p{Cs}\")", "FALSE")]
+    [InlineData("REGEXTEST(A1,\"[\\p{Cs}]\")", "FALSE")]
+    [InlineData("REGEXTEST(A1,\"\\P{C}\")", "TRUE")]
+    [InlineData("REGEXEXTRACT(A1,\"\\p{Any}\")=A1", "TRUE")]
+    [InlineData("REGEXEXTRACT(A1,\"[\\p{Any}]\")=A1", "TRUE")]
+    [InlineData("REGEXTEST(A1,\"[^\\p{Any}]\")", "FALSE")]
+    [InlineData("REGEXREPLACE(\"a\"&CHAR(9)&\"b\",\"\\p{C}\",\"\")=\"ab\"", "TRUE")]
+    public void ACharacterBeyondTheBasicPlaneIsNeverSplit(string formula, string expected)
+    {
+        Worksheet sheet = Workbook.Create().Worksheets[0];
+        sheet["A1"].Value = char.ConvertFromUtf32(0x1F600);
+
+        CellValue value = sheet.Evaluate(formula);
+
+        Assert.Equal(expected, value.Boolean ? "TRUE" : "FALSE");
+    }
 }

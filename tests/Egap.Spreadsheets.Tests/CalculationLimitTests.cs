@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.IO.Compression;
+
 using Egap.Spreadsheets.Formulas;
 using Egap.Spreadsheets.Recalculation;
 
@@ -425,5 +428,232 @@ public sealed class CalculationLimitTests
 
         Assert.Equal(Rows, plan.Count);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Planned in {watch.Elapsed}.");
+    }
+
+    private static string Times(string term, int count) => string.Join(",", Enumerable.Repeat(term, count));
+
+    [Theory]
+    [InlineData("SUM(" + "SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048))")]
+    [InlineData("LET(f,LAMBDA(me,n,IF(n=0,0,LET(x,SEQUENCE(2048,2048),INDEX(x,1,1)+me(me,n-1)))),f(f,6))")]
+    public void ArraysHeldAtOnceAreLimited(string formula) => Assert.Equal(CellError.Value, Sheet().Evaluate(formula).Error);
+
+    [Theory]
+    [InlineData("SUM(SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048))", 1.5d * 4_194_304 * 4_194_305)]
+    [InlineData("LET(x,SEQUENCE(2048,2048),SUM(x,x,x,x,x,x)/SUM(x))", 6d)]
+    [InlineData("SUM(SUM(SEQUENCE(2048,2048)^0),SUM(SEQUENCE(2048,2048)^0),SUM(SEQUENCE(2048,2048)^0))", 3d * 4_194_304)]
+    public void ArraysCountOnceAndOnlyWhileHeld(string formula, double expected) =>
+        Assert.Equal(expected, Sheet().Evaluate(formula).Number);
+
+    [Fact]
+    public void LargeValuesOfNamesAreKeptOnlyUpToTheLimit()
+    {
+        Worksheet sheet = Sheet();
+        sheet.Workbook.Names.Add("nest_0", "1");
+        for (int i = 1; i <= 8; i++)
+        {
+            sheet.Workbook.Names.Add($"nest_{i}", $"nest_{i - 1}+nest_{i - 1}");
+        }
+
+        for (int i = 1; i <= 5; i++)
+        {
+            sheet.Workbook.Names.Add($"big_{i}", "SEQUENCE(2048,2048)");
+        }
+
+        Assert.Equal(CellError.Value, sheet.Evaluate("nest_8+SUM(big_1)+SUM(big_2)+SUM(big_3)+SUM(big_4)+SUM(big_5)").Error);
+    }
+
+    [Fact]
+    public void StackedRangesAreNotReadPastWhatAnArrayMayHold()
+    {
+        Worksheet sheet = Sheet();
+        CellValue result = default;
+
+        long allocated = Allocated(() => result = sheet.Evaluate($"ROWS(HSTACK({Times("A1:A1048576", 20)}))"));
+
+        Assert.Equal(CellError.Value, result.Error);
+        Assert.InRange(allocated, 0, 250_000_000);
+    }
+
+    [Fact]
+    public void SubtotalsUpToTheRowAboveMakeNoCircle()
+    {
+        Worksheet sheet = Sheet();
+        for (int row = 1; row <= 9; row++)
+        {
+            sheet[$"C{row}"].Value = 1;
+            sheet[$"C{row + 10}"].Value = 2;
+        }
+
+        sheet["C10"].Formula = "=SUM(C1:INDEX(C:C,ROW()-1))";
+        sheet["C20"].Formula = "=SUM(C11:INDEX(C:C,ROW()-1))";
+
+        CalculationResult result = sheet.Workbook.Calculate();
+
+        Assert.Empty(result.CircularReferences);
+        Assert.Equal(9, sheet["C10"].Value.Number);
+        Assert.Equal(18, sheet["C20"].Value.Number);
+    }
+
+    [Fact]
+    public void ARunningBalanceThroughIndexMakesNoCircle()
+    {
+        Worksheet sheet = Sheet();
+        sheet["C2"].Value = 0;
+        for (int row = 3; row <= 6; row++)
+        {
+            sheet[$"B{row}"].Value = row;
+            sheet[$"C{row}"].Formula = "=INDEX(C:C,ROW()-1)+INDEX($A:$B,ROW(),2)";
+        }
+
+        CalculationResult result = sheet.Workbook.Calculate();
+
+        Assert.Empty(result.CircularReferences);
+        Assert.Equal(18, sheet["C6"].Value.Number);
+    }
+
+    [Theory]
+    [InlineData("=INDEX($A$1:$AZ$4000,ROW(),2)")]
+    [InlineData("=INDEX($A$1:$AZ$4000,MATCH(ROW(),$A$1:$A$4000,0),2)")]
+    public void IndexOverARangeThatHoldsItsFormulasIsEnteredOnce(string formula)
+    {
+        Worksheet sheet = Sheet();
+        for (int row = 1; row <= 4000; row++)
+        {
+            sheet[$"A{row}"].Value = row;
+            sheet[$"B{row}"].Value = row * 2;
+            sheet[$"AZ{row}"].Formula = formula;
+        }
+
+        CalculationResult result = default!;
+        long allocated = Allocated(() => result = sheet.Workbook.Calculate());
+
+        Assert.Empty(result.CircularReferences);
+        Assert.Equal(8000, sheet["AZ4000"].Value.Number);
+        Assert.InRange(allocated, 0, 40_000_000);
+    }
+
+    [Fact]
+    public void FormulasThatNameARangeHoldingThemShareIt()
+    {
+        Worksheet sheet = Sheet();
+        sheet["A1"].Value = 1;
+        for (int row = 2; row <= 2000; row++)
+        {
+            sheet[$"A{row}"].Formula = "=INDEX($A$1:$AZ$2000,MATCH(1,$A$1:$A$1,0),MATCH(1,$A$1:$A$1,0))";
+        }
+
+        long allocated = Allocated(() => sheet.Workbook.Calculate());
+
+        Assert.InRange(allocated, 0, 40_000_000);
+    }
+
+    [Fact]
+    public void AFormulaWhoseIndexGaveItsOwnCellIsCalculatedOnceItNoLongerDoes()
+    {
+        Worksheet sheet = Sheet();
+        sheet["A3"].Value = 7;
+        sheet["B1"].Value = 5;
+        sheet["A5"].Formula = "=INDEX(A1:A10,B1)";
+        Assert.Single(sheet.Workbook.Calculate().CircularReferences);
+
+        sheet["B1"].Value = 3;
+        CalculationResult result = sheet.Workbook.Calculate();
+
+        Assert.Empty(result.CircularReferences);
+        Assert.Equal(7, sheet["A5"].Value.Number);
+
+        sheet["B1"].Value = 5;
+        Assert.Single(sheet.Workbook.Calculate().CircularReferences);
+    }
+
+    [Fact]
+    public void ReadsRecordedEarlierDoNotStopAFormulaFollowingWhatItReadsNow()
+    {
+        Worksheet sheet = Sheet();
+        sheet["D1"].Value = 1;
+        sheet["C1"].Value = "B1";
+        sheet["A1"].Formula = "=INDIRECT(C1)";
+        sheet["B1"].Formula = "=D1+1";
+        sheet.Workbook.Calculate();
+
+        sheet["B1"].Formula = "=A1";
+        sheet["C1"].Value = "E1";
+        sheet["E1"].Formula = "=F1+1";
+        sheet["F1"].Value = 1;
+        sheet.Workbook.Calculate();
+        Assert.Equal(2, sheet["A1"].Value.Number);
+
+        sheet["F1"].Value = 10;
+        sheet.Workbook.Calculate();
+
+        Assert.Equal(11, sheet["A1"].Value.Number);
+        Assert.Equal(11, sheet["B1"].Value.Number);
+    }
+
+    [Fact]
+    public void ALongChainOfRangesInAnArgumentIsReadOnASmallStack()
+    {
+        // A file may hold a formula longer than one set on a cell.
+        Workbook made = Workbook.Create();
+        made.Worksheets[0]["A1"].Value = 3;
+        made.Worksheets[0]["B1"].Formula = "SUM(A1:A1)";
+        using MemoryStream file = new();
+        made.Save(file);
+        using (ZipArchive zip = new(file, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            ZipArchiveEntry entry = zip.GetEntry("xl/worksheets/sheet1.xml")!;
+            string xml;
+            using (StreamReader reader = new(entry.Open()))
+            {
+                xml = reader.ReadToEnd();
+            }
+
+            Assert.Contains("SUM(A1:A1)", xml, StringComparison.Ordinal);
+            entry.Delete();
+            using StreamWriter writer = new(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+            writer.Write(xml.Replace("SUM(A1:A1)", "SUM(A1:A1" + string.Concat(Enumerable.Repeat(":A1:A1", 4000)) + ")", StringComparison.Ordinal));
+        }
+
+        Workbook book = Workbook.Load(new MemoryStream(file.ToArray()));
+        Exception? failure = null;
+        Thread thread = new(
+            () =>
+            {
+                try
+                {
+                    book.CalculateFull();
+                }
+                catch (Exception exception)
+                {
+                    failure = exception;
+                }
+            },
+            256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(failure);
+        Assert.Equal(3, book.Worksheets[0]["B1"].Value.Number);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void RecordingWhatManyFormulasThatNameOneCellReadDoesNotSearchItsReaders()
+    {
+        DependencyGraph graph = new();
+        Precedent shared = new(new CellKey(0, 0, 0));
+        const int Count = 40_000;
+        for (int row = 0; row < Count; row++)
+        {
+            graph.Set(new CellKey(0, row, 2), [shared], isVolatile: false);
+        }
+
+        Stopwatch watch = Stopwatch.StartNew();
+        for (int row = 0; row < Count; row++)
+        {
+            graph.SetRuntime(new CellKey(0, row, 2), [new Precedent(new CellKey(0, row, 1))]);
+        }
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), watch.Elapsed.ToString());
     }
 }

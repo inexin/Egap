@@ -862,6 +862,7 @@ internal static partial class FormulaFunctions
         }
 
         List<EvalArray> parts = [];
+        long rows = 0, columns = 0;
         foreach (EvalValue argument in arguments)
         {
             if (argument.Kind == EvalKind.Missing)
@@ -876,13 +877,15 @@ internal static partial class FormulaFunctions
             {
                 parts.Add(new EvalArray(1, 1, [argument.Kind == EvalKind.Reference ? FormulaEvaluator.ToArray(argument) : argument]));
             }
-        }
 
-        long rows = vertical ? parts.Sum(p => (long)p.Rows) : parts.Max(p => p.Rows);
-        long columns = vertical ? parts.Max(p => p.Columns) : parts.Sum(p => (long)p.Columns);
-        if (rows * columns > EvalContext.MaxArrayCells)
-        {
-            return Error(CellError.Value);
+            // Checked as each part comes: a range is read into an array only while the result can still be made.
+            EvalArray last = parts[^1];
+            rows = vertical ? rows + last.Rows : Math.Max(rows, last.Rows);
+            columns = vertical ? Math.Max(columns, last.Columns) : columns + last.Columns;
+            if (rows * columns > EvalContext.MaxArrayCells)
+            {
+                return Error(CellError.Value);
+            }
         }
 
         EvalValue pad = Error(CellError.NotAvailable);
