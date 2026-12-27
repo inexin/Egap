@@ -42,11 +42,23 @@ public sealed class TextExtractionTests
     [InlineData("\u0662\u0660\u0662\u0666 \u0629\u0646\u0633", "\u0633\u0646\u0629 \u0662\u0660\u0662\u0666")]
     [InlineData("12 34 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 34 12")]
     [InlineData("50% \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD 50%")]
+    [InlineData("iPhone $999 \u05DD\u05DC\u05D5\u05E2 \u05DD\u05D5\u05DC\u05E9", "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD iPhone $999")]
     public void ReadsNumbersAndLatinPhrasesInRightToLeftLinesInTheirOwnOrder(string shown, string read)
     {
         // Each character is shown left to right, as content writes a right-to-left line.
         string glyphs = string.Concat(shown.Select(c => $"/Span << /ActualText <FEFF{(int)c:X4}> >> BDC (x) Tj EMC "));
         PdfPage page = Page($"BT /F1 12 Tf 72 700 Td {glyphs}ET");
+
+        Assert.Equal(read, page.ExtractText());
+    }
+
+    [Theory]
+    [InlineData("/Span << /ActualText (hyphenation) >> BDC /P << /MCID 0 >> BDC (hyphen-) Tj EMC EMC", "hyphenation")]
+    [InlineData("/Span << /ActualText (whole) >> BDC (who) Tj /Span << /MCID 1 >> BDC (le) Tj EMC EMC", "whole")]
+    [InlineData("/Span << /ActualText (whole) >> BDC (who) Tj /Artifact BMC (-) Tj EMC /Span << /ActualText (no) >> BDC (le) Tj EMC EMC", "whole")]
+    public void MarkedContentInsideAnActualTextSpanIsPartOfIt(string content, string read)
+    {
+        PdfPage page = Page($"BT /F1 12 Tf 72 700 Td {content} ET");
 
         Assert.Equal(read, page.ExtractText());
     }

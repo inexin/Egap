@@ -54,6 +54,32 @@ public sealed class TextFidelityTests
         Assert.Equal(expected, page.ExtractText().Trim());
     }
 
+    [Theory]
+    [InlineData("a\u0301", "x", "xb")]
+    [InlineData("b", "y", "a\u0301y")]
+    public void ReplacingNextToAMarkOfNoWidthTakesOnlyWhatMatched(string find, string replacement, string expected)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        Characters font = new(pdf, "abxy\u0301", zeroWidth: "\u0301");
+        PdfPage page = Page(pdf, font, $"BT /F1 10 Tf 100 700 Td {font.Show("a\u0301b")} Tj ET");
+
+        Assert.Single(pdf.ReplaceText(find, replacement).Replaced);
+
+        Assert.Equal(expected, page.ExtractText().Trim());
+    }
+
+    [Fact]
+    public void ARightToLeftPatternReplacesEveryMatchInABlock()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        Characters font = new(pdf, "abcd 20256");
+        PdfPage page = Page(pdf, font, $"BT /F1 10 Tf 100 700 Td {font.Show("ab 2025 cd 2025")} Tj ET");
+
+        Assert.Equal(2, pdf.ReplaceText(new System.Text.RegularExpressions.Regex("2025", System.Text.RegularExpressions.RegexOptions.RightToLeft), "2026").Replaced.Count);
+
+        Assert.Equal("ab 2026 cd 2026", page.ExtractText().Trim());
+    }
+
     [Fact]
     public void ReplacingSlantedTextLeavesItsNeighbours()
     {

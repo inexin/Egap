@@ -134,7 +134,8 @@ internal static class RightToLeftOrder
                     next++;
                 }
 
-                if (next < line.Count && kinds[next] is Bidi.Letter or Bidi.Number)
+                // The next word or number, or a sign that belongs to the number, as a currency sign before an amount does.
+                if (next < line.Count && keep[next])
                 {
                     Array.Fill(keep, true, i, next - i);
                 }
