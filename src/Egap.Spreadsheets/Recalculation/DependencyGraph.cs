@@ -14,17 +14,32 @@ internal readonly record struct CellKey(int Sheet, int Row, int Column)
     public override string ToString() => $"{Sheet}!{new CellAddress(Row, Column)}";
 }
 
-/// <summary>
-/// A range a formula reads: a sheet's number in the graph and the range on it. With <paramref name="ButOwn"/> the formula's
-/// own cell lies in the range and is not read, as INDEX's reference may hold it: the range stays whole, so formulas that name
-/// the same range share it.
-/// </summary>
-internal readonly record struct Precedent(int Sheet, RangeAddress Range, bool ButOwn = false)
+/// <summary>A range a formula reads: a sheet's number in the graph and the range on it.</summary>
+internal readonly record struct Precedent
 {
+    // The sheet's number, with the highest bit for ButOwn, so that the many single reads of a graph take no more room.
+    private readonly int sheet;
+
+    public Precedent(int sheet, RangeAddress range, bool butOwn = false)
+    {
+        this.sheet = butOwn ? sheet | int.MinValue : sheet;
+        Range = range;
+    }
+
     public Precedent(CellKey cell)
         : this(cell.Sheet, new RangeAddress(cell.Row, cell.Column, cell.Row, cell.Column))
     {
     }
+
+    public int Sheet => sheet & int.MaxValue;
+
+    public RangeAddress Range { get; }
+
+    /// <summary>
+    /// Whether the formula's own cell lies in the range and is not read, as INDEX's reference may hold it: the range stays
+    /// whole, so formulas that name the same range share it.
+    /// </summary>
+    public bool ButOwn => sheet < 0;
 }
 
 /// <summary>
@@ -62,8 +77,8 @@ internal sealed class DependencyGraph
     private bool anyRuntime;
     private int stamp;
 
-    // The number of the calculation under way: what formulas were seen to do as they ran holds for one calculation.
-    private int calculation = 1;
+    // The formulas marked by what they were seen to do as they ran, which holds for one calculation.
+    private readonly List<Node> marked = [];
 
     /// <summary>The most formulas an index entry lists before it becomes a set, which takes one out without a search.</summary>
     private const int MaxListedReaders = 32;
@@ -127,7 +142,15 @@ internal sealed class DependencyGraph
     /// Starts a calculation: a formula seen to read its own cell, or one whose reads made a cycle, is tried again, as the
     /// cells that decide what it reads may have changed.
     /// </summary>
-    public void Begin() => calculation++;
+    public void Begin()
+    {
+        foreach (Node node in marked)
+        {
+            (node.RuntimeIgnored, node.RuntimeSeen, node.ReadItself) = (false, false, false);
+        }
+
+        marked.Clear();
+    }
 
     /// <summary>
     /// Records what the formula at <paramref name="cell"/> was seen to read as it ran, beyond what its text names, so it is
@@ -135,12 +158,17 @@ internal sealed class DependencyGraph
     /// </summary>
     public bool SetRuntime(CellKey cell, Precedent[] runtime)
     {
-        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.IgnoredIn == calculation)
+        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.RuntimeIgnored)
         {
             return false;
         }
 
-        node.SeenIn = calculation;
+        if (!node.RuntimeSeen)
+        {
+            node.RuntimeSeen = true;
+            marked.Add(node);
+        }
+
         if (node.Runtime.AsSpan().SequenceEqual(runtime))
         {
             return false;
@@ -159,12 +187,13 @@ internal sealed class DependencyGraph
     /// </summary>
     public bool SetReadsItself(CellKey cell)
     {
-        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.SelfIn == calculation || node.Precedents.Contains(new Precedent(cell)))
+        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.ReadItself || node.Precedents.Contains(new Precedent(cell)))
         {
             return false;
         }
 
-        node.SelfIn = calculation;
+        node.ReadItself = true;
+        marked.Add(node);
         Changed(cell);
         return true;
     }
@@ -197,9 +226,9 @@ internal sealed class DependencyGraph
                     node.Runtime = [];
 
                     // Reads recorded by an earlier calculation are only forgotten: what the formula reads now is seen as it runs.
-                    if (node.SeenIn == calculation)
+                    if (node.RuntimeSeen)
                     {
-                        node.IgnoredIn = calculation;
+                        node.RuntimeIgnored = true;
                     }
 
                     // Taking the reads out took the entries the text shares with them.
@@ -312,7 +341,7 @@ internal sealed class DependencyGraph
         Walk walk = Stale();
         changed.Clear();
         all = false;
-        return Order(walk, calculation);
+        return Order(walk);
     }
 
     /// <summary>
@@ -397,7 +426,7 @@ internal sealed class DependencyGraph
     /// so a chain of a million cells does not overflow the stack), then each component's step is one more than the latest
     /// step of a component it reads.
     /// </summary>
-    private static CalculationPlan Order(Walk walk, int calculation)
+    private static CalculationPlan Order(Walk walk)
     {
         int count = walk.Nodes.Count;
         if (count == 0)
@@ -482,7 +511,7 @@ internal sealed class DependencyGraph
                 }
 
                 Node node = walk.Nodes[i];
-                cycle[c] = node.SelfIn == calculation || edges[edgeStart[i]..edgeEnd[i]].Contains(i) || (size > 1 && !node.ReadsRoundItself);
+                cycle[c] = node.ReadItself || edges[edgeStart[i]..edgeEnd[i]].Contains(i) || (size > 1 && !node.ReadsRoundItself);
             }
             else
             {
@@ -830,7 +859,7 @@ internal sealed class DependencyGraph
         }
 
         (int, RangeAddress) key = (precedent.Sheet, range);
-        precedent = precedent with { ButOwn = false };
+        precedent = new Precedent(precedent.Sheet, range);
         if (ranges.TryGetValue(key, out Node? shared))
         {
             if (add)
@@ -1014,14 +1043,14 @@ internal sealed class DependencyGraph
         /// <summary>What the formula was seen to read as it ran, beyond what its text names.</summary>
         public Precedent[] Runtime { get; set; } = [];
 
-        /// <summary>The calculation in which what it reads as it runs made a cycle, and is no longer recorded.</summary>
-        public int IgnoredIn { get; set; }
+        /// <summary>Whether what it reads as it runs is no longer recorded, as that would make a cycle of it.</summary>
+        public bool RuntimeIgnored { get; set; }
 
-        /// <summary>The last calculation in which it was seen to read something as it ran.</summary>
-        public int SeenIn { get; set; }
+        /// <summary>Whether it was seen to read something as it ran, in this calculation.</summary>
+        public bool RuntimeSeen { get; set; }
 
-        /// <summary>The calculation in which it was seen to read its own cell.</summary>
-        public int SelfIn { get; set; }
+        /// <summary>Whether it was seen to read its own cell, in this calculation.</summary>
+        public bool ReadItself { get; set; }
 
         /// <summary>
         /// Whether the only way from this formula back to itself is a range that holds its cell and is read but for it.

@@ -687,7 +687,7 @@ internal sealed class Calculator
             }
             else
             {
-                precedents[i] = precedent with { ButOwn = true };
+                precedents[i] = new Precedent(sheet, precedent.Range, butOwn: true);
             }
         }
     }

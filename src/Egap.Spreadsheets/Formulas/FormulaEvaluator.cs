@@ -158,13 +158,18 @@ internal sealed class EvalContext
 
     private bool Hold(EvalArray array)
     {
-        if (array.Items.Length < LargeArrayCells || array.IsHeld)
+        if (array.Items.Length < LargeArrayCells)
         {
             return true;
         }
 
+        // A few hundred large arrays reach the limit, so they are few enough to search.
         Totals held = Total;
-        array.IsHeld = true;
+        if (held.Held?.Contains(array) == true || held.Kept?.Contains(array) == true)
+        {
+            return true;
+        }
+
         (held.Held ??= []).Add(array);
         held.HeldCells += array.Items.Length;
         return held.HeldCells + held.KeptCells <= MaxHeldCells;
@@ -181,7 +186,6 @@ internal sealed class EvalContext
         for (int i = held.Count - 1; i >= mark; i--)
         {
             totals.HeldCells -= held[i].Items.Length;
-            held[i].IsHeld = false;
             held.RemoveAt(i);
         }
     }
@@ -189,29 +193,30 @@ internal sealed class EvalContext
     /// <summary>Counts an array kept until the evaluation ends, as a name's value is; false past <see cref="MaxHeldCells"/>.</summary>
     public bool Keep(in EvalValue value)
     {
-        if (value.Kind != EvalKind.Array || value.Array.Items.Length < LargeArrayCells || value.Array.IsKept)
+        if (value.Kind != EvalKind.Array || value.Array.Items.Length < LargeArrayCells)
         {
             return true;
         }
 
+        EvalArray array = value.Array;
         Totals held = Total;
-        if (!value.Array.IsHeld)
+        if (held.Kept?.Contains(array) == true)
         {
-            if (held.HeldCells + held.KeptCells + value.Array.Items.Length > MaxHeldCells)
-            {
-                return false;
-            }
-        }
-        else
-        {
-            // Counted above as held; it is taken out of the list so that it is counted once, as kept.
-            held.HeldCells -= value.Array.Items.Length;
-            held.Held!.Remove(value.Array);
+            return true;
         }
 
-        held.KeptCells += value.Array.Items.Length;
-        value.Array.IsHeld = true;
-        value.Array.IsKept = true;
+        // One held now is taken out of those, so that it is counted once, as kept.
+        if (held.Held?.Remove(array) == true)
+        {
+            held.HeldCells -= array.Items.Length;
+        }
+        else if (held.HeldCells + held.KeptCells + array.Items.Length > MaxHeldCells)
+        {
+            return false;
+        }
+
+        (held.Kept ??= []).Add(array);
+        held.KeptCells += array.Items.Length;
         return true;
     }
 
@@ -306,9 +311,11 @@ internal sealed class EvalContext
         /// <summary>The large arrays held now, and their cells.</summary>
         public List<EvalArray>? Held;
 
+        /// <summary>The large arrays kept until the evaluation ends.</summary>
+        public List<EvalArray>? Kept;
+
         public long HeldCells;
 
-        /// <summary>The cells of the large arrays kept until the evaluation ends.</summary>
         public long KeptCells;
 
         /// <summary>The multiplications matrix functions have made.</summary>
