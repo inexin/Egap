@@ -909,7 +909,9 @@ whole-column range reads only as far as the sheet holds anything.</p>
 <h2 id="tables-validation-and-conditional-formatting">Tables, validation and conditional formatting</h2>
 <p><code>sheet.Tables</code> holds Excel tables: a named range with a header row, filter buttons, a style and an optional totals row,
 which formulas can name, as in <code>SUM(Sales[Amount])</code>. <code>Add</code> names empty header cells <code>Column1</code>, <code>Column2</code> and so on and
-turns other values into text, as Excel does; saving keeps the header cells and the column names the same. Setting a
+turns other values into text, as Excel does; saving keeps the header cells and the column names the same, and makes the
+totals row's labels and functions say what its cells hold. As in Excel, a number in a totals cell of a column with no
+function becomes text. A custom column's formula goes into its totals cell when that is empty. Setting a
 table's <code>Name</code> or a column's <code>Name</code> renames it in the formulas that refer to it, and a column's also writes its header cell.
 <code>sheet.DataValidations</code> says what cells take and shows drop-down lists and input messages, and
 <code>sheet.ConditionalFormats</code> holds rules that style cells by their values or draw bars, colour scales and icons in them.</p>
