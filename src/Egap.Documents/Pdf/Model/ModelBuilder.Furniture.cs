@@ -121,11 +121,13 @@ internal sealed partial class ModelBuilder
             return;
         }
 
+        // A page with nothing for the body is not written, so the section starts at the first page that has something.
+        int lead = plan.Items.Count > 0 ? Math.Max(0, run.IndexOf(plan.Items[0].Page)) : 0;
         (int Offset, NumberStyle Style)? numbering = Numbering(run);
         if (numbering is (int offset, NumberStyle style))
         {
             // A section after one whose numbering was set says where its own starts.
-            int start = run[0].Content.Index + 1 + offset;
+            int start = run[lead].Content.Index + 1 + offset;
             if (start >= 1 && (offset != 0 || document.Sections.Any(s => s != section && s.PageSetup.PageNumberStart is not null)))
             {
                 section.PageSetup.PageNumberStart = start;
@@ -207,7 +209,7 @@ internal sealed partial class ModelBuilder
 
             // Even and odd pages alternate when each repeats its own text.
             int Number(int i) => run[i].Content.Index + 1 + (numbering?.Offset ?? 0);
-            List<int> rest = [.. Enumerable.Range(1, run.Count - 1)];
+            List<int> rest = [.. Enumerable.Range(0, run.Count).Where(i => i != lead)];
             string? even = Most(rest.Where(i => Number(i) % 2 == 0).Select(i => keys[i]));
             string? odd = Most(rest.Where(i => Number(i) % 2 == 1).Select(i => keys[i]));
             bool alternate = even is not null && odd is not null && even != odd && rest.Count(i => keys[i] == even) >= 2 && rest.Count(i => keys[i] == odd) >= 2;
@@ -222,10 +224,10 @@ internal sealed partial class ModelBuilder
                 Story(header ? HeaderFooterKind.HeaderPrimary : HeaderFooterKind.FooterPrimary, keys.IndexOf(primary));
             }
 
-            if (keys[0] != primary && !(alternate && (keys[0] == even || keys[0] == odd)) && run.Count > 1)
+            if (keys[lead] != primary && !(alternate && (keys[lead] == even || keys[lead] == odd)) && run.Count > 1)
             {
                 section.PageSetup.DifferentFirstPage = true;
-                Story(header ? HeaderFooterKind.HeaderFirst : HeaderFooterKind.FooterFirst, 0);
+                Story(header ? HeaderFooterKind.HeaderFirst : HeaderFooterKind.FooterFirst, lead);
             }
         }
     }
