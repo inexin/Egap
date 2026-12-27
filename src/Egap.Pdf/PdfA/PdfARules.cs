@@ -425,7 +425,12 @@ internal sealed partial class PdfARules
 
                 PdfRectangle box = annotation.Rectangle;
                 bool needsAppearance = subtype is not ("Popup" or "Link") && box.Width > 0 && box.Height > 0;
-                if (needsAppearance && dictionary.Get<PdfDictionary>("AP")?.Get("N") is null)
+                if (needsAppearance && dictionary.Get<PdfDictionary>("AP")?.Get("N") is null && UndrawnText(annotation) is string undrawn)
+                {
+                    // An empty appearance would show the field as blank.
+                    Issue("6.3.3", $"the text of the field {undrawn} cannot be drawn, and it has no appearance to keep", page: number);
+                }
+                else if (needsAppearance && dictionary.Get<PdfDictionary>("AP")?.Get("N") is null)
                 {
                     Issue("6.3.3", $"a {subtype} annotation has no appearance; one is drawn", () => Appearance(annotation, box), number);
                     if (!fixing)
@@ -514,8 +519,33 @@ internal sealed partial class PdfARules
         annotation.Dictionary["AP"] = new PdfDictionary { ["N"] = document.Objects.Add(empty) };
     }
 
+    /// <summary>The name of the text or choice field whose text this widget should show and Egap cannot draw, or null.</summary>
+    private string? UndrawnText(PdfAnnotation annotation)
+    {
+        if (TextWidget(annotation) is not { } found || Drawn(found.Field, found.Widget) is not null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Egap.Pdf.Forms.FieldAppearance.HasText(found.Field) ? found.Field.FullName : null;
+        }
+        catch (PdfException e) when (e is not PdfLimitException)
+        {
+            // A value that cannot be read is one that cannot be shown.
+            return found.Field.FullName;
+        }
+    }
+
     /// <summary>The text of a text or choice field drawn for one of its widgets; null for another annotation, or text Egap cannot draw.</summary>
     private PdfStream? FieldText(PdfAnnotation annotation)
+    {
+        return TextWidget(annotation) is { } found ? Drawn(found.Field, found.Widget) : null;
+    }
+
+    /// <summary>The text or choice field a widget shows, or null.</summary>
+    private (PdfField Field, PdfWidgetAnnotation Widget)? TextWidget(PdfAnnotation annotation)
     {
         if (annotation is not PdfWidgetAnnotation)
         {
@@ -535,7 +565,7 @@ internal sealed partial class PdfARules
             }
         }
 
-        return textWidgets.TryGetValue(annotation.Dictionary, out (PdfField Field, PdfWidgetAnnotation Widget) found) ? Drawn(found.Field, found.Widget) : null;
+        return textWidgets.TryGetValue(annotation.Dictionary, out (PdfField Field, PdfWidgetAnnotation Widget) found) ? found : null;
     }
 
     private static PdfStream? Drawn(PdfField field, PdfWidgetAnnotation widget)
@@ -582,16 +612,24 @@ internal sealed partial class PdfARules
             Issue("6.4.1", "the form asks viewers to draw field appearances; Egap draws them", () =>
             {
                 form.Remove("NeedAppearances");
+                HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
                 foreach (PdfField field in document.Form.GetTerminalFields())
                 {
+                    // Widgets that fields share are drawn for the first of them only.
+                    IReadOnlyList<PdfWidgetAnnotation> own = field.WidgetsNotListed(listed);
+                    if (own.Count == 0 && field.LongKids is not null)
+                    {
+                        continue;
+                    }
+
                     // Text that cannot be drawn leaves the appearance the widget has.
                     if (field is PdfTextField or PdfChoiceField)
                     {
-                        Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: false);
+                        Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: false, own);
                     }
                     else
                     {
-                        field.UpdateAppearances();
+                        field.UpdateWidgets(own);
                     }
                 }
 
@@ -648,9 +686,11 @@ internal sealed partial class PdfARules
         PdfArray associated = document.Catalog.Get<PdfArray>("AF") ?? [];
         foreach (PdfAttachment attachment in attachments)
         {
-            if (!anyKind && !IsPdfA(attachment))
+            if (!anyKind && ClaimedPartOf(attachment) is int claimed && !(claimed is 1 or 2 || (part == 4 && claimed == 4)))
             {
-                Issue("6.8", $"the attachment {attachment.Name} is not a PDF/A file; use PDF/A-3b, 3u or 4f");
+                Issue("6.8", claimed == 0
+                    ? $"the attachment {attachment.Name} is not a PDF/A file; use PDF/A-3b, 3u or 4f"
+                    : $"the attachment {attachment.Name} is a PDF/A-{claimed} file, which PDF/A-{part} cannot carry; use PDF/A-3b, 3u or 4f");
                 continue;
             }
 
@@ -756,22 +796,22 @@ internal sealed partial class PdfARules
         }
     }
 
-    private static bool IsPdfA(PdfAttachment attachment)
+    /// <summary>The PDF/A part an attached file claims, at any level, the ones Egap does not write included; 0 for none.</summary>
+    private static int ClaimedPartOf(PdfAttachment attachment)
     {
         try
         {
             if (attachment.GetBytes() is not byte[] bytes)
             {
-                return false;
+                return 0;
             }
 
             using PdfDocument embedded = PdfDocument.Open(bytes);
-            // Any level of any part will do, the ones Egap does not write included.
-            return PdfAWriter.ClaimedPart(embedded) > 0;
+            return PdfAWriter.ClaimedPart(embedded);
         }
         catch (PdfException)
         {
-            return false;
+            return 0;
         }
     }
 

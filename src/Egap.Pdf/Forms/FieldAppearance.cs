@@ -22,7 +22,7 @@ internal static class FieldAppearance
     private const int MaxLines = 10_000;
 
     /// <summary>Draws every widget of a text or choice field; false when the text could not be drawn.</summary>
-    public static bool Update(PdfField field)
+    public static bool Update(PdfField field, IReadOnlyList<PdfWidgetAnnotation>? widgets = null)
     {
         if (Lines(field) is not List<string> lines)
         {
@@ -38,7 +38,7 @@ internal static class FieldAppearance
                 form["NeedAppearances"] = PdfBoolean.True;
             }
 
-            foreach (PdfWidgetAnnotation widget in field.Widgets)
+            foreach (PdfWidgetAnnotation widget in widgets ?? field.Widgets)
             {
                 widget.Dictionary.Remove("AP");
             }
@@ -46,7 +46,7 @@ internal static class FieldAppearance
             return false;
         }
 
-        foreach (PdfWidgetAnnotation widget in field.Widgets)
+        foreach (PdfWidgetAnnotation widget in widgets ?? field.Widgets)
         {
             if (Drawable(widget, appearance))
             {
@@ -66,9 +66,9 @@ internal static class FieldAppearance
     /// Draws a text or choice field's widgets before they are flattened: those without an appearance, or all of them. A
     /// widget whose text cannot be drawn keeps the appearance it has.
     /// </summary>
-    public static void Redraw(PdfField field, bool onlyMissing)
+    public static void Redraw(PdfField field, bool onlyMissing, IReadOnlyList<PdfWidgetAnnotation>? widgets = null)
     {
-        foreach (PdfWidgetAnnotation widget in field.Widgets)
+        foreach (PdfWidgetAnnotation widget in widgets ?? field.Widgets)
         {
             if (onlyMissing && widget.GetAppearance() is not null)
             {
@@ -116,6 +116,9 @@ internal static class FieldAppearance
     {
         return AppearanceBuilder.InRange(widget) && AppearanceBuilder.InRange(appearance.Size ?? 0);
     }
+
+    /// <summary>Whether the field is a text or choice field with something to show: an empty appearance would lose it.</summary>
+    public static bool HasText(PdfField field) => Lines(field)?.Exists(line => line.Length > 0) == true;
 
     /// <summary>
     /// One widget's appearance drawn without storing it, for rendering a form whose appearances are missing or that asks for

@@ -91,6 +91,7 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
     {
         IEnumerable<PdfField> chosen = fields is null ? GetTerminalFields() : Terminals(fields);
         using IDisposable data = PdfXfa.Batch(document);
+        HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
         foreach (PdfField field in chosen.Where(f => f is not (PdfSignatureField or PdfPushButtonField)).ToList())
         {
             PdfObject? reset = field.RawDefaultValue switch
@@ -102,7 +103,13 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
             field.Dictionary["V"] = reset ?? (field is PdfCheckBoxField or PdfRadioButtonField ? PdfName.Get("Off") : null);
             field.Dictionary.Remove("I");
             field.Dictionary.Remove("RV");
-            field.UpdateAppearances();
+            // Widgets that fields share are drawn for the first of them only.
+            IReadOnlyList<PdfWidgetAnnotation> own = field.WidgetsNotListed(listed);
+            if (own.Count > 0 || field.LongKids is null)
+            {
+                field.UpdateWidgets(own);
+            }
+
             Xfa?.Update(field);
         }
     }
@@ -140,11 +147,11 @@ public sealed partial class PdfForm : IReadOnlyList<PdfField>
                 {
                     if (text)
                     {
-                        Forms.FieldAppearance.Redraw(field, onlyMissing: !redraw);
+                        Forms.FieldAppearance.Redraw(field, onlyMissing: !redraw, own);
                     }
                     else
                     {
-                        field.UpdateAppearances();
+                        field.UpdateWidgets(own);
                     }
                 }
                 catch (PdfException e)
