@@ -201,7 +201,8 @@ public sealed class RenderTilingTests
 
         source.Cancel();
 
-        using Raster<Rgba8> later = page.Render(cancellationToken: TestContext.Current.CancellationToken);
+        // At another resolution the cell is drawn again.
+        using Raster<Rgba8> later = page.Render(new PdfRenderOptions { Dpi = 150 }, TestContext.Current.CancellationToken);
         Assert.Equal(new Rgba8(255, 0, 0, 255), later.GetPixel(5, 5));
     }
 
