@@ -1,10 +1,9 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 
 using Egap.Spreadsheets.Formulas;
-
-using System.IO.Compression;
 
 namespace Egap.Spreadsheets.Tests;
 
