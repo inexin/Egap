@@ -1498,9 +1498,8 @@ internal sealed partial class ChartRenderer
             ChartDataLabels otherLabels = At(count);
             if (!otherLabels.Deleted)
             {
-                string? text = otherLabels.CustomText(_ => null)
-                    ?? (otherLabels.ShowValue ? other.ToString(culture) : otherLabels.ShowPercent ? (other / total).ToString("0%", culture) : null);
-                if (text is not null)
+                string text = AnyLabelText(otherLabels) ? OtherLabelText(otherLabels, s, other, other / total) : string.Empty;
+                if (text.Length > 0)
                 {
                     Look look = LookAt(count);
                     texts.Add((text, main + otherPush + new Vector2(radius * PieLabelShare, look.Size * 0.32f), Egami.Fonts.Layout.TextAlign.Center, look));

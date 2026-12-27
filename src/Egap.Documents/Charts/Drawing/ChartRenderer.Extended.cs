@@ -748,6 +748,8 @@ internal sealed partial class ChartRenderer
             }
         }
 
+        // A series meets its categories in the order of its rows; its boxes and mean line go left to right.
+        stats.Sort((a, b) => (a.Series, a.Column).CompareTo((b.Series, b.Column)));
         if (double.IsInfinity(low))
         {
             low = high = 0;

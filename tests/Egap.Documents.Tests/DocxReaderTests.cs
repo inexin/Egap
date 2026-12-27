@@ -353,6 +353,30 @@ public class DocxReaderTests
     }
 
     [Fact]
+    public void PercentagesWithAPercentSignRead()
+    {
+        byte[] png = [0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 0, 0];
+        Document document = Load("""
+            <w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="1" name="p"/>
+                <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rIdI"/><a:srcRect l="10%" r="20%"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>
+              <w:r><w:drawing><wp:inline><wp:extent cx="254000" cy="254000"/><wp:docPr id="2" name="s"/>
+                <a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:prstGeom prst="rect"/>
+                  <a:solidFill><a:schemeClr val="accent1"><a:lumMod val="40%"/><a:lumOff val="60%"/></a:schemeClr></a:solidFill>
+                  <a:effectLst><a:outerShdw dist="12700"><a:srgbClr val="000000"><a:alpha val="40%"/></a:srgbClr></a:outerShdw></a:effectLst></wps:spPr></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>
+            """, relationships: [("rIdI", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", "media/image1.png", false)],
+            binaryParts: [("word/media/image1.png", "image/png", png)]);
+
+        Paragraph paragraph = Body(document).Paragraphs.Single();
+        Picture picture = paragraph.Inlines.OfType<Picture>().Single();
+        Shape shape = paragraph.Inlines.OfType<Shape>().Single();
+
+        Assert.Equal(0.1, picture.Crop.Left, 6);
+        Assert.Equal(0.2, picture.Crop.Right, 6);
+        Assert.Equal(DocumentColor.FromTheme(ThemeColor.Accent1, 0.6, 0, default), shape.Fill);
+        Assert.Equal(0.4, shape.Shadow!.Opacity, 6);
+    }
+
+    [Fact]
     public void NotAWordDocument()
     {
         OpcPackageWriter writer = new();

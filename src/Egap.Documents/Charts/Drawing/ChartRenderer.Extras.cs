@@ -209,8 +209,51 @@ internal sealed partial class ChartRenderer
             parts.Add(Number(size, labels.NumberFormat ?? points.SizeFormat));
         }
 
-        string separator = culture.Equals(CultureInfo.InvariantCulture) ? ", " : culture.TextInfo.ListSeparator + " ";
-        return string.Join(labels.Separator ?? (labels.ShowPercent && plot.Type is ChartType.Pie or ChartType.Doughnut ? "; " : separator), parts);
+        return string.Join(labels.Separator ?? (labels.ShowPercent && plot.Type is ChartType.Pie or ChartType.Doughnut ? "; " : ListSeparator()), parts);
+    }
+
+    private string ListSeparator() => culture.Equals(CultureInfo.InvariantCulture) ? ", " : culture.TextInfo.ListSeparator + " ";
+
+    /// <summary>The label of the slice that stands for a pie's second plot: the parts the other slices show, under the name "Other".</summary>
+    private string OtherLabelText(ChartDataLabels labels, ChartSeries series, double other, double share)
+    {
+        string Value() => Number(other, labels.NumberFormat ?? Data(series).ValueFormat);
+        string Percent() => Number(share, labels.NumberFormat ?? "0%");
+        const string name = "Other";
+        if (labels.CustomText(field => field switch
+        {
+            "VALUE" or "YVALUE" => Value(),
+            "PERCENTAGE" => Percent(),
+            "SERIESNAME" => SeriesName(series),
+            "CATEGORYNAME" or "XVALUE" => name,
+            _ => null,
+        }) is { } custom)
+        {
+            return custom;
+        }
+
+        List<string> parts = [];
+        if (labels.ShowSeriesName)
+        {
+            parts.Add(SeriesName(series));
+        }
+
+        if (labels.ShowCategoryName)
+        {
+            parts.Add(name);
+        }
+
+        if (labels.ShowValue)
+        {
+            parts.Add(Value());
+        }
+
+        if (labels.ShowPercent)
+        {
+            parts.Add(Percent());
+        }
+
+        return string.Join(labels.Separator ?? ListSeparator(), parts);
     }
 
     private void DrawDataLabels(ChartBoxes boxes, RectF area)
@@ -466,19 +509,27 @@ internal sealed partial class ChartRenderer
 
     private static (double A, double B) Line(List<(double X, double Y)> data, double? intercept)
     {
-        double n = data.Count;
-        double sx = data.Sum(p => p.X);
-        double sy = data.Sum(p => p.Y);
-        double sxx = data.Sum(p => p.X * p.X);
-        double sxy = data.Sum(p => p.X * p.Y);
         if (intercept is { } set)
         {
-            return (set, sxx != 0 ? (sxy - (set * sx)) / sxx : 0);
+            double sx = data.Sum(p => p.X);
+            double squares = data.Sum(p => p.X * p.X);
+            double products = data.Sum(p => p.X * p.Y);
+            return (set, squares != 0 ? (products - (set * sx)) / squares : 0);
         }
 
-        double d = (n * sxx) - (sx * sx);
-        double b = d != 0 ? ((n * sxy) - (sx * sy)) / d : 0;
-        return ((sy - (b * sx)) / n, b);
+        // Summed about the means, so that large X values close together, such as times, keep their differences.
+        double meanX = data.Average(p => p.X);
+        double meanY = data.Average(p => p.Y);
+        double sxx = 0;
+        double sxy = 0;
+        foreach ((double x, double y) in data)
+        {
+            sxx += (x - meanX) * (x - meanX);
+            sxy += (x - meanX) * (y - meanY);
+        }
+
+        double b = sxx != 0 ? sxy / sxx : 0;
+        return (meanY - (b * meanX), b);
     }
 
     /// <summary>
