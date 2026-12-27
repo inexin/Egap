@@ -677,7 +677,7 @@ internal static class ConvertCommand
     };
 
     /// <summary>A PDF read through layout analysis; an encrypted one is opened with its password.</summary>
-    internal static Document FromPdf(EgapSession session, InputFile file, string? password, PdfToDocumentMode mode, EmbeddedSourceMode embedded)
+    internal static Document FromPdf(EgapSession session, InputFile file, string? password, PdfToDocumentMode mode, EmbeddedSourceMode embedded, Action<PdfDocument>? opened = null)
     {
         PdfToDocumentOptions options = new()
         {
@@ -686,6 +686,7 @@ internal static class ConvertCommand
             OnWarning = warning => session.Warn($"{file.Display}: {warning}"),
         };
         using PdfDocument pdf = PdfInput.Open(session, file, password);
+        opened?.Invoke(pdf);
         // The document that is open, so that --limit and --strict hold for all of the reading. It is read as opened: a
         // decrypted copy would be a file saved again, whose embedded source is not used.
         Document document = PdfToDocument.Convert(pdf, options);
@@ -757,25 +758,25 @@ internal static class ConvertCommand
         return PdfConvert.FromDocument(document, options);
     }
 
-    private static byte[]? Resolve(EgapSession session, Uri uri, string[] folders, bool network)
+    /// <summary>A resource an HTML page links to, from the folders or the network it may come from; null when left out.</summary>
+    /// <param name="exists">Stands in for <see cref="File.Exists(string?)"/>, for tests to see which files are asked about.</param>
+    internal static byte[]? Resolve(EgapSession session, Uri uri, string[] folders, bool network, Func<string, bool>? exists = null)
     {
         if (uri.IsFile)
         {
-            // A link's query and fragment ("a.png?v=2") are not part of the file's name, unless a file is named so.
+            // A link's query and fragment ("a.png?v=2") are not part of the file's name, unless a file is named so. The file
+            // system is asked only about a path inside the folders.
+            exists ??= File.Exists;
             string path = uri.LocalPath;
-            if (!File.Exists(path) && path.AsSpan().IndexOfAny('?', '#') is > 0 and var cut)
+            if (path.AsSpan().IndexOfAny('?', '#') is > 0 and var cut && !(Inside(path, folders) is { } whole && exists(whole)))
             {
                 path = path[..cut];
             }
 
-            string full = Path.GetFullPath(path);
-            foreach (string folder in folders)
+            if (Inside(path, folders) is { } full)
             {
-                if (full.StartsWith(Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-                {
-                    session.Paths?.Check(full);
-                    return File.Exists(full) ? File.ReadAllBytes(full) : null;
-                }
+                session.Paths?.Check(full);
+                return exists(full) ? File.ReadAllBytes(full) : null;
             }
 
             session.Warn($"left out {uri.LocalPath}: it is outside the folders resources may come from; add --allow-path.");
@@ -834,6 +835,23 @@ internal static class ConvertCommand
         }
 
         return null;
+    }
+
+    /// <summary>A path as a full path when it lies inside one of the folders; null when it does not.</summary>
+    private static string? Inside(string path, string[] folders)
+    {
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        // Making a full path can ask a network server for long file names, so on Windows a path on a server or share that
+        // none of the folders is on is refused as written.
+        if (OperatingSystem.IsWindows() && path is ['\\' or '/', '\\' or '/', ..]
+            && !folders.Any(folder => string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(folder), comparison)))
+        {
+            return null;
+        }
+
+        string full = Path.GetFullPath(path);
+        return folders.Any(folder => full.StartsWith(Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar, comparison)) ? full : null;
     }
 
     /// <summary>A page size: a name such as A4, or WxH in lengths such as 210mmx297mm or 8.5inx11in.</summary>

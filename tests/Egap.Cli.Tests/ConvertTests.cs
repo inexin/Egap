@@ -6,6 +6,8 @@ using Egami;
 using Egami.Metadata;
 using Egami.Pixels;
 
+using Egap.Cli.Commands;
+using Egap.Cli.Host;
 using Egap.Documents.Pdf;
 using Egap.Pdf;
 
@@ -18,6 +20,35 @@ public sealed class ConvertTests : IDisposable
     private readonly Tool _tool = new();
 
     public void Dispose() => _tool.Dispose();
+
+    [Theory]
+    [InlineData("file://host.invalid/share/a.png")]
+    [InlineData("file://host.invalid/share/a.png?v=2")]
+    [InlineData("file:///no-such-folder/a.png?v=2")]
+    public void ALinkOutsideTheFoldersIsNeverLookedFor(string link)
+    {
+        List<string> asked = [];
+        EgapSession session = new(new CliConsole(() => Stream.Null, () => Stream.Null, TextWriter.Null, TextWriter.Null), _tool.Folder, _ => null);
+
+        byte[]? read = ConvertCommand.Resolve(session, new Uri(link), [_tool.Folder], false, path =>
+        {
+            asked.Add(path);
+            return false;
+        });
+
+        Assert.Null(read);
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public void ALinkWithAQueryReadsItsFileInsideTheFolders()
+    {
+        _tool.Write("a.png", [1, 2, 3]);
+        EgapSession session = new(new CliConsole(() => Stream.Null, () => Stream.Null, TextWriter.Null, TextWriter.Null), _tool.Folder, _ => null);
+        Uri link = new(new Uri(_tool.PathOf("page.html")), "a.png?v=2");
+
+        Assert.Equal([1, 2, 3], ConvertCommand.Resolve(session, link, [_tool.Folder], false));
+    }
 
     [Theory]
     [InlineData("report.html")]
