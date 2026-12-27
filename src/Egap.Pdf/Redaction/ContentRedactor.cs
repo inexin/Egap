@@ -1197,8 +1197,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 }
 
 /// <summary>
-/// The glyphs a text replacement removes, by the matrix each is shown with, or by its box where it has none, and the codes
-/// that take their place, by the matrix of the glyph they stand in for.
+/// The glyphs a text replacement removes, by the code and matrix each is shown with, or by its box where it has none, and the
+/// codes that take their place, by those of the glyph they stand in for.
 /// </summary>
 internal sealed record TextEdit(IReadOnlySet<GlyphPlace> Shown, IReadOnlyList<PdfRectangle> Boxes, IReadOnlyDictionary<GlyphPlace, (TextInsertion Text, int Count)> Insertions);
 

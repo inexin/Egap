@@ -404,8 +404,9 @@ public sealed partial class PdfCanvas
         content.Draw(name);
 
         // Links and destinations belong to the page, not to the form, so each drawing adds them where it puts the picture.
-        foreach (PictureAnnotation link in written.Annotations)
+        for (int i = 0; i < written.Annotations.Count; i++)
         {
+            PictureAnnotation link = written.Annotations[i];
             Annotate(link.Area, Compose(link.Matrix, Compose(matrix, saved)), link.Annotation);
         }
     }

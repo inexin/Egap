@@ -42,14 +42,24 @@ internal sealed partial class PageRenderer
         bool thinner = !(length * replayScale >= limit);
         if (thinner)
         {
-            mostScale = Math.Min(mostScale, limit / length);
+            Keep(0, limit / length);
         }
         else
         {
-            leastScale = Math.Max(leastScale, limit / length);
+            Keep(limit / length, float.PositiveInfinity);
         }
 
         return thinner;
+    }
+
+    /// <summary>
+    /// Narrows the replay scales to those from <paramref name="least"/> up to <paramref name="most"/>. The scale recorded at
+    /// stays among them, however the division that gave the two was rounded.
+    /// </summary>
+    private void Keep(float least, float most)
+    {
+        leastScale = Math.Max(leastScale, Math.Min(least, replayScale));
+        mostScale = Math.Min(mostScale, Math.Max(most, MathF.BitIncrement(replayScale)));
     }
 
     /// <summary>How much a matrix scales lengths, as its area does.</summary>
@@ -299,8 +309,7 @@ internal sealed partial class PageRenderer
         float within = scale / replayScale;
         if (within > 0 && float.IsFinite(within))
         {
-            leastScale = Math.Max(leastScale, cell.LeastScale / within);
-            mostScale = Math.Min(mostScale, cell.MostScale / within);
+            Keep(cell.LeastScale / within, cell.MostScale / within);
         }
     }
 }
