@@ -74,6 +74,49 @@ public class MarkdownWriterTests
     }
 
     [Fact]
+    public void NestedTablesAndFiguresHoldOnlyTheTextShown()
+    {
+        Document doc = new();
+        Body body = doc.AddSection().Body;
+        Table outer = body.AddTable(1, 1);
+        Table inner = new(doc);
+        outer.Rows[0].Cells[0].Blocks.Add(inner);
+        inner.Rows.Add(new Row(doc));
+        inner.Rows[0].Cells.Add(new Cell(doc));
+        Annotate(inner.Rows[0].Cells[0].AddParagraph("Seen"), "Boxed");
+        Paragraph picture = body.AddParagraph();
+        picture.AddPicture(new ImageData(new byte[] { 1, 2, 3 }, "image/png"), 10, 10);
+        Paragraph caption = body.AddParagraph("Figure");
+        caption.Style = (ParagraphStyle)doc.Styles.AddBuiltIn(BuiltInStyle.Caption);
+        Annotate(caption, null);
+
+        string markdown = MarkdownFormat.ToMarkdown(doc, out IReadOnlyList<ConversionWarning> warnings, new MarkdownSaveOptions { CaptionsAsFigures = true, EmbedImages = true });
+
+        Assert.DoesNotContain("remark", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("Note text", markdown.Split("<figure>")[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(markdown, c => c < ' ' && c != '\n');
+        Assert.Equal(1, markdown.Split("Boxed").Length - 1);
+        Assert.Matches("<figcaption>Figure[0-9]</figcaption>", markdown);
+        Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.CommentsDropped);
+
+        void Annotate(Paragraph paragraph, string? boxed)
+        {
+            Comment comment = new(doc, "Lars");
+            comment.AddParagraph("internal remark");
+            paragraph.Inlines.Add(comment);
+            Footnote note = new(doc);
+            note.AddParagraph("Note text");
+            paragraph.Inlines.Add(note);
+            if (boxed is not null)
+            {
+                Shape shape = new(doc, ShapeKind.Rectangle, 20, 20);
+                shape.AddTextBox().AddParagraph(boxed);
+                paragraph.Inlines.Add(shape);
+            }
+        }
+    }
+
+    [Fact]
     public void PicturesGoThroughTheImageWriterOrAsDataUris()
     {
         Document doc = new();
