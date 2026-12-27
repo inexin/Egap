@@ -382,6 +382,16 @@ public sealed class FunctionLimitTests
     public void FilterXmlStillReadsItsPaths(string path, string expected) =>
         Assert.Equal(expected, Answer($"FILTERXML(\"<r><b>1</b><b>2</b><b>3</b><c d='x'>x</c></r>\",\"{path}\")"));
 
+    [Fact]
+    public void FilterXmlFindsTheDistinctValuesOfManySiblings() => Assert.Equal(
+        "1", Answer("FILTERXML(\"<t>\"&REPT(\"<s>1</s>\",2000)&\"</t>\",\"//s[not(preceding-sibling::s=.)]\")"));
+
+    [Theory]
+    [InlineData("\"<r><b>1</b>\"&REPT(\"<a>\",500)&REPT(\"</a>\",500)&\"</r>\"", "//r[count(//a[count(.//a[not(a)]/ancestor::a)>0])>0]/b")]
+    [InlineData("\"<r xmlns:p='u'><b>1</b>\"&REPT(\"<p:a>\",600)&REPT(\"</p:a>\",600)&\"</r>\"", "//r[count(//*[count(//*[name()='z'])=0])>0]/b")]
+    public void FilterXmlCountsTheClimbThroughADeepDocument(string xml, string path) =>
+        Assert.Equal("#VALUE!", Answer($"FILTERXML({xml},\"{path}\")"));
+
     private static string Answer(string formula) => Text(Workbook.Create().Worksheets[0].Evaluate(formula));
 
     private static string TwoSheets(string formula, Action<Worksheet>? fill = null)
