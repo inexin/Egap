@@ -44,6 +44,9 @@ internal abstract class PdfFunction
     /// <summary>The number of outputs, when the function says (Range, C0, the sample count); -1 when unknown until evaluated.</summary>
     public abstract int Outputs { get; }
 
+    /// <summary>How many levels of functions are under this one.</summary>
+    private protected virtual int Height => 0;
+
     protected double[] Domain { get; }
 
     protected double[]? Range { get; }
@@ -151,10 +154,10 @@ internal abstract class PdfFunction
             return new ArrayFunction([.. array.Select(item => Read(item, budget, depth + 1))]);
         }
 
-        // An object used again is the function already read.
+        // An object used again is the function already read; what is under it nests as deep here as where it was read.
         if (budget.Functions.TryGetValue(resolved, out PdfFunction? known))
         {
-            return known;
+            return depth + known.Height <= MaxDepth ? known : throw new InvalidDataException("Functions nest too deep.");
         }
 
         PdfDictionary dictionary = resolved switch
@@ -390,6 +393,7 @@ internal abstract class PdfFunction
         private readonly PdfFunction[] functions;
         private readonly double[] bounds;
         private readonly double[] encode;
+        private readonly int height;
 
         public StitchingFunction(PdfDictionary d, Budget budget, int depth)
             : base(d)
@@ -401,9 +405,13 @@ internal abstract class PdfFunction
             {
                 throw new InvalidDataException("A stitching function's /Functions, /Bounds and /Encode do not agree.");
             }
+
+            height = 1 + functions.Max(f => f.Height);
         }
 
         public override int Outputs => functions[0].Outputs;
+
+        private protected override int Height => height;
 
         protected override void Run(ReadOnlySpan<double> input, Span<double> output)
         {

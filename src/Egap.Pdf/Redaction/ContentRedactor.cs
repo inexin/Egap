@@ -836,6 +836,24 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         public TextEdit? Edit { get; init; }
 
+        /// <summary>The place that last took new text, and how many glyphs there have in a row.</summary>
+        private (GlyphPlace Place, int Count) inserted;
+
+        /// <summary>
+        /// The new text a glyph at this place takes, or null. Glyphs that follow each other at one place take it only as many
+        /// times as texts were asked for there.
+        /// </summary>
+        private TextInsertion? Insertion(GlyphPlace place)
+        {
+            if (!Edit!.Insertions.TryGetValue(place, out (TextInsertion Text, int Count) here))
+            {
+                return null;
+            }
+
+            inserted = (place, inserted.Place == place ? inserted.Count + 1 : 1);
+            return inserted.Count <= here.Count ? here.Text : null;
+        }
+
         public List<GlyphHit> Glyphs { get; } = [];
 
         public List<(int Start, int End)> RemovedPaths { get; } = [];
@@ -919,9 +937,9 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
             bool covered = InHidden() || (Edit is null
                 ? areas.Any(a => Covers(a, box, options.GlyphOverlap))
-                : Edit.Shown.Contains(glyph.Matrix) || Edit.Boxes.Any(a => Covers(a, box, options.GlyphOverlap)));
+                : Edit.Shown.Contains(new GlyphPlace(glyph.Matrix, glyph.Code)) || Edit.Boxes.Any(a => Covers(a, box, options.GlyphOverlap)));
             GlyphHit hit = new(index, glyph, covered, advance);
-            if (covered && Edit is not null && Edit.Insertions.TryGetValue(glyph.Matrix, out TextInsertion? insertion))
+            if (covered && Edit is not null && Insertion(new GlyphPlace(glyph.Matrix, glyph.Code)) is TextInsertion insertion)
             {
                 hit = hit with { Insertion = insertion, InsertedAdvance = Advance(state, metrics, insertion.Codes) };
             }
@@ -1179,10 +1197,13 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 }
 
 /// <summary>
-/// The glyphs a text replacement removes, by the matrix each is shown with, or by its box where it has none, and the codes
-/// that take their place, by the matrix of the glyph they stand in for.
+/// The glyphs a text replacement removes, by the code and matrix each is shown with, or by its box where it has none, and the
+/// codes that take their place, by those of the glyph they stand in for.
 /// </summary>
-internal sealed record TextEdit(IReadOnlySet<PdfMatrix> Shown, IReadOnlyList<PdfRectangle> Boxes, IReadOnlyDictionary<PdfMatrix, TextInsertion> Insertions);
+internal sealed record TextEdit(IReadOnlySet<GlyphPlace> Shown, IReadOnlyList<PdfRectangle> Boxes, IReadOnlyDictionary<GlyphPlace, (TextInsertion Text, int Count)> Insertions);
+
+/// <summary>A glyph as a text edit knows it: its code and its matrix, which a glyph of no width shares with the next one.</summary>
+internal readonly record struct GlyphPlace(PdfMatrix Matrix, int Code);
 
 /// <summary>Codes of the removed glyph's font to show in its place; with <paramref name="AnchorRight"/>, ending where it ended.</summary>
 internal sealed record TextInsertion(byte[] Codes, bool AnchorRight);

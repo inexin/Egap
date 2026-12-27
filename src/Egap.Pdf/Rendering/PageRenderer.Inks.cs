@@ -298,7 +298,8 @@ internal sealed partial class PageRenderer
                 soft = new SoftMask(c => c.DrawImageMask(shape, unit, white, sampling), SoftMaskKind.Alpha);
             }
 
-            saved = canvas.SaveLayer(new LayerOptions { Opacity = (float)state.FillAlpha, BlendMode = blend, Mask = soft });
+            // Not isolated, so the plates the image does not name keep what is below them.
+            saved = canvas.SaveLayer(new LayerOptions { Isolated = false, Opacity = (float)state.FillAlpha, BlendMode = blend, Mask = soft });
         }
 
         canvas.FillRect(unit, new SolidPaint(InkColor.Mix([.. plan.Colorants.Select(c => new InkTint(c, 0))])) { Overprint = Overprint.On, Antialias = settings.AntialiasImages });
@@ -403,19 +404,31 @@ internal sealed partial class PageRenderer
     /// </summary>
     internal const long MaxReplayedOperators = 50_000_000;
 
+    /// <summary>
+    /// The most tiles one render records inside pattern cells, for patterns in patterns. Each is held in memory with its
+    /// cell, so it counts as 48 of the operators of <see cref="MaxReplayedOperators"/>.
+    /// </summary>
+    private const long MaxRecordedTiles = MaxReplayedOperators / 48;
+
     private long replayed;
+
+    private long recorded;
 
     private bool replaysLeftOut;
 
-    /// <summary>Counts the operators a fill's tiles replay; false when that passes the limit, and the fill is left out.</summary>
-    private bool Replays(long amount)
+    /// <summary>Counts the operators a fill's tiles replay; false when that passes a limit, and the fill is left out.</summary>
+    private bool Replays(long tiles, long cost)
     {
-        if (amount <= MaxReplayedOperators - replayed)
+        bool room = !recording || tiles <= MaxRecordedTiles - recorded;
+        if (room && tiles * cost <= MaxReplayedOperators - replayed)
         {
-            replayed += amount;
+            replayed += tiles * cost;
+            recorded += recording ? tiles : 0;
             return true;
         }
 
+        // What a cell leaves out for tiles other cells recorded depends on this render, so it is not shared with others.
+        layered |= !room;
         string message = $"The page's tiling patterns draw more than {MaxReplayedOperators:N0} operators in their tiles; some fills were left out.";
         if (settings.Strict)
         {
@@ -443,15 +456,21 @@ internal sealed partial class PageRenderer
     /// </summary>
     private Egami.Drawing.Path? StrokeOutline(Egami.Drawing.Path path, Stroke stroke)
     {
-        float scale = MathF.Sqrt(MathF.Abs(canvas.Matrix.GetDeterminant()));
+        float scale = Scale(canvas.Matrix);
         if (!(scale > 0 && float.IsFinite(scale)))
         {
             return null;
         }
 
+        if (stroke.IsHairline)
+        {
+            // One device unit wide where it is replayed, so a cell holding it is recorded for this scale alone.
+            (leastScale, mostScale) = (replayScale, MathF.BitIncrement(replayScale));
+        }
+
         try
         {
-            return (stroke.IsHairline ? stroke with { Width = 1 / scale } : stroke).ToPath(path, scale);
+            return (stroke.IsHairline ? stroke with { Width = 1 / (scale * replayScale) } : stroke).ToPath(path, scale);
         }
         catch (ArgumentException)
         {
@@ -476,7 +495,8 @@ internal sealed partial class PageRenderer
             device = Cut(device, new RectF(0, 0, ink.Raster.Width, ink.Raster.Height));
         }
 
-        foreach (PdfClipPath clip in State.Clips)
+        // The clips on the canvas: a path's own W or W* is not one of them until it is painted.
+        foreach (PdfClipPath clip in applied)
         {
             if (Device(clip.Matrix) is Matrix3x2 matrix && Finite(clip.Path))
             {
@@ -602,7 +622,7 @@ internal sealed partial class PageRenderer
             tint = colors.ToRgb(new PdfColor(under, color.Components), Resources, ColorContext.IntentOf(State.RenderingIntent)) ?? default;
         }
 
-        if (Cell(stream, cellBox, tint, uncoloredPattern, inkTint, out long cost) is not Picture cell)
+        if (Cell(stream, cellBox, tint, uncoloredPattern, inkTint, CellScale(space), out long cost) is not Picture cell)
         {
             return false;
         }
@@ -639,7 +659,7 @@ internal sealed partial class PageRenderer
         }
 
         long i0 = (long)west, i1 = (long)east, j0 = (long)south, j1 = (long)north;
-        if (!Replays((i1 - i0 + 1) * (j1 - j0 + 1) * cost))
+        if (!Replays((i1 - i0 + 1) * (j1 - j0 + 1), cost))
         {
             return true;
         }

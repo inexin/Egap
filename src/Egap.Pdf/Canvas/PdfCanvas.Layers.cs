@@ -373,7 +373,8 @@ public sealed partial class PdfCanvas
             return;
         }
 
-        PdfReference form = PictureForm(picture);
+        WrittenPicture written = PictureForm(picture);
+        PdfReference form = written.Form;
         bool grouped = paint is not null && (paint.Opacity < 1 || paint.BlendMode != BlendMode.SourceOver);
         if (grouped)
         {
@@ -401,10 +402,26 @@ public sealed partial class PdfCanvas
         }
 
         content.Draw(name);
+
+        // Links and destinations belong to the page, not to the form, so each drawing adds them where it puts the picture.
+        for (int i = 0; i < written.Annotations.Count; i++)
+        {
+            PictureAnnotation link = written.Annotations[i];
+            Annotate(link.Area, Compose(link.Matrix, Compose(matrix, saved)), link.Annotation);
+        }
     }
 
+    /// <summary>A written picture: its form, and the annotations its calls hold, each with its matrix into picture coordinates.</summary>
+    private sealed record WrittenPicture(PdfReference Form, IReadOnlyList<PictureAnnotation> Annotations);
+
+    private sealed record PictureAnnotation(RectF Area, Matrix3x2 Matrix, Annotation Annotation);
+
+    /// <summary>For the canvas that writes a picture's form: where its annotations are gathered.</summary>
+    private List<PictureAnnotation>? pictureAnnotations;
+    private Vector2 pictureOrigin;
+
     /// <summary>The form XObject of a picture's calls, written the first time the picture is drawn: picture coordinates, y down.</summary>
-    private PdfReference PictureForm(Picture picture)
+    private WrittenPicture PictureForm(Picture picture)
     {
         return Page.Document.WrittenResources.ForInstance(picture, () => WritePictureForm(picture));
     }
@@ -413,14 +430,14 @@ public sealed partial class PdfCanvas
     /// Plays a picture back into a form, on a canvas of its own: the form is shared by every place the picture is drawn, so
     /// this canvas's clip must not reach into it. The other canvas's clip is the picture's bounds.
     /// </summary>
-    private PdfReference WritePictureForm(Picture picture)
+    private WrittenPicture WritePictureForm(Picture picture)
     {
         RectF bounds = picture.Bounds;
         float left = bounds.Left, top = bounds.Top;
 
         // A canvas starts at its top left corner, so the picture's is moved there, and the form's matrix moves it back.
         float width = bounds.Width > 0 ? bounds.Width : 1, height = bounds.Height > 0 ? bounds.Height : 1;
-        using PdfCanvas canvas = new(Page, options, (width, height, PdfMatrix.Translation(left, top) * baseMatrix)) { formTarget = formTarget, written = true };
+        using PdfCanvas canvas = new(Page, options, (width, height, PdfMatrix.Translation(left, top) * baseMatrix)) { formTarget = formTarget, written = true, UnitsPerInch = UnitsPerInch, pictureAnnotations = [], pictureOrigin = new Vector2(left, top) };
         canvas.BeginForm(null, new RectF(0, 0, bounds.Width, bounds.Height));
         int count = canvas.Save();
         try
@@ -448,7 +465,7 @@ public sealed partial class PdfCanvas
             }
         }
 
-        return Page.Document.Objects.Add(form);
+        return new WrittenPicture(Page.Document.Objects.Add(form), canvas.pictureAnnotations);
     }
 
     /// <summary>A tiling pattern of a picture paint's tile, repeated or mirrored on both axes; <see langword="null"/> for clamping.</summary>
@@ -459,7 +476,7 @@ public sealed partial class PdfCanvas
             return null;
         }
 
-        PdfReference form = PictureForm(paint.Picture);
+        PdfReference form = PictureForm(paint.Picture).Form;
         RectF tile = paint.Tile;
         bool mirrorX = paint.TileX == TileMode.Mirror, mirrorY = paint.TileY == TileMode.Mirror;
         PdfContentWriter cells = new();

@@ -21,6 +21,38 @@ public sealed class FunctionLimitTests
     }
 
     [Fact]
+    public void FunctionsReadOnceStillCountTheirDepthWhereTheyAreUsedAgain()
+    {
+        // Each function is read right after the one it holds, so none is found more than one level down.
+        static PdfObject[] Chain(int length)
+        {
+            PdfObject[] chain = new PdfObject[length];
+            chain[0] = RenderCoreTests.Add(Exponential(1));
+            for (int i = 1; i < length; i++)
+            {
+                chain[i] = RenderCoreTests.Add(Stitched(chain[i - 1]));
+            }
+
+            return chain;
+        }
+
+        static PdfDictionary Stitched(params PdfObject[] parts)
+        {
+            return new PdfDictionary
+            {
+                ["FunctionType"] = new PdfInteger(3),
+                ["Domain"] = new PdfArray { new PdfInteger(0), new PdfInteger(1) },
+                ["Functions"] = new PdfArray(parts),
+                ["Bounds"] = new PdfArray(Enumerable.Range(1, parts.Length - 1).Select(i => (PdfObject)new PdfReal((double)i / parts.Length))),
+                ["Encode"] = new PdfArray(Enumerable.Range(0, 2 * parts.Length).Select(i => (PdfObject)new PdfInteger(i % 2))),
+            };
+        }
+
+        Assert.Equal(1, PdfFunction.Read(Stitched(Chain(8))).Outputs);
+        Assert.Throws<InvalidDataException>(() => PdfFunction.Read(Stitched(Chain(20))));
+    }
+
+    [Fact]
     public void DeviceNSpacesWithTooManyColorantsAreRefused()
     {
         PdfArray names = new(Enumerable.Range(0, 100).Select(_ => (PdfObject)PdfName.Get("A")));

@@ -391,7 +391,7 @@ internal sealed class ContentParser
             byte b = data[i];
             if (b == '(')
             {
-                i = SkipLiteralString(i + 1) + 1;
+                i = SkipLiteralString(i + 1, stop) + 1;
                 continue;
             }
 
@@ -429,11 +429,14 @@ internal sealed class ContentParser
         return true;
     }
 
-    /// <summary>The offset of the <c>)</c> that closes a literal string starting at <paramref name="offset"/>, or the end.</summary>
-    private int SkipLiteralString(int offset)
+    /// <summary>
+    /// The offset of the <c>)</c> that closes a literal string starting at <paramref name="offset"/>, or
+    /// <paramref name="stop"/> when it does not close before that.
+    /// </summary>
+    private int SkipLiteralString(int offset, int stop)
     {
         int depth = 1;
-        for (int i = offset; i < end; i++)
+        for (int i = offset; i < stop; i++)
         {
             switch (data[i])
             {
@@ -448,7 +451,7 @@ internal sealed class ContentParser
             }
         }
 
-        return end;
+        return stop;
     }
 
     /// <summary>

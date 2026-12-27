@@ -153,7 +153,7 @@ internal static class TextReplacer
             }
 
             List<Edit> planned = [];
-            Dictionary<PdfMatrix, TextInsertion> insertions = [];
+            Dictionary<GlyphPlace, (TextInsertion Text, int Count)> insertions = [];
             List<Action<PdfPage>> overlays = [];
             foreach (Edit edit in found)
             {
@@ -178,7 +178,8 @@ internal static class TextReplacer
                 }
                 else if (Encode(first, detail, Visual(edit.NewText), encoders) is { } codes)
                 {
-                    insertions[detail.Matrix] = new TextInsertion(codes, rightToLeft);
+                    GlyphPlace place = new(detail.Matrix, first.Code);
+                    insertions[place] = (new TextInsertion(codes, rightToLeft), insertions.GetValueOrDefault(place).Count + 1);
                     planned.Add(edit);
                 }
                 else if (options.FallbackFont is null)
@@ -248,7 +249,9 @@ internal static class TextReplacer
         Edit? edit = null;
         int written = 0, end = 0;
         StringBuilder text = new();
-        foreach (Match m in TextSearch.Matches(pattern, block.Text))
+        // A right-to-left pattern finds the last match first; the edits are made from the start.
+        IEnumerable<Match> matches = TextSearch.Matches(pattern, block.Text);
+        foreach (Match m in pattern.RightToLeft ? matches.Reverse() : matches)
         {
             if (m.Length == 0 || TextSearch.ToMatch(pageIndex, block, m.Index, m.Length) is not { } match)
             {
@@ -355,19 +358,19 @@ internal static class TextReplacer
     /// glyph was.
     /// </summary>
     private static void RemoveGlyphs(PdfDocument document, PdfPage page, List<PdfTextGlyph> glyphs,
-        Dictionary<PdfTextGlyph, GlyphDetails> details, Dictionary<PdfMatrix, TextInsertion> insertions)
+        Dictionary<PdfTextGlyph, GlyphDetails> details, Dictionary<GlyphPlace, (TextInsertion Text, int Count)> insertions)
     {
-        // The areas lead the redaction into the forms that draw the glyphs; a glyph is known by where it is shown, and one
-        // without a place of its own (in replacement text) by its box.
+        // The areas lead the redaction into the forms that draw the glyphs; a glyph is known by its code and where it is
+        // shown, and one without a place of its own (in replacement text) by its box.
         List<PdfRectangle> areas = [], boxes = [];
-        HashSet<PdfMatrix> shown = [];
+        HashSet<GlyphPlace> shown = [];
         foreach (PdfTextGlyph glyph in glyphs)
         {
             PdfRectangle box = glyph.Box.Normalize();
             areas.Add(box);
             if (details.TryGetValue(glyph, out GlyphDetails detail))
             {
-                shown.Add(detail.Matrix);
+                shown.Add(new GlyphPlace(detail.Matrix, glyph.Code));
             }
             else
             {

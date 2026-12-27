@@ -121,36 +121,70 @@ internal sealed partial class PageRenderer
         bool fill = mode is 0 or 2 or 4 or 6;
         bool stroke = mode is 1 or 2 or 5 or 6;
         bool clip = mode >= 4;
-        if (fill)
-        {
-            FillGlyphs(state, typeface, synthesis, ids, glyphs);
-        }
-
+        Path?[] outlines = [];
         if (stroke || clip)
         {
-            Path?[] outlines = new Path?[ids.Length];
+            outlines = new Path?[ids.Length];
             for (int i = 0; i < ids.Length; i++)
             {
                 outlines[i] = Outline(typeface, ids[i]);
+            }
+        }
+
+        if (fill && stroke && SeeThrough(state))
+        {
+            FillAndStrokeGlyphs(state, typeface, synthesis, ids, outlines, glyphs);
+        }
+        else
+        {
+            if (fill)
+            {
+                FillGlyphs(state, typeface, synthesis, ids, glyphs);
             }
 
             if (stroke)
             {
                 StrokeGlyphs(state, outlines, glyphs);
             }
+        }
 
-            if (clip)
+        if (clip)
+        {
+            textClip ??= new PdfPath();
+            for (int i = 0; i < outlines.Length; i++)
             {
-                textClip ??= new PdfPath();
-                for (int i = 0; i < outlines.Length; i++)
+                if (outlines[i] is Path outline)
                 {
-                    if (outlines[i] is Path outline)
-                    {
-                        Append(textClip, outline, ToMatrix(glyphs[i].Matrix));
-                    }
+                    Append(textClip, outline, ToMatrix(glyphs[i].Matrix));
                 }
             }
         }
+    }
+
+    /// <summary>Fills and strokes glyphs as one object, under the state's soft mask.</summary>
+    private void FillAndStrokeGlyphs(PdfGraphicsState state, Typeface typeface, FontSynthesis synthesis, ushort[] ids, Path?[] outlines, List<PdfGlyph> glyphs)
+    {
+        if (Begin(state, 0, state.Matrix) is not int restore)
+        {
+            return;
+        }
+
+        canvas.SaveLayer(PaintedOnce());
+
+        // The mask is already around the two of them.
+        PdfDictionary? mask = state.SoftMask;
+        state.SoftMask = null;
+        try
+        {
+            FillGlyphs(state, typeface, synthesis, ids, glyphs);
+            StrokeGlyphs(state, outlines, glyphs);
+        }
+        finally
+        {
+            state.SoftMask = mask;
+        }
+
+        End(restore);
     }
 
     /// <summary>One glyph run for the glyphs, in the em space of the first glyph, so upright text takes Egami's glyph cache.</summary>

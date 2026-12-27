@@ -105,12 +105,9 @@ internal sealed partial class PageRenderer : PdfContentWalker
             return;
         }
 
-        // The fill and stroke of one operator are one object: where either is not opaque, they are a knockout group, so the
-        // stroke does not show the fill under it (11.7.4.4).
-        if ((draw & PdfPathPaint.Stroke) != 0 && (draw & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0
-            && (state.FillAlpha < 1 || state.StrokeAlpha < 1 || BlendModeOf(state.BlendMode) != Egami.Operations.BlendMode.SourceOver))
+        if ((draw & PdfPathPaint.Stroke) != 0 && (draw & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0 && SeeThrough(state))
         {
-            canvas.SaveLayer(new LayerOptions { Knockout = true });
+            canvas.SaveLayer(PaintedOnce());
         }
 
         if ((draw & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0)
@@ -142,6 +139,21 @@ internal sealed partial class PageRenderer : PdfContentWalker
         }
 
         End(restore);
+    }
+
+    /// <summary>Whether what is painted in this state shows what is below it.</summary>
+    private static bool SeeThrough(PdfGraphicsState state)
+    {
+        return state.FillAlpha < 1 || state.StrokeAlpha < 1 || BlendModeOf(state.BlendMode) != Egami.Operations.BlendMode.SourceOver;
+    }
+
+    /// <summary>
+    /// The layer for a fill and stroke that are one object (11.7.4.4): a knockout group, so the stroke does not show the fill
+    /// under it, and not isolated, so their blend mode reaches what is below.
+    /// </summary>
+    private static LayerOptions PaintedOnce()
+    {
+        return new LayerOptions { Isolated = false, Knockout = true };
     }
 
     /// <summary>
@@ -209,9 +221,9 @@ internal sealed partial class PageRenderer : PdfContentWalker
     /// </summary>
     private Stroke ToStroke(PdfGraphicsState state)
     {
-        float scale = MathF.Sqrt(MathF.Abs(canvas.Matrix.GetDeterminant()));
+        float scale = Scale(canvas.Matrix);
         float width = (float)state.LineWidth;
-        bool hairline = !(width * scale >= 1) || !float.IsFinite(width);
+        bool hairline = ThinnerThan(width * scale, 1) || !float.IsFinite(width);
         DashPattern? dash = null;
         if (state.DashArray.Count > 0)
         {
@@ -219,7 +231,7 @@ internal sealed partial class PageRenderer : PdfContentWalker
             float total = intervals.Sum();
 
             // All zero lengths, or a pattern too fine to see, draws a solid line as other viewers do.
-            if (total * scale >= 0.1f && float.IsFinite(total))
+            if (!ThinnerThan(total * scale, 0.1f) && float.IsFinite(total))
             {
                 // A phase too large for a float is taken within the pattern's length, where it draws the same.
                 float phase = (float)state.DashPhase;

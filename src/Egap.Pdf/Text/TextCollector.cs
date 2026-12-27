@@ -12,8 +12,12 @@ internal sealed class TextCollector : PdfContentWalker
     private const double DefaultDescent = -200;
 
     private readonly List<Item> items = [];
-    private readonly Stack<List<Item>?> spans = new();
-    private readonly Stack<string> actualTexts = new();
+    /// <summary>For each open marked-content sequence, whether it opened the /ActualText span.</summary>
+    private readonly Stack<bool> spans = new();
+
+    /// <summary>The glyphs of the open /ActualText span, and its text.</summary>
+    private List<Item>? span;
+    private string spanText = string.Empty;
     private int unmapped;
     private (PdfName? Name, PdfDictionary? Resources, PdfObject? Value) fontResource;
 
@@ -96,7 +100,8 @@ internal sealed class TextCollector : PdfContentWalker
         double space = font is not null && !font.IsComposite && font.GetWidth(32) is > 0 and var w ? w : 250;
         Item item = new(new PdfTextGlyph(text, box, font, size, State.FillColor, glyph.Code) { Origin = origin, End = end }, dx, dy, size, space / 1000 * size);
         details?.Add(item.Glyph, new GlyphDetails(m, (byte)Math.Clamp(State.TextRenderMode, 0, byte.MaxValue), FontResource(), (float)State.FillAlpha, MarkedContent.Any(c => c.OptionalContent is not null)));
-        if (spans.Count > 0 && spans.Peek() is List<Item> span)
+        // A glyph inside an /ActualText span belongs to it, however deep other marked content nests within the span.
+        if (span is not null)
         {
             span.Add(item);
         }
@@ -115,37 +120,33 @@ internal sealed class TextCollector : PdfContentWalker
     protected override void OnBeginMarkedContent(PdfMarkedContent markedContent)
     {
         // A span with ActualText inside another counts as part of the outer one.
-        bool outer = actualTexts.Count == 0;
-        spans.Push(markedContent.ActualText is not null && outer ? [] : null);
-        if (markedContent.ActualText is string actual && outer)
+        bool starts = span is null && markedContent.ActualText is not null;
+        if (starts)
         {
-            actualTexts.Push(actual);
+            span = [];
+            spanText = markedContent.ActualText!;
         }
+
+        spans.Push(starts);
     }
 
     protected override void OnEndMarkedContent(PdfMarkedContent markedContent)
     {
-        if (spans.Count == 0)
+        if (!spans.TryPop(out bool ends) || !ends || span is not List<Item> replaced)
         {
             return;
         }
 
-        List<Item>? span = spans.Pop();
-        if (span is null)
-        {
-            return;
-        }
-
-        string text = actualTexts.Count > 0 ? actualTexts.Pop() : string.Empty;
-        if (span.Count == 0)
+        span = null;
+        if (replaced.Count == 0)
         {
             return;
         }
 
         // The span becomes one glyph with its actual text, over the boxes of the glyphs it replaces.
-        Item first = span[0], last = span[^1];
-        PdfRectangle box = PdfTextWord.Union(span.Select(i => i.Glyph.Box));
-        PdfTextGlyph glyph = first.Glyph with { Text = text, Box = box, Code = -1, End = last.Glyph.End };
+        Item first = replaced[0], last = replaced[^1];
+        PdfRectangle box = PdfTextWord.Union(replaced.Select(i => i.Glyph.Box));
+        PdfTextGlyph glyph = first.Glyph with { Text = spanText, Box = box, Code = -1, End = last.Glyph.End };
         items.Add(first with { Glyph = glyph });
     }
 

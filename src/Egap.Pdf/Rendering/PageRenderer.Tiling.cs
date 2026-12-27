@@ -17,10 +17,62 @@ namespace Egap.Pdf.Rendering;
 internal sealed partial class PageRenderer
 {
     /// <summary>This render's cells that hold optional content, so they are not shared with other renders.</summary>
-    private Dictionary<(PdfStream, CellKey), (Picture? Picture, long Cost)>? layeredCells;
+    private Dictionary<(PdfStream, CellKey), RecordedCell>? layeredCells;
 
     /// <summary>Whether this renderer records a pattern cell, replayed at other scales than it is recorded at.</summary>
     private bool recording;
+
+    /// <summary>For a pattern cell: how many device units one of its units is where this recording is replayed.</summary>
+    private float replayScale = 1;
+
+    /// <summary>The replay scales, from the first up to the second, that draw this cell's lines as they were recorded.</summary>
+    private float leastScale, mostScale = float.PositiveInfinity;
+
+    /// <summary>
+    /// Whether a length, in the units of what is drawn on, is under <paramref name="limit"/> device units. A pattern cell is
+    /// measured where it is replayed, and keeps the scales that give the same answer.
+    /// </summary>
+    private bool ThinnerThan(float length, float limit)
+    {
+        if (!(length > 0))
+        {
+            return true;
+        }
+
+        bool thinner = !(length * replayScale >= limit);
+        if (thinner)
+        {
+            Keep(0, limit / length);
+        }
+        else
+        {
+            Keep(limit / length, float.PositiveInfinity);
+        }
+
+        return thinner;
+    }
+
+    /// <summary>
+    /// Narrows the replay scales to those from <paramref name="least"/> up to <paramref name="most"/>. The scale recorded at
+    /// stays among them, however the division that gave the two was rounded.
+    /// </summary>
+    private void Keep(float least, float most)
+    {
+        leastScale = Math.Max(leastScale, Math.Min(least, replayScale));
+        mostScale = Math.Min(mostScale, Math.Max(most, MathF.BitIncrement(replayScale)));
+    }
+
+    /// <summary>How much a matrix scales lengths, as its area does.</summary>
+    private static float Scale(Matrix3x2 matrix)
+    {
+        return MathF.Sqrt(MathF.Abs(matrix.GetDeterminant()));
+    }
+
+    /// <summary>How many device units one unit of a pattern's space is, under its matrix.</summary>
+    private float CellScale(PdfMatrix patternSpace)
+    {
+        return Device(patternSpace) is Matrix3x2 device ? Scale(device) * replayScale : replayScale;
+    }
 
     /// <summary>For the cell of an uncoloured pattern: the colour every fill and stroke takes, whatever the content sets.</summary>
     private RgbaF32? uncolored;
@@ -55,12 +107,12 @@ internal sealed partial class PageRenderer
             tint = rgb;
         }
 
-        if (Cell(stream, box, tint, d.GetInt("PaintType") == 2, null, out _) is not Picture cell)
+        PdfMatrix patternSpace = (PdfMatrix.FromArray(d.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * patternSpaces.Peek();
+        if (Cell(stream, box, tint, d.GetInt("PaintType") == 2, null, CellScale(patternSpace), out _) is not Picture cell)
         {
             return null;
         }
 
-        PdfMatrix patternSpace = (PdfMatrix.FromArray(d.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * patternSpaces.Peek();
         if (!drawing.TryInvert(out PdfMatrix fromUser))
         {
             return null;
@@ -164,27 +216,30 @@ internal sealed partial class PageRenderer
 
     /// <summary>
     /// The pattern cell as a picture in pattern space, made once per pattern and colour; null when it cannot be drawn.
-    /// <paramref name="cost"/> is the operators one tile of it replays.
+    /// <paramref name="scale"/> is the device units of one of the cell's, and <paramref name="cost"/> the operators one tile of
+    /// it replays.
     /// </summary>
-    private Picture? Cell(PdfStream pattern, PdfRectangle box, RgbaF32 tint, bool uncoloredPattern, Egami.Colors.InkColor? inkTint, out long cost)
+    private Picture? Cell(PdfStream pattern, PdfRectangle box, RgbaF32 tint, bool uncoloredPattern, Egami.Colors.InkColor? inkTint, float scale, out long cost)
     {
         // A cell drawn for plates keeps its inks, so it is recorded per ink set as well as per colour, and per setting that
         // changes what it draws. A pattern without resources of its own takes those it is used under.
         PdfDictionary? own = pattern.Dictionary.Get<PdfDictionary>("Resources");
         CellKey key = new(tint, inkTint?.ToString(), Inks, colors, CellSettings(), settings.MaxOperations, settings.MaxImagePixels, own is null ? Resources : null);
-        if (layeredCells?.TryGetValue((pattern, key), out (Picture? Picture, long Cost) here) == true)
+        if (layeredCells?.TryGetValue((pattern, key), out RecordedCell? here) == true && here.Fits(scale))
         {
             layered = true;
             cost = here.Cost;
+            Measured(here, scale);
             return here.Picture;
         }
 
-        Dictionary<CellKey, (Picture?, long)> byColor = cache.Cells.GetValue(pattern, _ => []);
+        Dictionary<CellKey, RecordedCell> byColor = cache.Cells.GetValue(pattern, _ => []);
         lock (byColor)
         {
-            if (byColor.TryGetValue(key, out (Picture? Picture, long Cost) known))
+            if (byColor.TryGetValue(key, out RecordedCell? known) && known.Fits(scale))
             {
                 cost = known.Cost;
+                Measured(known, scale);
                 return known.Picture;
             }
         }
@@ -192,6 +247,7 @@ internal sealed partial class PageRenderer
         Picture? picture = null;
         cost = 1;
         bool hasLayers = false;
+        (float least, float most) = (0, float.PositiveInfinity);
         try
         {
             PictureRecorder recorder = new(new RectF((float)box.Left, (float)box.Bottom, (float)box.Width, (float)box.Height));
@@ -202,6 +258,9 @@ internal sealed partial class PageRenderer
                 plates = plates,
                 uncoloredInk = uncoloredPattern ? inkTint : null,
                 recording = true,
+                replayScale = scale,
+                recorded = recorded,
+                replaysLeftOut = replaysLeftOut,
                 layeredCells = layeredCells ??= [],
             };
             PdfContent content = [.. ClipTo(box), .. PdfContent.Read(pattern)];
@@ -212,6 +271,9 @@ internal sealed partial class PageRenderer
             finally
             {
                 hasLayers = inner.layered;
+                (least, most) = (inner.leastScale, inner.mostScale);
+                recorded = inner.recorded;
+                replaysLeftOut = inner.replaysLeftOut;
                 layered |= hasLayers;
                 Collected.AddRange(inner.Collected);
                 operations += inner.operations;
@@ -225,17 +287,29 @@ internal sealed partial class PageRenderer
             Warn(PdfWarningCode.MalformedContent, $"A tiling pattern's cell could not be drawn: {e.Message}");
         }
 
+        RecordedCell cell = new(picture, cost, least, most);
+        Measured(cell, scale);
         if (hasLayers)
         {
-            (layeredCells ??= [])[(pattern, key)] = (picture, cost);
+            (layeredCells ??= [])[(pattern, key)] = cell;
             return picture;
         }
 
         lock (byColor)
         {
-            byColor[key] = (picture, cost);
+            byColor[key] = cell;
         }
 
         return picture;
+    }
+
+    /// <summary>A cell that holds a cell drawn at <paramref name="scale"/> keeps to the scales that one was recorded for.</summary>
+    private void Measured(RecordedCell cell, float scale)
+    {
+        float within = scale / replayScale;
+        if (within > 0 && float.IsFinite(within))
+        {
+            Keep(cell.LeastScale / within, cell.MostScale / within);
+        }
     }
 }

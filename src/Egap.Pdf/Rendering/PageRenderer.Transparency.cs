@@ -167,8 +167,9 @@ internal sealed partial class PageRenderer
 
         PdfDictionary? resources = group.Dictionary.Get<PdfDictionary>("Resources") ?? Resources;
 
-        // A mask is drawn when the canvas asks for it, with this render's layers: a cell that holds one is not shared then.
-        layered |= settings.Layers is not null;
+        // A mask is drawn when the canvas asks for it, by this renderer and with this render's settings: a cell that holds one
+        // is not shared with other renders.
+        layered |= recording || settings.Layers is not null;
 
         // The mask's canvas starts with the layer's transform, which may be offset from this canvas (a mask raster cut to the
         // clip); the group is drawn through that difference.
