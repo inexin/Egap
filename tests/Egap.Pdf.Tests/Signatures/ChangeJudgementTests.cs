@@ -245,7 +245,7 @@ public sealed class ChangeJudgementTests
     }
 
     [Fact]
-    public void ALongArrayOfNumbersHidesNoLaterChange()
+    public void ALaterChangeIsSeenPastALongArrayOfNumbers()
     {
         // The security store's first entry holds the page's content and then more numbers than the walk has steps.
         string store = "/DSS [4 0 R " + string.Concat(Enumerable.Repeat("1 ", 2_000_001)) + "]";
