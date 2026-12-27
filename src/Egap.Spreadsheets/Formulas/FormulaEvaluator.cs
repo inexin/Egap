@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Egap.Spreadsheets.Formulas;
 
@@ -13,6 +14,12 @@ internal sealed class EvalContext
 
     /// <summary>The most characters of text the arrays of one evaluation may make: 134,217,728.</summary>
     public const long MaxArrayText = 1 << 27;
+
+    /// <summary>The most cells the large arrays one evaluation holds at once may have together: 16,777,216.</summary>
+    public const long MaxHeldCells = 1 << 24;
+
+    /// <summary>From this many cells an array is large and counts toward <see cref="MaxHeldCells"/>.</summary>
+    public const int LargeArrayCells = 1 << 16;
 
     /// <summary>
     /// How many times names may be evaluated from within names in one evaluation before it gives up: a few names that use
@@ -122,6 +129,98 @@ internal sealed class EvalContext
     /// <summary>Counts text an array's element holds; false when the evaluation's arrays hold more than <see cref="MaxArrayText"/>.</summary>
     public bool CountArrayText(in EvalValue item) => item.Kind != EvalKind.Text || (Total.ArrayText += item.Text.Length) <= MaxArrayText;
 
+    /// <summary>How far the list of held arrays goes, for <see cref="Release"/> to go back to.</summary>
+    public int HeldMark => Root.totals?.Arrays?.Held?.Count ?? 0;
+
+    /// <summary>
+    /// Counts a value the evaluation holds, once however often it holds it, until <see cref="Release"/>; false when its
+    /// large arrays then have more than <see cref="MaxHeldCells"/>.
+    /// </summary>
+    public bool Hold(in EvalValue value)
+    {
+        if (value.Kind == EvalKind.Array)
+        {
+            return Hold(value.Array);
+        }
+
+        if (value.Kind == EvalKind.Lambda && value.Lambda.Captured is { } captured)
+        {
+            foreach (EvalValue item in captured)
+            {
+                if (item.Kind == EvalKind.Array && !Hold(item.Array))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private bool Hold(EvalArray array)
+    {
+        if (array.Items.Length < LargeArrayCells)
+        {
+            return true;
+        }
+
+        // A few hundred large arrays reach the limit, so they are few enough to search.
+        LargeArrays held = Total.Arrays ??= new();
+        if (held.Held?.Contains(array) == true || held.Kept?.Contains(array) == true)
+        {
+            return true;
+        }
+
+        (held.Held ??= []).Add(array);
+        held.HeldCells += array.Items.Length;
+        return held.HeldCells + held.KeptCells <= MaxHeldCells;
+    }
+
+    /// <summary>Stops counting what was held after <paramref name="mark"/>.</summary>
+    public void Release(int mark)
+    {
+        if (Root.totals?.Arrays is not { Held: { } held } arrays)
+        {
+            return;
+        }
+
+        for (int i = held.Count - 1; i >= mark; i--)
+        {
+            arrays.HeldCells -= held[i].Items.Length;
+            held.RemoveAt(i);
+        }
+    }
+
+    /// <summary>Counts an array kept until the evaluation ends, as a name's value is; false past <see cref="MaxHeldCells"/>.</summary>
+    public bool Keep(in EvalValue value)
+    {
+        if (value.Kind != EvalKind.Array || value.Array.Items.Length < LargeArrayCells)
+        {
+            return true;
+        }
+
+        EvalArray array = value.Array;
+        LargeArrays held = Total.Arrays ??= new();
+        if (held.Kept?.Contains(array) == true)
+        {
+            return true;
+        }
+
+        // One held now is taken out of those, so that it is counted once, as kept.
+        if (held.Held?.Remove(array) == true)
+        {
+            held.HeldCells -= array.Items.Length;
+        }
+        else if (held.HeldCells + held.KeptCells + array.Items.Length > MaxHeldCells)
+        {
+            return false;
+        }
+
+        (held.Kept ??= []).Add(array);
+        held.KeptCells += array.Items.Length;
+        return true;
+    }
+
     /// <summary>Compiled defined names, shared by the contexts of one evaluation.</summary>
     public Dictionary<DefinedName, CompiledFormula?> Names { get; private init; } = [];
 
@@ -199,6 +298,21 @@ internal sealed class EvalContext
             root = Root,
         };
 
+    /// <summary>
+    /// The large arrays of one evaluation and their cells: those held now, and those kept until it ends. Apart from
+    /// <see cref="Totals"/>, which most formulas that read as they run have, and few of them large arrays.
+    /// </summary>
+    internal sealed class LargeArrays
+    {
+        public List<EvalArray>? Held;
+
+        public List<EvalArray>? Kept;
+
+        public long HeldCells;
+
+        public long KeptCells;
+    }
+
     /// <summary>What one evaluation counts and keeps.</summary>
     internal sealed class Totals
     {
@@ -209,6 +323,9 @@ internal sealed class EvalContext
         public long TopCalls;
 
         public long ArrayText;
+
+        /// <summary>The large arrays counted toward <see cref="MaxHeldCells"/>; null until there is one.</summary>
+        public LargeArrays? Arrays;
 
         /// <summary>The multiplications matrix functions have made.</summary>
         public long MatrixWork;
@@ -281,6 +398,8 @@ internal static class FormulaEvaluator
         List<int>? pending = null;
         List<EvalContext>? outer = null;
         EvalContext? arrayContext = null;
+        // Whether this run has made or taken a large array, so what it holds is counted while it calls further.
+        bool large = false;
         int sp = 0;
         for (int pc = 0; pc < code.Length; pc++)
         {
@@ -294,18 +413,26 @@ internal static class FormulaEvaluator
                     stack[sp++] = Reference((ReferenceNode)formula.Operands[instruction.A], context);
                     break;
                 case OpCode.Name:
-                    stack[sp++] = Name((NameNode)formula.Operands[instruction.A], context);
-                    break;
+                    {
+                        int mark = large ? HoldAll(context, stack, sp, locals) : -1;
+                        stack[sp] = Name((NameNode)formula.Operands[instruction.A], context);
+                        Release(context, mark);
+                        large |= Fit(context, stack, ++sp, locals);
+                        break;
+                    }
+
                 case OpCode.Structured:
                     stack[sp++] = Structured((StructuredNode)formula.Operands[instruction.A], context);
                     break;
                 case OpCode.Negate:
                     stack[sp - 1] = Map(Operand(stack[sp - 1], context), context, static (v, c) =>
                         ExcelValues.TryNumber(v, c, out double n, out EvalValue e) ? EvalValue.FromNumber(-n) : e);
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.Percent:
                     stack[sp - 1] = Map(Operand(stack[sp - 1], context), context, static (v, c) =>
                         ExcelValues.TryNumber(v, c, out double n, out EvalValue e) ? EvalValue.FromNumber(n / 100) : e);
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.Intersect:
                     stack[sp - 1] = Intersect(stack[sp - 1], context);
@@ -321,6 +448,7 @@ internal static class FormulaEvaluator
                         context.NotedIndex(stack[sp - 1]);
                     }
 
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.Union:
                     sp -= instruction.A - 1;
@@ -328,9 +456,12 @@ internal static class FormulaEvaluator
                     break;
                 case OpCode.Call:
                     FunctionCall call = (FunctionCall)formula.Operands[instruction.A];
+                    int held = large ? HoldAll(context, stack, sp, locals) : -1;
                     sp -= call.Count;
                     EvalValue result = Call(call.Function, stack.AsSpan(sp, call.Count), context, call.Whole);
+                    Release(context, held);
                     stack[sp++] = result;
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.IfTest:
                     {
@@ -339,6 +470,7 @@ internal static class FormulaEvaluator
                         {
                             stack[sp++] = condition;
                             (pending ??= []).Add(pc);
+                            large |= Fit(context, stack, sp, locals);
                         }
                         else if (!ExcelValues.TryBoolean(condition, out bool test, out EvalValue error))
                         {
@@ -366,6 +498,7 @@ internal static class FormulaEvaluator
                         pending.RemoveAt(pending.Count - 1);
                         sp -= 2;
                         stack[sp - 1] = ChooseElements(stack[sp - 1], Operand(stack[sp], context), Operand(stack[sp + 1], context), context);
+                        large |= Fit(context, stack, sp, locals);
                     }
 
                     break;
@@ -376,6 +509,7 @@ internal static class FormulaEvaluator
                         {
                             stack[sp++] = value;
                             (pending ??= []).Add(pc);
+                            large |= Fit(context, stack, sp, locals);
                         }
                         else if (!Catches(value, instruction.B == 1))
                         {
@@ -403,11 +537,13 @@ internal static class FormulaEvaluator
                         stack[sp - 1] = Broadcast(stack[sp - 1], Operand(stack[sp], context), context, onlyNotAvailable
                             ? static (v, alternative, _) => Catches(v, true) ? alternative : v
                             : static (v, alternative, _) => Catches(v, false) ? alternative : v);
+                        large |= Fit(context, stack, sp, locals);
                     }
 
                     break;
                 case OpCode.LocalGet:
                     stack[sp++] = locals![instruction.A];
+                    large |= Fit(context, stack, sp, locals);
                     break;
                 case OpCode.LocalSet:
                     locals![instruction.A] = stack[--sp];
@@ -416,13 +552,79 @@ internal static class FormulaEvaluator
                     stack[sp++] = Lambdas.Make((LambdaCode)formula.Operands[instruction.A], locals, context);
                     break;
                 case OpCode.Invoke:
+                    int before = large ? HoldAll(context, stack, sp, locals) : -1;
                     sp -= instruction.A;
                     stack[sp - 1] = Lambdas.Apply(stack[sp - 1], stack.AsSpan(sp, instruction.A), context);
+                    Release(context, before);
+                    large |= Fit(context, stack, sp, locals);
                     break;
             }
         }
 
         return sp == 1 ? stack[0] : EvalValue.FromError(CellError.Value);
+    }
+
+    /// <summary>
+    /// When the value just pushed is a large array, counts it with everything else the run holds and makes it #VALUE! past
+    /// <see cref="EvalContext.MaxHeldCells"/>; true for a large array.
+    /// </summary>
+    // Most values are not arrays: the look at the kind is inlined, so that they cost no call.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Fit(EvalContext context, EvalValue[] stack, int sp, EvalValue[]? locals) =>
+        stack[sp - 1].Kind == EvalKind.Array && FitArray(context, stack, sp, locals);
+
+    private static bool FitArray(EvalContext context, EvalValue[] stack, int sp, EvalValue[]? locals)
+    {
+        ref EvalValue top = ref stack[sp - 1];
+        if (top.Array.Items.Length < EvalContext.LargeArrayCells)
+        {
+            return false;
+        }
+
+        int mark = context.HeldMark;
+        bool fits = true;
+        for (int i = 0; i < sp && fits; i++)
+        {
+            fits = context.Hold(stack[i]);
+        }
+
+        for (int i = 0; locals is not null && i < locals.Length && fits; i++)
+        {
+            fits = context.Hold(locals[i]);
+        }
+
+        context.Release(mark);
+        if (!fits)
+        {
+            top = EvalValue.FromError(CellError.Value);
+        }
+
+        return true;
+    }
+
+    /// <summary>Counts what a run holds while it calls further; the mark to release it to.</summary>
+    private static int HoldAll(EvalContext context, EvalValue[] stack, int sp, EvalValue[]? locals)
+    {
+        int mark = context.HeldMark;
+        for (int i = 0; i < sp; i++)
+        {
+            context.Hold(stack[i]);
+        }
+
+        for (int i = 0; locals is not null && i < locals.Length; i++)
+        {
+            context.Hold(locals[i]);
+        }
+
+        return mark;
+    }
+
+    private static void Release(EvalContext context, int mark)
+    {
+        if (mark >= 0)
+        {
+            context.Release(mark);
+        }
     }
 
     private static bool Catches(in EvalValue value, bool onlyNotAvailable) =>
@@ -771,6 +973,11 @@ internal static class FormulaEvaluator
         EvalValue value = Run(compiled, inner);
         if (inner.KeepsNames && unrepeatable == before)
         {
+            if (!inner.Keep(value))
+            {
+                value = EvalValue.FromError(CellError.Value);
+            }
+
             inner.Total.Names[(name, inner.Sheet, inner.ArrayMode)] = value;
         }
 
@@ -1110,6 +1317,7 @@ internal static class FormulaEvaluator
         EvalValue[] arguments = given.ToArray();
         int rows = 1, columns = 1;
         bool lift = false;
+        int mark = -1;
         for (int i = 0; i < arguments.Length; i++)
         {
             if (arguments[i].Kind == EvalKind.Lambda)
@@ -1130,6 +1338,15 @@ internal static class FormulaEvaluator
                     lift = true;
                     rows = Math.Max(rows, arguments[i].Array.Rows);
                     columns = Math.Max(columns, arguments[i].Array.Columns);
+                    if (arguments[i].Array.Items.Length >= EvalContext.LargeArrayCells)
+                    {
+                        mark = mark < 0 ? context.HeldMark : mark;
+                        if (!context.Hold(arguments[i]))
+                        {
+                            context.Release(mark);
+                            return EvalValue.FromError(CellError.Value);
+                        }
+                    }
                 }
             }
         }
@@ -1139,11 +1356,19 @@ internal static class FormulaEvaluator
             unrepeatable++;
         }
 
-        if (!lift)
+        if (mark >= 0)
         {
-            return function.Body(arguments, context);
+            EvalValue lifted = Apply(function, arguments, context, whole, rows, columns);
+            context.Release(mark);
+            return lifted;
         }
 
+        return lift ? Apply(function, arguments, context, whole, rows, columns) : function.Body(arguments, context);
+    }
+
+    /// <summary>A function run for each element of the arrays its value arguments hold.</summary>
+    private static EvalValue Apply(FormulaFunction function, EvalValue[] arguments, EvalContext context, bool whole, int rows, int columns)
+    {
         if (function.ChoosesArgument && (whole || context.TakesRanges))
         {
             return ChooseArguments(arguments, context);
@@ -1201,6 +1426,7 @@ internal static class FormulaEvaluator
 
         (int rows, int columns) = Size(index);
         (int indexRows, int indexColumns) = (rows, columns);
+        int mark = context.HeldMark;
         for (int i = 1; i < arguments.Length; i++)
         {
             if (!used[i])
@@ -1209,11 +1435,18 @@ internal static class FormulaEvaluator
             }
 
             arguments[i] = arguments[i].Kind == EvalKind.Reference ? ToArray(arguments[i]) : arguments[i];
+            if (!context.Hold(arguments[i]))
+            {
+                context.Release(mark);
+                return EvalValue.FromError(CellError.Value);
+            }
+
             (int argumentRows, int argumentColumns) = Size(arguments[i]);
             rows = Math.Max(rows, argumentRows);
             columns = Math.Max(columns, argumentColumns);
         }
 
+        context.Release(mark);
         if ((long)rows * columns > EvalContext.MaxArrayCells)
         {
             return EvalValue.FromError(CellError.Value);

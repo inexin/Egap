@@ -311,6 +311,7 @@ internal static partial class FormulaFunctions
 
         private long steps;
         private Dictionary<XNode, int>? places;
+        private Dictionary<XElement, long>? heights;
 
         public void Take(long count)
         {
@@ -318,6 +319,37 @@ internal static partial class FormulaFunctions
             {
                 throw new OperationCanceledException();
             }
+        }
+
+        /// <summary>
+        /// Takes the steps up through an element's ancestors and their attributes, as LINQ to XML goes to find a namespace
+        /// or the prefix of one.
+        /// </summary>
+        public void TakeAncestors(object? node)
+        {
+            XElement? element = node switch
+            {
+                XElement itself => itself,
+                XObject child => child.Parent,
+                _ => null,
+            };
+            heights ??= [];
+            long above = 0;
+            Stack<XElement>? unknown = null;
+            for (; element is not null && !heights.TryGetValue(element, out above); element = element.Parent)
+            {
+                (unknown ??= []).Push(element);
+            }
+
+            while (unknown is { Count: > 0 })
+            {
+                XElement next = unknown.Pop();
+                above += 1 + next.Attributes().Count();
+                heights[next] = above;
+                Take(1);
+            }
+
+            Take(1 + above);
         }
 
         /// <summary>Takes the steps to a node from its first sibling, as LINQ to XML goes to find the one before it.</summary>
@@ -358,11 +390,25 @@ internal static partial class FormulaFunctions
 
         public override string LocalName => inner.LocalName;
 
-        public override string Name => inner.Name;
+        public override string Name
+        {
+            get
+            {
+                TakeNamespaceLookup();
+                return inner.Name;
+            }
+        }
 
         public override string NamespaceURI => inner.NamespaceURI;
 
-        public override string Prefix => inner.Prefix;
+        public override string Prefix
+        {
+            get
+            {
+                TakeNamespaceLookup();
+                return inner.Prefix;
+            }
+        }
 
         public override bool IsEmptyElement => inner.IsEmptyElement;
 
@@ -410,17 +456,6 @@ internal static partial class FormulaFunctions
 
         public override bool IsSamePosition(XPathNavigator other) => other is CountingNavigator counting && inner.IsSamePosition(counting.inner);
 
-        public override XmlNodeOrder ComparePosition(XPathNavigator? nav)
-        {
-            if (nav is not CountingNavigator counting)
-            {
-                return XmlNodeOrder.Unknown;
-            }
-
-            work.TakeSiblings(inner.UnderlyingObject);
-            return inner.ComparePosition(counting.inner);
-        }
-
         public override bool MoveTo(XPathNavigator other)
         {
             work.Take(1);
@@ -431,9 +466,17 @@ internal static partial class FormulaFunctions
 
         public override bool MoveToNextAttribute() => Step(inner.MoveToNextAttribute());
 
-        public override bool MoveToFirstNamespace(XPathNamespaceScope namespaceScope) => Step(inner.MoveToFirstNamespace(namespaceScope));
+        public override bool MoveToFirstNamespace(XPathNamespaceScope namespaceScope)
+        {
+            work.TakeAncestors(inner.UnderlyingObject);
+            return inner.MoveToFirstNamespace(namespaceScope);
+        }
 
-        public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope) => Step(inner.MoveToNextNamespace(namespaceScope));
+        public override bool MoveToNextNamespace(XPathNamespaceScope namespaceScope)
+        {
+            work.TakeAncestors(inner.UnderlyingObject);
+            return inner.MoveToNextNamespace(namespaceScope);
+        }
 
         public override bool MoveToParent() => Step(inner.MoveToParent());
 
@@ -448,6 +491,17 @@ internal static partial class FormulaFunctions
         }
 
         public override bool MoveToId(string id) => inner.MoveToId(id);
+
+        // ComparePosition is left to the base class, which climbs and walks through the moves above, so each is counted.
+
+        /// <summary>A name with a namespace has a prefix, which is looked for up the document.</summary>
+        private void TakeNamespaceLookup()
+        {
+            if (inner.NamespaceURI.Length > 0)
+            {
+                work.TakeAncestors(inner.UnderlyingObject);
+            }
+        }
 
         private bool Step(bool moved)
         {

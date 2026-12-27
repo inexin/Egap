@@ -179,6 +179,15 @@ public sealed class FormulaResultTests
         Assert.Equal(expected, Text(sheet.Evaluate(formula)));
     }
 
+    // The values Excel gives: searching downwards, the blanks below the data count as greater than every value too.
+    [Theory]
+    [InlineData("XMATCH(5,A1:A100,0,-2)", "#N/A")]
+    [InlineData("XMATCH(5,A1:A100,-1,-2)", "#N/A")]
+    [InlineData("XMATCH(5,A1:A100,1,-2)", "100")]
+    [InlineData("XMATCH(5,A1:A10,0,-2)", "6")]
+    public void ABinarySearchDownwardsOverBlanksBelowTheData(string formula, string expected) =>
+        Assert.Equal(expected, Text(Column(10, 9, 8, 7, 6, 5, 4, 3, 2, 1).Evaluate(formula)));
+
     [Fact]
     [Trait("Category", "Timing")]
     public void LookupsOfWholeColumnsAreReadAsFarAsTheyAreUsed()
@@ -387,5 +396,19 @@ public sealed class FormulaResultTests
         Stopwatch watch = Stopwatch.StartNew();
         work();
         Assert.InRange(watch.Elapsed.TotalSeconds, 0, seconds);
+    }
+
+    [Theory]
+    [InlineData("VALUE(\"1,5\")", "1.5")]
+    [InlineData("\"1.234,5\"+1", "1235.5")]
+    public void ACultureMadeFromTheInvariantOneReadsItsOwnSeparators(string formula, string expected)
+    {
+        CultureInfo culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NumberGroupSeparator = ".";
+        Workbook book = Workbook.Create();
+        book.Culture = culture;
+
+        Assert.Equal(double.Parse(expected, CultureInfo.InvariantCulture), book.Worksheets[0].Evaluate(formula).Number);
     }
 }

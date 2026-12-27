@@ -108,6 +108,7 @@ internal sealed class Calculator
             graph.ChangedAll();
         }
 
+        graph.Begin();
         CalculationSettings settings = book.Calculation;
         long calculated = 0;
         CalculationOutcome outcome;
@@ -440,7 +441,7 @@ internal sealed class Calculator
                 for (int i = 0; i < function.Arguments.Length; i++)
                 {
                     int before = precedents.Count;
-                    AnalyzeArgument(called, i, function.Arguments[i].Node, context, precedents, ref isVolatile);
+                    AnalyzeArgument(called, i, function, context, precedents, ref isVolatile);
                     if (stretches && precedents.Count == before + 1)
                     {
                         if (i == 0)
@@ -507,8 +508,9 @@ internal sealed class Calculator
     /// is left out; it counts when INDEX gives it (see <see cref="Calculate(CellKey)"/>). Excel reports a circular reference
     /// for the others, CELL and OFFSET among them.
     /// </summary>
-    private void AnalyzeArgument(string called, int index, FormulaNode node, EvalContext context, List<Precedent> precedents, ref bool isVolatile)
+    private void AnalyzeArgument(string called, int index, FunctionNode function, EvalContext context, List<Precedent> precedents, ref bool isVolatile)
     {
+        FormulaNode node = function.Arguments[index].Node;
         bool reference = IsPlainReference(node);
         if (reference && called is "ROW" or "ROWS" or "COLUMN" or "COLUMNS" or "AREAS" or "ISREF")
         {
@@ -519,17 +521,132 @@ internal sealed class Calculator
         Analyze(node, context, precedents, ref isVolatile);
         if (reference && ((called == "INDEX" && index == 0) || called == "ISFORMULA"))
         {
+            if (called == "INDEX")
+            {
+                Narrow(function, context, precedents, start);
+            }
+
             LeaveOutOwnCell(context, precedents, start);
         }
     }
 
-    private static bool IsPlainReference(FormulaNode node) => node switch
+    /// <summary>
+    /// Takes INDEX's reference down to the rows or columns its numbers can give, where they come from constants and from
+    /// where cells are, as in <c>INDEX(C:C,ROW()-1)</c>: the formula then comes after those cells only, not after the whole
+    /// reference. A number that depends on what cells hold leaves its direction whole.
+    /// </summary>
+    private void Narrow(FunctionNode function, EvalContext context, List<Precedent> precedents, int start)
     {
-        ReferenceNode or StructuredNode => true,
-        BinaryNode { Operator: BinaryOperator.Range } range => IsPlainReference(range.Left) && IsPlainReference(range.Right),
-        ParenthesesNode parentheses => parentheses.Items.All(item => IsPlainReference(item.Node)),
-        _ => false,
-    };
+        if (function.Arguments.Length is not (2 or 3) || precedents.Count != start + 1)
+        {
+            return;
+        }
+
+        double row = Fixed(function.Arguments[1].Node, context) ?? 0;
+        double column = function.Arguments.Length == 3 ? Fixed(function.Arguments[2].Node, context) ?? 0 : 0;
+        if ((row == 0 && column == 0) || !FormulaFunctions.TryGet("INDEX", out FormulaFunction? index))
+        {
+            return;
+        }
+
+        Precedent whole = precedents[start];
+        EvalValue[] arguments = new EvalValue[function.Arguments.Length];
+        arguments[0] = EvalValue.FromArea(sheets[whole.Sheet], whole.Range);
+        arguments[1] = EvalValue.FromNumber(row);
+        if (arguments.Length == 3)
+        {
+            arguments[2] = EvalValue.FromNumber(column);
+        }
+
+        // INDEX itself says which cells those are; an error leaves the reference as it is.
+        EvalValue given = index.Body(arguments, context);
+        if (given.Kind == EvalKind.Reference)
+        {
+            precedents[start] = new Precedent(whole.Sheet, given.Areas[0].Range);
+        }
+    }
+
+    /// <summary>A number a formula's cell and text settle without reading any cell; null for any other.</summary>
+    private static double? Fixed(FormulaNode node, EvalContext context)
+    {
+        if (!DeepFormula.HasStack)
+        {
+            return null;
+        }
+
+        switch (node)
+        {
+            case NumberNode number:
+                return number.Value;
+            case ParenthesesNode { Items.Length: 1 } parentheses:
+                return Fixed(parentheses.Items[0].Node, context);
+            case UnaryNode { Operator: '-' } negated:
+                return -Fixed(negated.Operand, context);
+            case BinaryNode { Operator: BinaryOperator.Add or BinaryOperator.Subtract or BinaryOperator.Multiply } binary:
+                return Fixed(binary.Left, context) is { } left && Fixed(binary.Right, context) is { } right
+                    ? binary.Operator switch
+                    {
+                        BinaryOperator.Add => left + right,
+                        BinaryOperator.Subtract => left - right,
+                        _ => left * right,
+                    }
+                    : null;
+            // The name is looked at first: reading it as a function's name makes a string.
+            case FunctionNode function when function.Arguments.Length <= 1
+                && (function.Name.EndsWith("ROW", StringComparison.OrdinalIgnoreCase) || function.Name.EndsWith("COLUMN", StringComparison.OrdinalIgnoreCase))
+                && FormulaCompiler.FunctionName(function.Name) is ("ROW" or "COLUMN") and string name:
+                bool rows = name == "ROW";
+                if (function.Arguments.Length == 0 || function.Arguments[0].Node is MissingNode)
+                {
+                    return (rows ? context.Row : context.Column) + 1;
+                }
+
+                if (function.Arguments[0].Node is not ReferenceNode reference
+                    || FormulaEvaluator.Reference(reference, context) is not { Kind: EvalKind.Reference } at
+                    || at.Areas.Length != 1 || at.Areas[0].Range.CellCount != 1)
+                {
+                    return null;
+                }
+
+                return (rows ? at.Areas[0].Range.First.Row : at.Areas[0].Range.First.Column) + 1;
+            default:
+                return null;
+        }
+    }
+
+    private static bool IsPlainReference(FormulaNode node)
+    {
+        // A loop, not recursion: a chain of thousands of ':' nests as deeply.
+        Stack<FormulaNode>? rest = null;
+        while (true)
+        {
+            switch (node)
+            {
+                case ReferenceNode or StructuredNode:
+                    break;
+                case BinaryNode { Operator: BinaryOperator.Range } range:
+                    (rest ??= new()).Push(range.Right);
+                    node = range.Left;
+                    continue;
+                case ParenthesesNode parentheses:
+                    foreach (Argument item in parentheses.Items)
+                    {
+                        (rest ??= new()).Push(item.Node);
+                    }
+
+                    break;
+                default:
+                    return false;
+            }
+
+            if (rest is null || !rest.TryPop(out FormulaNode? next))
+            {
+                return true;
+            }
+
+            node = next;
+        }
+    }
 
     /// <summary>
     /// Adds what a sum range covers once stretched from its first cell to the size of <paramref name="size"/>, when that
@@ -551,39 +668,29 @@ internal sealed class Calculator
         LeaveOutOwnCell(context, precedents, start);
     }
 
-    /// <summary>Takes the formula's own cell out of the ranges from <paramref name="start"/> on, leaving the parts around it.</summary>
+    /// <summary>
+    /// Takes the formula's own cell out of what the ranges from <paramref name="start"/> on read. The ranges stay whole, so
+    /// that however many formulas name one, it is entered once.
+    /// </summary>
     private void LeaveOutOwnCell(EvalContext context, List<Precedent> precedents, int start)
     {
         CellAddress own = new(context.Row, context.Column);
         int sheet = ids[context.Home];
         for (int i = precedents.Count - 1; i >= start; i--)
         {
-            (int on, RangeAddress range) = precedents[i];
-            if (on != sheet || !range.Contains(own))
+            Precedent precedent = precedents[i];
+            if (precedent.Sheet != sheet || !precedent.Range.Contains(own))
             {
                 continue;
             }
 
-            precedents.RemoveAt(i);
-            (CellAddress first, CellAddress last) = (range.First, range.Last);
-            if (first.Row < own.Row)
+            if (precedent.Range.CellCount == 1)
             {
-                precedents.Add(new Precedent(on, new RangeAddress(first.Row, first.Column, own.Row - 1, last.Column)));
+                precedents.RemoveAt(i);
             }
-
-            if (last.Row > own.Row)
+            else
             {
-                precedents.Add(new Precedent(on, new RangeAddress(own.Row + 1, first.Column, last.Row, last.Column)));
-            }
-
-            if (first.Column < own.Column)
-            {
-                precedents.Add(new Precedent(on, new RangeAddress(own.Row, first.Column, own.Row, own.Column - 1)));
-            }
-
-            if (last.Column > own.Column)
-            {
-                precedents.Add(new Precedent(on, new RangeAddress(own.Row, own.Column + 1, own.Row, last.Column)));
+                precedents[i] = new Precedent(sheet, precedent.Range, butOwn: true);
             }
         }
     }
