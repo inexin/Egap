@@ -129,7 +129,7 @@ internal sealed class EvalContext
     public bool CountArrayText(in EvalValue item) => item.Kind != EvalKind.Text || (Total.ArrayText += item.Text.Length) <= MaxArrayText;
 
     /// <summary>How far the list of held arrays goes, for <see cref="Release"/> to go back to.</summary>
-    public int HeldMark => Root.totals?.Held?.Count ?? 0;
+    public int HeldMark => Root.totals?.Arrays?.Held?.Count ?? 0;
 
     /// <summary>
     /// Counts a value the evaluation holds, once however often it holds it, until <see cref="Release"/>; false when its
@@ -164,7 +164,7 @@ internal sealed class EvalContext
         }
 
         // A few hundred large arrays reach the limit, so they are few enough to search.
-        Totals held = Total;
+        LargeArrays held = Total.Arrays ??= new();
         if (held.Held?.Contains(array) == true || held.Kept?.Contains(array) == true)
         {
             return true;
@@ -178,14 +178,14 @@ internal sealed class EvalContext
     /// <summary>Stops counting what was held after <paramref name="mark"/>.</summary>
     public void Release(int mark)
     {
-        if (Root.totals is not { Held: { } held } totals)
+        if (Root.totals?.Arrays is not { Held: { } held } arrays)
         {
             return;
         }
 
         for (int i = held.Count - 1; i >= mark; i--)
         {
-            totals.HeldCells -= held[i].Items.Length;
+            arrays.HeldCells -= held[i].Items.Length;
             held.RemoveAt(i);
         }
     }
@@ -199,7 +199,7 @@ internal sealed class EvalContext
         }
 
         EvalArray array = value.Array;
-        Totals held = Total;
+        LargeArrays held = Total.Arrays ??= new();
         if (held.Kept?.Contains(array) == true)
         {
             return true;
@@ -297,6 +297,21 @@ internal sealed class EvalContext
             root = Root,
         };
 
+    /// <summary>
+    /// The large arrays of one evaluation and their cells: those held now, and those kept until it ends. Apart from
+    /// <see cref="Totals"/>, which most formulas that read as they run have, and few of them large arrays.
+    /// </summary>
+    internal sealed class LargeArrays
+    {
+        public List<EvalArray>? Held;
+
+        public List<EvalArray>? Kept;
+
+        public long HeldCells;
+
+        public long KeptCells;
+    }
+
     /// <summary>What one evaluation counts and keeps.</summary>
     internal sealed class Totals
     {
@@ -308,15 +323,8 @@ internal sealed class EvalContext
 
         public long ArrayText;
 
-        /// <summary>The large arrays held now, and their cells.</summary>
-        public List<EvalArray>? Held;
-
-        /// <summary>The large arrays kept until the evaluation ends.</summary>
-        public List<EvalArray>? Kept;
-
-        public long HeldCells;
-
-        public long KeptCells;
+        /// <summary>The large arrays counted toward <see cref="MaxHeldCells"/>; null until there is one.</summary>
+        public LargeArrays? Arrays;
 
         /// <summary>The multiplications matrix functions have made.</summary>
         public long MatrixWork;

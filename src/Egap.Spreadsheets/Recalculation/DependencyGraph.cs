@@ -80,7 +80,7 @@ internal sealed class DependencyGraph
     // The formulas marked by what they were seen to do as they ran, which holds for one calculation.
     private readonly List<Node> marked = [];
 
-    /// <summary>The most formulas an index entry lists before it becomes a set, which takes one out without a search.</summary>
+    /// <summary>The most formulas an index entry may list and still be searched when one is taken out.</summary>
     private const int MaxListedReaders = 32;
 
     /// <summary>How many formula cells the graph holds.</summary>
@@ -177,7 +177,7 @@ internal sealed class DependencyGraph
         IndexRuntime(node, add: false);
         node.Runtime = runtime;
         anyRuntime = true;
-        IndexAll(node, add: true);
+        IndexRuntime(node, add: true);
         return true;
     }
 
@@ -230,9 +230,6 @@ internal sealed class DependencyGraph
                     {
                         node.RuntimeIgnored = true;
                     }
-
-                    // Taking the reads out took the entries the text shares with them.
-                    IndexAll(node, add: true);
                     gaveUp = true;
                 }
             }
@@ -699,6 +696,7 @@ internal sealed class DependencyGraph
         CellAddress address = new(cell.Row, cell.Column);
         if (tileReaders.TryGetValue(TileKey(cell.Sheet, cell.Row >> TileShift, cell.Column >> TileShift), out object? tiled))
         {
+            // Each kind by its own type: enumerating either as a sequence would allocate.
             if (tiled is Node one)
             {
                 if (one.Reads(cell.Sheet, address))
@@ -706,9 +704,19 @@ internal sealed class DependencyGraph
                     found.Add(one);
                 }
             }
+            else if (tiled is List<Node> list)
+            {
+                foreach (Node node in list)
+                {
+                    if (node.Reads(cell.Sheet, address))
+                    {
+                        found.Add(node);
+                    }
+                }
+            }
             else
             {
-                foreach (Node node in (IEnumerable<Node>)tiled)
+                foreach (Node node in (HashSet<Node>)tiled)
                 {
                     if (node.Reads(cell.Sheet, address))
                     {
@@ -828,17 +836,55 @@ internal sealed class DependencyGraph
         IndexRuntime(node, add);
     }
 
+    // What the text names is indexed already: the entries of what a formula reads as it runs leave those alone, so that
+    // taking them out takes no search for what to enter again.
     private void IndexRuntime(Node node, bool add)
     {
         foreach (Precedent precedent in node.Runtime)
         {
-            Index(node, precedent, add);
+            Index(node, precedent, add, runtime: true);
         }
     }
 
-    private void Index(Node node, Precedent precedent, bool add)
+    /// <summary>Whether a range the text names is entered under the tile.</summary>
+    private static bool NamesTile(Node node, int sheet, int row, int column)
+    {
+        foreach (Precedent precedent in node.Precedents)
+        {
+            RangeAddress range = precedent.Range;
+            if (precedent.Sheet == sheet && range.CellCount is > 1 and <= MaxTiledCells
+                && row >= range.First.Row >> TileShift && row <= range.Last.Row >> TileShift
+                && column >= range.First.Column >> TileShift && column <= range.Last.Column >> TileShift)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the text names exactly the range.</summary>
+    private static bool Names(Node node, int sheet, RangeAddress range)
+    {
+        foreach (Precedent precedent in node.Precedents)
+        {
+            if (precedent.Sheet == sheet && precedent.Range == range)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void Index(Node node, Precedent precedent, bool add, bool runtime = false)
     {
         RangeAddress range = precedent.Range;
+        if (runtime && (range.CellCount == 1 || range.CellCount > MaxTiledCells) && Names(node, precedent.Sheet, range))
+        {
+            return;
+        }
+
         if (range.CellCount == 1)
         {
             Update(cellReaders, new CellKey(precedent.Sheet, range.First.Row, range.First.Column).Packed, node, add);
@@ -851,7 +897,10 @@ internal sealed class DependencyGraph
             {
                 for (int column = range.First.Column >> TileShift; column <= range.Last.Column >> TileShift; column++)
                 {
-                    Update(tileReaders, TileKey(precedent.Sheet, row, column), node, add);
+                    if (!runtime || !NamesTile(node, precedent.Sheet, row, column))
+                    {
+                        Update(tileReaders, TileKey(precedent.Sheet, row, column), node, add);
+                    }
                 }
             }
 
@@ -959,10 +1008,6 @@ internal sealed class DependencyGraph
                 if (list[^1] != node)
                 {
                     list.Add(node);
-                    if (list.Count > MaxListedReaders)
-                    {
-                        entry = new HashSet<Node>(list);
-                    }
                 }
             }
             else
@@ -986,6 +1031,12 @@ internal sealed class DependencyGraph
             }
 
             return;
+        }
+
+        // A long list becomes a set when something is first taken out of it: many may be, one after another.
+        if (current is List<Node> { Count: > MaxListedReaders } listed)
+        {
+            index[key] = current = new HashSet<Node>(listed);
         }
 
         if (current is List<Node> readers)

@@ -591,8 +591,11 @@ internal sealed class Calculator
                         _ => left * right,
                     }
                     : null;
-            case FunctionNode function when FormulaCompiler.FunctionName(function.Name) is "ROW" or "COLUMN" && function.Arguments.Length <= 1:
-                bool rows = FormulaCompiler.FunctionName(function.Name) == "ROW";
+            // The name is looked at first: reading it as a function's name makes a string.
+            case FunctionNode function when function.Arguments.Length <= 1
+                && (function.Name.EndsWith("ROW", StringComparison.OrdinalIgnoreCase) || function.Name.EndsWith("COLUMN", StringComparison.OrdinalIgnoreCase))
+                && FormulaCompiler.FunctionName(function.Name) is ("ROW" or "COLUMN") and string name:
+                bool rows = name == "ROW";
                 if (function.Arguments.Length == 0 || function.Arguments[0].Node is MissingNode)
                 {
                     return (rows ? context.Row : context.Column) + 1;
