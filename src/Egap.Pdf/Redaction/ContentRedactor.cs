@@ -836,21 +836,22 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         public TextEdit? Edit { get; init; }
 
-        /// <summary>How often each place has had its new text in this walk.</summary>
-        private Dictionary<GlyphPlace, int>? inserted;
+        /// <summary>The place that last took new text, and how many glyphs there have in a row.</summary>
+        private (GlyphPlace Place, int Count) inserted;
 
-        /// <summary>The new text a glyph at this place takes, or null: as many glyphs there take it as texts were asked for.</summary>
+        /// <summary>
+        /// The new text a glyph at this place takes, or null. Glyphs that follow each other at one place take it only as many
+        /// times as texts were asked for there.
+        /// </summary>
         private TextInsertion? Insertion(GlyphPlace place)
         {
-            if (!Edit!.Insertions.TryGetValue(place, out TextInsertions? here))
+            if (!Edit!.Insertions.TryGetValue(place, out (TextInsertion Text, int Count) here))
             {
                 return null;
             }
 
-            inserted ??= [];
-            int before = inserted.GetValueOrDefault(place);
-            inserted[place] = before + 1;
-            return before < here.Count ? here.Text : null;
+            inserted = (place, inserted.Place == place ? inserted.Count + 1 : 1);
+            return inserted.Count <= here.Count ? here.Text : null;
         }
 
         public List<GlyphHit> Glyphs { get; } = [];
@@ -1199,13 +1200,10 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 /// The glyphs a text replacement removes, by the matrix each is shown with, or by its box where it has none, and the codes
 /// that take their place, by the matrix of the glyph they stand in for.
 /// </summary>
-internal sealed record TextEdit(IReadOnlySet<GlyphPlace> Shown, IReadOnlyList<PdfRectangle> Boxes, IReadOnlyDictionary<GlyphPlace, TextInsertions> Insertions);
+internal sealed record TextEdit(IReadOnlySet<GlyphPlace> Shown, IReadOnlyList<PdfRectangle> Boxes, IReadOnlyDictionary<GlyphPlace, (TextInsertion Text, int Count)> Insertions);
 
 /// <summary>A glyph as a text edit knows it: its code and its matrix, which a glyph of no width shares with the next one.</summary>
 internal readonly record struct GlyphPlace(PdfMatrix Matrix, int Code);
-
-/// <summary>The new text for the glyphs at one place, and how many of them take it.</summary>
-internal sealed record TextInsertions(TextInsertion Text, int Count);
 
 /// <summary>Codes of the removed glyph's font to show in its place; with <paramref name="AnchorRight"/>, ending where it ended.</summary>
 internal sealed record TextInsertion(byte[] Codes, bool AnchorRight);

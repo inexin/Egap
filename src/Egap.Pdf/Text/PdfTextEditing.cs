@@ -153,7 +153,7 @@ internal static class TextReplacer
             }
 
             List<Edit> planned = [];
-            Dictionary<GlyphPlace, TextInsertions> insertions = [];
+            Dictionary<GlyphPlace, (TextInsertion Text, int Count)> insertions = [];
             List<Action<PdfPage>> overlays = [];
             foreach (Edit edit in found)
             {
@@ -179,7 +179,7 @@ internal static class TextReplacer
                 else if (Encode(first, detail, Visual(edit.NewText), encoders) is { } codes)
                 {
                     GlyphPlace place = new(detail.Matrix, first.Code);
-                    insertions[place] = new TextInsertions(new TextInsertion(codes, rightToLeft), insertions.TryGetValue(place, out TextInsertions? there) ? there.Count + 1 : 1);
+                    insertions[place] = (new TextInsertion(codes, rightToLeft), insertions.GetValueOrDefault(place).Count + 1);
                     planned.Add(edit);
                 }
                 else if (options.FallbackFont is null)
@@ -358,7 +358,7 @@ internal static class TextReplacer
     /// glyph was.
     /// </summary>
     private static void RemoveGlyphs(PdfDocument document, PdfPage page, List<PdfTextGlyph> glyphs,
-        Dictionary<PdfTextGlyph, GlyphDetails> details, Dictionary<GlyphPlace, TextInsertions> insertions)
+        Dictionary<PdfTextGlyph, GlyphDetails> details, Dictionary<GlyphPlace, (TextInsertion Text, int Count)> insertions)
     {
         // The areas lead the redaction into the forms that draw the glyphs; a glyph is known by its code and where it is
         // shown, and one without a place of its own (in replacement text) by its box.
