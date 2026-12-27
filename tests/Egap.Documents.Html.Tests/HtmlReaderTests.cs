@@ -107,6 +107,26 @@ public class HtmlReaderTests
     }
 
     [Fact]
+    public void ARightToLeftTableIsLaidFromTheRight()
+    {
+        Document document = HtmlFormat.Parse(
+            "<table dir=rtl style='width:200px; margin-right:40px'><tr><td style='border-right:3px solid; padding-right:20px'>1</td><td>2</td></tr></table>");
+
+        DocumentLayout layout = document.Layout(new LayoutOptions { Fonts = new FontSettings { UseSystemFonts = false } });
+
+        Table table = Assert.Single(document.Descendants().OfType<Table>());
+        CellBox first = (CellBox)layout.FindBoxes(table.Rows[0].Cells[0]).Single().Box;
+        CellBox second = (CellBox)layout.FindBoxes(table.Rows[0].Cells[1]).Single().Box;
+        PageSetup page = document.Sections[0].PageSetup;
+        Assert.True(first.Bounds.X > second.Bounds.X, $"{first.Bounds} is not right of {second.Bounds}");
+        Assert.NotNull(first.Borders.Right);
+        Assert.Null(first.Borders.Left);
+        double bodyRight = (page.PageWidth ?? 612) - (page.MarginRight ?? 72);
+        Assert.InRange(bodyRight - first.Bounds.Right, 29, 39);
+        Assert.True(first.Bounds.Right - first.Children[0].Bounds.Right >= 15, $"the padding is on the right: {first.Children[0].Bounds} in {first.Bounds}");
+    }
+
+    [Fact]
     public void BlocksInlinesAndPageSetup()
     {
         Document document = HtmlFormat.Parse(Page, out IReadOnlyList<ConversionWarning> warnings);

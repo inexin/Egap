@@ -292,6 +292,14 @@ internal sealed partial class Paginator
         CellFormat? first = table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0 ? table.Rows[0].Cells[0].GetEffectiveFormat() : null;
         left += LegacyShift(table, format, first);
 
+        // A right-to-left table has its columns from the right, and its left and right formats are those of its start and end:
+        // a table in the flow is mirrored in the room it has, a floating one in its own place.
+        bool mirrored = format.Bidi == true;
+        if (mirrored && format.Position is null)
+        {
+            left = x + x + available - left - width;
+        }
+
         List<RowPlan> rows = [];
         for (int r = 0; r < table.Rows.Count; r++)
         {
@@ -332,15 +340,22 @@ internal sealed partial class Paginator
                     cellFormat.BorderBottom ?? (r == table.Rows.Count - 1 ? format.BorderBottom : format.BorderInsideHorizontal),
                     cellFormat.BorderRight ?? (lastColumn ? format.BorderRight : format.BorderInsideVertical));
                 Shading? shading = cellFormat.Shading ?? format.Shading;
+                double start = cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin;
+                double end = cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin;
+                if (mirrored)
+                {
+                    (start, end) = (end, start);
+                    borders = borders with { Left = borders.Right, Right = borders.Left };
+                }
+
                 cells.Add(new CellPlan
                 {
                     Cell = cell,
                     Format = cellFormat,
                     Column = column,
-                    X = cx,
+                    X = mirrored ? left + left + width - cx - cellWidth : cx,
                     Width = cellWidth,
-                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin,
-                        cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin),
+                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, start, cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, end),
                     Borders = borders,
                     Fill = shading is { } s && s.Fill.Kind != DocumentColorKind.Auto ? s.Fill.Resolve(document.Theme, default) : null,
                 });
