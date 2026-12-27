@@ -302,6 +302,29 @@ public sealed class PptDetailTests
         AssertPictures(deck, "/ppt/theme/theme1.xml");
     }
 
+    [Theory]
+    [InlineData(true, "Saved", "101010")]
+    [InlineData(false, "Egap", "FFFFFF")]
+    public void AThemePackageAsPowerPointSavesItGivesItsThemeThroughTheThemeManager(bool related, string name, string light)
+    {
+        PptBuilder builder = OneSlide();
+        string theme = $"<a:theme {Namespaces} name=\"Saved\"><a:themeElements><a:clrScheme name=\"Saved\"><a:dk1><a:srgbClr val=\"FFFF00\"/></a:dk1><a:lt1><a:srgbClr val=\"101010\"/></a:lt1><a:dk2><a:srgbClr val=\"202020\"/></a:dk2></a:clrScheme></a:themeElements></a:theme>";
+        string relationship = "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme1.xml\"/>";
+        string map = $"<a:clrMap xmlns:a=\"{A.NamespaceName}\" bg1=\"dk2\" tx1=\"lt1\" bg2=\"dk1\" tx2=\"lt2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>";
+        builder.MasterRecords =
+        [
+            .. Record(0x040E, RoundTrip($"<a:themeManager xmlns:a=\"{A.NamespaceName}\"/>", related ? relationship : "", ("drs/theme1.xml", Encoding.UTF8.GetBytes(theme)))),
+            .. Record(0x040F, Encoding.UTF8.GetBytes(map)),
+        ];
+
+        Presentation deck = Load(builder);
+
+        // Without its theme the colour scheme's is used, where light 1 is the background.
+        XElement saved = deck.Package.Xml(deck.Package.GetPart("/ppt/theme/theme1.xml")!).Root;
+        Assert.Equal(name, (string?)saved.Attribute("name"));
+        Assert.Equal(light, Color(saved.Descendants(A + "lt1").Single()));
+    }
+
     [Fact]
     public void RoundTripPictureBulletsKeepTheirPictures()
     {
