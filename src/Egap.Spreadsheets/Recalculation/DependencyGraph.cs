@@ -14,8 +14,12 @@ internal readonly record struct CellKey(int Sheet, int Row, int Column)
     public override string ToString() => $"{Sheet}!{new CellAddress(Row, Column)}";
 }
 
-/// <summary>A range a formula reads: a sheet's number in the graph and the range on it.</summary>
-internal readonly record struct Precedent(int Sheet, RangeAddress Range)
+/// <summary>
+/// A range a formula reads: a sheet's number in the graph and the range on it. With <paramref name="ButOwn"/> the formula's
+/// own cell lies in the range and is not read, as INDEX's reference may hold it: the range stays whole, so formulas that name
+/// the same range share it.
+/// </summary>
+internal readonly record struct Precedent(int Sheet, RangeAddress Range, bool ButOwn = false)
 {
     public Precedent(CellKey cell)
         : this(cell.Sheet, new RangeAddress(cell.Row, cell.Column, cell.Row, cell.Column))
@@ -57,6 +61,12 @@ internal sealed class DependencyGraph
     private bool all;
     private bool anyRuntime;
     private int stamp;
+
+    // The number of the calculation under way: what formulas were seen to do as they ran holds for one calculation.
+    private int calculation = 1;
+
+    /// <summary>The most formulas an index entry lists before it becomes a set, which takes one out without a search.</summary>
+    private const int MaxListedReaders = 32;
 
     /// <summary>How many formula cells the graph holds.</summary>
     public int Count => nodes.Count;
@@ -114,17 +124,29 @@ internal sealed class DependencyGraph
     }
 
     /// <summary>
+    /// Starts a calculation: a formula seen to read its own cell, or one whose reads made a cycle, is tried again, as the
+    /// cells that decide what it reads may have changed.
+    /// </summary>
+    public void Begin() => calculation++;
+
+    /// <summary>
     /// Records what the formula at <paramref name="cell"/> was seen to read as it ran, beyond what its text names, so it is
     /// calculated after those cells; false when that is what was recorded before, or recording was given up for it.
     /// </summary>
     public bool SetRuntime(CellKey cell, Precedent[] runtime)
     {
-        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.RuntimeIgnored || node.Runtime.AsSpan().SequenceEqual(runtime))
+        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.IgnoredIn == calculation)
         {
             return false;
         }
 
-        IndexAll(node, add: false);
+        node.SeenIn = calculation;
+        if (node.Runtime.AsSpan().SequenceEqual(runtime))
+        {
+            return false;
+        }
+
+        IndexRuntime(node, add: false);
         node.Runtime = runtime;
         anyRuntime = true;
         IndexAll(node, add: true);
@@ -137,15 +159,12 @@ internal sealed class DependencyGraph
     /// </summary>
     public bool SetReadsItself(CellKey cell)
     {
-        Precedent own = new(cell);
-        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.Precedents.Contains(own))
+        if (!nodes.TryGetValue(cell.Packed, out Node? node) || node.SelfIn == calculation || node.Precedents.Contains(new Precedent(cell)))
         {
             return false;
         }
 
-        IndexAll(node, add: false);
-        node.Precedents = [.. node.Precedents, own];
-        IndexAll(node, add: true);
+        node.SelfIn = calculation;
         Changed(cell);
         return true;
     }
@@ -174,9 +193,16 @@ internal sealed class DependencyGraph
             {
                 if (nodes.TryGetValue(cell.Packed, out Node? node) && node.Runtime.Length > 0)
                 {
-                    IndexAll(node, add: false);
+                    IndexRuntime(node, add: false);
                     node.Runtime = [];
-                    node.RuntimeIgnored = true;
+
+                    // Reads recorded by an earlier calculation are only forgotten: what the formula reads now is seen as it runs.
+                    if (node.SeenIn == calculation)
+                    {
+                        node.IgnoredIn = calculation;
+                    }
+
+                    // Taking the reads out took the entries the text shares with them.
                     IndexAll(node, add: true);
                     gaveUp = true;
                 }
@@ -286,7 +312,7 @@ internal sealed class DependencyGraph
         Walk walk = Stale();
         changed.Clear();
         all = false;
-        return Order(walk);
+        return Order(walk, calculation);
     }
 
     /// <summary>
@@ -371,7 +397,7 @@ internal sealed class DependencyGraph
     /// so a chain of a million cells does not overflow the stack), then each component's step is one more than the latest
     /// step of a component it reads.
     /// </summary>
-    private static CalculationPlan Order(Walk walk)
+    private static CalculationPlan Order(Walk walk, int calculation)
     {
         int count = walk.Nodes.Count;
         if (count == 0)
@@ -447,8 +473,21 @@ internal sealed class DependencyGraph
         for (int c = 0; c < components; c++)
         {
             int size = first[c + 1] - first[c];
-            int i = members[first[c]];
-            cycle[c] = Formulas(c) > 0 && (size > 1 || edges[edgeStart[i]..edgeEnd[i]].Contains(i));
+            int formulas = Formulas(c);
+            if (formulas == 1)
+            {
+                int i = members[first[c]];
+                for (int m = first[c]; walk.Nodes[i].Targets is not null; i = members[++m])
+                {
+                }
+
+                Node node = walk.Nodes[i];
+                cycle[c] = node.SelfIn == calculation || edges[edgeStart[i]..edgeEnd[i]].Contains(i) || (size > 1 && !node.ReadsRoundItself);
+            }
+            else
+            {
+                cycle[c] = formulas > 1;
+            }
             if (!cycle[c] && Formulas(c) > 0)
             {
                 plainCount[level[c]]++;
@@ -640,7 +679,7 @@ internal sealed class DependencyGraph
             }
             else
             {
-                foreach (Node node in (List<Node>)tiled)
+                foreach (Node node in (IEnumerable<Node>)tiled)
                 {
                     if (node.Reads(cell.Sheet, address))
                     {
@@ -746,7 +785,7 @@ internal sealed class DependencyGraph
         }
         else
         {
-            found.AddRange((List<Node>)readers);
+            found.AddRange((IEnumerable<Node>)readers);
         }
     }
 
@@ -757,6 +796,11 @@ internal sealed class DependencyGraph
             Index(node, precedent, add);
         }
 
+        IndexRuntime(node, add);
+    }
+
+    private void IndexRuntime(Node node, bool add)
+    {
         foreach (Precedent precedent in node.Runtime)
         {
             Index(node, precedent, add);
@@ -786,6 +830,7 @@ internal sealed class DependencyGraph
         }
 
         (int, RangeAddress) key = (precedent.Sheet, range);
+        precedent = precedent with { ButOwn = false };
         if (ranges.TryGetValue(key, out Node? shared))
         {
             if (add)
@@ -880,13 +925,20 @@ internal sealed class DependencyGraph
                     entry = new List<Node>(2) { one, node };
                 }
             }
-            else
+            else if (entry is List<Node> list)
             {
-                List<Node> list = (List<Node>)entry;
                 if (list[^1] != node)
                 {
                     list.Add(node);
+                    if (list.Count > MaxListedReaders)
+                    {
+                        entry = new HashSet<Node>(list);
+                    }
                 }
+            }
+            else
+            {
+                ((HashSet<Node>)entry).Add(node);
             }
 
             return;
@@ -907,15 +959,21 @@ internal sealed class DependencyGraph
             return;
         }
 
-        List<Node> readers = (List<Node>)current;
-        readers.RemoveAll(n => n == node);
-        if (readers.Count == 0)
+        if (current is List<Node> readers)
+        {
+            readers.RemoveAll(n => n == node);
+            if (readers.Count == 0)
+            {
+                index.Remove(key);
+            }
+            else if (readers.Count == 1)
+            {
+                index[key] = readers[0];
+            }
+        }
+        else if (current is HashSet<Node> many && many.Remove(node) && many.Count == 0)
         {
             index.Remove(key);
-        }
-        else if (readers.Count == 1)
-        {
-            index[key] = readers[0];
         }
     }
 
@@ -956,8 +1014,45 @@ internal sealed class DependencyGraph
         /// <summary>What the formula was seen to read as it ran, beyond what its text names.</summary>
         public Precedent[] Runtime { get; set; } = [];
 
-        /// <summary>Whether what it reads as it runs is no longer recorded, as that would make a cycle of it.</summary>
-        public bool RuntimeIgnored { get; set; }
+        /// <summary>The calculation in which what it reads as it runs made a cycle, and is no longer recorded.</summary>
+        public int IgnoredIn { get; set; }
+
+        /// <summary>The last calculation in which it was seen to read something as it ran.</summary>
+        public int SeenIn { get; set; }
+
+        /// <summary>The calculation in which it was seen to read its own cell.</summary>
+        public int SelfIn { get; set; }
+
+        /// <summary>
+        /// Whether the only way from this formula back to itself is a range that holds its cell and is read but for it.
+        /// </summary>
+        public bool ReadsRoundItself
+        {
+            get
+            {
+                if (Output is { CellCount: > 1 })
+                {
+                    return false;
+                }
+
+                CellAddress own = new(Key.Row, Key.Column);
+                bool excused = false;
+                foreach (Precedent precedent in Precedents.Concat(Runtime))
+                {
+                    if (precedent.Sheet == Key.Sheet && precedent.Range.Contains(own))
+                    {
+                        if (!precedent.ButOwn)
+                        {
+                            return false;
+                        }
+
+                        excused = true;
+                    }
+                }
+
+                return excused;
+            }
+        }
 
         /// <summary>For a range or a block, the nodes it leads to; null for a formula.</summary>
         public HashSet<Node>? Targets { get; init; }
@@ -974,7 +1069,8 @@ internal sealed class DependencyGraph
         {
             foreach (Precedent precedent in Precedents)
             {
-                if (precedent.Sheet == sheet && precedent.Range.Contains(cell))
+                if (precedent.Sheet == sheet && precedent.Range.Contains(cell)
+                    && !(precedent.ButOwn && cell.Row == Key.Row && cell.Column == Key.Column))
                 {
                     return true;
                 }
