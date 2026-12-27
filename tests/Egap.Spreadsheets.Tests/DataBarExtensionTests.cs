@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Xml.Linq;
 
 using Egami;
@@ -15,7 +15,7 @@ public sealed class DataBarExtensionTests
     private const string Id = "{11111111-2222-3333-4444-555555555555}";
 
     /// <summary>A1:A3 with a blue data bar over them and the extension Excel writes, saved and loaded.</summary>
-    private static Worksheet Bars(double[] values, string attributes = "", string low = "autoMin", string high = "autoMax")
+    private static Worksheet Bars(double[] values, string attributes = "", string low = "autoMin", string high = "autoMax", string? highFormula = null)
     {
         Workbook book = Workbook.Create();
         Worksheet sheet = book.Worksheets[0];
@@ -48,7 +48,7 @@ public sealed class DataBarExtensionTests
                     <x14:conditionalFormattings><x14:conditionalFormatting>
                       <x14:cfRule type="dataBar" id="{{Id}}">
                         <x14:dataBar minLength="0" maxLength="100" {{attributes}}>
-                          <x14:cfvo type="{{low}}"/><x14:cfvo type="{{high}}"/>
+                          <x14:cfvo type="{{low}}"/><x14:cfvo type="{{high}}">{{(highFormula is null ? "" : $"<xm:f>{highFormula}</xm:f>")}}</x14:cfvo>
                           <x14:negativeFillColor rgb="FFFF0000"/><x14:axisColor rgb="FF000000"/>
                         </x14:dataBar>
                       </x14:cfRule>
@@ -115,6 +115,22 @@ public sealed class DataBarExtensionTests
         Assert.Equal(start, bar.Value.Start, 0.06);
         Assert.Equal(end, bar.Value.End, 0.06);
         Assert.Equal(red, bar.Value.Red);
+    }
+
+    [Fact]
+    public void AThresholdFormulaFollowsInsertedRows()
+    {
+        Worksheet sheet = Bars([10, 20, 40], low: "min", high: "num", highFormula: "$A$6");
+        sheet["A6"].Value = 80;
+
+        sheet.InsertRows(4, 2);
+
+        Is(Drawn(sheet)[2], 0, 0.43);
+        using MemoryStream saved = new();
+        sheet.Workbook.Save(saved);
+        using ZipArchive zip = new(saved, ZipArchiveMode.Read);
+        using StreamReader reader = new(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        Assert.Contains(">$A$8</", reader.ReadToEnd(), StringComparison.Ordinal);
     }
 
     [Fact]
