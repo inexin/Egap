@@ -30,6 +30,18 @@ public sealed class SlideDocumentDetailTests
         properties.Add(new XElement(A + "buAutoNum", new XAttribute("type", type), startAt is { } s ? new XAttribute("startAt", s) : null));
     }
 
+    private static void Bullet(XElement paragraph, string kind, int level)
+    {
+        XElement? properties = paragraph.Element(A + "pPr");
+        if (properties is null)
+        {
+            paragraph.AddFirst(properties = new XElement(A + "pPr"));
+        }
+
+        properties.SetAttributeValue("lvl", level);
+        properties.Add(new XElement(A + kind, kind == "buChar" ? new XAttribute("char", "-") : null));
+    }
+
     private static ListLevel LevelOf(Paragraph paragraph) => paragraph.Format.List!.Definition.Levels[paragraph.Format.ListLevel ?? 0];
 
     [Theory]
@@ -136,6 +148,106 @@ public sealed class SlideDocumentDetailTests
 
         Assert.Equal(36, written.Width, 3);
         Assert.Equal(18, written.Height, 3);
+    }
+
+    [Theory]
+    [InlineData("buNone")]
+    [InlineData("buChar")]
+    public void NumbersStartAgainAfterAParagraphWithoutOne(string plain)
+    {
+        Presentation deck = Presentation.Create();
+        AutoShape box = Blank(deck).Shapes.AddTextBox(new ShapeTransform(0, 0, Inch, Inch), "One\rTwo\rSection\rThree");
+        XElement[] paragraphs = [.. box.TextBody!.Paragraphs.Select(p => p.Element)];
+        Number(paragraphs[0], "arabicPeriod");
+        Number(paragraphs[1], "arabicPeriod");
+        Bullet(paragraphs[2], plain, 0);
+        Number(paragraphs[3], "arabicPeriod");
+
+        Paragraph[] written = [.. deck.ToDocument().Sections[0].Body.Paragraphs.Skip(1)];
+
+        Assert.Equal(written[0].Format.List, written[1].Format.List);
+        Assert.NotEqual(written[0].Format.List, written[3].Format.List);
+        Assert.Equal(1, LevelOf(written[3]).StartAt);
+    }
+
+    [Fact]
+    public void ASublistStartsAgainAfterAPlainParagraphOfItsLevel()
+    {
+        Presentation deck = Presentation.Create();
+        AutoShape box = Blank(deck).Shapes.AddTextBox(new ShapeTransform(0, 0, Inch, Inch), "One\rA\rSection\rB\rTwo\rC");
+        XElement[] paragraphs = [.. box.TextBody!.Paragraphs.Select(p => p.Element)];
+        Number(paragraphs[0], "arabicPeriod");
+        Number(paragraphs[1], "arabicPeriod", level: 1);
+        Bullet(paragraphs[2], "buNone", 1);
+        Number(paragraphs[3], "arabicPeriod", level: 1);
+        Number(paragraphs[4], "arabicPeriod");
+        Number(paragraphs[5], "arabicPeriod", level: 1);
+
+        Paragraph[] written = [.. deck.ToDocument().Sections[0].Body.Paragraphs.Skip(1)];
+
+        Assert.Equal(written[0].Format.List, written[1].Format.List);
+        Assert.NotEqual(written[1].Format.List, written[3].Format.List);
+        Assert.Equal(written[0].Format.List, written[4].Format.List);
+        Assert.Equal(written[0].Format.List, written[5].Format.List);
+    }
+
+    [Fact]
+    public void APictureScaledFarPastTheSlideKeepsItsOwnSize()
+    {
+        PptxBuilder builder = new() { Image = true };
+        static string Group(int id, string content) =>
+            $"<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"{id}\" name=\"G{id}\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1000000000000000000\" cy=\"1000000000000000000\"/>"
+            + $"<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"1\" cy=\"1\"/></a:xfrm></p:grpSpPr>{content}</p:grpSp>";
+        string shapes = $"<p:pic><p:nvPicPr><p:cNvPr id=\"5\" name=\"Dot\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"rId2\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>"
+            + $"<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{Inch}\" cy=\"{Inch / 2}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
+        for (int i = 0; i < 18; i++)
+        {
+            shapes = Group(10 + i, shapes);
+        }
+
+        builder.Slides.Add(shapes);
+
+        Picture written = PresentationTests.Load(builder).ToDocument().Sections[0].Body.Paragraphs.SelectMany(p => p.Inlines).OfType<Picture>().Single();
+
+        Assert.Equal((72d, 36d), (written.Width, written.Height));
+    }
+
+    private static string Table(IEnumerable<string> rows, int columns) =>
+        FrameDrawingTests.Frame("http://schemas.openxmlformats.org/drawingml/2006/table",
+            "<a:tbl><a:tblPr/><a:tblGrid>" + string.Concat(Enumerable.Repeat("<a:gridCol w=\"914400\"/>", columns)) + "</a:tblGrid>"
+            + string.Concat(rows.Select(r => $"<a:tr h=\"370840\">{r}</a:tr>")) + "</a:tbl>");
+
+    private static string Cell(string attributes = "") => $"<a:tc{attributes}><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc>";
+
+    [Fact]
+    public void ABlockMergedBothWaysKeepsItsSpanOnEveryRow()
+    {
+        PptxBuilder builder = new();
+        builder.Slides.Add(Table(
+        [
+            Cell(" gridSpan=\"2\" rowSpan=\"3\"") + Cell(" hMerge=\"1\" rowSpan=\"3\"") + Cell(),
+            Cell(" gridSpan=\"2\" vMerge=\"1\"") + Cell(" hMerge=\"1\" vMerge=\"1\"") + Cell(),
+            Cell(" vMerge=\"1\"") + Cell(" hMerge=\"1\" vMerge=\"1\"") + Cell(),
+        ], 3));
+
+        Table written = (Table)PresentationTests.Load(builder).ToDocument().Sections[0].Body.Blocks.Single(b => b is Table);
+
+        Assert.All(written.Rows, row => Assert.Equal((2, 2), (row.Cells.Count, row.Cells[0].Format.GridSpan)));
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ATableOfOneTallMergedCellIsWrittenQuickly()
+    {
+        PptxBuilder builder = new();
+        builder.Slides.Add(Table([Cell(" rowSpan=\"40000\""), .. Enumerable.Repeat(Cell(" vMerge=\"1\""), 39_999)], 1));
+        Presentation deck = PresentationTests.Load(builder);
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Document document = deck.ToDocument();
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"{watch.Elapsed}");
+        Assert.Equal(40_000, ((Table)document.Sections[0].Body.Blocks.Single(b => b is Table)).Rows.Count);
     }
 
     [Fact]

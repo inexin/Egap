@@ -107,7 +107,9 @@ internal sealed partial class OdpWriter
                 new XAttribute(FoNs + "page-width", In(notesSize.Width)), new XAttribute(FoNs + "page-height", In(notesSize.Height)),
                 new XAttribute(StyleNs + "print-orientation", notesSize.Width >= notesSize.Height ? "landscape" : "portrait")));
 
-        // The masters and layouts first, so that the slides find their master pages.
+        // The slides' page names before any page, for the links to them; then the masters and layouts, so that the slides find
+        // their master pages.
+        NamePages();
         XElement masterPages = new(OfficeNs + "master-styles");
         XElement pageLayouts = new(OfficeNs + "styles");
         XElement? notes = NotesMasterPage();
@@ -134,7 +136,6 @@ internal sealed partial class OdpWriter
             masterPages.Add(new XElement(StyleNs + "master-page", new XAttribute(StyleNs + "name", "Default"), new XAttribute(StyleNs + "page-layout-name", "PM1")));
         }
 
-        NamePages();
         XElement presentation = new(OfficeNs + "presentation");
         presentation.Add(Declarations());
         int number = 0;

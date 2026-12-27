@@ -88,6 +88,12 @@ internal sealed class PptBuilder
     /// <summary>A second main master with its own colour scheme and records, listed after the first; null for none.</summary>
     public (int[] Scheme, byte[] Records)? SecondMaster { get; set; }
 
+    /// <summary>
+    /// A title master of the last main master, which the first slide follows: its colour scheme and its background's COLORREF
+    /// (null follows the main master's); null for no title master.
+    /// </summary>
+    public (int[] Scheme, uint? Background)? TitleMaster { get; set; }
+
     /// <summary>The first slide's colour scheme, which its SlideAtom flags (0x1) make it use; null writes the master's.</summary>
     public int[]? SlideScheme { get; set; }
 
@@ -119,7 +125,7 @@ internal sealed class PptBuilder
         }
 
         offsets[1] = (int)stream.Position;
-        stream.Write(Document());
+        stream.Write(Document(TitleMaster is null ? 0 : 3 + slides + (SecondMaster is null ? 0 : 1)));
 
         if (SecondMaster is { } second)
         {
@@ -128,12 +134,20 @@ internal sealed class PptBuilder
             stream.Write(Container(0x03F8, SlideAtom(0, 0), Record(0x07F0, Ints(second.Scheme), 1), Drawing(1, []), second.Records));
         }
 
+        int titleMaster = 0;
+        if (TitleMaster is { } title)
+        {
+            titleMaster = offsets.Count + 1;
+            offsets[titleMaster] = (int)stream.Position;
+            stream.Write(TitleMasterContainer(title.Scheme, title.Background));
+        }
+
         // An encrypted file's CryptSession10Container is the persist object after the slides.
         PptEncryptor? encryptor = Password is null ? null : new(Password, KeyBits, [.. Enumerable.Range(0, 16).Select(i => (byte)(200 - i))]);
         int crypt = 0;
         if (encryptor is not null)
         {
-            crypt = 3 + slides;
+            crypt = offsets.Count + 1;
             offsets[crypt] = (int)stream.Position;
             stream.Write(Record(0x2F14, encryptor.Info(ClearProperties), 0, 0xF));
         }
@@ -305,7 +319,17 @@ internal sealed class PptBuilder
         return [.. head, .. data, .. descriptors];
     }
 
-    private byte[] Document()
+    private byte[] TitleMasterContainer(int[] scheme, uint? background)
+    {
+        // The background is a shape of the drawing outside its groups, with fBackground (FSP) and its fill colour.
+        byte[] drawing = Container(0x040C, Container(0xF002, Record(0xF008, Ints(1, 0x2800), 10), Container(0xF003, Container(
+            0xF004, Record(0xF009, new byte[16], version: 1), Record(0xF00A, Ints(0x2800, 0x5), 0, 2))),
+            background is { } color ? Container(0xF004, Record(0xF00A, Ints(0x2801, 0x400), 1, 2),
+                Record(0xF00B, [0x81, 0x01, .. BitConverter.GetBytes(color), 0xBF, 0x01, 0x10, 0x00, 0x10, 0x00], 2, 3)) : []));
+        return Container(0x03EE, SlideAtom(SecondMaster is null ? MasterId : MasterId + 1, 0, background is null ? 0x5 : 0x1), drawing, Record(0x07F0, Ints(scheme), 1));
+    }
+
+    private byte[] Document(int titleMaster)
     {
         // DocumentAtom ([MS-PPT] 2.4.2): slide size, notes size, zoom, notes and handout master ids, first slide number,
         // slide size type and four flags.
@@ -335,7 +359,8 @@ internal sealed class PptBuilder
             0x03E8,
             Record(0x03E9, atom, version: 1),
             Container(0x0FF0, 1, [.. Enumerable.Repeat(Record(0x03F3, Ints(2, 0, 0, MasterId, 0)), Entries),
-                SecondMaster is null ? [] : Record(0x03F3, Ints(3 + Slides.Count, 0, 0, MasterId + 1, 0))]),
+                SecondMaster is null ? [] : Record(0x03F3, Ints(3 + Slides.Count, 0, 0, MasterId + 1, 0)),
+                titleMaster == 0 ? [] : Record(0x03F3, Ints(titleMaster, 0, 0, MasterId + 2, 0))]),
             Container(0x0FF0, 0, [.. slideList]),
             Picture is null ? [] : DrawingGroup(),
             Sound is null && Movie is null ? [] : Container(0x0409, [Record(0x040A, Ints(2)), .. MediaObjects()]),
@@ -366,7 +391,7 @@ internal sealed class PptBuilder
         ];
         return Container(
             0x03EE,
-            SlideAtom(MasterId, 0, SlideFlags),
+            SlideAtom(TitleMaster is not null && index == 0 ? MasterId + 2 : MasterId, 0, SlideFlags),
             Drawing(2 + index, shapes),
             Record(0x07F0, Ints((index == 0 ? SlideScheme : null) ?? [0xFFFFFF, 0x000000, 0x808080, 0x000000, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00]), index == 0 && SlideScheme is not null ? 1 : 6),
             Animations && index == 0 ? Container(0x1388, Container(0x138A, Record(0x0FBA, Encoding.Unicode.GetBytes("___PPT10")), Record(0x138B, [.. TimeTree(3, 4), .. BuildList(3)]))) : [],

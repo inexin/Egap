@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <None Include="Oracle/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../files/fonts/NotoSans-Latin.ttf" LinkBase="files/fonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

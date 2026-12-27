@@ -163,6 +163,18 @@ public sealed class OdpChartWriteTests
         }
     }
 
+    [Fact]
+    public void AFormatCodeLongerThanExcelTakesIsLeftOut()
+    {
+        Assert.NotNull(OdpChartWriter.DataStyle("0\"" + new string('a', 250) + "\""));
+        Assert.Null(OdpChartWriter.DataStyle(string.Concat(Enumerable.Repeat("General ", 100))));
+    }
+
+    [Theory]
+    [InlineData("0.00%E+00")]
+    [InlineData("0.0\"x\"0")]
+    public void ACodeNoStyleHoldsIsLeftOut(string code) => Assert.Null(OdpChartWriter.DataStyle(code));
+
     private static Chart Sample(ChartType type)
     {
         Chart chart = Chart.Create(type);

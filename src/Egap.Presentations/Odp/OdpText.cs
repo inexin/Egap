@@ -488,8 +488,10 @@ internal sealed class OdpText(OdpStyles styles, OdpPart part)
             rPr.Add(new XAttribute("baseline", baseline));
         }
 
-        string color = text.GetValueOrDefault(StyleUseWindowFontColorName) != "true" ? OdpValues.Hex(text.GetValueOrDefault(FoColorName)) ?? "000000" : "000000";
-        rPr.Add(OdpGraphics.Solid(color, OdpValues.Percent(text.GetValueOrDefault(Opacity))));
+        // The window's colour is opaque: LibreOffice writes an opacity of 0 % beside it.
+        bool window = text.GetValueOrDefault(StyleUseWindowFontColorName) == "true";
+        string color = !window ? OdpValues.Hex(text.GetValueOrDefault(FoColorName)) ?? "000000" : "000000";
+        rPr.Add(OdpGraphics.Solid(color, window ? null : OdpValues.Percent(text.GetValueOrDefault(Opacity))));
         if (TextShadow(text.GetValueOrDefault(TextShadowName)) is { } shadow)
         {
             rPr.Add(shadow);

@@ -354,6 +354,62 @@ public sealed class PptDetailTests
         Assert.Equal("FFFFFF", Color(body));
     }
 
+    /// <summary>A second design, dark with white other text, whose title master the first slide follows.</summary>
+    private static PptBuilder TitledSecondDesign(uint? background = null)
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = MasterStyle(4, 1);
+        builder.SecondMaster = (Dark, MasterStyle(4, 1));
+        builder.TitleMaster = (Dark, background);
+        return builder;
+    }
+
+    private static XElement Root(Presentation deck, string part) => deck.Package.Xml(deck.Package.GetPart(part)!).Root;
+
+    [Fact]
+    public void ATitleSlideOfAnotherDesignsTitleMasterTakesThatDesign()
+    {
+        Presentation deck = Load(TitledSecondDesign());
+
+        SlideLayout layout = deck.Slides[0].Layout!;
+        Assert.Equal("Title Slide", layout.Name);
+        Assert.Equal(deck.SlideMasters[1].PartName, layout.Master.PartName);
+    }
+
+    [Fact]
+    public void TextOutsidePlaceholdersTakesItsOwnMastersOtherStyle()
+    {
+        Presentation deck = Load(TitledSecondDesign());
+
+        XElement[] shapes = [.. Root(deck, "/ppt/slides/slide1.xml").Descendants(P + "sp")];
+        Assert.Equal("FFFFFF", Color(shapes[1].Descendants(A + "lstStyle").Single()));
+    }
+
+    [Theory]
+    [InlineData(0x00FF00u, "00FF00")]
+    // Without one of its own the title master shows its main master's, in the slide's scheme.
+    [InlineData(null, "808080")]
+    public void ATitleSlideWithItsOwnSchemeKeepsTheTitleMastersBackground(uint? background, string shown)
+    {
+        PptBuilder builder = TitledSecondDesign(background);
+        builder.SlideScheme = [0x808080, 0xFFFFFF, 0x808080, 0xEEEEEE, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00];
+        builder.SlideFlags = 0x5;
+        XElement slide = Root(Load(builder), "/ppt/slides/slide1.xml");
+
+        Assert.Equal(shown, Color(slide.Element(P + "cSld")!.Element(P + "bg")!));
+    }
+
+    [Fact]
+    public void APentagonArrowsAndAChevronsTipIsAsLongAsOfficeArtHasIt()
+    {
+        foreach (int type in (int[])[15, 55])
+        {
+            // The tip starts at 19200 of 21600 of the width: 2400/21600 of 1600, against a height of 1200.
+            Assert.Equal([("adj", "14815")], Adjusts(Added(OneSlide(), Shape(20, type, [(0x147, 19200)]))));
+            Assert.Equal([("adj", "33333")], Adjusts(Added(OneSlide(), Shape(20, type, []))));
+        }
+    }
+
     /// <summary>A master's placeholder: its OEPlaceholderAtom (7 date, 8 slide number, 9 footer) and its text.</summary>
     private static byte[] Placeholder(int spid, int kind, byte[] text) => Shape(spid, 202, [], null,
         Container(0xF011, Record(0x0BC3, [.. Ints(-1), (byte)kind, 0, 0, 0])),

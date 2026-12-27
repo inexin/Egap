@@ -267,6 +267,39 @@ public sealed class OdpReviewTests
             })];
     }
 
+    [Fact]
+    public void AConnectorWhosePathClosesFirstStillLoads()
+    {
+        Presentation deck = Load("<draw:page draw:master-page-name=\"Default\"><draw:connector svg:d=\"Z M 0 0 L 100 100\"/></draw:page>");
+
+        Assert.Single(deck.Slides[0].Shapes);
+    }
+
+    [Theory]
+    [InlineData("M0 0a5 5 0 01.5.5")]
+    [InlineData("M0 0a5 5 0 00.5.5")]
+    public void AnArcsFlagsRunTogetherWithADecimalAreRead(string data)
+    {
+        (double Left, double Top, double Right, double Bottom, double StartX, double StartY)? bounds = Egap.Presentations.Odp.OdpGeometry.PathBounds(data);
+
+        Assert.NotNull(bounds);
+        Assert.True(bounds.Value.Right > 0.499 && bounds.Value.Bottom > 0.499, $"{bounds}");
+    }
+
+    [Fact]
+    public void ATableOfManyRepeatedRowsIsStoppedAsItIsRead()
+    {
+        string rows = string.Concat(Enumerable.Repeat("<table:table-row table:number-rows-repeated=\"1000\"/>", 5000));
+        byte[] package = Package($"<draw:page draw:master-page-name=\"Default\"><draw:frame svg:width=\"4in\" svg:height=\"1in\"><table:table>{rows}</table:table></draw:frame></draw:page>", []);
+        PresentationLoadOptions options = new() { Limits = new Egap.Documents.DocumentLimits { MaxEntries = 100 } };
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Throws<Egap.Documents.DocumentLimitException>(() => Presentation.Load(new MemoryStream(package), options));
+
+        // The repeats listed first would take some 80 MB.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20_000_000);
+    }
+
     private static byte[] Package(string pages, (string Name, string Content)[] objects)
     {
         using MemoryStream stream = new();
