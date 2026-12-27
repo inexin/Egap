@@ -119,6 +119,33 @@ public class TableLayoutTests
         AssertLinesOnTheBody(layout, "m", 110);
     }
 
+    [Fact]
+    public void AMergedCellBesideABreakingRowStaysOnThePageWithRowsAfterIt()
+    {
+        Document document = new();
+        Table table = document.AddSection().Body.AddTable(3, 2);
+        table.Grid = [200, 200];
+        for (int r = 0; r < 3; r++)
+        {
+            table.Rows[r].Cells[0].Format.VerticalMerge = r == 0 ? VerticalMerge.Restart : VerticalMerge.Continue;
+        }
+
+        for (int i = 0; i < 80; i++)
+        {
+            table.Rows[0].Cells[0].AddParagraph("m" + i);
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            table.Rows[1].Cells[1].AddParagraph("o" + i);
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        AssertLinesOnTheBody(layout, "m", 80);
+        AssertLinesOnTheBody(layout, "o", 100);
+    }
+
     [Theory]
     [InlineData(50)]
     [InlineData(52)]

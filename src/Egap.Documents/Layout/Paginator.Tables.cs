@@ -847,7 +847,8 @@ internal sealed partial class Paginator
                 cellHeight = 0;
                 for (int r = index; r < spanEnd; r++)
                 {
-                    double rowHigh = plan.Rows[r].Height + (merges?.ExtraOf(r) ?? 0);
+                    // This row takes what it is given: the part of it that is here, where it breaks or goes on.
+                    double rowHigh = r == index ? height : plan.Rows[r].Height + (merges?.ExtraOf(r) ?? 0);
                     if (r > index && merges is not null && (resume is null || goingOn) && top + cellHeight + rowHigh > merges.Foot + 0.01)
                     {
                         cut = true;
