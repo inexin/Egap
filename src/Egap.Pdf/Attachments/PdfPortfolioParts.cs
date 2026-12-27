@@ -217,6 +217,26 @@ public sealed class PdfPortfolioFolder : IEquatable<PdfPortfolioFolder>
         }
     }
 
+    /// <summary>
+    /// The folders directly in this one that are not yet in <paramref name="listed"/>, which they join; the list ends at the
+    /// first that is, since its following siblings joined with it, or when <paramref name="listed"/> holds the most folders read.
+    /// </summary>
+    internal List<PdfPortfolioFolder> ChildrenNotIn(HashSet<PdfDictionary> listed)
+    {
+        List<PdfPortfolioFolder> children = [];
+        if (Depth >= MaxDepth)
+        {
+            return children;
+        }
+
+        for (PdfDictionary? child = Dictionary.Get<PdfDictionary>("Child"); child is not null && listed.Count < MaxFolders && listed.Add(child); child = child.Get<PdfDictionary>("Next"))
+        {
+            children.Add(new PdfPortfolioFolder(child, this, document));
+        }
+
+        return children;
+    }
+
     /// <summary>The reference to the folder's dictionary, when it is an indirect object.</summary>
     internal PdfReference? Reference
     {

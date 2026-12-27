@@ -869,12 +869,12 @@ internal sealed class PdfXRules
         }
 
         Stack<PdfObject?> pending = new([first.Get("Next")]);
-        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance) { first };
+        HashSet<PdfObject> seen = new(ReferenceEqualityComparer.Instance) { first };
         while (pending.TryPop(out PdfObject? next))
         {
             switch (next?.Resolve())
             {
-                case PdfArray several:
+                case PdfArray several when seen.Add(several):
                     for (int i = 0; i < several.Count; i++)
                     {
                         pending.Push(several[i]);

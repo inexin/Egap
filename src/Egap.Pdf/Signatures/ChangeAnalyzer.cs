@@ -19,6 +19,9 @@ internal static class ChangeAnalyzer
     private const int Suspicious = 100;
     private const int Disallowed = 200;
 
+    /// <summary>The most dictionaries, arrays and streams one revision's roles are read from.</summary>
+    private const int MaxWalked = 2_000_000;
+
     /// <summary>Field keys whose change is filling the form or drawing its appearance.</summary>
     private static readonly HashSet<string> FillingKeys = ["V", "AS", "AP", "RV", "MK", "DA", "Q", "DS"];
 
@@ -49,7 +52,7 @@ internal static class ChangeAnalyzer
     }
 
     /// <summary>What is judged at most this level for a signature: its DocMDP, or a certification's before it, else annotations.</summary>
-    public static List<PdfSignatureChange> Analyze(PdfDocument document, PdfSignature signature, out bool complete)
+    public static List<PdfSignatureChange> Analyze(PdfDocument document, PdfSignature signature, out bool complete, int maxWalked = MaxWalked)
     {
         List<PdfSignatureChange> changes = [];
         complete = true;
@@ -97,7 +100,11 @@ internal static class ChangeAnalyzer
 
             try
             {
-                Compare(before, after, index, signature.Name, permission, locks, changes);
+                if (!Compare(before, after, index, signature.Name, permission, locks, changes, maxWalked))
+                {
+                    complete = false;
+                    changes.Add(new PdfSignatureChange(index, 0, PdfChangeVerdict.Suspicious, "The revision has too many objects to be compared in full."));
+                }
             }
             catch (PdfException e)
             {
@@ -181,10 +188,11 @@ internal static class ChangeAnalyzer
         return permission;
     }
 
-    private static void Compare(PdfDocument before, PdfDocument after, int revision, string signedField, int permission, List<PdfFieldLock> locks, List<PdfSignatureChange> changes)
+    /// <summary>Judges one revision's changes; false when a revision was too large to read every object's roles.</summary>
+    private static bool Compare(PdfDocument before, PdfDocument after, int revision, string signedField, int permission, List<PdfFieldLock> locks, List<PdfSignatureChange> changes, int maxWalked)
     {
-        Graph old = Walk(before, signedField, locks);
-        Graph now = Walk(after, signedField, locks);
+        Graph old = Walk(before, signedField, locks, maxWalked);
+        Graph now = Walk(after, signedField, locks, maxWalked);
         HashSet<int> numbers = [.. before.Xref.Entries.Select(e => e.Key), .. after.Xref.Entries.Select(e => e.Key)];
         foreach (int number in numbers.Order())
         {
@@ -262,6 +270,8 @@ internal static class ChangeAnalyzer
                 changes.Add(new PdfSignatureChange(revision, 0, Verdict(level, permission), $"The trailer's /{key} changed."));
             }
         }
+
+        return old.Complete && now.Complete;
     }
 
     private static PdfChangeVerdict Verdict(int level, int permission)
@@ -728,9 +738,9 @@ internal static class ChangeAnalyzer
     /// What the catalog and trailer reach in a revision: each indirect object's roles; which are lists of annotations or
     /// fields; and, for what an annotation or field holds in objects of its own, the level changing it needs.
     /// </summary>
-    private sealed record Graph(Dictionary<int, Role> Roles, Dictionary<int, int> Owned, HashSet<int> Lists);
+    private sealed record Graph(Dictionary<int, Role> Roles, Dictionary<int, int> Owned, HashSet<int> Lists, bool Complete);
 
-    private static Graph Walk(PdfDocument document, string signedField, List<PdfFieldLock> locks)
+    private static Graph Walk(PdfDocument document, string signedField, List<PdfFieldLock> locks, int maxWalked)
     {
         Dictionary<int, Role> roles = [];
         Dictionary<int, int> levels = [];
@@ -739,7 +749,7 @@ internal static class ChangeAnalyzer
         Visit(document.Trailer["Root"], Role.Catalog, 0);
         Visit(document.Trailer["Info"], Role.Info, 0);
         int steps = 0;
-        while (queue.Count > 0 && steps++ < 2_000_000)
+        while (queue.Count > 0 && steps++ < maxWalked)
         {
             (PdfObject value, Role role, int owned) = queue.Dequeue();
             switch (value)
@@ -780,7 +790,16 @@ internal static class ChangeAnalyzer
             }
         }
 
-        return new Graph(roles, levels, lists);
+        return new Graph(roles, levels, lists, queue.Count == 0);
+
+        // Only what can hold other objects waits its turn: numbers and strings have nothing under them.
+        void Enqueue(PdfObject value, Role role, int owned)
+        {
+            if (value is PdfDictionary or PdfArray or PdfStream)
+            {
+                queue.Enqueue((value, role, owned));
+            }
+        }
 
         void Visit(PdfObject? value, Role role, int owned)
         {
@@ -828,11 +847,11 @@ internal static class ChangeAnalyzer
                     levels[number] = owned;
                 }
 
-                queue.Enqueue((resolved, role, owned));
+                Enqueue(resolved, role, owned);
                 return;
             }
 
-            queue.Enqueue((value, role, owned));
+            Enqueue(value, role, owned);
         }
     }
 

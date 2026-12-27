@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using Egami.Colors;
 
 namespace Egap.Pdf.PdfA;
@@ -145,9 +147,10 @@ internal sealed partial class PdfARules
     {
         Dictionary<string, (PdfObject Alternate, PdfObject Transform)> first = [];
         HashSet<string> disagreeing = [];
+        digests.Clear();
         Arrays(array =>
         {
-            if (array is { Count: 4 } && array.GetName(0)?.Value == "Separation" && array.GetName(1)?.Value is string name and not "None")
+            if (array is { Count: 4 } && array.GetName(0)?.Value == "Separation" && array.GetName(1)?.Value is string name and not "None" && !disagreeing.Contains(name))
             {
                 PdfObject alternate = array.Get(2), transform = array.Get(3);
                 if (!first.TryGetValue(name, out (PdfObject Alternate, PdfObject Transform) known))
@@ -167,16 +170,27 @@ internal sealed partial class PdfARules
         }
     }
 
-    private static bool SameBytes(PdfStream p, PdfStream q)
+    /// <summary>Whether two streams decode to the same data; each stream is decoded once for one run of the rules.</summary>
+    private bool SameBytes(PdfStream p, PdfStream q) => Digest(p) is string first && first == Digest(q);
+
+    /// <summary>A hash of a stream's decoded data, or null when it cannot be decoded.</summary>
+    private string? Digest(PdfStream stream)
     {
-        try
+        if (!digests.TryGetValue(stream, out string? digest))
         {
-            return p.GetDecodedBytes().AsSpan().SequenceEqual(q.GetDecodedBytes());
+            try
+            {
+                digest = Convert.ToBase64String(SHA256.HashData(stream.GetDecodedBytes()));
+            }
+            catch (PdfException e) when (e is not PdfLimitException)
+            {
+                digest = null;
+            }
+
+            digests[stream] = digest;
         }
-        catch (PdfException e) when (e is not PdfLimitException)
-        {
-            return false;
-        }
+
+        return digest;
     }
 
     /// <summary>Calls <paramref name="visit"/> with every array in the file, indirect or inside other objects, each once.</summary>
@@ -229,6 +243,8 @@ internal sealed partial class PdfARules
     private const int MaxComparedItems = 1_000_000;
 
     private int compared;
+
+    private readonly Dictionary<PdfStream, string?> digests = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Whether two parts of colour spaces are the same: one object, or equal names, numbers, strings, and arrays,

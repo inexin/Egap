@@ -33,6 +33,8 @@ internal sealed partial class PdfARules
     private readonly List<PdfAIssue> issues = [];
     private readonly Dictionary<PdfStream, PdfDictionary> inherited = new(ReferenceEqualityComparer.Instance);
 
+    private Dictionary<PdfDictionary, (PdfField Field, PdfWidgetAnnotation Widget)>? textWidgets;
+
     /// <summary>While checking: the appearances conversion would draw, judged like the content the file has.</summary>
     private readonly List<PdfStream> foreseen = [];
 
@@ -475,6 +477,12 @@ internal sealed partial class PdfARules
     /// <summary>Draws, without storing it, the appearance conversion would give the annotation.</summary>
     private void Foresee(PdfAnnotation annotation)
     {
+        if (FieldText(annotation) is PdfStream text)
+        {
+            foreseen.Add(text);
+            return;
+        }
+
         // A copy grows its rectangle for line endings and borders, so the annotation itself stays as it was.
         if (AppearanceBuilder.Supports(annotation)
             && AppearanceBuilder.Build(PdfAnnotation.FromDictionary(annotation.Dictionary.Clone(), null, document), document) is PdfStream drawn)
@@ -485,6 +493,12 @@ internal sealed partial class PdfARules
 
     private void Appearance(PdfAnnotation annotation, PdfRectangle box)
     {
+        if (FieldText(annotation) is PdfStream text)
+        {
+            annotation.Dictionary["AP"] = new PdfDictionary { ["N"] = document.Objects.Add(text) };
+            return;
+        }
+
         if (AppearanceBuilder.Update(annotation, document))
         {
             return;
@@ -500,6 +514,42 @@ internal sealed partial class PdfARules
         annotation.Dictionary["AP"] = new PdfDictionary { ["N"] = document.Objects.Add(empty) };
     }
 
+    /// <summary>The text of a text or choice field drawn for one of its widgets; null for another annotation, or text Egap cannot draw.</summary>
+    private PdfStream? FieldText(PdfAnnotation annotation)
+    {
+        if (annotation is not PdfWidgetAnnotation)
+        {
+            return null;
+        }
+
+        if (textWidgets is null)
+        {
+            textWidgets = new(ReferenceEqualityComparer.Instance);
+            HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
+            foreach (PdfField field in document.Form.GetTerminalFields().Where(f => f is PdfTextField or PdfChoiceField))
+            {
+                foreach (PdfWidgetAnnotation widget in field.WidgetsNotListed(listed))
+                {
+                    textWidgets.TryAdd(widget.Dictionary, (field, widget));
+                }
+            }
+        }
+
+        return textWidgets.TryGetValue(annotation.Dictionary, out (PdfField Field, PdfWidgetAnnotation Widget) found) ? Drawn(found.Field, found.Widget) : null;
+    }
+
+    private static PdfStream? Drawn(PdfField field, PdfWidgetAnnotation widget)
+    {
+        try
+        {
+            return Egap.Pdf.Forms.FieldAppearance.Build(field, widget);
+        }
+        catch (PdfException e) when (e is not PdfLimitException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The interactive form: appearances drawn rather than left to viewers, no XFA.</summary>
     private void Forms()
     {
@@ -512,13 +562,18 @@ internal sealed partial class PdfARules
         {
             if (!fixing)
             {
-                foreach (PdfField field in document.Form.GetTerminalFields())
+                HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
+                foreach (PdfField field in document.Form.GetTerminalFields().Where(f => f is PdfTextField or PdfChoiceField))
                 {
-                    foreach (PdfWidgetAnnotation widget in field.Widgets)
+                    foreach (PdfWidgetAnnotation widget in field.WidgetsNotListed(listed))
                     {
-                        if (Egap.Pdf.Forms.FieldAppearance.Build(field, widget) is PdfStream drawn)
+                        if (Drawn(field, widget) is PdfStream drawn)
                         {
                             foreseen.Add(drawn);
+                        }
+                        else if (widget.GetAppearance() is null && widget.Rectangle is { Width: > 0, Height: > 0 })
+                        {
+                            Issue("6.4.1", $"the text of the field {field.FullName} cannot be drawn, and it has no appearance to keep");
                         }
                     }
                 }
@@ -529,7 +584,15 @@ internal sealed partial class PdfARules
                 form.Remove("NeedAppearances");
                 foreach (PdfField field in document.Form.GetTerminalFields())
                 {
-                    field.UpdateAppearances();
+                    // Text that cannot be drawn leaves the appearance the widget has.
+                    if (field is PdfTextField or PdfChoiceField)
+                    {
+                        Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: false);
+                    }
+                    else
+                    {
+                        field.UpdateAppearances();
+                    }
                 }
 
                 form.Remove("NeedAppearances");
@@ -622,7 +685,12 @@ internal sealed partial class PdfARules
                     }
 
                     associated.Add(reference);
-                    document.Catalog["AF"] = associated;
+
+                    // Stored only when new: one already there may be an indirect object, which cannot be stored again.
+                    if (!ReferenceEquals(document.Catalog.Get<PdfArray>("AF"), associated))
+                    {
+                        document.Catalog["AF"] = associated;
+                    }
                 });
             }
         }

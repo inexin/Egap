@@ -244,6 +244,29 @@ public sealed class ChangeJudgementTests
         Assert.Equal(PdfVerdict.Valid, Judge(updated));
     }
 
+    [Fact]
+    public void ALongArrayOfNumbersHidesNoLaterChange()
+    {
+        // The security store's first entry holds the page's content and then more numbers than the walk has steps.
+        string store = "/DSS [4 0 R " + string.Concat(Enumerable.Repeat("1 ", 2_000_001)) + "]";
+        byte[] first = Update(Signed(Certification(1)), f => f.Object(1, $"<< /Type /Catalog {store} /Pages 2 0 R /AcroForm << /Fields [7 0 R] /SigFlags 3 >> >>"));
+
+        byte[] second = Update(first, f => f.Stream(4, "", "BT (Pay 99) Tj ET"u8.ToArray()));
+
+        Assert.Equal(PdfVerdict.Invalid, Judge(second));
+    }
+
+    [Fact]
+    public void ARevisionTooLargeToCompareInFullIsNotValid()
+    {
+        using PdfDocument pdf = PdfDocument.Open(Update(Signed(), f => f.Object(1, Catalog("/DSS << >>"))));
+
+        List<PdfSignatureChange> changes = ChangeAnalyzer.Analyze(pdf, pdf.Signatures.First(s => s.Revision is not null), out bool complete, maxWalked: 3);
+
+        Assert.False(complete);
+        Assert.NotEqual(PdfVerdict.Valid, ChangeAnalyzer.Verdict(changes));
+    }
+
     private const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 80 30]";
 
     private static string Certification(int level) => $"/Reference [<< /TransformMethod /DocMDP /TransformParams << /P {level} >> >>]";

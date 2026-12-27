@@ -297,11 +297,13 @@ public sealed partial class PdfPortfolio
             return all;
         }
 
+        // Each dictionary is listed once, however many folders name it, so what waits is never more than what is listed.
+        HashSet<PdfDictionary> listed = new(ReferenceEqualityComparer.Instance) { root.Dictionary };
         Stack<PdfPortfolioFolder> pending = new([root]);
-        while (pending.TryPop(out PdfPortfolioFolder? folder) && all.Count < PdfPortfolioFolder.MaxFolders)
+        while (pending.TryPop(out PdfPortfolioFolder? folder))
         {
             all.Add(folder);
-            IReadOnlyList<PdfPortfolioFolder> children = folder.Children;
+            List<PdfPortfolioFolder> children = folder.ChildrenNotIn(listed);
             for (int i = children.Count - 1; i >= 0; i--)
             {
                 pending.Push(children[i]);
