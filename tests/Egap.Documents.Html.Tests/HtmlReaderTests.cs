@@ -75,6 +75,37 @@ public class HtmlReaderTests
         Assert.Equal(TableWidth.Points(420), inner.Format.Width);
     }
 
+    [Theory]
+    [InlineData(400, 200)]
+    [InlineData(400, 400)]
+    [InlineData(560, 20)]
+    public void TablesInNeighbouringCellsStayInTheirColumns(int left, int right)
+    {
+        Document document = HtmlFormat.Parse(
+            $"<table width=600><tr><td><table width={left}><tr><td>Left</td></tr></table></td><td><table width={right}><tr><td>Right</td></tr></table></td></tr></table>");
+
+        DocumentLayout layout = document.Layout(new LayoutOptions { Fonts = new FontSettings { UseSystemFonts = false } });
+
+        List<Table> inner = [.. document.Descendants().OfType<Table>().Where(t => t.Parent is Cell)];
+        LayoutRect first = layout.FindBoxes(inner[0]).Single().Box.Bounds;
+        LayoutRect second = layout.FindBoxes(inner[1]).Single().Box.Bounds;
+        Assert.True(first.X + first.Width <= second.X + 0.5, $"{first} runs into {second}");
+        LayoutRect outer = layout.FindBoxes(document.Descendants().OfType<Table>().Single(t => t.Parent is not Cell)).Single().Box.Bounds;
+        Assert.True(second.Right <= outer.Right + 0.5, $"{second} runs out of {outer}");
+    }
+
+    [Fact]
+    public void ATableInACellWithRoomForItKeepsItsWidthOnThePage()
+    {
+        Document document = HtmlFormat.Parse(
+            "<table width=600><tr><td width=20></td><td><table width=560><tr><td>Text</td></tr></table></td><td width=20></td></tr></table>");
+
+        DocumentLayout layout = document.Layout(new LayoutOptions { Fonts = new FontSettings { UseSystemFonts = false } });
+
+        Table inner = Assert.Single(document.Descendants().OfType<Table>(), t => t.Parent is Cell);
+        Assert.InRange(layout.FindBoxes(inner).Single().Box.Bounds.Width, 415, 421);
+    }
+
     [Fact]
     public void BlocksInlinesAndPageSetup()
     {

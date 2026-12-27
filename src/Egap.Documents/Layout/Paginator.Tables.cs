@@ -1255,6 +1255,12 @@ internal sealed partial class Paginator
             { Unit: WidthUnit.Percent, Value: > 0 } percent => PercentBase(table, format, available) * percent.Value / 100,
             _ => null,
         };
+        if (preferred > available && NestedWidth(table) is not null)
+        {
+            // A table in a cell takes no more than the cell has, so it never runs over the next column.
+            preferred = Math.Max(1, available - Math.Max(0, format.Indent ?? 0));
+        }
+
         if (table.Grid is { Count: > 0 } grid && grid.Sum() > 0)
         {
             if (format.Layout != TableLayoutKind.Fixed
@@ -1291,6 +1297,7 @@ internal sealed partial class Paginator
     {
         double[] min = new double[columns];
         double[] max = new double[columns];
+        double[]? tables = null;
         List<(int Column, int Span, double Min, double Max)> spanning = [];
         foreach (Row row in table.Rows)
         {
@@ -1308,6 +1315,12 @@ internal sealed partial class Paginator
 
                 if (span == 1 && column < columns)
                 {
+                    if (NestedWidth(cell.Blocks) is { } nested)
+                    {
+                        tables ??= new double[columns];
+                        tables[column] = Math.Max(tables[column], nested + margins);
+                    }
+
                     min[column] = Math.Max(min[column], cellMin + margins);
                     max[column] = Math.Max(max[column], cellMax + margins);
                 }
@@ -1333,6 +1346,16 @@ internal sealed partial class Paginator
             {
                 min[i] += Math.Max(0, cellMin - haveMin) / span;
                 max[i] += Math.Max(0, cellMax - haveMax) / span;
+            }
+        }
+
+        // A table of a width of its own in a cell keeps it where the columns have room for that, the others' text wrapping.
+        if (tables is not null && min.Zip(tables, Math.Max).Sum() <= width + 0.01)
+        {
+            for (int i = 0; i < columns; i++)
+            {
+                min[i] = Math.Max(min[i], tables[i]);
+                max[i] = Math.Max(max[i], min[i]);
             }
         }
 
@@ -1373,6 +1396,46 @@ internal sealed partial class Paginator
 
     /// <summary>A cell's narrowest and widest content widths.</summary>
     private (double Min, double Max) Intrinsic(Cell cell) => IntrinsicOf(cell.Blocks);
+
+    /// <summary>
+    /// The width in points that a table in a cell asks for, where it has no grid to say how wide it is; null otherwise.
+    /// </summary>
+    private static double? NestedWidth(Table table)
+    {
+        if (table.Grid is { Count: > 0 } || table.GetEffectiveFormat().Width is not { Unit: WidthUnit.Points, Value: > 0 } width)
+        {
+            return null;
+        }
+
+        Node? parent = table.Parent;
+        while (parent is ContentControl)
+        {
+            parent = parent.Parent;
+        }
+
+        return parent is Cell ? width.Value : null;
+    }
+
+    /// <summary>The widest <see cref="NestedWidth(Table)"/> among a cell's blocks and its content controls' blocks.</summary>
+    private static double? NestedWidth(IEnumerable<Block> blocks)
+    {
+        double? widest = null;
+        foreach (Block block in blocks)
+        {
+            double? width = block switch
+            {
+                Table table => NestedWidth(table),
+                ContentControl group => NestedWidth(group.Blocks),
+                _ => null,
+            };
+            if (width > (widest ?? 0))
+            {
+                widest = width;
+            }
+        }
+
+        return widest;
+    }
 }
 
 /// <summary>A cell's four borders as the layout resolved them; null where there is none.</summary>
