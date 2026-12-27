@@ -286,6 +286,8 @@ internal sealed partial class ChartRenderer
         canvas.Save();
         canvas.ClipRect(area);
         float baseline = LineAt(across, area);
+        int[] places = AreaPlaces(series, across, count);
+        List<(float Along, float Level, float Floor)> outline = [];
         foreach (ChartSeries s in series)
         {
             IReadOnlyList<double?> values = Data(s).Values;
@@ -295,9 +297,8 @@ internal sealed partial class ChartRenderer
             }
 
             PathBuilder builder = new();
-            List<Vector2> top = [];
-            List<Vector2> under = [];
-            for (int i = 0; i < count; i++)
+            outline.Clear();
+            foreach (int i in places)
             {
                 double raw = i < values.Count ? values[i] ?? 0 : 0;
                 double value = percent && sums[i] > 0 ? raw / sums[i] : raw;
@@ -307,24 +308,31 @@ internal sealed partial class ChartRenderer
                 float x = across.Category(i, area);
                 float level = up.Value(to, area);
                 float floor = stacked ? up.Value(from, area) : baseline;
-                top.Add(Point(across, x, level));
-                under.Add(Point(across, x, floor));
+                // Along a flat stretch only its two ends make the outline.
+                if (outline is [.., var before, var last] && before.Level == level && last.Level == level && before.Floor == floor && last.Floor == floor)
+                {
+                    outline[^1] = (x, level, floor);
+                }
+                else
+                {
+                    outline.Add((x, level, floor));
+                }
+
                 if (i < values.Count && values[i] is { } given && double.IsFinite(given))
                 {
                     marks[(s, i)] = new Mark(MarkKind.Area, default, x, floor, level, across.Horizontal, to, percent && sums[i] > 0 ? 1 / sums[i] : 1);
                 }
             }
 
-            int[] joined = JoinOrder(across, count);
-            builder.MoveTo(top[joined[0]]);
-            foreach (int i in joined.Skip(1))
+            builder.MoveTo(Point(across, outline[0].Along, outline[0].Level));
+            for (int i = 1; i < outline.Count; i++)
             {
-                builder.LineTo(top[i]);
+                builder.LineTo(Point(across, outline[i].Along, outline[i].Level));
             }
 
-            for (int i = joined.Length - 1; i >= 0; i--)
+            for (int i = outline.Count - 1; i >= 0; i--)
             {
-                builder.LineTo(under[joined[i]]);
+                builder.LineTo(Point(across, outline[i].Along, outline[i].Floor));
             }
 
             builder.Close();
@@ -346,6 +354,26 @@ internal sealed partial class ChartRenderer
             DrawTrendlines(s, across, up, area);
             DrawErrorBars(s, across, up, area);
         }
+    }
+
+    /// <summary>
+    /// The places an area plot draws, in the order they join: the two ends, those where some series has a value, and the ones
+    /// beside those. Every series lies flat along the rest, so they add nothing to its outline.
+    /// </summary>
+    private int[] AreaPlaces(List<ChartSeries> series, DrawnAxis across, int count)
+    {
+        bool[] held = new bool[count];
+        foreach (ChartSeries s in series)
+        {
+            IReadOnlyList<double?> values = Data(s).Values;
+            for (int i = 0; i < values.Count; i++)
+            {
+                held[i] |= values[i] is not null;
+            }
+        }
+
+        int[] joined = JoinOrder(across, count);
+        return [.. joined.Where((at, j) => j == 0 || j == joined.Length - 1 || held[at] || held[joined[j - 1]] || held[joined[j + 1]])];
     }
 
     /// <summary>The order points join in: as the cells give them, but by date on a date axis.</summary>
@@ -776,8 +804,11 @@ internal sealed partial class ChartRenderer
     }
 
     /// <summary>A radar's label: wrapped, and cut with an ellipsis past about a third of the room.</summary>
-    private string RadarLabel(string label, Look look, float limit) =>
-        CutTo(Wrapped(label, look, limit), Math.Max((int)(radarRoom * RadarLabelHeightShare / Math.Max(Measure("0", look).Height, 1)), 1), look, limit);
+    private string RadarLabel(string label, Look look, float limit)
+    {
+        int most = Math.Max((int)(radarRoom * RadarLabelHeightShare / Math.Max(Measure("0", look).Height, 1)), 1);
+        return CutTo(Wrapped(label, look, limit, most), most, look, limit);
+    }
 
     private void DrawRadar(ChartPlot plot, ChartBoxes boxes)
     {

@@ -491,7 +491,7 @@ internal sealed partial class ChartRenderer
         if (!axis.Horizontal && axis.Model.Title.TextFormat.Rotation == 0)
         {
             // Lying flat beside a vertical axis it wraps at under a fifth of the chart.
-            string lines = Wrapped(text, look, width * AxisTitleWidthShare);
+            string lines = Wrapped(text, look, width * AxisTitleWidthShare, LinesInChart(look));
             (float across, float high) = Measure(lines, look);
             return (lines, high + TextBoxPadding, across + 4);
         }

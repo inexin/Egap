@@ -317,8 +317,7 @@ internal sealed partial class ChartRenderer
             return "";
         }
 
-        // A long label is tried at its start first, so that one far too long is never laid out whole.
-        if ((text.Length <= LongLabel || Measure(text[..LongLabel], look).Width <= room) && Measure(text, look).Width <= room)
+        if (FitsIn(text, look, room))
         {
             return text;
         }
@@ -326,6 +325,10 @@ internal sealed partial class ChartRenderer
         int kept = LongestFit(1, text.Length - 1, n => Measure(text[..n].TrimEnd() + "…", look).Width <= room);
         return kept > 0 ? text[..kept].TrimEnd() + "…" : "";
     }
+
+    /// <summary>Whether a text fits a width: a long one is tried at its start first, so that one far too long is never laid out whole.</summary>
+    private bool FitsIn(string text, Look look, float room) =>
+        (text.Length <= LongLabel || Measure(text[..LongLabel], look).Width <= room) && Measure(text, look).Width <= room;
 
     private const float NarrowestText = 0.1f;
     private const int LongLabel = 256;

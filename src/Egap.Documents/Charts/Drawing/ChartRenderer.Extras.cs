@@ -36,20 +36,38 @@ internal sealed partial class ChartRenderer
     /// <summary>The ends of the error bars of the last draw.</summary>
     internal List<(Vector2 A, Vector2 B)> DrawnErrorBars { get; } = [];
 
-    /// <summary>A text broken into lines of at most a width: after spaces and hyphens, and inside a word wider than that, as Office does.</summary>
-    private string Wrapped(string text, Look look, float limit)
+    /// <summary>The fewest lines a text is wrapped to where nothing else says how many it may take.</summary>
+    private const int ManyLines = 64;
+
+    /// <summary>
+    /// A text broken into lines of at most a width: after spaces and hyphens, and inside a word wider than that, as Office does.
+    /// It stops one line past <paramref name="most"/>, which tells <see cref="CutTo"/> that something is left out.
+    /// </summary>
+    private string Wrapped(string text, Look look, float limit, int most)
     {
-        if (Measure(text, look).Width <= limit)
+        if (FitsIn(text, look, limit))
         {
             return text;
+        }
+
+        // No more of a very long text is looked at than its lines can hold.
+        long held = (most + 1L) * ((long)(limit / Math.Max(look.Size * NarrowestText, 0.1f)) + 1);
+        if (text.Length > held)
+        {
+            text = text[..(int)held];
         }
 
         List<string> lines = [];
         string line = "";
         foreach (Match piece in Pieces().Matches(text))
         {
+            if (lines.Count > most)
+            {
+                break;
+            }
+
             string candidate = line + piece.Value;
-            if (Measure(candidate.TrimEnd(), look).Width <= limit)
+            if (FitsIn(candidate.TrimEnd(), look, limit))
             {
                 line = candidate;
                 continue;
@@ -61,15 +79,25 @@ internal sealed partial class ChartRenderer
                 line = "";
             }
 
-            foreach (char c in piece.Value)
+            // A word wider than a line breaks after as many letters as fit, and takes at least one.
+            string word = piece.Value;
+            int from = 0;
+            while (from < word.Length && lines.Count <= most)
             {
-                if (line.Length > 0 && Measure((line + c).TrimEnd(), look).Width > limit)
+                int length = Math.Max(LongestFit(1, word.Length - from, n => Measure(word.Substring(from, n).TrimEnd(), look).Width <= limit), 1);
+                if (from + length == word.Length)
                 {
-                    lines.Add(line);
-                    line = "";
+                    line = word[from..];
+                    break;
                 }
 
-                line += c;
+                if (length > 1 && char.IsHighSurrogate(word[from + length - 1]))
+                {
+                    length--;
+                }
+
+                lines.Add(word.Substring(from, length));
+                from += length;
             }
         }
 
@@ -105,9 +133,9 @@ internal sealed partial class ChartRenderer
     /// <summary>A data label's text: under a fifth of the chart wide, and a little over half of it high, with an ellipsis for what is left out.</summary>
     private string LabelLines(string text, Look look)
     {
-        string wrapped = Wrapped(text, look, Math.Max(width * LabelWidthShare, 1));
+        float limit = Math.Max(width * LabelWidthShare, 1);
         int most = Math.Max((int)(height * 0.55f / Math.Max(Measure("0", look).Height, 1)), 1);
-        return CutTo(wrapped, most, look, Math.Max(width * LabelWidthShare, 1));
+        return CutTo(Wrapped(text, look, limit, most), most, look, limit);
     }
 
     /// <summary>Whether a label fits inside a slice of a pie, as the best fit wants, with room to spare along the slice's arc.</summary>
@@ -313,7 +341,7 @@ internal sealed partial class ChartRenderer
 
     private void DrawTrendlines(ChartSeries series, DrawnAxis across, DrawnAxis up, RectF area)
     {
-        foreach (ChartTrendline trend in series.Trendlines)
+        foreach (ChartTrendline trend in Data(series).Trendlines)
         {
             if (Curve(trend, series, across, up, area) is { Count: > 1 } points)
             {
@@ -362,7 +390,7 @@ internal sealed partial class ChartRenderer
 
         if (type == ChartTrendlineType.MovingAverage)
         {
-            int period = Math.Clamp(trend.Period ?? 2, 2, Math.Max(data.Count, 2));
+            int period = Math.Clamp(trend.Period ?? 2, 2, Math.Clamp(data.Count, 2, MaxPeriod));
             List<Vector2> moving = [];
             for (int i = period - 1; i < data.Count; i++)
             {
@@ -727,7 +755,7 @@ internal sealed partial class ChartRenderer
             {
                 bool wide = lines && s.Format.LineKind != ChartLineKind.None && plot.ScatterStyle is not (ChartScatterStyle.Marker or ChartScatterStyle.None);
                 entries.Add(new Entry(SeriesName(s), s.Format, SeriesColor(s), wide && !plot.Is3D, lines && !plot.Is3D ? s : null, MarkersOn(plot) && !plot.Is3D, plot.Type == ChartType.Bubble));
-                trends.AddRange(s.Trendlines.Select(trend => new Entry(trend.Name ?? TrendName(trend, s), trend.Format, palette.Dark, true, null, false)));
+                trends.AddRange(Data(s).Trendlines.Select(trend => new Entry(trend.Name ?? TrendName(trend, s), trend.Format, palette.Dark, true, null, false)));
             }
         }
 
@@ -821,7 +849,11 @@ internal sealed partial class ChartRenderer
         return (Math.Min(full * columns, room * 0.5f), Math.Min(entries.Count, perColumn) * step);
     }
 
-    private string WrappedEntry(Entry entry, Look look, float key) => Wrapped(entry.Text, look, Math.Max((width * LegendWidthShare) - key - LegendPad(key) - 4, 1));
+    private string WrappedEntry(Entry entry, Look look, float key) =>
+        Wrapped(entry.Text, look, Math.Max((width * LegendWidthShare) - key - LegendPad(key) - 4, 1), LinesInChart(look));
+
+    /// <summary>More lines than show in the chart, for a text nothing else cuts.</summary>
+    private int LinesInChart(Look look) => Math.Max((int)(height / Math.Max(Measure("0", look).Height, 1)), ManyLines);
 
     private static float LegendPad(float key) => key > LegendKey ? 7.4f : 10f;
 

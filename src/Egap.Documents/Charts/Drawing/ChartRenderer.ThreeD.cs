@@ -801,6 +801,19 @@ internal sealed partial class ChartRenderer
             }
         }
 
+        int[] places = AreaPlaces(series, across, count);
+
+        // More places than can be told apart are drawn every few of them, so that the facets stay within their number.
+        int stride = (int)Math.Max(1, (((long)places.Length * series.Count) + MaxAreaFacets - 1) / MaxAreaFacets);
+        if (stride > 1)
+        {
+            places = [.. places.Where((_, j) => j % stride == 0 || j == places.Length - 1)];
+        }
+
+        double[] low = new double[places.Length];
+        double[] high = new double[places.Length];
+        bool[] held = new bool[places.Length];
+        List<int> kept = new(places.Length);
         for (int k = 0; k < series.Count; k++)
         {
             ChartSeries s = series[k];
@@ -808,42 +821,53 @@ internal sealed partial class ChartRenderer
             float z0 = (standard ? (DepthPlace(k, series.Count, backwards) + 0.5f) * cell : cell / 2) - (thick / 2);
             float z1 = z0 + thick;
             float front = view.FromFront ? z0 : z1;
-            double[] low = new double[count];
-            double[] high = new double[count];
             IReadOnlyList<double?> given = Data(s).Values;
-            for (int i = 0; i < count; i++)
+            for (int j = 0; j < places.Length; j++)
             {
-                double v = i < given.Count && given[i] is { } n && double.IsFinite(n) ? n : 0;
+                int i = places[j];
+                double? stated = i < given.Count ? given[i] : null;
+                held[j] = stated is not null;
+                double v = stated is { } n && double.IsFinite(n) ? n : 0;
                 if (percent && totals[i] > 0)
                 {
                     v /= totals[i];
                 }
 
-                low[i] = stacked ? running[i] : Math.Max(up.Scale.Minimum, Math.Min(0, up.Scale.Maximum));
-                high[i] = stacked ? running[i] + v : v;
-                running[i] = stacked ? high[i] : 0;
+                low[j] = stacked ? running[i] : Math.Max(up.Scale.Minimum, Math.Min(0, up.Scale.Maximum));
+                high[j] = stacked ? running[i] + v : v;
+                running[i] = stacked ? high[j] : 0;
             }
 
-            float X(int i) => (float)CategoryOn(across, i) * view.Width;
+            // A stretch without values that lies flat is one piece.
+            kept.Clear();
+            for (int j = 0; j < places.Length; j++)
+            {
+                if (j == 0 || j == places.Length - 1 || held[j - 1] || held[j] || held[j + 1]
+                    || low[j - 1] != low[j] || low[j + 1] != low[j] || high[j - 1] != high[j] || high[j + 1] != high[j])
+                {
+                    kept.Add(j);
+                }
+            }
+
+            float X(int j) => (float)CategoryOn(across, places[j]) * view.Width;
             float Y(double v) => (float)PlaceOn(up, v) * view.Height;
             float far = view.Far(view.Width / 2, view.Height / 2, (z0 + z1) / 2);
             int order = k * 1000;
             int step = 0;
 
             // The sides and top first, then the face looking at the eye, as one body.
-            int[] joined = JoinOrder(across, count);
-            bool leftToRight = X(joined[^1]) >= X(joined[0]);
-            int nearEnd = view.FromRight == leftToRight ? joined[^1] : joined[0];
+            bool leftToRight = X(kept[^1]) >= X(kept[0]);
+            int nearEnd = view.FromRight == leftToRight ? kept[^1] : kept[0];
             facets.Add(new Facet(
                 [view.At(X(nearEnd), Y(low[nearEnd]), z0), view.At(X(nearEnd), Y(high[nearEnd]), z0), view.At(X(nearEnd), Y(high[nearEnd]), z1), view.At(X(nearEnd), Y(low[nearEnd]), z1)],
                 Shade(color, SideShade),
                 far,
                 order + step++));
-            for (int j = 0; j + 1 < count; j++)
+            for (int m = 0; m + 1 < kept.Count; m++)
             {
-                (int i, int next) = (joined[j], joined[j + 1]);
-                float dx = X(next) - X(i);
-                float dy = Y(high[next]) - Y(high[i]);
+                (int j, int next) = (kept[m], kept[m + 1]);
+                float dx = X(next) - X(j);
+                float dy = Y(high[next]) - Y(high[j]);
 
                 // Facing up or down, whichever way the categories run.
                 Vector3 normal = dx < 0 ? new(dy, -dx, 0) : new(-dy, dx, 0);
@@ -853,27 +877,28 @@ internal sealed partial class ChartRenderer
                 }
 
                 facets.Add(new Facet(
-                    [view.At(X(i), Y(high[i]), z0), view.At(X(next), Y(high[next]), z0), view.At(X(next), Y(high[next]), z1), view.At(X(i), Y(high[i]), z1)],
+                    [view.At(X(j), Y(high[j]), z0), view.At(X(next), Y(high[next]), z0), view.At(X(next), Y(high[next]), z1), view.At(X(j), Y(high[j]), z1)],
                     Shade(color, ShadeOf(normal)),
                     far,
                     order + step++));
             }
 
-            List<Vector2> face = [];
-            foreach (int i in joined)
+            List<Vector2> face = new(kept.Count * 2);
+            foreach (int j in kept)
             {
-                face.Add(view.At(X(i), Y(high[i]), front));
+                int i = places[j];
+                face.Add(view.At(X(j), Y(high[j]), front));
                 if (i < given.Count && given[i] is { } shown && double.IsFinite(shown))
                 {
-                    Vector2 foot = view.At(X(i), Y(low[i]), front);
+                    Vector2 foot = view.At(X(j), Y(low[j]), front);
                     marks[(s, i)] = new Mark(MarkKind.Area, default, face[^1].X, foot.Y, face[^1].Y);
                 }
             }
 
-            for (int j = count - 1; j >= 0; j--)
+            for (int m = kept.Count - 1; m >= 0; m--)
             {
-                int i = joined[j];
-                face.Add(view.At(X(i), Y(low[i]), front));
+                int j = kept[m];
+                face.Add(view.At(X(j), Y(low[j]), front));
             }
 
             // A series with no line of its own has a thin one in the background's colour.
@@ -881,6 +906,9 @@ internal sealed partial class ChartRenderer
             facets.Add(new Facet([.. face], color, far, order + 999, edge?.Color ?? default, edge?.Stroke.Width ?? 0));
         }
     }
+
+    /// <summary>About the most facets the tops of a 3D area plot make.</summary>
+    private const int MaxAreaFacets = 500_000;
 
     private void LineFacets(List<ChartSeries> series, DrawnAxis across, DrawnAxis up, ChartProjection view, bool standard, bool backwards, int rows, float gapDepth, List<Facet> facets)
     {
@@ -1381,7 +1409,7 @@ internal sealed partial class ChartRenderer
         {
             ChartDataLabels own = pointLabels.TryGetValue(i, out ChartDataLabels? point) ? point : fallback;
             string text = AnyLabelText(own) ? LabelText(own, s, plot, i) : string.Empty;
-            return Measure(text, look).Width <= barLabelRoom ? text : CutTo(Wrapped(text, look, barLabelRoom), 3, look, barLabelRoom);
+            return CutTo(Wrapped(text, look, barLabelRoom, 3), 3, look, barLabelRoom);
         }
         if (plot.Type == ChartType.BarOfPie && AnyLabelText(shown))
         {
