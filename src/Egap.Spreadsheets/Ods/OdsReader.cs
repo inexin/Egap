@@ -119,7 +119,7 @@ internal static class OdsReader
         {
             ReadNames(context, table.Element(TableNs + "named-expressions"), sheet);
             if (table.Attr(TableNs, "print-ranges") is { Length: > 0 } print && Ranges(print, context.Renamed, whole: true) is { } area
-                && !book.Names.Any(n => n.Name == "_xlnm.Print_Area" && n.Sheet == sheet))
+                && !book.Names.TryGet("_xlnm.Print_Area", sheet, out _))
             {
                 book.Names.AddRead(new DefinedName("_xlnm.Print_Area", area, sheet));
             }
@@ -466,8 +466,9 @@ internal static class OdsReader
         }
 
         (double? height, bool custom) = context.Styles.RowHeight(row.Attr(TableNs, "style-name"));
-        int rowStyle = row.Attr(TableNs, "default-cell-style-name") is { } styleName ? context.Styles.Index(styleName) : 0;
-        if (hidden || custom || level > 0 || rowStyle != 0)
+        // -1 for a row that names no style: its cells take their columns'. The default style, stated, wins over those.
+        int rowStyle = row.Attr(TableNs, "default-cell-style-name") is { } styleName ? context.Styles.Index(styleName) : -1;
+        if (hidden || custom || level > 0 || rowStyle > 0 || (rowStyle == 0 && state.HasColumnStyle(0, CellAddress.MaxColumns - 1)))
         {
             context.RepeatedRows += last - first;
             if (context.RepeatedRows > context.MaxRepeats)
@@ -482,7 +483,7 @@ internal static class OdsReader
                     Height = custom && height is double points ? Math.Round(points * 4) / 4 : double.NaN,
                     Hidden = hidden,
                     OutlineLevel = level,
-                    Style = rowStyle == 0 ? -1 : rowStyle,
+                    Style = rowStyle,
                 };
             }
         }
@@ -526,7 +527,7 @@ internal static class OdsReader
         // An empty cell only carries a style. Long runs of them are whole rows formatted, which the model keeps no cells for,
         // and a run in the style its row or columns give anyway adds nothing.
         if (!content && (lastColumn - firstColumn >= FillerRun || cells > FillerRun * 16
-            || (context.Styles.Index(styleName) == rowStyle && !state.HasColumnStyle(firstColumn, lastColumn))))
+            || (context.Styles.Index(styleName) == Math.Max(rowStyle, 0) && (rowStyle >= 0 || !state.HasColumnStyle(firstColumn, lastColumn)))))
         {
             return;
         }
@@ -625,7 +626,7 @@ internal static class OdsReader
         for (int column = firstColumn; column <= lastColumn; column++)
         {
             int runEnd = CellAddress.MaxColumns - 1;
-            int given = rowStyle != 0 ? rowStyle : state.ColumnStyle(column, out runEnd);
+            int given = rowStyle >= 0 ? rowStyle : state.ColumnStyle(column, out runEnd);
             int style = styleName is not null ? ownStyle : given;
             if (empty && style == given)
             {
@@ -635,6 +636,9 @@ internal static class OdsReader
             }
 
             record.Style = style;
+
+            // An empty cell in the default style, where its row or column gives another, is a cell of its own.
+            record.Stated = empty && style == 0;
             context.Repeated += lastRow - firstRow + 1;
             if (context.Repeated > MaxRepeatedCells)
             {
@@ -955,7 +959,7 @@ internal static class OdsReader
                 formula = FromBase(formula, baseCell, Ranges(baseCell, context.Renamed));
             }
 
-            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(formula) || book.Names.Any(n => n.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && n.Sheet == sheet))
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(formula) || book.Names.TryGet(name, sheet, out _))
             {
                 continue;
             }

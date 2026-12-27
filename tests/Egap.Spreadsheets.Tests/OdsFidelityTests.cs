@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 
@@ -398,6 +400,56 @@ public sealed class OdsFidelityTests
 
         Assert.Equal(code, cell.NumberFormat);
         Assert.Equal(shown, cell.Text);
+    }
+
+    [Fact]
+    public void ARowsStatedDefaultStyleWinsOverItsColumns()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet.Columns[1].Style = CellStyle.Default with { Fill = CellFill.Solid(CellColor.FromRgb(255, 255, 0)) };
+        sheet.Rows[2].Style = CellStyle.Default;
+        sheet["B3"].Value = 5;
+
+        Worksheet loaded = RoundTrip(book).Worksheets[0];
+
+        Assert.Equal(CellStyle.Default.Fill, loaded["B3"].Style.Fill);
+        Assert.Equal(CellStyle.Default.Fill, loaded.Rows[2].Style?.Fill);
+    }
+
+    [Fact]
+    public void AnEmptyCellStatingTheDefaultStyleKeepsItInAStyledColumn()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet.Columns[1].Style = CellStyle.Default with { Fill = CellFill.Solid(CellColor.FromRgb(255, 255, 0)) };
+        sheet["B5"].Style = CellStyle.Default;
+
+        using MemoryStream saved = new();
+        RoundTrip(book).Save(saved, new WorkbookSaveOptions { Format = WorkbookFormat.Xlsx });
+
+        using ZipArchive zip = new(new MemoryStream(saved.ToArray()));
+        using StreamReader reader = new(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        Assert.Contains("r=\"B5\"", reader.ReadToEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ManyNamedRangesLoadWithoutComparingEachWithAll()
+    {
+        StringBuilder names = new("<table:named-expressions>");
+        for (int i = 0; i < 30_000; i++)
+        {
+            names.Append(CultureInfo.InvariantCulture, $"<table:named-range table:name=\"item_{i:000000}\" table:cell-range-address=\"$Sheet1.$A$1\"/>");
+        }
+
+        string flat = Flat(Row(Cell("float", "office:value=\"1\"")), names: names.Append("</table:named-expressions>").ToString());
+
+        Stopwatch watch = Stopwatch.StartNew();
+        Workbook book = Load(flat);
+
+        Assert.Equal(30_000, book.Names.Count);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Loading took {watch.Elapsed}.");
     }
 
     private static Cell Formatted(string dataStyle, string value) => Load(Flat(
