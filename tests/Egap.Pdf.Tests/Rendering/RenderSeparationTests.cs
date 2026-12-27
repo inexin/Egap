@@ -109,6 +109,58 @@ public sealed class RenderSeparationTests
         Assert.InRange(plates.CoveragePerPlate["Spot1"], 49, 51);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnOverprintingPatternLeavesThePlatesItDoesNotName(bool tiled)
+    {
+        PdfDictionary overprint = new() { ["op"] = PdfBoolean.True, ["ca"] = new PdfReal(0.5) };
+        PdfDictionary states = new() { ["A"] = overprint };
+        PdfObject pattern;
+        if (tiled)
+        {
+            PdfStream cell = new(new PdfDictionary
+            {
+                ["PatternType"] = new PdfInteger(1),
+                ["PaintType"] = new PdfInteger(1),
+                ["TilingType"] = new PdfInteger(1),
+                ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(20), new PdfInteger(20) },
+                ["XStep"] = new PdfInteger(20),
+                ["YStep"] = new PdfInteger(20),
+                ["Resources"] = new PdfDictionary { ["ColorSpace"] = new PdfDictionary { ["S"] = Separation("Spot1") }, ["ExtGState"] = new PdfDictionary { ["A"] = new PdfDictionary { ["op"] = PdfBoolean.True, ["ca"] = new PdfReal(0.5) } } },
+            });
+            cell.SetDecodedBytes(System.Text.Encoding.ASCII.GetBytes("/A gs /S cs 1 scn 0 0 20 20 re f"));
+            pattern = RenderCoreTests.Add(cell);
+        }
+        else
+        {
+            pattern = new PdfDictionary
+            {
+                ["PatternType"] = new PdfInteger(2),
+                ["Shading"] = new PdfDictionary
+                {
+                    ["ShadingType"] = new PdfInteger(2),
+                    ["ColorSpace"] = Separation("Spot1"),
+                    ["Coords"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(10), new PdfInteger(0) },
+                    ["Background"] = new PdfArray { new PdfInteger(1) },
+                    ["Function"] = new PdfDictionary { ["FunctionType"] = new PdfInteger(2), ["Domain"] = new PdfArray { new PdfInteger(0), new PdfInteger(1) }, ["C0"] = new PdfArray { new PdfInteger(1) }, ["C1"] = new PdfArray { new PdfInteger(1) }, ["N"] = new PdfInteger(1) },
+                },
+            };
+        }
+
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 20, 20));
+        page.Resources = new PdfDictionary { ["Pattern"] = new PdfDictionary { ["P"] = pattern }, ["ExtGState"] = states };
+        page.SetContent(PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes("1 0 0 0 k 0 0 20 20 re f /A gs /Pattern cs /P scn 0 0 20 20 re f")));
+
+        using PdfSeparations plates = page.RenderSeparations(new PdfRenderOptions { Dpi = 72 }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.InRange(plates.CoveragePerPlate["Cyan"], 99, 100);
+        // A tile takes the alpha it sets and the alpha its pattern is painted with.
+        int spot = tiled ? 25 : 50;
+        Assert.InRange(plates.CoveragePerPlate["Spot1"], spot - 1, spot + 1);
+    }
+
     private static PdfArray Separation(string name)
     {
         return new PdfArray

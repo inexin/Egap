@@ -111,20 +111,33 @@ internal static class ContentGraph
     }
 
     /// <summary>
+    /// The resources each content stream names, kept so that a stream many questions reach is decoded and read once. It holds
+    /// only while the streams do not change.
+    /// </summary>
+    public sealed class NameCache
+    {
+        /// <summary>By stream: what it names, each once; null when it cannot be read.</summary>
+        public Dictionary<PdfStream, (string Category, PdfName Name)[]?> Streams { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The names looked up so far in streams that content led to.</summary>
+        public long Visited { get; set; }
+    }
+
+    /// <summary>
     /// Adds to <paramref name="used"/> every resource <paramref name="content"/> names, and those the forms, patterns,
     /// glyphs and soft masks it draws name. False when some content could not be read or there is too much of it, so what
     /// is used is not fully known.
     /// </summary>
-    public static bool Use(PdfContent content, PdfDictionary? resources, HashSet<PdfObject> used)
+    public static bool Use(PdfContent content, PdfDictionary? resources, HashSet<PdfObject> used, NameCache? cache = null)
     {
-        return new Walk(used).Run(content, resources);
+        return new Walk(used, cache ?? new NameCache()).Run(content, resources);
     }
 
     /// <summary>Every resource any page's content or annotation appearance in the document uses.</summary>
     public static HashSet<PdfObject> Used(PdfDocument document)
     {
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
-        Walk walk = new(used);
+        Walk walk = new(used, new NameCache());
         foreach (PdfPage page in document.Pages)
         {
             try
@@ -175,7 +188,7 @@ internal static class ContentGraph
                 foreach ((PdfName name, PdfObject value) in entries.Entries.ToList())
                 {
                     PdfObject target = value.Resolve();
-                    if (candidates.Contains(target) || (category == "Properties" && !used.Contains(target) && target is PdfDictionary properties && StructureCleanup.RepeatsContent(properties)))
+                    if (candidates.Contains(target) || (category == "Properties" && !used.Contains(target) && target is PdfDictionary properties && StructureCleanup.HoldsContent(properties)))
                     {
                         entries.Remove(name);
                     }
@@ -189,10 +202,10 @@ internal static class ContentGraph
     /// from them, though others may use it, and is added to <paramref name="gone"/>. A shared category dictionary is copied
     /// first.
     /// </summary>
-    public static void Prune(PdfDictionary resources, PdfContent content, HashSet<PdfObject> before, HashSet<PdfObject> gone)
+    public static void Prune(PdfDictionary resources, PdfContent content, HashSet<PdfObject> before, HashSet<PdfObject> gone, NameCache? cache = null)
     {
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
-        Use(content, resources, used);
+        Use(content, resources, used, cache);
         HashSet<PdfObject> dropped = new(before.Where(o => !used.Contains(o)), ReferenceEqualityComparer.Instance);
         if (dropped.Count == 0)
         {
@@ -288,7 +301,7 @@ internal static class ContentGraph
     }
 
     /// <summary>The walk over content by the names it uses, without recursion, each stream once per resources.</summary>
-    private sealed class Walk(HashSet<PdfObject> used)
+    private sealed class Walk(HashSet<PdfObject> used, NameCache cache)
     {
         private readonly HashSet<(PdfStream, PdfDictionary?)> seen = [];
         private readonly Stack<(PdfStream Stream, PdfDictionary? Resources)> pending = new();
@@ -296,7 +309,14 @@ internal static class ContentGraph
 
         public bool Run(PdfContent content, PdfDictionary? resources)
         {
-            Read(content, resources);
+            foreach (PdfOperation op in content)
+            {
+                if (Named(op) is (string Category, PdfName Name) named)
+                {
+                    Read(named.Category, named.Name, resources);
+                }
+            }
+
             return Drain();
         }
 
@@ -310,12 +330,7 @@ internal static class ContentGraph
         {
             while (pending.TryPop(out (PdfStream Stream, PdfDictionary? Resources) next))
             {
-                PdfContent content;
-                try
-                {
-                    content = PdfContent.Read(next.Stream);
-                }
-                catch (PdfException)
+                if (Names(next.Stream) is not { } names)
                 {
                     // What cannot be read may use anything it can name.
                     UseAll(next.Resources, used);
@@ -323,10 +338,49 @@ internal static class ContentGraph
                     continue;
                 }
 
-                Read(content, next.Resources);
+                cache.Visited += names.Length;
+                foreach ((string category, PdfName name) in names)
+                {
+                    Read(category, name, next.Resources);
+                }
             }
 
             return complete;
+        }
+
+        private (string Category, PdfName Name)[]? Names(PdfStream stream)
+        {
+            if (!cache.Streams.TryGetValue(stream, out (string Category, PdfName Name)[]? names))
+            {
+                try
+                {
+                    names = [.. PdfContent.Read(stream).Select(Named).OfType<(string, PdfName)>().Distinct()];
+                }
+                catch (PdfException)
+                {
+                    names = null;
+                }
+
+                cache.Streams[stream] = names;
+            }
+
+            return names;
+        }
+
+        /// <summary>The resource an operation names, by its category, or null.</summary>
+        private static (string Category, PdfName Name)? Named(PdfOperation op)
+        {
+            (string? category, PdfName? name) = op.Operator switch
+            {
+                "Do" => ("XObject", op.GetName(0)),
+                "sh" => ("Shading", op.GetName(0)),
+                "Tf" => ("Font", op.GetName(0)),
+                "gs" => ("ExtGState", op.GetName(0)),
+                "SCN" or "scn" => ("Pattern", op.Operands.Count > 0 ? op.Operands[^1] as PdfName : null),
+                "BDC" or "DP" => ("Properties", op.GetName(1)),
+                _ => (null, null),
+            };
+            return category is null || name is null ? null : (category, name);
         }
 
         private void Queue(PdfStream stream, PdfDictionary? inherited)
@@ -347,54 +401,41 @@ internal static class ContentGraph
             pending.Push((stream, resources));
         }
 
-        private void Read(PdfContent content, PdfDictionary? resources)
+        private void Read(string category, PdfName name, PdfDictionary? resources)
         {
-            foreach (PdfOperation op in content)
+            if (resources?.Get<PdfDictionary>(category)?.Get(name)?.Resolve() is not PdfObject target)
             {
-                (string? category, PdfName? name) = op.Operator switch
-                {
-                    "Do" => ("XObject", op.GetName(0)),
-                    "sh" => ("Shading", op.GetName(0)),
-                    "Tf" => ("Font", op.GetName(0)),
-                    "gs" => ("ExtGState", op.GetName(0)),
-                    "SCN" or "scn" => ("Pattern", op.Operands.Count > 0 ? op.Operands[^1] as PdfName : null),
-                    "BDC" or "DP" => ("Properties", op.GetName(1)),
-                    _ => (null, null),
-                };
-                if (category is null || name is null || resources?.Get<PdfDictionary>(category)?.Get(name)?.Resolve() is not PdfObject target)
-                {
-                    continue;
-                }
+                return;
+            }
 
-                used.Add(target);
-                switch (target)
-                {
-                    case PdfStream stream when category == "Pattern" || (category == "XObject" && stream.Dictionary.GetName("Subtype")?.Value == "Form"):
-                        Queue(stream, resources);
-                        break;
-                    case PdfDictionary font when category == "Font" && font.GetName("Subtype")?.Value == "Type3":
-                        foreach (PdfObject procedure in Values(font, "CharProcs"))
+            used.Add(target);
+            switch (target)
+            {
+                case PdfStream stream when category == "Pattern" || (category == "XObject" && stream.Dictionary.GetName("Subtype")?.Value == "Form"):
+                    Queue(stream, resources);
+                    break;
+                case PdfDictionary font when category == "Font" && font.GetName("Subtype")?.Value == "Type3":
+                    foreach (PdfObject procedure in Values(font, "CharProcs"))
+                    {
+                        if (procedure is PdfStream glyph)
                         {
-                            if (procedure is PdfStream glyph)
-                            {
-                                Queue(glyph, font.Get<PdfDictionary>("Resources") ?? resources);
-                            }
+                            Queue(glyph, font.Get<PdfDictionary>("Resources") ?? resources);
                         }
+                    }
 
-                        break;
-                    case PdfDictionary state when category == "ExtGState":
-                        if (state.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G") is PdfStream mask)
-                        {
-                            Queue(mask, resources);
-                        }
+                    break;
+                case PdfDictionary state when category == "ExtGState":
+                    if (state.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G") is PdfStream mask)
+                    {
+                        Queue(mask, resources);
+                    }
 
-                        if (state.Get<PdfArray>("Font") is { Count: > 0 } set)
-                        {
-                            used.Add(set.Get(0));
-                        }
+                    if (state.Get<PdfArray>("Font") is { Count: > 0 } set)
+                    {
+                        used.Add(set.Get(0));
+                    }
 
-                        break;
-                }
+                    break;
             }
         }
     }

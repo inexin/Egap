@@ -37,6 +37,7 @@ public class PdfContentWalker
     private readonly List<PdfDictionary?> resourceStack = [];
     private readonly HashSet<PdfStream> open = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfStream, PdfContent> forms = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<PdfStream, PdfContent?>? shared;
     private WarningLog log = new(strict: false);
     private PdfReadOptions options = PdfReadOptions.Default;
 
@@ -758,13 +759,44 @@ public class PdfContentWalker
         }
     }
 
+    /// <summary>
+    /// What several walkers have read, to hand from one to another: a stream's content is kept from its second reading on, so
+    /// a stream is read at most twice and what only one walker reads is released with it. A stream read once has no content here.
+    /// </summary>
+    internal Dictionary<PdfStream, PdfContent?> SharedContent
+    {
+        get => shared ??= new(ReferenceEqualityComparer.Instance);
+        set => shared = value;
+    }
+
+    /// <summary>A stream's content, from <see cref="SharedContent"/> once it is kept there.</summary>
+    internal PdfContent ContentOf(PdfStream stream)
+    {
+        return forms.GetValueOrDefault(stream) ?? SharedContent.GetValueOrDefault(stream) ?? Share(stream, PdfContent.Read(stream));
+    }
+
+    /// <summary>Notes in <see cref="SharedContent"/> that a stream was read, and keeps its content when it was before.</summary>
+    private PdfContent Share(PdfStream stream, PdfContent content)
+    {
+        SharedContent[stream] = SharedContent.ContainsKey(stream) ? content : null;
+        return content;
+    }
+
     private PdfContent Read(PdfStream stream)
     {
         if (!forms.TryGetValue(stream, out PdfContent? content))
         {
             try
             {
-                content = PdfContent.Read(stream);
+                content = shared?.GetValueOrDefault(stream);
+                if (content is null)
+                {
+                    content = PdfContent.Read(stream);
+                    if (shared is not null)
+                    {
+                        Share(stream, content);
+                    }
+                }
             }
             catch (PdfException e) when (e is not PdfLimitException && !options.Strict)
             {
