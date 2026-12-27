@@ -115,6 +115,12 @@ internal sealed class ObjectCopier
         map.TryAdd((sourcePage.ObjectNumber, sourcePage.Generation), targetPage);
     }
 
+    /// <summary>Forgets where references to a source page lead.</summary>
+    public void UnmapPage(PdfReference sourcePage)
+    {
+        map.Remove((sourcePage.ObjectNumber, sourcePage.Generation));
+    }
+
     /// <summary>The target object for a source reference already copied or mapped, or null.</summary>
     public PdfReference? Mapped(PdfReference sourceReference)
     {

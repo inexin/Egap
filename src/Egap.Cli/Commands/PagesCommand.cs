@@ -146,11 +146,13 @@ internal sealed class PagesEdit : Edit
     private static void Repeat(PdfDocument document, PdfPage[] order)
     {
         Egap.Pdf.Writing.ObjectCopier copier = document.CopierFor(document);
-        HashSet<PdfPage> copied = [.. order.GroupBy(page => page).Where(group => group.Count() > 1).Select(group => group.Key)];
+
+        // Every page leads to itself; only the one being copied leads to its copy.
         foreach (PdfPage page in document.Pages)
         {
-            if (!copied.Contains(page) && page.Reference is PdfReference reference)
+            if (page.Reference is PdfReference reference)
             {
+                copier.UnmapPage(reference);
                 copier.MapPage(reference, reference);
             }
         }
@@ -160,8 +162,19 @@ internal sealed class PagesEdit : Edit
         {
             if (!seen.Add(order[at]))
             {
+                PdfReference? own = order[at].Reference;
+                if (own is not null)
+                {
+                    copier.UnmapPage(own);
+                }
+
                 PdfPage copy = document.Pages.Import(document, [document.Pages.IndexOf(order[at])], at)[0];
                 Egap.Pdf.Pages.ImportExtras.Fields(document, copier, copy.Annotations.Where(a => a is PdfWidgetAnnotation && !IsSignature(a.Dictionary)), PdfImportOptions.Default, null);
+                if (own is not null)
+                {
+                    copier.UnmapPage(own);
+                    copier.MapPage(own, own);
+                }
             }
         }
     }

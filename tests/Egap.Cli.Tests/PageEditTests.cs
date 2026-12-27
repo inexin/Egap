@@ -95,6 +95,61 @@ public sealed class PageEditTests : IDisposable
         Assert.Equal(ExitCodes.Usage, _tool.Run("pages", "a.pdf", "-o", "out.pdf").Code);
     }
 
+    [Fact]
+    public void ACopiedFormPageKeepsTheFormsFontResources()
+    {
+        using (PdfDocument form = PdfDocument.Create())
+        {
+            form.Pages.AddBlank();
+            form.Form.AddTextField("name", 0, new PdfRectangle(50, 700, 250, 720));
+            PdfDictionary fonts = form.Catalog.Get<PdfDictionary>("AcroForm")!.Get<PdfDictionary>("DR")!.Get<PdfDictionary>("Font")!;
+            fonts.Get<PdfDictionary>("Helv")!["Encoding"] = new PdfDictionary { ["Type"] = PdfName.Get("Encoding") };
+            form.Save(_tool.PathOf("form.pdf"));
+        }
+
+        ToolRun run = _tool.Run("pages", "form.pdf", "--select", "1,1", "-o", "out.pdf");
+
+        Assert.Equal(ExitCodes.Success, run.Code);
+        using PdfDocument output = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        PdfDictionary resources = output.Catalog.Get<PdfDictionary>("AcroForm")!.Get<PdfDictionary>("DR")!;
+        Assert.Equal(["Helv", "ZaDb"], resources.Get<PdfDictionary>("Font")!.Entries.Select(entry => entry.Key.Value));
+        Assert.Equal(["name", "name_2"], output.Form.Select(field => field.PartialName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void LinksOfCopiedPagesLeadWhereTheOriginalsDo()
+    {
+        using (PdfDocument made = PdfDocument.Create())
+        {
+            made.Pages.AddBlank();
+            made.Pages.AddBlank();
+            for (int i = 0; i < 2; i++)
+            {
+                PdfDictionary link = new()
+                {
+                    ["Type"] = PdfName.Get("Annot"),
+                    ["Subtype"] = PdfName.Get("Link"),
+                    ["Rect"] = new PdfRectangle(50, 700, 250, 720).ToArray(),
+                    ["Dest"] = new PdfArray { made.Pages[1 - i].Reference!, PdfName.Get("Fit") },
+                };
+                made.Pages[i].Dictionary["Annots"] = new PdfArray { made.Objects.Add(link) };
+            }
+
+            made.Save(_tool.PathOf("links.pdf"));
+        }
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("pages", "links.pdf", "--select", "1,2,1,2", "-o", "out.pdf").Code);
+
+        using PdfDocument output = PdfDocument.Open(_tool.PathOf("out.pdf"));
+        Assert.Equal([1, 0, 1, 0], output.Pages.Select(Target));
+
+        int Target(PdfPage page)
+        {
+            PdfReference to = (PdfReference)page.Dictionary.Get<PdfArray>("Annots")!.Get<PdfDictionary>(0)!.Get<PdfArray>("Dest")![0];
+            return Enumerable.Range(0, output.Pages.Count).Single(i => output.Pages[i].Reference!.Equals(to));
+        }
+    }
+
     /// <summary>A PDF of <paramref name="count"/> pages, each showing its own label such as A1.</summary>
     private void Pages(string name, string prefix, int count)
     {
