@@ -76,6 +76,9 @@ A PDF/A output intent the file has stays. Without one, the intent gets `OutputIn
 file's other intents that suits its colours, else sRGB. PDF/A allows one profile, so intents naming another lose it. The
 files of file attachment annotations follow the same rules as the document's attachments.
 
+A form that asks viewers to draw it cannot be converted when a field's text cannot be drawn and the field has no
+appearance to keep. The report says which field, and the document stays as it was.
+
 ## E-invoices
 
 `PdfInvoice.Embed` turns a PDF into a Factur-X or ZUGFeRD e-invoice: it attaches the invoice's XML under its standard name

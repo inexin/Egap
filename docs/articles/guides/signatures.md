@@ -47,11 +47,14 @@ cover the whole file and what was added there is judged like any other change.
 
 A change is judged against the certification level and the fields a signature or a signed field locks: filling in forms,
 annotating (which includes new annotations, their appearances and new empty signature fields) or nothing.
+A revision too large to compare in full does not count as valid.
 
 Revocation data is taken from the file first. A revocation by the time the signature is known to exist wins over any good
 status; when the file holds no answer that is current at that time, the `Revocation` source of the options is asked. A
 delta CRL, an indirect CRL, or one whose issuing distribution point leaves the certificate out says nothing about it.
-A good answer that names no next update counts only when issued at most 24 hours before that time. When an issuer's
+A good answer that names no next update counts only when issued at most 24 hours before that time.
+A good answer issued after the certificate expired counts only when it says it still covers expired certificates (a CRL's
+`expiredCertsOnCRL`, an OCSP archive cutoff). When an issuer's
 certificate is not at hand, revocation is indeterminate.
 
 Signing a field with seed values (`/SV`) fails when a required one is not met, such as the certificate's subject name.
