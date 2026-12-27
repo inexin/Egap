@@ -151,13 +151,16 @@ internal static class DocxUnits
 /// </summary>
 internal sealed class HoistedMark
 {
-    /// <summary>The w:p of the paragraph that took the mark; null when none did.</summary>
+    /// <summary>
+    /// The w:p of the paragraph that took the mark, or what stands for one not read from a w:p; null when none did.
+    /// </summary>
     public XElement? Home { get; set; }
 
     /// <summary>Whether <paramref name="mark"/> is still in the paragraph the reader put it in.</summary>
     public bool IsHome(Inline mark) =>
         mark.Parent is Paragraph { HasExtensions: true } paragraph
-        && paragraph.Extensions.Get<DocxExtension>(DocxExtension.Format)?.Original == Home;
+        && paragraph.Extensions.Get<DocxExtension>(DocxExtension.Format) is var kept
+        && (kept?.Original ?? kept?.Snapshot as XElement) == Home;
 }
 
 /// <summary>

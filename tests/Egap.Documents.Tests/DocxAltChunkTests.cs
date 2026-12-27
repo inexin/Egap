@@ -109,6 +109,22 @@ public class DocxAltChunkTests
     }
 
     [Fact]
+    public void AMarkAfterATrailingChunkIsSavedOnce()
+    {
+        using MemoryStream stream = Package(
+            "<w:p><w:bookmarkStart w:id=\"1\" w:name=\"A\"/><w:r><w:t>Before</w:t></w:r></w:p><w:altChunk r:id=\"rIdC0\"/><w:bookmarkEnd w:id=\"1\"/><w:sectPr/>",
+            ("/word/chunk.rtf", "application/rtf", Chunk));
+        Document document = DocxFormat.Load(stream);
+        using MemoryStream saved = new();
+        DocxFormat.Save(document, saved);
+        saved.Position = 0;
+        using ZipArchive zip = new(saved, ZipArchiveMode.Read);
+        using StreamReader reader = new(zip.GetEntry("word/document.xml")!.Open());
+
+        Assert.Equal(2, reader.ReadToEnd().Split("bookmarkEnd").Length);
+    }
+
+    [Fact]
     public void NotesInAChunkInAHeaderAreLeftOut()
     {
         Docx.OpcPackageWriter writer = new();
