@@ -436,6 +436,36 @@ public sealed class FlexGridLayoutTests
         }
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    [InlineData(18)]
+    public void AFloatInASplitItemWithFootnotesIsPlacedOnce(int anchor)
+    {
+        (Document document, Body body) = Page(300, 300);
+        FlexContainer flex = Add(body, new FlexContainer(document));
+        FlexItem item = flex.AddItem();
+        Picture picture = null!;
+        for (int i = 0; i < 40; i++)
+        {
+            Paragraph line = item.AddParagraph("Flex line " + i);
+            if (i == anchor)
+            {
+                picture = line.AddPicture(new ImageData(new byte[] { 1 }, "image/png"), 20, 20);
+                picture.Floating = new FloatingPlacement { Wrap = WrapMode.InFrontOfText };
+            }
+
+            if (i % 4 == 3)
+            {
+                line.AddFootnote("A note that takes several lines at the foot of the page. A note that takes several lines at the foot of the page.");
+            }
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.Single(layout.FindBoxes(picture));
+    }
+
     private static Table ContainerTablesFor(Block block) => Egap.Documents.Docx.ContainerTables.For(block, 468)!;
 
     private static T Add<T>(Body body, T block)
