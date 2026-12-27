@@ -47,7 +47,8 @@ internal static class FigureFinder
         foreach (PageImage image in content.Images.Where(i => !usedImages.Contains(i)))
         {
             PageBox shown = image.Shown;
-            if (shown.Width >= 4 && shown.Height >= 4 && !Background(shown, content, heights, ref looks))
+            // An image wholly off the page is no figure of it.
+            if (shown.Width >= 4 && shown.Height >= 4 && !shown.Intersect(content.Bounds).IsEmpty && !Background(shown, content, heights, ref looks))
             {
                 parts.Add((shown.Intersect(content.Bounds), image, null));
             }
@@ -358,7 +359,8 @@ internal static class FigureFinder
         /// <summary>The places, from and up to, of the lines whose middles are between two heights.</summary>
         public (int From, int To) Between(double top, double bottom)
         {
-            return (First(top, false), First(bottom, true));
+            int from = First(top, false);
+            return (from, Math.Max(from, First(bottom, true)));
         }
 
         /// <summary>The lines at those places, in the order the lines came.</summary>
