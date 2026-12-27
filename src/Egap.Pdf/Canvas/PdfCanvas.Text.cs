@@ -492,6 +492,19 @@ public sealed partial class PdfCanvas
             return;
         }
 
+        Annotate(area, Matrix, annotation);
+    }
+
+    private void Annotate(RectF area, Matrix3x2 matrix, Annotation annotation)
+    {
+        if (pictureAnnotations is not null)
+        {
+            // The form's canvas starts at the picture's top left corner, which the matrix moves back to picture coordinates.
+            Matrix3x2 toPicture = matrix * Matrix3x2.CreateTranslation(pictureOrigin);
+            pictureAnnotations.Add(new PictureAnnotation(area, toPicture, annotation));
+            return;
+        }
+
         // A form's content (an appearance) cannot hold annotations of its own.
         if (formTarget)
         {
@@ -499,7 +512,7 @@ public sealed partial class PdfCanvas
         }
 
         // The area as the page sees it: the smallest upright rectangle around its corners in default user space.
-        PdfMatrix toPage = Pdf(Matrix) * baseMatrix;
+        PdfMatrix toPage = Pdf(matrix) * baseMatrix;
         PdfRectangle rectangle = toPage.Transform(new PdfRectangle(area.Left, area.Top, area.Right, area.Bottom));
         PdfDocument document = Page.Document;
         switch (annotation.Kind)

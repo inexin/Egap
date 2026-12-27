@@ -120,6 +120,30 @@ public sealed class PdfCanvasLayerTests
         Assert.Equal(3 * (1 + 8 + 6), ((PdfStream)shadings["EgS0"]!.Resolve()).GetDecodedBytes().Length);
     }
 
+    [Fact]
+    public void LinksInAPictureAreAddedWhereverItIsDrawn()
+    {
+        PictureRecorder recorder = new(new RectF(0, 0, 100, 20));
+        recorder.DrawAnnotation(new RectF(0, 0, 100, 20), Annotation.Url("https://example.com/"));
+        recorder.FillRect(new RectF(0, 0, 100, 20), Black);
+        Picture picture = recorder.Finish();
+        PictureRecorder outer = new(new RectF(0, 0, 200, 200));
+        outer.DrawPicture(picture, Matrix3x2.CreateTranslation(5, 7));
+        Picture holding = outer.Finish();
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 600, 600));
+        using (PdfCanvas canvas = new(page))
+        {
+            canvas.DrawPicture(picture, Matrix3x2.CreateTranslation(200, 300));
+            canvas.DrawPicture(picture, Matrix3x2.CreateTranslation(10, 500));
+            canvas.DrawPicture(holding, Matrix3x2.CreateTranslation(300, 0));
+        }
+
+        Assert.Equal(
+            [new PdfRectangle(200, 280, 300, 300), new PdfRectangle(10, 80, 110, 100), new PdfRectangle(305, 573, 405, 593)],
+            page.Annotations.Select(a => a.Rectangle.Normalize()));
+    }
+
     private static (PdfPage Page, string Content, PdfCanvas Canvas) Draw(Action<Egami.Drawing.Canvas> draw)
     {
         PdfDocument pdf = PdfDocument.Create();

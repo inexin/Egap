@@ -54,6 +54,26 @@ public sealed class PdfPageWriterTests
     }
 
     [Fact]
+    public void APictureIsDrawnAtTheResolutionOfThePage()
+    {
+        PictureRecorder recorder = new(new RectF(0, 0, 600, 600));
+        recorder.FillRect(new RectF(0, 0, 600, 600), new SolidPaint(new RgbaF32(1, 0, 0, 1)) { Blur = new MaskBlur(4) });
+        Picture picture = recorder.Finish();
+        using MemoryStream output = new();
+        using (PdfPageWriter writer = new(output))
+        {
+            writer.BeginPage(200, 200, 600).DrawPicture(picture);
+            writer.EndPage();
+        }
+
+        using PdfDocument pdf = PdfDocument.Open(output.ToArray());
+        PdfImage image = Assert.Single(pdf.Pages[0].GetImages().Select(i => i.Image).DistinctBy(i => i.Width));
+
+        // 600 units at 600 per inch are an inch, so about as many pixels as the fallback resolution of 300.
+        Assert.InRange(image.Width, 250, 350);
+    }
+
+    [Fact]
     public void WritesAFileOnlyWhenClosed()
     {
         string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"egap-page-writer-{Guid.NewGuid():N}.pdf");
