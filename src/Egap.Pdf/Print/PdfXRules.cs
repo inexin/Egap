@@ -21,6 +21,9 @@ internal sealed class PdfXRules
     private readonly PdfXConformance conformance;
     private readonly PdfXConvertOptions options;
     private readonly bool fixing;
+
+    /// <summary>The resource dictionaries of the file, as the font rules found them.</summary>
+    private List<PdfDictionary> walked = [];
     private readonly List<PdfAIssue> issues = [];
 
     private bool groupsRemoved;
@@ -437,6 +440,7 @@ internal sealed class PdfXRules
     private void Fonts()
     {
         (List<PdfDictionary> resources, List<PdfStream> forms) = ResourceWalker.Walk(document);
+        walked = resources;
         Dictionary<PdfDictionary, HashSet<int>> used = TextUse.Scan(document, forms);
         PdfAConvertOptions fonts = new() { UseSystemFonts = options.UseSystemFonts, AllowFontSubstitution = options.AllowFontSubstitution };
         foreach (PdfDictionary font in ResourceWalker.Fonts(resources))
@@ -660,7 +664,7 @@ internal sealed class PdfXRules
             }
         }
 
-        foreach (PdfDictionary resources in ResourceWalker.Walk(document).Resources)
+        foreach (PdfDictionary resources in walked)
         {
             foreach (PdfObject value in ResourceWalker.Values(resources.Get<PdfDictionary>("XObject")))
             {
