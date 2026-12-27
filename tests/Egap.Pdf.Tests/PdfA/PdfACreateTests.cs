@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Text;
 
 using Egami.Drawing;
@@ -164,6 +164,30 @@ public sealed class PdfACreateTests
                 Assert.NotEmpty(Save(pdf));
             }
         }
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA2b)]
+    [InlineData(PdfAConformance.PdfA4)]
+    public void AnAttachmentOfAPartThatCannotBeCarriedIsRefused(PdfAConformance conformance)
+    {
+        byte[] inner = Save(Made(PdfAConformance.PdfA3b));
+        using PdfDocument pdf = Made(conformance);
+        pdf.Attachments.Add("inner.pdf", inner, "application/pdf");
+
+        Assert.Contains("PDF/A-3 file", Assert.Throws<PdfException>(() => Save(pdf)).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\u041f\u0440\u0438\u0432\u0435\u0442")]
+    [InlineData("\u0141\u00f3d\u017a")]
+    public void AFieldTextThatCannotBeDrawnRefusesTheSave(string value)
+    {
+        using PdfDocument pdf = Made(PdfAConformance.PdfA2b);
+        PdfTextField field = pdf.Form.AddTextField("name", 0, new PdfRectangle(20, 20, 200, 40), new PdfTextFieldOptions());
+        field.SetValue(value, updateData: false);
+
+        Assert.Contains("cannot be drawn", Assert.Throws<PdfException>(() => Save(pdf)).Message, StringComparison.Ordinal);
     }
 
     [Fact]

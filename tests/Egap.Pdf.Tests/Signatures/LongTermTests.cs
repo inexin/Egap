@@ -179,6 +179,22 @@ public sealed class LongTermTests
     }
 
     [Fact]
+    public async Task AnUnknownResponseGivesWayToAListThatKnows()
+    {
+        using TestCertificateAuthority ca = new() { OcspUnknown = true };
+        using HttpClient http = new(ca, disposeHandler: false);
+        byte[] crl = await http.GetByteArrayAsync(new Uri(TestCertificateAuthority.Base, "crl"), TestContext.Current.CancellationToken);
+        using ByteArrayContent body = new(Ocsp.Request(ca.Signer, ca.Root, [1, 2, 3]));
+        using HttpResponseMessage response = await http.PostAsync(new Uri(TestCertificateAuthority.Base, "ocsp"), body, TestContext.Current.CancellationToken);
+        byte[] ocsp = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(RevocationStatus.Unknown, Ocsp.Read(ocsp, ca.Signer, ca.Root, out _)!.Status);
+
+        RevocationData? answer = await PdfRevocationSource.Offline([ocsp], [crl]).GetAsync(ca.Signer, ca.Root, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RevocationStatus.Good, answer!.Answer.Status);
+    }
+
+    [Fact]
     public async Task OcspAndCrlReadersCheckTheirSigner()
     {
         using TestCertificateAuthority ca = new();

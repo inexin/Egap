@@ -567,7 +567,8 @@ internal sealed partial class PageRenderer
                 BlendMode mode = BlendModeOf(State.BlendMode);
                 if (alpha < 1 || mode != BlendMode.SourceOver)
                 {
-                    canvas.SaveLayer(new LayerOptions { Opacity = (float)alpha, BlendMode = mode });
+                    // Not isolated, so that what overprints in it keeps the plates it does not name.
+                    canvas.SaveLayer(new LayerOptions { Isolated = false, Opacity = (float)alpha, BlendMode = mode });
                     grouped = true;
                 }
 
@@ -669,7 +670,8 @@ internal sealed partial class PageRenderer
         bool layered = alpha < 1 || State.BlendMode.Value is not ("Normal" or "Compatible");
         if (layered)
         {
-            canvas.SaveLayer(new LayerOptions { Opacity = (float)alpha, BlendMode = BlendModeOf(State.BlendMode) });
+            // Not isolated, so that what overprints in the cells keeps the plates it does not name.
+            canvas.SaveLayer(new LayerOptions { Isolated = false, Opacity = (float)alpha, BlendMode = BlendModeOf(State.BlendMode) });
         }
 
         canvas.SetMatrix(toUser * canvas.Matrix);

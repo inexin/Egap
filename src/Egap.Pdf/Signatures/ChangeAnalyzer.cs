@@ -405,7 +405,7 @@ internal static class ChangeAnalyzer
         {
             PdfDictionary? item = added.Resolve() as PdfDictionary;
             level = Math.Max(level, item is null || !IsSigning(item, added, after, out PdfObject value) ? Annotating
-                : IsDocumentTimestamp(value) ? LongTerm
+                : IsDocumentTimestamp(value) && ShowsNothing(item) ? LongTerm
                 : FormFilling);
         }
 
@@ -525,7 +525,7 @@ internal static class ChangeAnalyzer
             }
 
             bool signature = Inherited(field, "FT") is PdfName { Value: "Sig" } && IsSignature(value);
-            int level = signature && IsDocumentTimestamp(value) ? LongTerm : FormFilling;
+            int level = signature && IsDocumentTimestamp(value) && ShowsNothing(field) ? LongTerm : FormFilling;
             return (signature ? level : Annotating, $"{what}, the new field '{name}', was added.");
         }
 
@@ -584,7 +584,7 @@ internal static class ChangeAnalyzer
             return false;
         }
 
-        return added.All(f => f.Resolve() is PdfDictionary field && IsDocumentTimestamp(field.Get("V")?.Resolve() ?? PdfNull.Instance));
+        return added.All(f => f.Resolve() is PdfDictionary field && IsDocumentTimestamp(field.Get("V")?.Resolve() ?? PdfNull.Instance) && ShowsNothing(field));
     }
 
     /// <summary>Whether a field's value is a signature dictionary: one with the byte range it covers and its contents.</summary>
@@ -596,6 +596,47 @@ internal static class ChangeAnalyzer
     private static bool IsDocumentTimestamp(PdfObject value)
     {
         return IsSignature(value) && value.Resolve() is PdfDictionary dictionary && (dictionary.GetName("Type")?.Value == "DocTimeStamp" || dictionary.GetName("SubFilter")?.Value == "ETSI.RFC3161");
+    }
+
+    /// <summary>
+    /// Whether a new timestamp field, with the widgets below it, is only data: it runs no action, and each widget is hidden or
+    /// has an empty rectangle, as Egap and others write them. One that shows on a page or can be clicked is judged as any new
+    /// signature.
+    /// </summary>
+    private static bool ShowsNothing(PdfDictionary field)
+    {
+        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+        Stack<PdfDictionary> pending = new();
+        pending.Push(field);
+        while (pending.TryPop(out PdfDictionary? next))
+        {
+            if (!seen.Add(next))
+            {
+                continue;
+            }
+
+            if (next.ContainsKey("A") || next.ContainsKey("AA"))
+            {
+                return false;
+            }
+
+            bool widget = next.GetName("Subtype") is not null || next.ContainsKey("Rect");
+            bool hidden = ((next.GetInt("F") ?? 0) & (long)PdfAnnotationFlags.Hidden) != 0;
+            if (widget && !hidden && !(PdfRectangle.FromArray(next.Get<PdfArray>("Rect")) is PdfRectangle box && (box.Width == 0 || box.Height == 0)))
+            {
+                return false;
+            }
+
+            foreach (PdfObject kid in next.Get<PdfArray>("Kids") ?? [])
+            {
+                if (kid.Resolve() is PdfDictionary below)
+                {
+                    pending.Push(below);
+                }
+            }
+        }
+
+        return true;
     }
 
     private static bool IsStructural(PdfObject value)
@@ -866,6 +907,12 @@ internal static class ChangeAnalyzer
                 if (owned != 0 && resolved is PdfDictionary next && IsAnnotationOrField(next))
                 {
                     owned = 0;
+
+                    // At no level it may have been visited already, as when an annotation's action names the annotation.
+                    if ((had & role) == role && owned <= levels.GetValueOrDefault(number))
+                    {
+                        return;
+                    }
                 }
 
                 roles[number] = had | role;

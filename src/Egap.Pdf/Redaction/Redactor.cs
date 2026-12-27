@@ -45,7 +45,7 @@ internal static class Redactor
             counters.Page = page.Dictionary;
             if (areas.Count > 0)
             {
-                Redact(document, page, new ContentRedactor(document, areas, [.. marked.Select(m => m.Fill)], options, counters), used);
+                Redact(document, page, new ContentRedactor(document, areas, [.. marked.Select(m => m.Fill)], options, counters), used, counters.Names);
 
                 // Annotations under an area go with what they cover.
                 foreach (PdfAnnotation annotation in page.Annotations.Where(a => a is not PdfRedactAnnotation && areas.Any(area => ContentRedactor.Overlaps(area, a.Rectangle))).ToList())
@@ -96,17 +96,17 @@ internal static class Redactor
         document.MarkRedacted();
         RedactionCounters counters = new() { Page = page.Dictionary };
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
-        Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters) { Edit = edit }, used);
+        Redact(document, page, new ContentRedactor(document, areas, [.. areas.Select(_ => (PdfRgbColor?)null)], options, counters) { Edit = edit }, used, counters.Names);
         Prune(page, used, counters);
         Finish(document, counters);
     }
 
     /// <summary>Redacts one page's content, noting in <paramref name="used"/> what it used before.</summary>
-    private static void Redact(PdfDocument document, PdfPage page, ContentRedactor redactor, HashSet<PdfObject> used)
+    private static void Redact(PdfDocument document, PdfPage page, ContentRedactor redactor, HashSet<PdfObject> used, ContentGraph.NameCache names)
     {
         PdfDictionary resources = Pages.PageDrawing.OwnResources(page);
         PdfContent content = page.GetContent();
-        ContentGraph.Use(content, resources, used);
+        ContentGraph.Use(content, resources, used, names);
         if (redactor.Redact(content, resources, new PdfGraphicsState(PdfMatrix.Identity), page.Dictionary, 0) is PdfContent redacted)
         {
             page.SetContent(redacted);
@@ -125,7 +125,7 @@ internal static class Redactor
             return;
         }
 
-        ContentGraph.Prune(Pages.PageDrawing.OwnResources(page), page.GetContent(), used, counters.Candidates);
+        ContentGraph.Prune(Pages.PageDrawing.OwnResources(page), page.GetContent(), used, counters.Candidates, counters.Names);
     }
 
     /// <summary>What reaches across pages once they are all redacted: the structure tree, removed annotations and resources.</summary>
