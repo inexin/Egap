@@ -522,6 +522,9 @@ public sealed partial class Worksheet
                 if (taken.Dynamic)
                 {
                     spills.Add(formulas[index]);
+
+                    // A copy takes none of the cell's mark from the file, so it needs one of its own.
+                    Workbook.UnmarkedSpills |= taken.Read && taken.Extra is null;
                 }
 
                 record = new CellRecord { Kind = CellKind.Formula, Payload = index, Style = record.Style };
