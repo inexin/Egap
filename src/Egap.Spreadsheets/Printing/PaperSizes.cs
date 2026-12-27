@@ -19,8 +19,8 @@ internal static class PaperSizes
         [9] = Mm(210, 297),
         [10] = Mm(210, 297),
         [11] = Mm(148, 210),
-        [12] = Mm(250, 353),
-        [13] = Mm(176, 250),
+        [12] = Mm(257, 364), // Windows' B4 and B5 are the Japanese (JIS) sizes.
+        [13] = Mm(182, 257),
         [14] = In(8.5, 13),
         [15] = Mm(215, 275),
         [16] = In(10, 14),

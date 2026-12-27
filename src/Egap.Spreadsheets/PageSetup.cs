@@ -229,6 +229,7 @@ public sealed class PageSetup
             return Evaluated(defined.Formula);
         }
 
+        bool named = false;
         foreach (string part in SplitReferences(defined.Formula))
         {
             int bang = part.LastIndexOf('!');
@@ -236,9 +237,14 @@ public sealed class PageSetup
             {
                 ranges.Add(range);
             }
+            else
+            {
+                named = true;
+            }
         }
 
-        return ranges;
+        // A part that is no address may be a name or a table's reference. One that refers to nothing leaves the others.
+        return named && Evaluated(defined.Formula) is { Count: > 0 } worked ? worked : ranges;
     }
 
     /// <summary>Whether a name's formula works its ranges out, as <c>OFFSET</c> does, rather than list them.</summary>

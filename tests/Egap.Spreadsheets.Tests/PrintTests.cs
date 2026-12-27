@@ -167,6 +167,33 @@ public sealed class PrintTests
         Assert.Equal(25, sheet.Paginate(Portable with { IgnorePrintAreas = true }).Pages.Sum(p => p.Cells.ColumnCount) / 2);
     }
 
+    [Theory]
+    [InlineData("PrintMe", "Sheet1!$B$2:$D$5")]
+    [InlineData("Sheet1!$F$10:$G$12,PrintMe", "Sheet1!$B$2:$D$5")]
+    public void APrintAreaNamingAnotherNamePrintsItsCells(string area, string named)
+    {
+        Worksheet sheet = Grid(100, 25);
+        sheet.Workbook.Names.Add("PrintMe", named);
+        sheet.Workbook.Names.Add("_xlnm.Print_Area", area, sheet);
+
+        Assert.Contains(RangeAddress.Parse("B2:D5"), sheet.PageSetup.PrintArea);
+        Assert.Equal("B2:D5", sheet.Paginate(Portable).Pages[^1].Cells.ToString());
+    }
+
+    [Theory]
+    [InlineData(12, 257, 364)]
+    [InlineData(13, 182, 257)]
+    public void B4AndB5ArePrintedAsWindowsMeansThem(int paper, double width, double height)
+    {
+        Worksheet sheet = Grid(3, 3);
+        sheet.PageSetup.PaperSize = paper;
+
+        SheetPage page = sheet.Paginate(Portable).Pages.Single();
+
+        Assert.Equal(width * 72 / 25.4, page.Width, 1);
+        Assert.Equal(height * 72 / 25.4, page.Height, 1);
+    }
+
     [Fact]
     public void PrintSettingsSurviveASave()
     {
