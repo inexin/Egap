@@ -210,6 +210,110 @@ public class TableLayoutTests
         Assert.True(after.Bounds.Y >= lowest - 0.5, $"the text starts at {after.Bounds.Y}, a picture ends at {lowest}");
     }
 
+    /// <summary>A table whose first column is one merged cell, after <paramref name="filler"/> lines.</summary>
+    private static Table MergedColumn(Document document, int filler, int rows)
+    {
+        Body body = document.AddSection().Body;
+        for (int i = 0; i < filler; i++)
+        {
+            body.AddParagraph("f" + i);
+        }
+
+        Table table = body.AddTable(rows, 2);
+        table.Grid = [200, 200];
+        for (int r = 0; r < rows; r++)
+        {
+            table.Rows[r].Cells[0].Format.VerticalMerge = r == 0 ? VerticalMerge.Restart : VerticalMerge.Continue;
+        }
+
+        return table;
+    }
+
+    private static void AddLines(Cell cell, string prefix, int count)
+    {
+        cell.Paragraphs.Single().AddRun(prefix + 0);
+        for (int i = 1; i < count; i++)
+        {
+            cell.AddParagraph(prefix + i);
+        }
+    }
+
+    [Fact]
+    public void TheRestOfAMergedCellInAFloatingTableStaysOnThePages()
+    {
+        Document document = new();
+        Table table = MergedColumn(document, 0, 2);
+        table.Format.Position = new TablePosition();
+        AddLines(table.Rows[0].Cells[0], "m", 100);
+        table.Rows[0].Cells[1].Paragraphs.Single().AddRun("a");
+        table.Rows[1].Cells[1].Paragraphs.Single().AddRun("b");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        LineBox[] lines = [.. layout.FindBoxes(table).SelectMany(t => t.Box.Descendants()).OfType<LineBox>().Where(l => l.Text.StartsWith('m'))];
+        Assert.Equal(100, lines.Length);
+        Assert.All(lines, line => Assert.True(line.Bounds.Bottom <= 720.5, $"{line.Text} ends at {line.Bounds.Bottom}"));
+    }
+
+    [Fact]
+    public void AMergedCellGoingOnLeavesExactRowsTheirHeight()
+    {
+        Document document = new();
+        Table table = MergedColumn(document, 26, 10);
+        foreach (Row row in table.Rows)
+        {
+            row.Format.Height = 20;
+            row.Format.HeightRule = RowHeightRule.Exactly;
+        }
+
+        AddLines(table.Rows[0].Cells[0], "m", 30);
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.True(layout.Pages.Count > 1);
+        Assert.All(Rows(layout, table), row => Assert.Equal(20, row.Bounds.Height, 0.01));
+    }
+
+    [Fact]
+    public void AMergedCellThatEndedKeepsItsBoxWhileTheRowGoesOn()
+    {
+        Document document = new();
+        Table table = MergedColumn(document, 40, 2);
+        table.Rows[0].Cells[0].Paragraphs.Single().AddRun("label");
+        for (int i = 0; i < 6; i++)
+        {
+            table.Rows[0].Cells[1].Paragraphs.Single().AddRun("x ");
+        }
+
+        AddLines(table.Rows[1].Cells[1], "b", 100);
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        RowBox[] parts = [.. Rows(layout, table).Where(r => r.Node == table.Rows[1])];
+        Assert.True(parts.Length >= 2, $"{parts.Length} parts");
+        Assert.All(parts, part => Assert.Contains(part.Children.OfType<CellBox>(), c => c.Node == table.Rows[0].Cells[0]));
+    }
+
+    [Fact]
+    public void AMergedCellBesideTheRestOfARowReachesTheRowsBelow()
+    {
+        Document document = new();
+        Table table = MergedColumn(document, 0, 5);
+        table.Rows[0].Cells[0].Paragraphs.Single().AddRun("label");
+        AddLines(table.Rows[1].Cells[1], "b", 60);
+        for (int r = 2; r < 5; r++)
+        {
+            table.Rows[r].Cells[1].Paragraphs.Single().AddRun("c" + r);
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        RowBox last = Rows(layout, table).Single(r => r.Node == table.Rows[4]);
+        TableBox part = layout.FindBoxes(table).Select(t => (TableBox)t.Box).Last();
+        CellBox merged = part.Children.OfType<RowBox>().SelectMany(r => r.Children.OfType<CellBox>()).Single(c => c.Node == table.Rows[0].Cells[0]);
+        Assert.Equal(last.Bounds.Bottom, merged.Bounds.Bottom, 0.01);
+    }
+
     private static readonly ImageData Pixel = ImageData.FromBytes(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))!;
 
     /// <summary>The lines starting with <paramref name="prefix"/> and a number (or being it) are all there, each on the body.</summary>

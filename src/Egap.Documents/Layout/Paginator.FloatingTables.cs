@@ -274,8 +274,15 @@ internal sealed partial class Paginator
         {
             RowPlan row = plan.Rows[r];
             double needed = resume is null ? row.Height : PartHeight(plan, row, resume, double.PositiveInfinity);
+            if (part is not null && maySplit)
+            {
+                needed = RoomForMerged(plan, part, r, needed, bottom - NotesRoomOf(row) - at);
+            }
+
+            // A row of a merged cell that no page could hold breaks between its lines, as in the text's tables.
+            bool emptyHere = placed == 0 && !mayMove && row.HasMerges;
             bool mayBreak = row.Format.CantSplit != true && !row.HasMerges && row.Format.HeightRule != RowHeightRule.Exactly;
-            if (!maySplit || at + needed <= bottom - NotesRoomOf(row) + 0.01 || (placed == 0 && !mayMove && !mayBreak))
+            if (!maySplit || at + needed <= bottom - NotesRoomOf(row) + 0.01 || (placed == 0 && !mayMove && !mayBreak && !emptyHere))
             {
                 rows.Add(PlaceRow(plan, row, at, needed, resume, out _, repeated: false, merges: part));
                 at += needed;
@@ -285,12 +292,14 @@ internal sealed partial class Paginator
                 continue;
             }
 
-            if (mayBreak && bottom - at > 0.01)
+            if ((mayBreak || emptyHere) && bottom - at > 0.01)
             {
                 Cursor[] start = resume ?? new Cursor[row.Cells.Count];
                 bool forced = placed == 0 && !mayMove;
+                int going = part?.Next.Count ?? 0;
+                List<Merge>? coming = part?.Carried;
                 NoteMark notes = MarkNotes();
-                RowBox piece = PlaceRow(plan, row, at, bottom - at, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced, merges: part);
+                RowBox piece = PlaceRow(plan, row, at, bottom - at, start, out Cursor[]? next, repeated: false, mayPlaceNothing: !forced, merges: part, splitting: true);
                 if (next is not null && piece.Bounds.Height > 0.01 && Progressed(start, next) && (forced || EachProgressed(row, start, next)))
                 {
                     rows.Add(piece);
@@ -301,6 +310,7 @@ internal sealed partial class Paginator
                 else
                 {
                     RestoreNotes(notes);
+                    part?.Undo(going, coming);
                 }
             }
 

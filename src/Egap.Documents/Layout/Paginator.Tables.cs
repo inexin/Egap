@@ -694,7 +694,13 @@ internal sealed partial class Paginator
                     continue;
                 }
 
+                // A row of exact height keeps it: what does not fit is clipped.
                 int last = merge.Row + cell.RowSpan - 1;
+                if (plan.Rows[last].Row.Format.HeightRule == RowHeightRule.Exactly)
+                {
+                    continue;
+                }
+
                 double available = needed;
                 for (int i = r + 1; i <= last; i++)
                 {
@@ -819,6 +825,7 @@ internal sealed partial class Paginator
         Cursor[] cursors = new Cursor[row.Cells.Count];
         double room = row.Above + BelowRoom(plan.Rows, row);
         bool unfinished = false;
+        List<Merge>? ended = null;
         double used = 0;
         int index = -1;
         for (int i = 0; i < row.Cells.Count; i++)
@@ -895,6 +902,10 @@ internal sealed partial class Paginator
                     merges!.Next.Add(new Merge(first, cell.Column, goesOn));
                     unfinished = true;
                 }
+                else
+                {
+                    (ended ??= []).Add(new Merge(first, cell.Column, Cursor.End));
+                }
 
                 // Kept in the row's own cursors too, which tell whether a part got anywhere.
                 cursors[i] = stop is not { } at ? Cursor.End : Progressed(before, at) ? at : resume![i];
@@ -934,13 +945,20 @@ internal sealed partial class Paginator
         if (merges is not null)
         {
             merges.Carried = null;
+
+            // A merged cell that has no more text keeps its box beside what is left of the row.
+            if (unfinished && ended is not null)
+            {
+                merges.Next.AddRange(ended);
+            }
         }
 
         next = unfinished ? cursors : null;
         double rowHeight = resume is null ? height : Math.Min(height, used);
         if (resume is not null)
         {
-            cells = [.. cells.Select(c => (LayoutBox)new CellBox(((CellBox)c).Cell, c.Bounds with { Height = rowHeight }, c.Children, ((CellBox)c).Borders, ((CellBox)c).Fill) { Clips = ((CellBox)c).Clips })];
+            // A merged cell still reaches down over the rows below this one.
+            cells = [.. cells.Select(c => (LayoutBox)new CellBox(((CellBox)c).Cell, c.Bounds with { Height = c.Bounds.Height - height + rowHeight }, c.Children, ((CellBox)c).Borders, ((CellBox)c).Fill) { Clips = ((CellBox)c).Clips })];
         }
 
         return new RowBox(row.Row, new LayoutRect(plan.Left, top, plan.Width, rowHeight), cells, repeated);
