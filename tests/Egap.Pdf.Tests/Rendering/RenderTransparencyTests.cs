@@ -220,4 +220,33 @@ public sealed class RenderTransparencyTests
 
         return new PdfDictionary { ["ExtGState"] = new PdfDictionary { ["S"] = new PdfDictionary { ["SMask"] = smask } } };
     }
+
+    [Theory]
+    [InlineData("B")]
+    [InlineData("B*")]
+    public void FillingAndStrokingAsOneKeepsTheBlendMode(string paint)
+    {
+        PdfDictionary resources = new() { ["ExtGState"] = new PdfDictionary { ["M"] = new PdfDictionary { ["BM"] = PdfName.Get("Multiply") } } };
+        using Raster<Rgba8> raster = RenderCoreTests.Render($"1 1 0 rg 0 0 20 20 re f /M gs 0 1 1 rg 0 1 1 RG 4 w 5 5 10 10 re {paint}", resources: resources);
+
+        Assert.Equal(new Rgba8(0, 255, 0, 255), raster.GetPixel(10, 10));
+        Assert.Equal(new Rgba8(0, 255, 0, 255), raster.GetPixel(4, 10));
+    }
+
+    [Fact]
+    public void TextFilledAndStrokedUnderAnAlphaDoesNotShowTheFillUnderItsStroke()
+    {
+        PdfDictionary resources = new()
+        {
+            ["ExtGState"] = new PdfDictionary { ["A"] = new PdfDictionary { ["ca"] = new PdfReal(0.5), ["CA"] = new PdfReal(0.5) } },
+            ["Font"] = new PdfDictionary { ["F"] = new PdfDictionary { ["Type"] = PdfName.Get("Font"), ["Subtype"] = PdfName.Get("Type1"), ["BaseFont"] = PdfName.Get("Helvetica-Bold") } },
+        };
+
+        using Raster<Rgba8> raster = RenderCoreTests.Render("/A gs 2 Tr 3 w 1 0 0 RG 0 0 1 rg BT /F 40 Tf 2 6 Td (I) Tj ET", 40, 40, resources);
+
+        // Where only one of the two paints, over white, neither red nor blue loses more than half.
+        Assert.Contains(RenderCoreTests.Pixels(raster), p => p.B > p.R + 60);
+        Assert.Contains(RenderCoreTests.Pixels(raster), p => p.R > p.B + 60);
+        Assert.All(RenderCoreTests.Pixels(raster), p => Assert.InRange(p.G, 120, 255));
+    }
 }

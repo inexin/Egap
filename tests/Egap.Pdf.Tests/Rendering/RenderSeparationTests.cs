@@ -63,6 +63,52 @@ public sealed class RenderSeparationTests
         Assert.True(inside.R > 200 && inside.G < 60, inside.ToString());
     }
 
+    [Theory]
+    [InlineData(0.5, false)]
+    [InlineData(1, true)]
+    public void AnOverprintingSpotImageLeavesThePlatesItDoesNotName(double alpha, bool masked)
+    {
+        PdfStream image = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Image"),
+            ["Width"] = new PdfInteger(1),
+            ["Height"] = new PdfInteger(1),
+            ["BitsPerComponent"] = new PdfInteger(8),
+            ["ColorSpace"] = Separation("Spot1"),
+        });
+        image.SetDecodedBytes([255]);
+        if (masked)
+        {
+            PdfStream soft = new(new PdfDictionary
+            {
+                ["Type"] = PdfName.Get("XObject"),
+                ["Subtype"] = PdfName.Get("Image"),
+                ["Width"] = new PdfInteger(1),
+                ["Height"] = new PdfInteger(1),
+                ["BitsPerComponent"] = new PdfInteger(8),
+                ["ColorSpace"] = PdfName.Get("DeviceGray"),
+            });
+            soft.SetDecodedBytes([128]);
+            image.Dictionary["SMask"] = RenderCoreTests.Add(soft);
+        }
+
+        PdfDictionary resources = new()
+        {
+            ["XObject"] = new PdfDictionary { ["Im"] = RenderCoreTests.Add(image) },
+            ["ExtGState"] = new PdfDictionary { ["A"] = new PdfDictionary { ["op"] = PdfBoolean.True, ["ca"] = new PdfReal(alpha) } },
+        };
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, 20, 20));
+        page.Resources = resources;
+        page.SetContent(PdfContent.Parse(System.Text.Encoding.ASCII.GetBytes("1 0 0 0 k 0 0 20 20 re f /A gs 20 0 0 20 0 0 cm /Im Do")));
+
+        using PdfSeparations plates = page.RenderSeparations(new PdfRenderOptions { Dpi = 72 }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.InRange(plates.CoveragePerPlate["Cyan"], 99, 100);
+        Assert.InRange(plates.CoveragePerPlate["Spot1"], 49, 51);
+    }
+
     private static PdfArray Separation(string name)
     {
         return new PdfArray

@@ -68,7 +68,7 @@ internal sealed class RenderCache(PdfDocument document)
     /// The tiling pattern cells recorded for renders whose cells look alike, by pattern. Cells with optional content are kept
     /// by their render only.
     /// </summary>
-    public ConditionalWeakTable<PdfStream, Dictionary<CellKey, (Egami.Drawing.Picture? Picture, long Cost)>> Cells { get; } = [];
+    public ConditionalWeakTable<PdfStream, Dictionary<CellKey, RecordedCell>> Cells { get; } = [];
 
     /// <summary>How colour spaces print on plates of these inks, made once per ink set and transfer function.</summary>
     public InkMap Inks(Egami.Colors.InkSet set, TransferTable? transfer = null)
@@ -109,6 +109,15 @@ internal sealed class RenderCache(PdfDocument document)
     {
         return (systemFonts ? withSystem : bundledOnly).GetValue(font, f => SubstituteFonts.For(f, systemFonts));
     }
+}
+
+/// <summary>
+/// A recorded tiling pattern cell: its picture, the operators one tile of it replays, and the replay scales, from
+/// <paramref name="LeastScale"/> up to <paramref name="MostScale"/>, its lines were measured for.
+/// </summary>
+internal sealed record RecordedCell(Egami.Drawing.Picture? Picture, long Cost, float LeastScale, float MostScale)
+{
+    public bool Fits(float scale) => scale >= LeastScale && !(scale >= MostScale);
 }
 
 /// <summary>Everything a recorded tiling pattern cell depends on besides the pattern itself.</summary>
