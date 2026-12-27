@@ -501,8 +501,10 @@ internal static class SheetObjectWriter
         HashSet<int> usedIds = [.. table.Columns.Select(c => XlsxNames.Int((string?)c.Source?.Attribute("id"), 0)).Where(i => i > 0)];
         int nextColumn = 1;
         HashSet<int> written = [];
+        int index = -1;
         foreach (SheetTableColumn column in table.Columns)
         {
+            index++;
             XElement item = column.Source is null ? new XElement(ns + "tableColumn") : new XElement(column.Source.Name, column.Source.Attributes());
             int columnId = XlsxNames.Int((string?)column.Source?.Attribute("id"), 0);
             if (columnId <= 0 || !written.Add(columnId))
@@ -534,7 +536,13 @@ internal static class SheetObjectWriter
 
             if (column.TotalsRowFunction == TableTotalsFunction.Custom && column.TotalsRowFormula is { Length: > 0 } totals)
             {
-                item.Add(new XElement(ns + "totalsRowFormula", totals));
+                // What the totals cell holds is written here as the cell is, so that the two agree.
+                if (table.ShowTotalsRow && index < range.ColumnCount)
+                {
+                    totals = table.Worksheet.StoredFormula(range.Last.Row, range.First.Column + index, totals);
+                }
+
+                item.Add(new XElement(ns + "totalsRowFormula", XlsxNames.Encode(totals)));
             }
 
             if (column.Source is not null)

@@ -509,6 +509,18 @@ internal sealed class DependencyGraph
             return formulas;
         }
 
+        // The first member of a component that is a formula.
+        int Formula(int c)
+        {
+            int m = first[c];
+            while (walk.Nodes[members[m]].Targets is not null)
+            {
+                m++;
+            }
+
+            return members[m];
+        }
+
         // Tarjan numbers components in reverse topological order: a component is numbered after every component it
         // reaches, so readers come first. Steps go from the highest number down.
         int[] level = new int[components];
@@ -541,11 +553,7 @@ internal sealed class DependencyGraph
             int formulas = Formulas(c);
             if (formulas == 1)
             {
-                int i = members[first[c]];
-                for (int m = first[c]; walk.Nodes[i].Targets is not null; i = members[++m])
-                {
-                }
-
+                int i = Formula(c);
                 Node node = walk.Nodes[i];
                 cycle[c] = node.ReadItself || edges[edgeStart[i]..edgeEnd[i]].Contains(i) || (size > 1 && !node.ReadsRoundItself);
             }
@@ -581,7 +589,7 @@ internal sealed class DependencyGraph
             else if (Formulas(c) > 0)
             {
                 plain[l] ??= new CellKey[plainCount[l]];
-                plain[l][plainFill[l]++] = walk.Nodes[members[first[c]]].Key;
+                plain[l][plainFill[l]++] = walk.Nodes[Formula(c)].Key;
             }
         }
 

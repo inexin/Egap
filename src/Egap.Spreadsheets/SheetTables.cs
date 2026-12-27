@@ -95,13 +95,21 @@ public sealed class SheetTableColumn
     /// <summary>The totals row's formula for <see cref="TableTotalsFunction.Custom"/>, without the leading <c>=</c>.</summary>
     public string? TotalsRowFormula
     {
-        get;
+        get => totalsRowFormula;
         set
         {
-            TotalsFormulaInCell &= value == field;
-            field = value;
+            TotalsFormulaInCell &= value == totalsRowFormula;
+            totalsRowFormula = value;
         }
     }
+
+    private string? totalsRowFormula;
+
+    /// <summary>
+    /// Takes the formula with its text rewritten for moved cells or new names: the same formula, so a totals cell that held it
+    /// still counts as having held it.
+    /// </summary>
+    internal void RewriteTotalsRowFormula(string? value) => totalsRowFormula = value;
 
     /// <summary>Whether the totals cell has held <see cref="TotalsRowFormula"/>, so that an empty cell now was cleared.</summary>
     internal bool TotalsFormulaInCell { get; set; }

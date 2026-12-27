@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 
@@ -79,6 +80,65 @@ public sealed class SheetObjectTests
         SheetTableColumn column = cleared.Worksheets[0].Tables["Fruit"].Columns[0];
         Assert.Null(cleared.Worksheets[0]["A3"].Formula);
         Assert.Equal((TableTotalsFunction.None, null), (column.TotalsRowFunction, column.TotalsRowFormula));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClearedCustomTotalsFormulaStaysClearedThroughAnEditThatRewritesIt(bool rename)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        data["B2"].Value = 2;
+        Worksheet sheet = book.Worksheets.Add("Sheet2");
+        sheet["A1"].Value = "Qty";
+        sheet["A2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:A3", "Fruit");
+        table.ShowTotalsRow = true;
+        table.Columns[0].TotalsRowFunction = TableTotalsFunction.Custom;
+        table.Columns[0].TotalsRowFormula = "SUM(Data!B2:B9)*2";
+        (Workbook loaded, _) = XlsxSeed.RoundTrip(book);
+
+        loaded.Worksheets[1]["A3"].Value = CellValue.Empty;
+        if (rename)
+        {
+            loaded.Worksheets[0].Name = "Other";
+        }
+        else
+        {
+            loaded.Worksheets[0].InsertRows(0);
+        }
+
+        (Workbook cleared, _) = XlsxSeed.RoundTrip(loaded);
+
+        Worksheet read = cleared.Worksheets[1];
+        Assert.Null(read["A3"].Formula);
+        Assert.Equal((TableTotalsFunction.None, null), (read.Tables["Fruit"].Columns[0].TotalsRowFunction, read.Tables["Fruit"].Columns[0].TotalsRowFormula));
+    }
+
+    [Theory]
+    [InlineData("TEXTJOIN(\",\",TRUE,Fruit[Qty])", "_xlfn.TEXTJOIN(\",\",TRUE,Fruit[Qty])")]
+    [InlineData("SUM([Qty])*2", "SUM(Fruit[Qty])*2")]
+    [InlineData("\"a\u0001b\"&1", "\"a_x0001_b\"&1")]
+    public void ATypedTotalsFormulaIsStoredAsItsCellIs(string typed, string stored)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Item";
+        sheet["B1"].Value = "Qty";
+        sheet["B2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:B4", "Fruit");
+        table.ShowTotalsRow = true;
+        sheet["B4"].Formula = typed;
+
+        (Workbook loaded, MemoryStream package) = XlsxSeed.RoundTrip(book);
+
+        using ZipArchive zip = new(package, ZipArchiveMode.Read);
+        using Stream part = zip.Entries.Single(e => e.FullName.StartsWith("xl/tables/", StringComparison.Ordinal)).Open();
+        XDocument xml = XDocument.Load(part);
+        Assert.Equal(stored, xml.Descendants().Single(e => e.Name.LocalName == "totalsRowFormula").Value);
+        Assert.Equal(loaded.Worksheets[0]["B4"].Formula, loaded.Worksheets[0].Tables["Fruit"].Columns[1].TotalsRowFormula);
     }
 
     [Fact]
