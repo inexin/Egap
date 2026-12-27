@@ -377,7 +377,31 @@ internal sealed class PivotDefinition
                 bool gone = false;
                 foreach (XElement reference in format.Descendants().Where(d => d.Name.LocalName is "pivotArea" or "reference"))
                 {
-                    if (reference.Attribute("field") is { } attribute
+                    if (PivotFieldDefinition.IsDataReference(reference))
+                    {
+                        // Its items are data fields, by their place among them.
+                        List<XElement> items = [.. reference.Elements(ns + "x")];
+                        foreach (XElement x in items)
+                        {
+                            int old = XlsxNames.Int((string?)x.Attribute("v"), 0);
+                            if ((uint)old >= (uint)newData.Count || newData[old] < 0)
+                            {
+                                x.Remove();
+                            }
+                            else
+                            {
+                                x.SetAttributeValue("v", XlsxNames.Integer(newData[old]));
+                            }
+                        }
+
+                        if (items.Count > 0)
+                        {
+                            int left = reference.Elements(ns + "x").Count();
+                            gone |= left == 0;
+                            reference.SetAttributeValue("count", XlsxNames.Integer(left));
+                        }
+                    }
+                    else if (reference.Attribute("field") is { } attribute
                         && int.TryParse(attribute.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int old) && old >= 0)
                     {
                         int moved = Map(old);
@@ -393,6 +417,10 @@ internal sealed class PivotDefinition
             }
 
             element.SetAttributeValue("count", XlsxNames.Integer(element.Elements().Count()));
+            if (!element.HasElements)
+            {
+                element.Remove();
+            }
         }
     }
 
