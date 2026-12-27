@@ -153,12 +153,42 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
             return;
         }
 
+        KeepForLater(section, first);
         HeaderFooter story = section.HeadersFooters.GetOrAdd(first);
         story.Blocks.Clear();
         CopyWithoutLetterhead(Inherited(section, others), story);
         if (story.Blocks.Count == 0)
         {
             Thin(story.AddParagraph());
+        }
+    }
+
+    /// <summary>
+    /// Gives the first later section that shows the story of <paramref name="kind"/> as <paramref name="section"/> has it now a
+    /// copy of its own, so that rewriting the story here leaves that section's first page as it was.
+    /// </summary>
+    private static void KeepForLater(Section section, HeaderFooterKind kind)
+    {
+        int index = section.Parent is null ? -1 : section.Document.Sections.IndexOf(section);
+        for (int s = index + 1; index >= 0 && s < section.Document.Sections.Count; s++)
+        {
+            Section later = section.Document.Sections[s];
+            if (later.HeadersFooters[kind] is not null)
+            {
+                return;
+            }
+
+            if (later.PageSetup.DifferentFirstPage == true)
+            {
+                List<Block> held = [.. Inherited(section, kind)!.Blocks];
+                HeaderFooter copy = later.HeadersFooters.GetOrAdd(kind);
+                foreach (Block block in held)
+                {
+                    copy.Blocks.Add((Block)block.Clone());
+                }
+
+                return;
+            }
         }
     }
 

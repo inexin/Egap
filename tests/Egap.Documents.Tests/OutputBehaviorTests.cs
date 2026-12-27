@@ -261,6 +261,27 @@ public sealed class OutputBehaviorTests
     }
 
     [Fact]
+    public void ALetterheadLeavesTheFirstPageHeaderALaterSectionShows()
+    {
+        Document page = new();
+        page.AddSection().Body.AddParagraph("LETTER PAPER");
+        MemoryStream pdf = new();
+        page.SaveAsPdf(pdf);
+
+        Document document = new();
+        Section section = document.AddSection();
+        section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Running");
+        section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderFirst).AddParagraph("Title page");
+        Section later = document.AddSection();
+        later.PageSetup.DifferentFirstPage = true;
+
+        section.SetLetterhead(PdfLetterhead.From(pdf.ToArray(), firstPage: 1, otherPages: 1));
+
+        Assert.Contains("Title page", later.HeadersFooters[HeaderFooterKind.HeaderFirst]!.GetText(), StringComparison.Ordinal);
+        Assert.Contains("Running", section.HeadersFooters[HeaderFooterKind.HeaderFirst]!.GetText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ThePreviewGoesStraightToTheToolOnThisMachine()
     {
         Assert.False(DocumentPreview.Handler.UseProxy);

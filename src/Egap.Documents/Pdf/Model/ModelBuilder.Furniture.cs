@@ -34,8 +34,12 @@ internal sealed partial class ModelBuilder
             {
             }
 
-            if (next < pages.Count && numbers[i].Where(numbers[next].Contains).Cast<(int, NumberStyle)?>().FirstOrDefault() is { } agreed)
+            // Where the two agree on more than one numbering, the one that holds for the most pages from here on counts.
+            List<(int Offset, NumberStyle Style)> common = next < pages.Count ? [.. numbers[i].Where(numbers[next].Contains)] : [];
+            if (common.Count > 0)
             {
+                (int Offset, NumberStyle Style) agreed = common.Count == 1 ? common[0]
+                    : common.MaxBy(n => numbers.Skip(next).Where(set => set.Count > 0).TakeWhile(set => set.Contains(n)).Count());
                 // Pages before the first number that it would count as none or less do not take it.
                 if (current is not null || (i > 0 && pages[0].Content.Index + 1 + agreed.Item1 < 1))
                 {
@@ -181,6 +185,12 @@ internal sealed partial class ModelBuilder
             string? primary = keys.Where(k => k.Length > 0).GroupBy(k => k).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
             if (primary is null)
             {
+                // A section without a header or footer of its own shows the one before it, so these pages get an empty one.
+                if (document.Sections.TakeWhile(s => s != section).Any(s => s.HeadersFooters.Any(story => story.IsHeader == header)))
+                {
+                    Fill(section, header ? HeaderFooterKind.HeaderPrimary : HeaderFooterKind.FooterPrimary, [], frame, []);
+                }
+
                 continue;
             }
 
@@ -412,19 +422,29 @@ internal sealed partial class ModelBuilder
 
     private HashSet<(int Offset, NumberStyle Style)> NumbersOf(PageDraft page)
     {
-        if (!numberings.TryGetValue(page, out HashSet<(int Offset, NumberStyle Style)>? numbers))
+        if (numberings.Count == 0)
         {
-            numberings[page] = numbers = Numbers(page);
+            // A word that stands unchanged at the same place on the page beside is running text, not a page's number.
+            List<HashSet<(string, double, double)>> words = [.. pages.Select(p => NumberWords(p).Select(Stands).ToHashSet())];
+            for (int i = 0; i < pages.Count; i++)
+            {
+                numberings[pages[i]] = Numbers(pages[i], NumberWords(pages[i]).Where(w =>
+                    !(i > 0 && words[i - 1].Contains(Stands(w))) && !(i + 1 < pages.Count && words[i + 1].Contains(Stands(w)))));
+            }
         }
 
-        return numbers;
+        return numberings.TryGetValue(page, out HashSet<(int Offset, NumberStyle Style)>? numbers) ? numbers : [];
+
+        static IEnumerable<PageWord> NumberWords(PageDraft of) => of.Blocks.Where(Furniture).SelectMany(b => b.Lines).SelectMany(l => l.Words);
+
+        static (string, double, double) Stands(PageWord word) => (word.Text, Math.Round(word.Box.Left), Math.Round(word.Box.Top));
     }
 
     /// <summary>The numberings a page's furniture could be showing: the offset from its place in the file, and the style.</summary>
-    private static HashSet<(int Offset, NumberStyle Style)> Numbers(PageDraft page)
+    private static HashSet<(int Offset, NumberStyle Style)> Numbers(PageDraft page, IEnumerable<PageWord> words)
     {
         HashSet<(int, NumberStyle)> seen = [];
-        foreach (PageWord word in page.Blocks.Where(Furniture).SelectMany(b => b.Lines).SelectMany(l => l.Words))
+        foreach (PageWord word in words)
         {
             if (Core(word.Text) is not string core)
             {

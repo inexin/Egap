@@ -407,24 +407,39 @@ internal sealed class PageReader : PdfContentWalker
         }
 
         PdfMatrix m = clip.Matrix * toDisplayed;
-        PdfPoint last = m.Transform(segments[0].Point);
+        List<PdfPoint> corners = [];
         foreach (PdfPathSegment segment in segments)
         {
-            if (segment.Verb == PdfPathVerb.CurveTo)
+            // One outline of straight sides: a curve or a second subpath makes another shape.
+            if (segment.Verb == PdfPathVerb.CurveTo || (segment.Verb == PdfPathVerb.MoveTo && corners.Count > 0))
             {
                 return false;
             }
 
-            if (segment.Verb == PdfPathVerb.LineTo)
+            if (segment.Verb != PdfPathVerb.Close)
             {
-                // Each side runs level or upright.
-                PdfPoint next = m.Transform(segment.Point);
-                if (Math.Abs(next.X - last.X) > 0.01 && Math.Abs(next.Y - last.Y) > 0.01)
-                {
-                    return false;
-                }
+                corners.Add(m.Transform(segment.Point));
+            }
+        }
 
-                last = next;
+        static bool Meet(PdfPoint a, PdfPoint b) => Math.Abs(a.X - b.X) <= 0.01 && Math.Abs(a.Y - b.Y) <= 0.01;
+        if (corners.Count == 5 && Meet(corners[0], corners[4]))
+        {
+            corners.RemoveAt(4);
+        }
+
+        if (corners.Count != 4)
+        {
+            return false;
+        }
+
+        // Each side, the closing one too, runs level or upright.
+        for (int i = 0; i < 4; i++)
+        {
+            PdfPoint from = corners[i], to = corners[(i + 1) % 4];
+            if (Math.Abs(to.X - from.X) > 0.01 && Math.Abs(to.Y - from.Y) > 0.01)
+            {
+                return false;
             }
         }
 

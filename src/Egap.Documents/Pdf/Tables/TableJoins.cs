@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using Egap.Pdf;
 
 namespace Egap.Documents.Pdf;
@@ -7,7 +9,7 @@ namespace Egap.Documents.Pdf;
 /// and the first table on the next page that starts at the head of the text, with the same number of columns at the same
 /// places, are one table. When the later part's first row repeats the earlier part's header, it is marked as repeated.
 /// </summary>
-internal static class TableJoins
+internal static partial class TableJoins
 {
     /// <summary>
     /// Marks each table that carries on the last table of the page before it, in place. A tagged table carries on any
@@ -56,7 +58,7 @@ internal static class TableJoins
     private static bool NamedApart(IReadOnlyList<PageDraft> pages, int page, TableDraft before, TableDraft next)
     {
         BlockDraft? caption = pages[page].Blocks.Where(b => b.Role == LayoutRole.Caption && b.Box.Bottom <= next.Box.Top + 1).MaxBy(b => b.Box.Bottom);
-        if (caption is null || caption.Text.Contains("cont", StringComparison.OrdinalIgnoreCase))
+        if (caption is null || ContinuationMark().IsMatch(caption.Text))
         {
             return false;
         }
@@ -80,6 +82,10 @@ internal static class TableJoins
 
         return true;
     }
+
+    /// <summary>"continued" and the ways to shorten it, as words of their own: not Contents or Control.</summary>
+    [GeneratedRegex(@"\bcont(?:inued|inues|inuation|['\u2019]d|d)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ContinuationMark();
 
     /// <summary>The page's lowest table when no body text follows it on the page.</summary>
     private static TableDraft? Last(PageDraft page)

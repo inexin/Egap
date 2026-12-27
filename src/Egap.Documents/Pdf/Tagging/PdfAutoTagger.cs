@@ -256,6 +256,9 @@ public static class PdfAutoTagger
             PdfDictionary? named = page.Resources?.Get<PdfDictionary>("Properties");
             Stack<(int At, int Voted, bool Artifact)> open = new();
             int voted = 0;
+
+            // Where the ranges inside kept artifacts start and end, so that nested ones are gone through once.
+            int[] inside = new int[content.Count + 1];
             for (int i = 0; i < content.Count; i++)
             {
                 PdfOperation op = content[i];
@@ -294,16 +297,23 @@ public static class PdfAutoTagger
                 {
                     if (begun.Artifact && voted == begun.Voted)
                     {
-                        for (int k = begun.At + 1; k < i; k++)
-                        {
-                            marks.InArtifact.Add(k);
-                        }
+                        inside[begun.At + 1]++;
+                        inside[i]--;
                     }
                     else
                     {
                         marks.Dropped.Add(begun.At);
                         marks.Dropped.Add(i);
                     }
+                }
+            }
+
+            for (int i = 0, deep = 0; i < content.Count; i++)
+            {
+                deep += inside[i];
+                if (deep > 0)
+                {
+                    marks.InArtifact.Add(i);
                 }
             }
 

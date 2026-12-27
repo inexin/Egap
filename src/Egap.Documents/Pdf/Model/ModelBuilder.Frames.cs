@@ -125,6 +125,9 @@ internal sealed partial class ModelBuilder
         return frame;
     }
 
+    /// <summary>Whether a line is a column of a vertical font: its characters stand upright, one under the other.</summary>
+    private static bool RunsDown(PageLine line) => line.Words[0].Glyphs[0] is { Font.IsVertical: true, Dy: > 0.9998 };
+
     /// <summary>A paragraph for a frame: its style's look, with no space around it.</summary>
     private Paragraph Framed(StyleEntry entry)
     {
@@ -189,7 +192,12 @@ internal sealed partial class ModelBuilder
             List<PageLine> pieces = new(page.Content.Lines.Count);
             foreach (PageLine line in page.Content.Lines)
             {
-                if (HasGutter(line, options.Layout.Thresholds) && !covered.Any(b => b.Contains(line.Box.Left, line.Box.Top) && b.Contains(line.Box.Right, line.Box.Bottom)))
+                if (RunsDown(line))
+                {
+                    // A column of vertical writing stays upright: each character in a frame of its own, where it stands.
+                    pieces.AddRange(line.Words.SelectMany(w => w.Glyphs).Select(g => new PageLine([new PageWord([g])])));
+                }
+                else if (HasGutter(line, options.Layout.Thresholds) && !covered.Any(b => b.Contains(line.Box.Left, line.Box.Top) && b.Contains(line.Box.Right, line.Box.Bottom)))
                 {
                     pieces.AddRange(BlockBuilder.Cut(line, wordGap ??= BlockBuilder.WordGap(page.Content.Lines), options.Layout.Thresholds));
                 }
@@ -208,7 +216,7 @@ internal sealed partial class ModelBuilder
                 }
 
                 StyleEntry entry = owner.TryGetValue(line.Words[0].Glyphs[0], out BlockDraft? block) ? styles.For(block) : styles.Normal;
-                Shape frame = line.IsHorizontal ? Frame(line.Box, WrapMode.InFrontOfText) : Turned(line);
+                Shape frame = line.IsHorizontal || RunsDown(line) ? Frame(line.Box, WrapMode.InFrontOfText) : Turned(line);
                 Paragraph text = Framed(entry);
                 writer.Write(text, [line], entry.Font);
                 frame.TextBox!.Blocks.Add(text);
