@@ -386,6 +386,9 @@ public sealed partial class Worksheet
                 entry.Text = rewrite(entry.Text, new CellAddress(row, column));
             }
         }
+
+        // The cells that share a formula take it from its master's text.
+        sharedMasters = null;
     }
 
     /// <summary>The tables the edit takes columns from, with the names of those columns, or null for a table it takes all of.</summary>

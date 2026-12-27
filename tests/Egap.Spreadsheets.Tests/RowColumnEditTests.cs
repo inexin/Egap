@@ -597,4 +597,39 @@ public sealed class RowColumnEditTests
         Assert.Equal("A1:B2", left.Range.ToString());
         Assert.Equal("ROWS(#REF!)", sheet["G1"].Formula);
     }
+
+    [Fact]
+    public void CellsSharingAFormulaReadTheNewNameAfterARename()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        Worksheet report = book.Worksheets.Add("Report");
+        report["C2"].Formula = "Data!A2*2";
+        report["C3"].Formula = "Data!A3*2";
+        using MemoryStream stream = new();
+        book.Save(stream);
+        using (ZipArchive zip = new(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            string xml;
+            using (StreamReader reader = new(zip.GetEntry("xl/worksheets/sheet2.xml")!.Open()))
+            {
+                xml = reader.ReadToEnd();
+            }
+
+            zip.GetEntry("xl/worksheets/sheet2.xml")!.Delete();
+            using StreamWriter writer = new(zip.CreateEntry("xl/worksheets/sheet2.xml").Open());
+            writer.Write(xml
+                .Replace("<f>Data!A2*2</f>", "<f t=\"shared\" ref=\"C2:C3\" si=\"0\">Data!A2*2</f>", StringComparison.Ordinal)
+                .Replace("<f>Data!A3*2</f>", "<f t=\"shared\" si=\"0\"/>", StringComparison.Ordinal));
+        }
+
+        stream.Position = 0;
+        Workbook loaded = Workbook.Load(stream);
+        Assert.Equal("Data!A3*2", loaded.Worksheets["Report"]["C3"].Formula);
+
+        loaded.Worksheets["Data"].Name = "Input";
+
+        Assert.Equal("Input!A3*2", loaded.Worksheets["Report"]["C3"].Formula);
+    }
 }
