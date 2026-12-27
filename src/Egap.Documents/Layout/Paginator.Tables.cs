@@ -75,11 +75,25 @@ internal sealed partial class Paginator
     /// Where blocks go on after a part of them: the block, and the line of its paragraph or the row of its table, with, for a
     /// row that itself broke, where each of its cells goes on.
     /// </summary>
-    internal readonly record struct Cursor(int Block, int Line, Cursor[]? Cells = null, Merge[]? Merged = null)
+    internal readonly record struct Cursor(int Block, int Line, Broken? Within = null)
     {
+        public Cursor(int block, int line, Cursor[]? cells, Merge[]? merged)
+            : this(block, line, cells is null && merged is null ? null : new Broken(cells, merged))
+        {
+        }
+
+        public Cursor[]? Cells => Within?.Cells;
+
+        public Merge[]? Merged => Within?.Merged;
+
         /// <summary>A cursor past every block.</summary>
         public static Cursor End => new(int.MaxValue, 0);
     }
+
+    /// <summary>
+    /// Where a broken row's cells and merged cells go on: apart from <see cref="Cursor"/>, which every cell of a table has.
+    /// </summary>
+    internal sealed record Broken(Cursor[]? Cells, Merge[]? Merged);
 
     /// <summary>A vertically merged cell going on: the row it starts on, its grid column and where its blocks go on.</summary>
     internal readonly record struct Merge(int Row, int Column, Cursor Cursor);
