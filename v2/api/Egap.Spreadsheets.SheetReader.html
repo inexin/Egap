@@ -169,7 +169,7 @@ while (reader.Read())
 
   <h3 id="Egap_Spreadsheets_SheetReader_Cells" data-uid="Egap.Spreadsheets.SheetReader.Cells">
   Cells
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L245"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L252"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The cells of the row last read that are not empty, by column.</p>
@@ -201,7 +201,7 @@ while (reader.Read())
 
   <h3 id="Egap_Spreadsheets_SheetReader_ColumnCount" data-uid="Egap.Spreadsheets.SheetReader.ColumnCount">
   ColumnCount
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L97"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L104"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The number of columns the row last read reaches: its last cell's column plus one.</p>
@@ -299,11 +299,45 @@ while (reader.Read())
 
 
 
+  <a id="Egap_Spreadsheets_SheetReader_IntegrityNotChecked_" data-uid="Egap.Spreadsheets.SheetReader.IntegrityNotChecked*"></a>
+
+  <h3 id="Egap_Spreadsheets_SheetReader_IntegrityNotChecked" data-uid="Egap.Spreadsheets.SheetReader.IntegrityNotChecked">
+  IntegrityNotChecked
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L101"><i class="bi bi-code-slash"></i></a>
+  </h3>
+
+  <div class="markdown level1 summary"><p>Whether the file is an encrypted XLSX, XLSM, XLTX or XLTM that holds no integrity record, so its content is not
+checked against one; refuse such a file when its content has to be checked. False for a file that is not encrypted,
+for standard encryption, which has no such record, and for CSV text.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IntegrityNotChecked { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="Egap_Spreadsheets_SheetReader_Item_" data-uid="Egap.Spreadsheets.SheetReader.Item*"></a>
 
   <h3 id="Egap_Spreadsheets_SheetReader_Item_System_Int32_" data-uid="Egap.Spreadsheets.SheetReader.Item(System.Int32)">
   this[int]
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L100"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L107"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The value of a cell of the row last read; empty past its last cell.</p>
@@ -440,7 +474,7 @@ while (reader.Read())
 
   <h3 id="Egap_Spreadsheets_SheetReader_Dispose" data-uid="Egap.Spreadsheets.SheetReader.Dispose">
   Dispose()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L248"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L255"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Closes the file, or the stream when the reader opened it.</p>
@@ -467,7 +501,7 @@ while (reader.Read())
 
   <h3 id="Egap_Spreadsheets_SheetReader_GetNumberFormat_System_Int32_" data-uid="Egap.Spreadsheets.SheetReader.GetNumberFormat(System.Int32)">
   GetNumberFormat(int)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L229"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L236"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The number format of a cell of the row last read, such as <code>General</code> or <code>yyyy-mm-dd</code>.</p>
@@ -504,7 +538,7 @@ while (reader.Read())
 
   <h3 id="Egap_Spreadsheets_SheetReader_GetText_System_Int32_" data-uid="Egap.Spreadsheets.SheetReader.GetText(System.Int32)">
   GetText(int)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L232"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L239"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>A cell of the row last read as Excel shows it, through its number format (<a class="xref" href="Egap.Spreadsheets.Cell.html#Egap_Spreadsheets_Cell_Text">Text</a>).</p>
@@ -541,7 +575,7 @@ while (reader.Read())
 
   <h3 id="Egap_Spreadsheets_SheetReader_Open_System_IO_Stream_Egap_Spreadsheets_SheetReaderOptions_" data-uid="Egap.Spreadsheets.SheetReader.Open(System.IO.Stream,Egap.Spreadsheets.SheetReaderOptions)">
   Open(Stream, SheetReaderOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L132"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L139"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Opens an XLSX, XLSM, XLTX or XLTM package, encrypted or not, at its first sheet; the stream is left open. A stream that
@@ -593,7 +627,7 @@ cannot seek, or an encrypted package, is read into memory first.</p>
 
   <h3 id="Egap_Spreadsheets_SheetReader_Open_System_String_Egap_Spreadsheets_SheetReaderOptions_" data-uid="Egap.Spreadsheets.SheetReader.Open(System.String,Egap.Spreadsheets.SheetReaderOptions)">
   Open(string, SheetReaderOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L110"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L117"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Opens an XLSX, XLSM, XLTX or XLTM file, encrypted or not, or a CSV, TSV or TAB file by its extension (read with the
@@ -646,7 +680,7 @@ and OpenDocument spreadsheets are not read row by row: <a class="xref" href="Ega
 
   <h3 id="Egap_Spreadsheets_SheetReader_OpenCsv_System_IO_Stream_Egap_Spreadsheets_CsvOptions_" data-uid="Egap.Spreadsheets.SheetReader.OpenCsv(System.IO.Stream,Egap.Spreadsheets.CsvOptions)">
   OpenCsv(Stream, CsvOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L155"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L162"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Opens CSV or TSV text; the stream is left open.</p>
@@ -685,7 +719,7 @@ and OpenDocument spreadsheets are not read row by row: <a class="xref" href="Ega
 
   <h3 id="Egap_Spreadsheets_SheetReader_OpenCsv_System_String_Egap_Spreadsheets_CsvOptions_" data-uid="Egap.Spreadsheets.SheetReader.OpenCsv(System.String,Egap.Spreadsheets.CsvOptions)">
   OpenCsv(string, CsvOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L139"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L146"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Opens a CSV, TSV or TAB file; its extension picks the separator unless the options name one.</p>
@@ -724,7 +758,7 @@ and OpenDocument spreadsheets are not read row by row: <a class="xref" href="Ega
 
   <h3 id="Egap_Spreadsheets_SheetReader_Read" data-uid="Egap.Spreadsheets.SheetReader.Read">
   Read()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L222"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L229"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads the next row that has cells, or that the file lists; false at the end of the sheet.</p>
@@ -762,7 +796,7 @@ and OpenDocument spreadsheets are not read row by row: <a class="xref" href="Ega
 
   <h3 id="Egap_Spreadsheets_SheetReader_SelectSheet_System_Int32_" data-uid="Egap.Spreadsheets.SheetReader.SelectSheet(System.Int32)">
   SelectSheet(int)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L177"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L184"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Starts reading the sheet at a position in tab order, from its first row.</p>
@@ -803,7 +837,7 @@ and OpenDocument spreadsheets are not read row by row: <a class="xref" href="Ega
 
   <h3 id="Egap_Spreadsheets_SheetReader_SelectSheet_System_String_" data-uid="Egap.Spreadsheets.SheetReader.SelectSheet(System.String)">
   SelectSheet(string)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L163"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/SheetReader.cs/#L170"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Starts reading another sheet, from its first row.</p>

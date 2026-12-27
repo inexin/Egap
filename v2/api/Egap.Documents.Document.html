@@ -1064,8 +1064,8 @@ levels of fields inside them, are left out.</p>
   </h3>
 
   <div class="markdown level1 summary"><p>Tells which format a file is in without loading it, from its first bytes and, for text, its extension: a ZIP package
-whose first entry is an EPUB <code>mimetype</code> is EPUB, one with a part under <code>xl/</code> or named .xlsx, .xlsm, .xltx or
-.xltm is an Excel workbook, another ZIP package is Word's, a compound file with a <code>WordDocument</code> stream is a
+whose first entry is an EPUB <code>mimetype</code> is EPUB, one with a part under <code>xl/</code> or named .xlsx, .xlsm, .xltx,
+.xltm or .xlsb is an Excel workbook, another ZIP package is Word's, a compound file with a <code>WordDocument</code> stream is a
 binary Word file (DOC), one with an Outlook properties stream is an MSG file, a compound file that holds an encrypted package is Word's, or an Excel workbook when its name
 says so, and another compound file is taken as Word's, an OpenDocument text package is ODT, a MIME
 message of <code>multipart/related</code> parts is MHTML, <code>%PDF-</code> is PDF, <code>{\rtf</code> is RTF, a JSON object naming the <code>DoclingDocument</code> schema is

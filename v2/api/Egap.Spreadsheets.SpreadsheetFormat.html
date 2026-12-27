@@ -89,7 +89,7 @@
 
 
   <h1 id="Egap_Spreadsheets_SpreadsheetFormat" data-uid="Egap.Spreadsheets.SpreadsheetFormat" class="text-break">
-Class SpreadsheetFormat  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/SpreadsheetFormat.cs/#L17"><i class="bi bi-code-slash"></i></a>
+Class SpreadsheetFormat  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/SpreadsheetFormat.cs/#L18"><i class="bi bi-code-slash"></i></a>
   </h1>
 
   <div class="facts text-secondary">
@@ -164,12 +164,14 @@ report.SaveAsPdf("budget.pdf");</code></pre>
 
   <h3 id="Egap_Spreadsheets_SpreadsheetFormat_Register" data-uid="Egap.Spreadsheets.SpreadsheetFormat.Register">
   Register()
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/SpreadsheetFormat.cs/#L24"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/SpreadsheetFormat.cs/#L27"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Lets <a class="xref" href="Egap.Documents.Document.html#Egap_Documents_Document_Load_System_String_">Load(string)</a> read XLSX, XLSM, XLTX and XLTM files and <code>.csv</code>, <code>.tsv</code> and
 <code>.tab</code> text, whose fields show exactly as written. Formulas show the values saved with the file; a workbook saved with no values, as some libraries
-write them, is calculated first. Call it once at startup; calling it again changes nothing.</p>
+write them, is calculated first. An encrypted workbook takes <a class="xref" href="Egap.Documents.DocumentLoadOptions.html#Egap_Documents_DocumentLoadOptions_Password">Password</a> or
+<a class="xref" href="Egap.Documents.DocumentLoadOptions.html#Egap_Documents_DocumentLoadOptions_PasswordCallback">PasswordCallback</a>; its file's extension is what tells it from an encrypted Word file.
+Call it once at startup; calling it again changes nothing.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -193,7 +195,7 @@ write them, is calculated first. Call it once at startup; calling it again chang
 </article>
 
         <div class="contribution d-print-none">
-          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/SpreadsheetFormat.cs/#L17" class="edit-link">Edit this page</a>
+          <a href="https://github.com/inexin/Egap/blob/main/src/Egap.Spreadsheets/Bridge/SpreadsheetFormat.cs/#L18" class="edit-link">Edit this page</a>
         </div>
 
 

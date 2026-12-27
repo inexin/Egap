@@ -141,6 +141,14 @@ later) or standard encryption (Excel 2007), and <code>WorkbookSaveOptions.Passwo
 agile encryption, AES-256 with SHA-512 and 100,000 spins as Excel writes it, unless <code>WorkbookSaveOptions.Encryption</code>
 asks for <code>WorkbookEncryption.Standard</code>. Excel opens Egap's encrypted files with the password. CSV and TSV files cannot be
 encrypted: saving one with a password throws <code>NotSupportedException</code>.</p>
+<p>An agile-encrypted XLSX or XLSB may hold no integrity record. It opens, and <code>IntegrityNotChecked</code> on the <code>Workbook</code> or the
+<code>SheetReader</code> is true: refuse the file when its content has to be checked. <code>ToDocument</code>, <code>Document.Load</code> and PDF saving
+then report <code>ConversionWarningKind.IntegrityNotChecked</code>. A record that is there is always checked, and loading fails when
+the content does not match it. Standard encryption (Excel 2007) and XLS encryption have no such record, and the property
+is false for them.</p>
+<p><code>Document.Load</code>, after <code>SpreadsheetFormat.Register()</code>, opens an encrypted XLSX or XLSB with
+<code>DocumentLoadOptions.Password</code> or <code>PasswordCallback</code>, and needs neither for Excel's default password. It goes by the
+file's extension to tell such a file from an encrypted Word file, so give it a path, not a stream.</p>
 <pre><code class="lang-csharp">using Egap.Spreadsheets;
 
 Workbook book = Workbook.Load(&quot;salaries.xlsx&quot;, new WorkbookLoadOptions { Password = &quot;secret&quot; });

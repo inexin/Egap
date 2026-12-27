@@ -78237,6 +78237,19 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.SheetReader.GetText
   nameWithType: SheetReader.GetText
+- uid: Egap.Spreadsheets.SheetReader.IntegrityNotChecked
+  name: IntegrityNotChecked
+  href: api/Egap.Spreadsheets.SheetReader.html#Egap_Spreadsheets_SheetReader_IntegrityNotChecked
+  commentId: P:Egap.Spreadsheets.SheetReader.IntegrityNotChecked
+  fullName: Egap.Spreadsheets.SheetReader.IntegrityNotChecked
+  nameWithType: SheetReader.IntegrityNotChecked
+- uid: Egap.Spreadsheets.SheetReader.IntegrityNotChecked*
+  name: IntegrityNotChecked
+  href: api/Egap.Spreadsheets.SheetReader.html#Egap_Spreadsheets_SheetReader_IntegrityNotChecked_
+  commentId: Overload:Egap.Spreadsheets.SheetReader.IntegrityNotChecked
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.SheetReader.IntegrityNotChecked
+  nameWithType: SheetReader.IntegrityNotChecked
 - uid: Egap.Spreadsheets.SheetReader.Item(System.Int32)
   name: this[int]
   href: api/Egap.Spreadsheets.SheetReader.html#Egap_Spreadsheets_SheetReader_Item_System_Int32_
@@ -79911,6 +79924,19 @@ references:
   isSpec: "True"
   fullName: Egap.Spreadsheets.Workbook.FromTables
   nameWithType: Workbook.FromTables
+- uid: Egap.Spreadsheets.Workbook.IntegrityNotChecked
+  name: IntegrityNotChecked
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_IntegrityNotChecked
+  commentId: P:Egap.Spreadsheets.Workbook.IntegrityNotChecked
+  fullName: Egap.Spreadsheets.Workbook.IntegrityNotChecked
+  nameWithType: Workbook.IntegrityNotChecked
+- uid: Egap.Spreadsheets.Workbook.IntegrityNotChecked*
+  name: IntegrityNotChecked
+  href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_IntegrityNotChecked_
+  commentId: Overload:Egap.Spreadsheets.Workbook.IntegrityNotChecked
+  isSpec: "True"
+  fullName: Egap.Spreadsheets.Workbook.IntegrityNotChecked
+  nameWithType: Workbook.IntegrityNotChecked
 - uid: Egap.Spreadsheets.Workbook.Load(System.IO.Stream,Egap.Spreadsheets.WorkbookLoadOptions)
   name: Load(Stream, WorkbookLoadOptions?)
   href: api/Egap.Spreadsheets.Workbook.html#Egap_Spreadsheets_Workbook_Load_System_IO_Stream_Egap_Spreadsheets_WorkbookLoadOptions_
