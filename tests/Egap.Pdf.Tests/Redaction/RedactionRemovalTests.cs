@@ -419,6 +419,27 @@ public sealed class RedactionRemovalTests
     }
 
     [Fact]
+    public void APatternCellEmptiedPastTheWalkLimitIsWarnedOf()
+    {
+        // The page reads the pattern, one form uses up exactly what may be read again, and a second form paints the pattern.
+        const int Draws = 20_017;
+        string draws = string.Concat(Enumerable.Range(0, Draws).Select(i => FormattableString.Invariant($"q 1 0 0 1 {i * 0.001} 0 cm /F0 Do Q\n")));
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /F0 5 0 R /F1 6 0 R >> /Pattern << /P0 7 0 R >> >> >>",
+            Stream($"q /Pattern cs /P0 scn 0 0 595 842 re f Q\n{draws}/F1 Do"),
+            Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 595 842]"),
+            Stream("/Pattern cs /P0 scn 0 0 595 842 re f", "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Pattern << /P0 7 0 R >> >>"),
+            Stream("0 0 1 1 re f", "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 595 842] /XStep 595 /YStep 842 /Resources << >>"));
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(60, 690, 400, 720)));
+
+        pdf.ApplyRedactions();
+
+        Assert.Single(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedContent && w.Message.Contains("removed whole", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AFormRemovedPastTheWalkLimitIsWarnedOf()
     {
         // One form drawn more often, each time in another place, than it is read again.

@@ -712,7 +712,13 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         PdfDictionary? own = pattern.Dictionary.Get<PdfDictionary>("Resources");
         PdfDictionary cellResources = own?.Clone() ?? resources;
         PdfContent? content = null, redacted = null;
-        bool readable = depth < document.Options.MaxNestingDepth && counters.MayWalk(pattern) && pattern.UndecodedFilter is null;
+        bool readable = depth < document.Options.MaxNestingDepth && pattern.UndecodedFilter is null;
+        if (readable && !counters.MayWalk(pattern))
+        {
+            counters.PastBudget = true;
+            readable = false;
+        }
+
         if (readable)
         {
             try
@@ -1213,7 +1219,7 @@ internal sealed class RedactionCounters
             || (walksAgain < MaxWalksAgain + (WalksAgainPerPage * pages) && operationsAgain < MaxOperationsAgain + (OperationsAgainPerPage * pages));
     }
 
-    /// <summary>Whether a form was removed whole because it may not be walked again.</summary>
+    /// <summary>Whether a form was removed, or a pattern cell emptied, because it may not be walked again.</summary>
     public bool PastBudget { get; set; }
 
     /// <summary>Notes a walk of a form or pattern and its operators.</summary>

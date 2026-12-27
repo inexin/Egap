@@ -138,7 +138,7 @@ internal static class Redactor
         // Said last: a strict document throws here, with the redaction done.
         if (counters.PastBudget)
         {
-            document.Log.Add(PdfWarningCode.MalformedContent, "Forms drawn again and again were removed whole past the limit of what redaction reads again.");
+            document.Log.Add(PdfWarningCode.MalformedContent, "Forms or pattern cells drawn again and again were removed whole past the limit of what redaction reads again.");
         }
     }
 
