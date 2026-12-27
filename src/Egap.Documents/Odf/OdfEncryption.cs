@@ -107,15 +107,14 @@ internal static class OdfEncryption
             return;
         }
 
-        // Files that derive their keys alike share one, which is derived once and counted once.
-        List<Encrypted> derived = [.. entries.DistinctBy(e => e.Derivation)];
-        long total = derived.Sum(e => e.UsesPbkdf2 ? (long)e.Iterations : 0);
+        // Files that derive their keys alike share one, which is derived once: their PBKDF2 iterations count once.
+        long total = entries.DistinctBy(e => e.Derivation).Sum(e => e.UsesPbkdf2 ? (long)e.Iterations : 0);
         if (total > MaxTotalIterations)
         {
             throw new DocumentLimitException($"The encrypted files ask for {total} PBKDF2 iterations together, past the limit of {MaxTotalIterations}.");
         }
 
-        long work = derived.Sum(e => e.Argon2Work);
+        long work = entries.Sum(e => e.Argon2Work);
         if (work > MaxTotalArgon2Work)
         {
             throw new DocumentLimitException($"The encrypted files ask for Argon2id passing over {work} KiB together, past the limit of {MaxTotalArgon2Work}.");
