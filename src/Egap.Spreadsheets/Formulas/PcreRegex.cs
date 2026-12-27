@@ -1735,13 +1735,23 @@ internal sealed partial class PcreRegex
         {
             if (low <= 0xFFFF)
             {
-                items.Items.Append(ClassChar(low)).Append('-').Append(ClassChar(Math.Min(high, 0xFFFF)));
+                // A range leaves out the surrogates it spans: they are halves of characters, not characters of their own.
+                AddUnits(items, low, Math.Min(high, 0xD7FF));
+                AddUnits(items, Math.Max(low, 0xE000), Math.Min(high, 0xFFFF));
                 low = 0x10000;
             }
 
             if (high >= low)
             {
                 items.Wide.Add((low, high));
+            }
+        }
+
+        private static void AddUnits(ItemsNode items, int low, int high)
+        {
+            if (low <= high)
+            {
+                items.Items.Append(ClassChar(low)).Append('-').Append(ClassChar(high));
             }
         }
 
@@ -2046,14 +2056,20 @@ internal sealed partial class PcreRegex
             string? category = Categories.FirstOrDefault(k => k.Equals(loose, StringComparison.OrdinalIgnoreCase));
             if (category is not null)
             {
-                Set(@"\p{" + category + "}", negated, parts);
+                // .NET sees the halves of a character beyond U+FFFF as surrogates (Cs); no character is one.
+                Set(category switch
+                {
+                    "C" => @"\p{Cc}\p{Cf}\p{Co}\p{Cn}",
+                    "Cs" => "",
+                    _ => @"\p{" + category + "}",
+                }, negated, parts);
                 return true;
             }
 
             string? items = loose switch
             {
                 "l&" or "lc" => @"\p{Lu}\p{Ll}\p{Lt}",
-                "any" => @"\s\S",
+                "any" => "",
                 "xan" => @"\p{L}\p{N}",
                 "xsp" or "xps" => @"\s",
                 "xwd" => WordItems,
@@ -2094,6 +2110,19 @@ internal sealed partial class PcreRegex
                 // Nothing is outside every character: a class gains no item.
                 output.Append(parts is null ? "(?!)" : "");
             }
+            else if (loose == "any")
+            {
+                // Every character, one beyond U+FFFF as a whole.
+                if (parts is null)
+                {
+                    output.Append(AnyCharacter);
+                }
+                else
+                {
+                    output.Append(@"\x00-\uD7FF\uDC00-\uFFFF");
+                    wide?.Add((0x10000, 0x10FFFF));
+                }
+            }
             else
             {
                 Set(items, negated, parts);
@@ -2110,7 +2139,7 @@ internal sealed partial class PcreRegex
         {
             if (!negated)
             {
-                output.Append(parts is null ? "[" + items + "]" : items);
+                output.Append(parts is not null ? items : items.Length > 0 ? "[" + items + "]" : "(?!)");
             }
             else if (parts is null)
             {
