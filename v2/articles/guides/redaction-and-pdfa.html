@@ -94,6 +94,9 @@ is left in older revisions. What goes with them:</p>
 <li>the original images and forms, unless something else still draws them;</li>
 <li>the words that repeat the covered content (<code>/ActualText</code>, <code>/Alt</code> and <code>/E</code>) on its marked content and structure elements,
 and the titles (<code>/T</code>) of those elements;</li>
+<li>the pronunciation (<code>/Phoneme</code>) and associated files (<code>/AF</code>) of that marked content, those elements and the elements above
+them;</li>
+<li>what a soft mask's group draws under an area. A mask whose group cannot be redacted is left empty;</li>
 <li>a covered form field with its value, when no other widget shows it;</li>
 <li>the thumbnail and private application data of each redacted page;</li>
 <li>the editable copy of the document that a <a href="pdf-export-and-conversion.html">hybrid PDF</a> from Egap.Documents carries.
@@ -147,9 +150,10 @@ if (conversion.Succeeded)
 converter enforce, so use a validator such as veraPDF when conformance must be proven.</p>
 <p>A PDF/A output intent the file has stays. Without one, the intent gets <code>OutputIntentProfile</code>, else a profile from the
 file's other intents that suits its colours, else sRGB. PDF/A allows one profile, so intents naming another lose it. The
-files of file attachment annotations follow the same rules as the document's attachments.</p>
-<p>A form that asks viewers to draw it cannot be converted when a field's text cannot be drawn and the field has no
-appearance to keep. The report says which field, and the document stays as it was.</p>
+files of file attachment annotations follow the same rules as the document's attachments. PDF/A-2 carries only attachments
+that are PDF/A-1 or PDF/A-2 files, and PDF/A-4 also PDF/A-4 ones; PDF/A-3 and 4f carry any file.</p>
+<p>A document cannot be converted, or saved as PDF/A, when a field's text cannot be drawn and its widget has no appearance
+to keep. The message names the field, and the document stays as it was.</p>
 <h2 id="e-invoices">E-invoices</h2>
 <p><code>PdfInvoice.Embed</code> turns a PDF into a Factur-X or ZUGFeRD e-invoice: it attaches the invoice's XML under its standard name
 with the relationship the standard asks for, converts the document to PDF/A-3 and writes the Factur-X schema into the XMP.
