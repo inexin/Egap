@@ -6,11 +6,11 @@ using static Egap.Pdf.Tests.Redaction.RedactionRemovalTests;
 
 namespace Egap.Pdf.Tests.Pages;
 
-/// <summary>That listing images reads a tiling pattern painted in many spaces once.</summary>
+/// <summary>That content read by many walkers is read at most twice, and what one walker reads is not kept.</summary>
 public sealed class RepeatedPatternTests
 {
     [Fact]
-    public void APatternPaintedInManySpacesIsReadOnce()
+    public void APatternPaintedInManySpacesIsNotReadForEach()
     {
         // Two million bytes and no operator: what reading the pattern costs is its length alone.
         string padding = Flate(new string(' ', 2_000_000));
@@ -28,6 +28,23 @@ public sealed class RepeatedPatternTests
 
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.True(allocated < 40_000_000, allocated.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void SharedContentIsKeptFromAStreamsSecondReading()
+    {
+        PdfStream stream = new();
+        stream.SetDecodedBytes("0 0 1 1 re f"u8.ToArray());
+        PdfContentWalker first = new();
+        PdfContentWalker second = new() { SharedContent = first.SharedContent };
+        PdfContentWalker third = new() { SharedContent = first.SharedContent };
+
+        PdfContent once = first.ContentOf(stream);
+        Assert.Null(first.SharedContent[stream]);
+        PdfContent again = second.ContentOf(stream);
+
+        Assert.NotSame(once, again);
+        Assert.Same(again, third.ContentOf(stream));
     }
 
     /// <summary>The zlib bytes of a text, one character for each.</summary>

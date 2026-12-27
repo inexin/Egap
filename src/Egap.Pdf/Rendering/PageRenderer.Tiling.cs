@@ -263,8 +263,8 @@ internal sealed partial class PageRenderer
                 replaysLeftOut = replaysLeftOut,
                 layeredCells = layeredCells ??= [],
             };
-            // The pattern is read once for all the cells it is drawn as, in whatever colours and settings.
-            inner.ShareContentOf(this);
+            // The pattern is read once or twice for all the cells it is drawn as, in whatever colours and settings.
+            inner.SharedContent = SharedContent;
             PdfContent content = [.. ClipTo(box), .. ContentOf(pattern)];
             try
             {

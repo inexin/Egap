@@ -51,8 +51,8 @@ internal sealed class Inventory
 
     private long recounted;
 
-    /// <summary>The walker whose store of read content the appearances' walkers share.</summary>
-    private Walker? appearances;
+    /// <summary>What the appearances' walkers have read, for an appearance that several annotations share.</summary>
+    private readonly Dictionary<PdfStream, PdfContent?> appearances = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Each spot ink's first Separation or DeviceN space, by name, in the order found.</summary>
     private readonly Dictionary<string, PdfArray> spotSpaces = new(StringComparer.Ordinal);
@@ -162,9 +162,7 @@ internal sealed class Inventory
             try
             {
                 PdfMatrix placed = AppearanceMatrix(appearance, annotation.Rectangle);
-                // An appearance many annotations share is read once.
-                Walker drawn = new(this, placed);
-                drawn.ShareContentOf(appearances ??= drawn);
+                Walker drawn = new(this, placed) { SharedContent = appearances };
                 drawn.Walk(drawn.ContentOf(appearance), appearance.Dictionary.Get<PdfDictionary>("Resources") ?? pdfPage.Resources, placed, document.Options);
             }
             catch (PdfException e) when (e is not PdfLimitException)
@@ -760,7 +758,7 @@ internal sealed class Inventory
             inventory.Tiling(tiling, resources, matrix, depth, () =>
             {
                 Walker inner = new(inventory, matrix) { depth = depth + 1 };
-                inner.ShareContentOf(this);
+                inner.SharedContent = SharedContent;
                 try
                 {
                     inner.Walk(ContentOf(tiling), tiling.Dictionary.Get<PdfDictionary>("Resources") ?? resources, matrix, inventory.document.Options);

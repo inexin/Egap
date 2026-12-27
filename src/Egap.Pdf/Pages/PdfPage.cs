@@ -483,7 +483,7 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             try
             {
                 ImageCollector inner = new(document, walks, ofPattern: true) { RepeatsFromStart = repeat };
-                inner.ShareContentOf(this);
+                inner.SharedContent = SharedContent;
                 inner.StartIn(matrix);
                 inner.Walk(ContentOf(pattern), pattern.Dictionary.Get<PdfDictionary>("Resources") ?? Resources, matrix, document.Options);
                 Images.AddRange(inner.Images);
