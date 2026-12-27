@@ -124,6 +124,9 @@ internal static class FormulaPrinter
     {
         private readonly List<string> known = [];
 
+        /// <summary>Whether what is being written is worked out as arrays: in an argument taken whole, or a LAMBDA's body.</summary>
+        public bool InArray { get; set; }
+
         public int Count => known.Count;
 
         public void Add(string name) => known.Add(name);
@@ -248,7 +251,7 @@ internal static class FormulaPrinter
                     List(parentheses.Items, oneValue && parentheses.Items.Length == 1);
                     output.Append(')');
                     break;
-                case UnaryNode { Operator: '@' } single when stored == Stored.Ordinary && oneValue:
+                case UnaryNode { Operator: '@' } single when stored == Stored.Ordinary && oneValue && locals?.InArray != true:
                     Node(single.Operand, oneValue: true);
                     break;
                 case UnaryNode { Operator: '@' } single when stored != Stored.No:
@@ -391,7 +394,10 @@ internal static class FormulaPrinter
                 }
                 else
                 {
+                    bool array = locals.InArray;
+                    locals.InArray |= !let && i == last;
                     Node(argument.Node);
+                    locals.InArray = array;
                     if (let && i < last)
                     {
                         locals.Add(FormulaCompiler.LocalName(function.Arguments[i - 1].Node).Name!);
@@ -462,7 +468,19 @@ internal static class FormulaPrinter
                     output.Append(',');
                 }
 
+                // What an argument taken whole holds is worked out as arrays, where an @ says something.
+                bool outer = locals?.InArray == true;
+                if (stored == Stored.Ordinary && FormulaFunctions.TryGet(FormulaCompiler.FunctionName(function.Name), out FormulaFunction? taking) && taking.TakesArray(i))
+                {
+                    locals!.InArray = true;
+                }
+
                 Node(items[i].Node, body?.TakesValue(i) == true);
+                if (locals is not null)
+                {
+                    locals.InArray = outer;
+                }
+
                 output.Append(items[i].Trail);
             }
         }

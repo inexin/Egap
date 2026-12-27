@@ -4,6 +4,8 @@ using System.Text.Json;
 
 using Egap.Spreadsheets.Formulas;
 
+using System.IO.Compression;
+
 namespace Egap.Spreadsheets.Tests;
 
 /// <summary>
@@ -51,4 +53,35 @@ public sealed class FormulaRoundTripTests
     }
 
     private static string Show(string text) => text.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+
+    // The values Excel gives for these in an ordinary formula in row 2.
+    [Theory]
+    [InlineData("SUMPRODUCT(@A1:A3*B1:B3)", "SUMPRODUCT(_xlfn.SINGLE(A1:A3)*B1:B3)", 120)]
+    [InlineData("SUMPRODUCT(LEN(@A1:A3*100))", "SUMPRODUCT(LEN(_xlfn.SINGLE(A1:A3)*100))", 3)]
+    [InlineData("SUM(_xlfn.MAP(B1:B3,_xlfn.LAMBDA(v,@A1:A3*v)))", "_xlfn.SINGLE(A1:A3)*_xlpm.v", 120)]
+    public void AnAtInsideAnArgumentTakenWholeIsSaved(string formula, string saved, double expected)
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        for (int row = 1; row <= 3; row++)
+        {
+            sheet[$"A{row}"].Value = row;
+            sheet[$"B{row}"].Value = 10 * row;
+        }
+
+        sheet["D2"].Formula = formula;
+        using MemoryStream file = new();
+        book.Save(file);
+        using (ZipArchive zip = new(file, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            using StreamReader xml = new(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            Assert.Contains(saved, xml.ReadToEnd(), StringComparison.Ordinal);
+        }
+
+        file.Position = 0;
+        Workbook again = Workbook.Load(file);
+        again.CalculateFull();
+
+        Assert.Equal(expected, again.Worksheets[0]["D2"].Value.Number);
+    }
 }
