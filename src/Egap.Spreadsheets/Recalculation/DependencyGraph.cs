@@ -37,9 +37,13 @@ internal readonly record struct Precedent
 
     /// <summary>
     /// Whether the formula's own cell lies in the range and is not read, as INDEX's reference may hold it: the range stays
-    /// whole, so formulas that name the same range share it.
+    /// whole, so formulas that name the same range share it. The graph notes this on the formula and keeps the range without
+    /// the mark.
     /// </summary>
     public bool ButOwn => sheet < 0;
+
+    /// <summary>Whether this range, as the graph keeps it, is on the sheet: a look without taking the mark off.</summary>
+    public bool IsOn(int number) => sheet == number;
 }
 
 /// <summary>
@@ -100,13 +104,48 @@ internal sealed class DependencyGraph
     public void Set(CellKey cell, ReadOnlySpan<Precedent> precedents, bool isVolatile, RangeAddress? output = null)
     {
         Remove(cell);
-        Node node = new(cell, precedents.ToArray(), output);
+        Precedent[] read = precedents.ToArray();
+        Node node = new(cell, read, output) { SkipsOwnCell = TakeMarks(cell, read) };
         nodes.Add(cell.Packed, node);
         IndexAll(node, add: true);
         if (isVolatile)
         {
             volatiles.Add(node);
         }
+    }
+
+    /// <summary>
+    /// Takes the ButOwn marks off what the formula at <paramref name="cell"/> reads; true when its own cell lies in ranges it
+    /// reads but for it only.
+    /// </summary>
+    private static bool TakeMarks(CellKey cell, Precedent[] read)
+    {
+        bool marked = false;
+        foreach (Precedent precedent in read)
+        {
+            marked |= precedent.ButOwn;
+        }
+
+        if (!marked)
+        {
+            return false;
+        }
+
+        CellAddress own = new(cell.Row, cell.Column);
+        bool skips = true;
+        for (int i = 0; i < read.Length; i++)
+        {
+            if (read[i].ButOwn)
+            {
+                read[i] = new Precedent(read[i].Sheet, read[i].Range);
+            }
+            else if (read[i].Sheet == cell.Sheet && read[i].Range.Contains(own))
+            {
+                skips = false;
+            }
+        }
+
+        return skips;
     }
 
     /// <summary>Forgets the formula at <paramref name="cell"/>, if there is one, and notes the cell as changed.</summary>
@@ -908,7 +947,6 @@ internal sealed class DependencyGraph
         }
 
         (int, RangeAddress) key = (precedent.Sheet, range);
-        precedent = new Precedent(precedent.Sheet, range);
         if (ranges.TryGetValue(key, out Node? shared))
         {
             if (add)
@@ -1103,6 +1141,9 @@ internal sealed class DependencyGraph
         /// <summary>Whether it was seen to read its own cell, in this calculation.</summary>
         public bool ReadItself { get; set; }
 
+        /// <summary>Whether a range that holds its own cell is read but for that cell.</summary>
+        public bool SkipsOwnCell { get; init; }
+
         /// <summary>
         /// Whether the only way from this formula back to itself is a range that holds its cell and is read but for it.
         /// </summary>
@@ -1110,27 +1151,21 @@ internal sealed class DependencyGraph
         {
             get
             {
-                if (Output is { CellCount: > 1 })
+                if (!SkipsOwnCell || Output is { CellCount: > 1 })
                 {
                     return false;
                 }
 
                 CellAddress own = new(Key.Row, Key.Column);
-                bool excused = false;
-                foreach (Precedent precedent in Precedents.Concat(Runtime))
+                foreach (Precedent precedent in Runtime)
                 {
                     if (precedent.Sheet == Key.Sheet && precedent.Range.Contains(own))
                     {
-                        if (!precedent.ButOwn)
-                        {
-                            return false;
-                        }
-
-                        excused = true;
+                        return false;
                     }
                 }
 
-                return excused;
+                return true;
             }
         }
 
@@ -1149,9 +1184,13 @@ internal sealed class DependencyGraph
         {
             foreach (Precedent precedent in Precedents)
             {
-                if (precedent.Sheet == sheet && precedent.Range.Contains(cell)
-                    && !(precedent.ButOwn && cell.Row == Key.Row && cell.Column == Key.Column))
+                if (precedent.IsOn(sheet) && precedent.Range.Contains(cell))
                 {
+                    if (SkipsOwnCell && sheet == Key.Sheet && cell.Row == Key.Row && cell.Column == Key.Column)
+                    {
+                        break;
+                    }
+
                     return true;
                 }
             }
