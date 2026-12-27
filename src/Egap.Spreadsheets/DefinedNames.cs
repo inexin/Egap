@@ -128,16 +128,20 @@ public sealed class DefinedNameCollection : IReadOnlyCollection<DefinedName>
     public bool TryGet(string name, Worksheet? sheet, [NotNullWhen(true)] out DefinedName? found)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (byName is null && names.Count > Unindexed)
+        Dictionary<(Worksheet? Sheet, string Name), DefinedName>? index = Volatile.Read(ref byName);
+        if (index is null && names.Count > Unindexed)
         {
-            byName = new(names.Count, ScopedName.Instance);
+            // Calculation looks names up from several threads: the index is shared only once it holds every name.
+            index = new(names.Count, ScopedName.Instance);
             foreach (DefinedName defined in names)
             {
-                Index(defined);
+                Index(index, defined);
             }
+
+            Volatile.Write(ref byName, index);
         }
 
-        found = byName is null ? Scan(name, sheet) : byName.GetValueOrDefault((sheet, name));
+        found = index is null ? Scan(name, sheet) : index.GetValueOrDefault((sheet, name));
         return found is not null;
     }
 
@@ -162,15 +166,18 @@ public sealed class DefinedNameCollection : IReadOnlyCollection<DefinedName>
     private void Insert(DefinedName name)
     {
         names.Add(name);
-        Index(name);
+        if (byName is not null)
+        {
+            Index(byName, name);
+        }
     }
 
-    private void Index(DefinedName name)
+    private static void Index(Dictionary<(Worksheet? Sheet, string Name), DefinedName> index, DefinedName name)
     {
         // A name kept for a sheet that is no worksheet is in no scope a lookup asks for.
         if (name.KeptScope < 0)
         {
-            byName?.TryAdd((name.Sheet, name.Name), name);
+            index.TryAdd((name.Sheet, name.Name), name);
         }
     }
 

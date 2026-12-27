@@ -100,6 +100,23 @@ public sealed class RowColumnEditTests
     }
 
     [Fact]
+    public void RuleFormulasTypedWithAnEqualsSignFollowTheRowsInserted()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["D1"].Value = "a";
+        DataValidation list = sheet.DataValidations.Add(RangeAddress.Parse("B1:B5"), DataValidationType.List, "=$D$1:$D$3");
+        sheet.ConditionalFormats.Add("B1:B5", ConditionalFormatRule.DataBar(CellColor.FromRgb(0, 0, 255)));
+        ConditionalFormatRule rule = sheet.ConditionalFormats[0].Rules[0];
+        rule.Formulas.Add("=$D$1>0");
+
+        sheet.InsertRows(0, 1);
+
+        Assert.Equal("$D$2:$D$4", list.Formula1);
+        Assert.Equal("$D$2>0", rule.Formulas[0]);
+    }
+
+    [Fact]
     public void AGoneIntersectionOrSpillIsWrittenAsExcelWritesIt()
     {
         // Excel 16.0: after deleting row 2 these read M2 #REF!, A1:C1 #REF! and #REF!# (stored ANCHORARRAY(#REF!)).
@@ -558,5 +575,96 @@ public sealed class RowColumnEditTests
         Assert.Equal("0.00", sheet["B2"].NumberFormat);
         int last = 7 - count + 1;
         Assert.Equal("n7", last >= below ? sheet[last, 0].Value.ToString() : "n7");
+    }
+
+    [Fact]
+    public void ATableTakenWholeGoesThoughItsHeaderIsInTheRowAnotherTableKeeps()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "a";
+        sheet["B1"].Value = "b";
+        sheet["D2"].Value = "d";
+        sheet["E2"].Value = "e";
+        sheet.Tables.Add("A1:B5", "A");
+        sheet.Tables.Add("D2:E4", "B");
+        sheet["G1"].Formula = "ROWS(B)";
+
+        sheet.DeleteRows(1, 4);
+
+        SheetTable left = Assert.Single(sheet.Tables);
+        Assert.Equal("A", left.Name);
+        Assert.Equal("A1:B2", left.Range.ToString());
+        Assert.Equal("ROWS(#REF!)", sheet["G1"].Formula);
+    }
+
+    [Fact]
+    public void CellsSharingAFormulaReadTheNewNameAfterARename()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        Worksheet report = book.Worksheets.Add("Report");
+        report["C2"].Formula = "Data!A2*2";
+        report["C3"].Formula = "Data!A3*2";
+        using MemoryStream stream = new();
+        book.Save(stream);
+        using (ZipArchive zip = new(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            string xml;
+            using (StreamReader reader = new(zip.GetEntry("xl/worksheets/sheet2.xml")!.Open()))
+            {
+                xml = reader.ReadToEnd();
+            }
+
+            zip.GetEntry("xl/worksheets/sheet2.xml")!.Delete();
+            using StreamWriter writer = new(zip.CreateEntry("xl/worksheets/sheet2.xml").Open());
+            writer.Write(xml
+                .Replace("<f>Data!A2*2</f>", "<f t=\"shared\" ref=\"C2:C3\" si=\"0\">Data!A2*2</f>", StringComparison.Ordinal)
+                .Replace("<f>Data!A3*2</f>", "<f t=\"shared\" si=\"0\"/>", StringComparison.Ordinal));
+        }
+
+        stream.Position = 0;
+        Workbook loaded = Workbook.Load(stream);
+        Assert.Equal("Data!A3*2", loaded.Worksheets["Report"]["C3"].Formula);
+
+        loaded.Worksheets["Data"].Name = "Input";
+
+        Assert.Equal("Input!A3*2", loaded.Worksheets["Report"]["C3"].Formula);
+    }
+
+    [Fact]
+    public void AMovedColorScaleKeepsItsThresholdOnTheCellItNamed()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["B12"].Value = 100;
+        sheet.ConditionalFormats.Add("B1:B10", ConditionalFormatRule.ColorScale(CellColor.FromRgb(255, 0, 0), CellColor.FromRgb(0, 255, 0)));
+        using MemoryStream stream = new();
+        book.Save(stream);
+        using (ZipArchive zip = new(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            string xml;
+            using (StreamReader reader = new(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()))
+            {
+                xml = reader.ReadToEnd();
+            }
+
+            Assert.Contains("type=\"max\"", xml, StringComparison.Ordinal);
+            zip.GetEntry("xl/worksheets/sheet1.xml")!.Delete();
+            using StreamWriter writer = new(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+            writer.Write(xml.Replace("type=\"max\"", "type=\"formula\" val=\"$B$12\"", StringComparison.Ordinal));
+        }
+
+        stream.Position = 0;
+        Workbook loaded = Workbook.Load(stream);
+
+        loaded.Worksheets[0].Range("B1:B12").MoveTo(loaded.Worksheets[0]["F1"]);
+
+        using MemoryStream saved = new();
+        loaded.Save(saved);
+        using ZipArchive written = new(saved, ZipArchiveMode.Read);
+        using StreamReader part = new(written.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        Assert.Contains("val=\"$F$12\"", part.ReadToEnd(), StringComparison.Ordinal);
     }
 }

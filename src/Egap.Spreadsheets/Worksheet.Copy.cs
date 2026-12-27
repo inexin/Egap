@@ -522,6 +522,9 @@ public sealed partial class Worksheet
                 if (taken.Dynamic)
                 {
                     spills.Add(formulas[index]);
+
+                    // A copy takes none of the cell's mark from the file, so it needs one of its own.
+                    Workbook.UnmarkedSpills |= taken.Read && taken.Extra is null;
                 }
 
                 record = new CellRecord { Kind = CellKind.Formula, Payload = index, Style = record.Style };
@@ -616,7 +619,17 @@ public sealed partial class Worksheet
                     StatedFlags = rule.StatedFlags,
                     Drawing = rule.Drawing is null ? null : new XElement(rule.Drawing),
                 };
-                copied.FormulaList.AddRange(rule.FormulaList.Select(f => Carried(f, anchor, ranges[0].First, move, moving)!));
+                foreach (string formula in rule.FormulaList)
+                {
+                    copied.FormulaList.Add(Carried(formula, anchor, ranges[0].First, move, moving)!);
+                }
+
+                if (moving)
+                {
+                    // The formulas among its thresholds keep to what they named too.
+                    copied.RewriteThresholds(text => Carried(text, anchor, ranges[0].First, move, moving)!);
+                }
+
                 copy.Rules.Add(copied);
             }
 

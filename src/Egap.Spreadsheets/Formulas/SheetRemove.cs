@@ -6,11 +6,12 @@ internal static class SheetRemove
     /// <summary>
     /// The formula with its references to the sheet named <paramref name="name"/> as <c>#REF!</c>, and its 3-D references
     /// that start or end at it narrowed to the next sheet inward; the text itself when it has none or does not parse.
-    /// <paramref name="order"/> is the sheets' names in tab order, the removed one still among them.
+    /// <paramref name="order"/> is the sheets' names in tab order, the removed one still among them. References to
+    /// <paramref name="tables"/>, the sheet's tables, which go with it, become <c>#REF!</c> too.
     /// </summary>
-    public static string Apply(string formula, CellAddress origin, string name, IReadOnlyList<string> order)
+    public static string Apply(string formula, CellAddress origin, string name, IReadOnlyList<string> order, IReadOnlySet<string> tables)
     {
-        if (!formula.Contains('!', StringComparison.Ordinal))
+        if (!formula.Contains('!', StringComparison.Ordinal) && !NamesOneOf(formula, tables))
         {
             return formula;
         }
@@ -19,7 +20,7 @@ internal static class SheetRemove
         if (FormulaParser.TryParse(formula, r1c1: false, origin) is not { } parsed)
         {
             return formula.Contains(',', StringComparison.Ordinal) && !formula.StartsWith('(')
-                && Apply("(" + formula + ")", origin, name, order) is ['(', .. var inner, ')'] ? inner : formula;
+                && Apply("(" + formula + ")", origin, name, order, tables) is ['(', .. var inner, ')'] ? inner : formula;
         }
 
         bool changed = false;
@@ -52,11 +53,30 @@ internal static class SheetRemove
             },
             node =>
             {
-                bool gone = node is NameNode named && Removed(named.Prefix);
+                bool gone = node switch
+                {
+                    NameNode named => Removed(named.Prefix) || (named.Prefix is null && tables.Contains(named.Name)),
+                    StructuredNode { Table: { } table } => tables.Contains(table),
+                    _ => false,
+                };
                 changed |= gone;
                 return gone;
             });
         return changed ? text : formula;
+    }
+
+    /// <summary>Whether the text could name one of the tables: a formula that does not is left as it is, unread.</summary>
+    private static bool NamesOneOf(string formula, IReadOnlySet<string> tables)
+    {
+        foreach (string table in tables)
+        {
+            if (formula.Contains(table, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

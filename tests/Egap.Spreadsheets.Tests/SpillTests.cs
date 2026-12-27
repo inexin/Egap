@@ -204,6 +204,26 @@ public sealed class SpillTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(xml, "cm=\"1\""));
     }
 
+    [Fact]
+    public void ACopyOfASpillReadFromAFileIsMarkedAsOne()
+    {
+        Worksheet sheet = Sheet();
+        sheet["A1"].Formula = "=SEQUENCE(2)";
+        sheet.Workbook.Calculate();
+        using MemoryStream first = new(), second = new();
+        sheet.Workbook.Save(first);
+        first.Position = 0;
+        Workbook loaded = Workbook.Load(first);
+
+        loaded.Worksheets[0].Range("A1:A2").CopyTo(loaded.Worksheets[0]["C1"]);
+        loaded.Save(second);
+
+        second.Position = 0;
+        using ZipArchive zip = new(second);
+        string xml = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()).ReadToEnd();
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(xml, "cm=\"1\""));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

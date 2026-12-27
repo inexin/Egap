@@ -777,6 +777,7 @@ internal static class XlsbWorkbook
                         TotalsRowLabel = column.Label,
                         CalculatedFormula = column.Calculated is { } calculated ? Decode(calculated.Tokens, calculated.Extra, first, at) : null,
                         TotalsRowFormula = column.Totals is { } totals ? Decode(totals.Tokens, totals.Extra, table.Range.Last.Row, at) : null,
+                        TotalsFormulaInCell = column.Totals is not null,
                     });
                 }
 

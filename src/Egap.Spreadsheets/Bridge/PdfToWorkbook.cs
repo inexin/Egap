@@ -1782,7 +1782,8 @@ internal static partial class PdfToWorkbook
                 (column, side) = (edges.Count - 1, 1);
             }
 
-            for (int row = first; row <= last && Visit(); row++)
+            // Only the rows the rule crosses are looked at, and counted.
+            for (int row = FirstRowReaching(rule.From, first, last); row <= last && rows[row].Top < rule.To && Visit(); row++)
             {
                 double top = rows[row].Top, bottom = Bottom(row);
                 double overlap = Math.Min(rule.To, bottom) - Math.Max(rule.From, top);
@@ -1791,6 +1792,31 @@ internal static partial class PdfToWorkbook
                     Add(found, row, column, side, rule);
                 }
             }
+        }
+
+        /// <summary>The first of a page's rows, in order of their tops, that reaches below a height on the page.</summary>
+        private int FirstRowReaching(double at, int first, int last)
+        {
+            int low = first, high = last + 1;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (rows[middle].Top > at)
+                {
+                    high = middle;
+                }
+                else
+                {
+                    low = middle + 1;
+                }
+            }
+
+            while (low > first && Bottom(low - 1) > at)
+            {
+                low--;
+            }
+
+            return low;
         }
 
         private void Add(Dictionary<(int Row, int Column), CellEdges> found, int row, int column, int side, SceneRule rule)

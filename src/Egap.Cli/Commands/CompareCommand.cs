@@ -100,6 +100,13 @@ internal static class CompareCommand
             };
             using PdfDocument before = PdfInput.Open(session, oldInput, secret);
             using PdfDocument after = PdfInput.Open(session, newInput, newSecret);
+
+            // The markup carries the old file's removed words, and is encrypted only as the new file is.
+            if (markupPath is not null && before.IsEncrypted && !after.IsEncrypted)
+            {
+                throw EncryptionRule.Refusal($"{oldInput.Display} is encrypted and the marked-up PDF would not be. Decrypt it first (egap decrypt), then compare the decrypted file.");
+            }
+
             using PdfComparison comparison = PdfCompare.Run(before, after, options, session.Cancellation);
             if (markupPath is not null)
             {

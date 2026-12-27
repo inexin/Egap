@@ -111,7 +111,8 @@ internal static class ImportExtras
             form["Fields"] = fields;
         }
 
-        Dictionary<string, string> fonts = sourceForm is null ? [] : MergeForm(target, copier, sourceForm, form);
+        // A page copied within its document has its form already: there is nothing to merge.
+        Dictionary<string, string> fonts = sourceForm is null || ReferenceEquals(sourceForm, form) ? [] : MergeForm(target, copier, sourceForm, form);
 
         HashSet<string> taken = [.. target.Form.Select(f => f.PartialName)];
         foreach ((PdfDictionary root, PdfReference reference) in roots)

@@ -96,8 +96,12 @@ public sealed partial class Worksheet
         Workbook book = Workbook;
         Check(edit);
 
+        List<SheetTable> gone = [];
         if (TakesAllTableData(edit))
         {
+            // A table whose header is in the row that stays, and whose rows are all to go, goes with them.
+            gone = [.. Tables.Where(t => t.ShowHeaderRow && t.Range.First.Row == edit.At && t.Range.Last.Row <= edit.End)];
+
             // A table needs a data row: the first one stays, emptied, as Excel does.
             EmptyRow(edit.At);
             if (edit.Count == 1)
@@ -120,7 +124,17 @@ public sealed partial class Worksheet
 
         List<KeptPlace> places = KeptPlaces(edit);
         Dictionary<string, HashSet<string>?> lost = LostTables(edit);
+        foreach (SheetTable table in gone)
+        {
+            lost[table.Name] = null;
+        }
+
         book.CellsMoving(this, edit, lost);
+        foreach (SheetTable table in gone)
+        {
+            Tables.Remove(table);
+        }
+
         MoveCells(edit);
         MoveFormulaRanges(edit);
         MoveRanges(edit);
@@ -372,6 +386,9 @@ public sealed partial class Worksheet
                 entry.Text = rewrite(entry.Text, new CellAddress(row, column));
             }
         }
+
+        // The cells that share a formula take it from its master's text.
+        sharedMasters = null;
     }
 
     /// <summary>The tables the edit takes columns from, with the names of those columns, or null for a table it takes all of.</summary>

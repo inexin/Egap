@@ -16,6 +16,72 @@ public sealed class SheetObjectTests
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, (byte)'J', (byte)'F', (byte)'I', (byte)'F'];
 
     [Fact]
+    public void ATotalsRowsColumnsSayWhatItsCellsHold()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        string[] names = ["Item", "Qty", "Price", "Note", "Count"];
+        for (int column = 0; column < names.Length; column++)
+        {
+            sheet[0, column].Value = names[column];
+            sheet[1, column].Value = column + 1;
+            sheet[2, column].Value = column + 2;
+        }
+
+        SheetTable table = sheet.Tables.Add("A1:E4", "Fruit");
+        table.ShowTotalsRow = true;
+        table.Columns[0].TotalsRowLabel = "Total";
+        table.Columns[1].TotalsRowFunction = TableTotalsFunction.Sum;
+        table.Columns[2].TotalsRowFunction = TableTotalsFunction.Sum;
+        table.Columns[3].TotalsRowFunction = TableTotalsFunction.Custom;
+        table.Columns[3].TotalsRowFormula = "1+1";
+        sheet["A4"].Value = "Total";
+        sheet["B4"].Formula = "SUBTOTAL(109,Fruit[Qty])";
+        sheet["C4"].Formula = "SUBTOTAL(109,C2:C3)";
+        sheet["D4"].Value = 7;
+        sheet["E4"].Value = 12;
+
+        sheet.Replace("Total", "Sum", new FindOptions { MatchEntireCell = true });
+        sheet.Replace("SUBTOTAL(109,Fruit", "SUBTOTAL(101,Fruit");
+        sheet["C4"].Formula = "SUM(C2:C3)";
+        (Workbook loaded, _) = XlsxSeed.RoundTrip(book);
+
+        IReadOnlyList<SheetTableColumn> columns = loaded.Worksheets[0].Tables["Fruit"].Columns;
+        Assert.Equal("Sum", columns[0].TotalsRowLabel);
+        Assert.Equal(TableTotalsFunction.Average, columns[1].TotalsRowFunction);
+        Assert.Equal((TableTotalsFunction.Custom, "SUM(C2:C3)"), (columns[2].TotalsRowFunction, columns[2].TotalsRowFormula));
+        Assert.Equal((TableTotalsFunction.None, null), (columns[3].TotalsRowFunction, columns[3].TotalsRowFormula));
+        Assert.Equal("7", columns[3].TotalsRowLabel);
+        Assert.Equal("12", columns[4].TotalsRowLabel);
+        Assert.Equal(CellValueKind.Text, loaded.Worksheets[0]["E4"].Value.Kind);
+    }
+
+    [Fact]
+    public void ACustomTotalsFormulaFillsItsEmptyCellAndLeavesWithIt()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Qty";
+        sheet["A2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:A3", "Fruit");
+        table.ShowTotalsRow = true;
+        table.Columns[0].TotalsRowFunction = TableTotalsFunction.Custom;
+        table.Columns[0].TotalsRowFormula = "=SUM(Fruit[Qty])*2";
+
+        (Workbook loaded, _) = XlsxSeed.RoundTrip(book);
+        Worksheet read = loaded.Worksheets[0];
+        Assert.Equal("SUM(Fruit[Qty])*2", read["A3"].Formula);
+        Assert.Equal("SUM(Fruit[Qty])*2", read.Tables["Fruit"].Columns[0].TotalsRowFormula);
+
+        read["A3"].Value = CellValue.Empty;
+        (Workbook cleared, _) = XlsxSeed.RoundTrip(loaded);
+
+        SheetTableColumn column = cleared.Worksheets[0].Tables["Fruit"].Columns[0];
+        Assert.Null(cleared.Worksheets[0]["A3"].Formula);
+        Assert.Equal((TableTotalsFunction.None, null), (column.TotalsRowFunction, column.TotalsRowFormula));
+    }
+
+    [Fact]
     public void HyperlinkTextXmlCannotHoldIsEscaped()
     {
         Workbook book = Workbook.Create();

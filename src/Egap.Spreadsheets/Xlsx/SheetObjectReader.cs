@@ -290,7 +290,11 @@ internal static class SheetObjectReader
                 StopIfTrue = XlsxNames.Bool((string?)rule.Attribute("stopIfTrue"), false),
                 Source = rule,
             };
-            read.FormulaList.AddRange(rule.Elements(ns + "formula").Select(f => f.Value));
+            foreach (XElement formula in rule.Elements(ns + "formula"))
+            {
+                read.FormulaList.Add(formula.Value);
+            }
+
             if ((string?)rule.Attribute("dxfId") is { } dxf && XlsxNames.Int(dxf, -1) is int index and >= 0)
             {
                 CellStyle? style = index < book.Styles.DifferentialStyles.Count ? book.Styles.DifferentialStyles[index] : null;
@@ -350,6 +354,7 @@ internal static class SheetObjectReader
                 TotalsRowFunction = TotalsFunction((string?)column.Attribute("totalsRowFunction")),
                 TotalsRowLabel = Decoded(column.Attribute("totalsRowLabel")),
                 TotalsRowFormula = (string?)column.Element(ns + "totalsRowFormula"),
+                TotalsFormulaInCell = column.Element(ns + "totalsRowFormula") is not null,
                 CalculatedFormula = (string?)column.Element(ns + "calculatedColumnFormula"),
                 Source = column,
             });
@@ -453,6 +458,12 @@ internal static class SheetObjectReader
                 && part.GetRelationship(chartId) is { External: false } chartRelationship)
             {
                 drawing.ChartPart = Package(sheet).GetPart(chartRelationship.TargetName);
+
+                // Each frame reads its own copy of the chart, so a part many frames name counts as read again.
+                if (drawing.ChartPart is { } chartPart)
+                {
+                    Count(sheet, chartPart);
+                }
             }
 
             if (objectKind == SheetDrawingKind.Group)

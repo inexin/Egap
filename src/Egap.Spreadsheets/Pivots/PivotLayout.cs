@@ -28,6 +28,7 @@ internal sealed class PivotLayout
     private readonly Workbook book;
     private readonly int dataCount;
     private readonly int[][] positions;
+    private readonly int[] itemCounts;
 
     private PivotLayout(PivotDefinition definition, PivotCacheData data, IReadOnlyList<string> fieldNames, IReadOnlyList<int> numberFormats, Workbook book)
     {
@@ -38,6 +39,7 @@ internal sealed class PivotLayout
         this.book = book;
         dataCount = definition.DataFields.Count;
         positions = new int[definition.Fields.Count][];
+        itemCounts = new int[definition.Fields.Count];
         for (int f = 0; f < definition.Fields.Count; f++)
         {
             int[] map = new int[f < data.Fields.Count ? data.Fields[f].Items.Count : 0];
@@ -54,6 +56,7 @@ internal sealed class PivotLayout
             }
 
             positions[f] = map;
+            itemCounts[f] = position;
         }
     }
 
@@ -716,14 +719,26 @@ internal sealed class PivotLayout
         }
 
         PivotFieldDefinition pivotField = definition.Fields[field];
-        int count = pivotField.DataItems.Count();
-        List<int>?[] groups = new List<int>?[count];
-        foreach (int record in records)
+        int count = itemCounts[field];
+
+        // A field of many more items than the records here can have is grouped by the positions they do have, unless the
+        // items with no data show too: going through every item under each item of the fields above would take too long.
+        List<int>?[] groups;
+        int[]? present = null;
+        if (!pivotField.ShowAll && count / 4 > records.Count)
         {
-            int position = Position(field, record);
-            if (position >= 0)
+            (present, groups) = Present(field, records);
+        }
+        else
+        {
+            groups = new List<int>?[count];
+            foreach (int record in records)
             {
-                (groups[position] ??= []).Add(record);
+                int position = Position(field, record);
+                if (position >= 0)
+                {
+                    (groups[position] ??= []).Add(record);
+                }
             }
         }
 
@@ -739,11 +754,12 @@ internal sealed class PivotLayout
         }
 
         int[]? order = pivotField.SortsByValue ? ByValue(pivotField, groups) : null;
-        for (int n = 0; n < count; n++)
+        for (int n = 0; n < groups.Length; n++)
         {
-            int position = order is null ? n : order[n];
+            int slot = order is null ? n : order[n];
+            int position = present is null ? slot : present[slot];
             PivotItemDefinition item = pivotField.Items[position];
-            List<int>? group = groups[position];
+            List<int>? group = groups[slot];
             if (group is null)
             {
                 if (!(pivotField.ShowAll && !item.Hidden && !item.Missing))
@@ -800,6 +816,31 @@ internal sealed class PivotLayout
                 lines.Add(new Line { Kind = LineKind.Blank, Path = next });
             }
         }
+    }
+
+    /// <summary>The positions of a field's items that the records have, in the field's order, and each one's records.</summary>
+    private (int[] Positions, List<int>?[] Records) Present(int field, List<int> records)
+    {
+        Dictionary<int, List<int>> found = [];
+        foreach (int record in records)
+        {
+            int position = Position(field, record);
+            if (position < 0)
+            {
+                continue;
+            }
+
+            if (!found.TryGetValue(position, out List<int>? group))
+            {
+                found.Add(position, group = []);
+            }
+
+            group.Add(record);
+        }
+
+        int[] positions = [.. found.Keys];
+        Array.Sort(positions);
+        return (positions, Array.ConvertAll(positions, p => (List<int>?)found[p]));
     }
 
     /// <summary>

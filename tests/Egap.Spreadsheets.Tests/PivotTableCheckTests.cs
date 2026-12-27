@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 
 using Egap.Spreadsheets.Printing;
 
@@ -145,6 +146,78 @@ public sealed class PivotTableCheckTests
         CellStyle plain = report["A1"].Style;
         Assert.NotEqual(plain, formats.Style(2, 0, plain));
         Assert.Equal(plain, formats.Style(0, 0, plain));
+    }
+
+    [Fact]
+    public void FormatsOfDataFieldsFollowThemWhenAnEarlierOneGoes()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        string[] names = ["Region", "Units", "Price", "Cost"];
+        for (int c = 0; c < names.Length; c++)
+        {
+            data[0, c].Value = names[c];
+            data[1, c].Value = c;
+        }
+
+        PivotTableOptions options = new() { Rows = { "Region" } };
+        foreach (string name in names.Skip(1))
+        {
+            options.Values.Add(new PivotValueField(name));
+        }
+
+        book.Worksheets.Add("Report").PivotTables.Add("A3", "Data!A1:D2", options);
+        string formats = string.Concat(Enumerable.Range(0, 3).Select(v =>
+            $"<format action=\"blank\"><pivotArea outline=\"0\" fieldPosition=\"0\"><references count=\"1\"><reference field=\"4294967294\" count=\"1\"><x v=\"{v}\" /></reference></references></pivotArea></format>"));
+        Workbook loaded = Change(book, "<pivotTableStyleInfo", "<formats count=\"3\">" + formats + "</formats><pivotTableStyleInfo");
+
+        loaded.Worksheets["Data"].DeleteColumns(1);
+        loaded.Worksheets["Report"].PivotTables[0].Refresh();
+
+        using ZipArchive zip = new(new MemoryStream(Save(loaded)));
+        XElement kept = XElement.Parse(Text(zip, TablePart)).Elements().Single(e => e.Name.LocalName == "formats");
+        Assert.Equal(["0", "1"], kept.Descendants().Where(e => e.Name.LocalName == "x").Select(x => (string?)x.Attribute("v")));
+        Assert.Equal("2", (string?)kept.Attribute("count"));
+    }
+
+    [Fact]
+    public void DatesWithFractionsOfASecondAreTheSameItemsAfterASave()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        data["A1"].Value = "When";
+        data["B1"].Value = "Units";
+        for (int r = 0; r < 2; r++)
+        {
+            data[r + 1, 0].Value = 43924.5204 + r;
+            data[r + 1, 0].Style = CellStyle.Default with { NumberFormat = "yyyy-mm-dd hh:mm" };
+            data[r + 1, 1].Value = 1;
+        }
+
+        book.Worksheets.Add("Report").PivotTables.Add("A3", "Data!A1:B3", new PivotTableOptions { Rows = { "When" }, Values = { new PivotValueField("Units") } });
+
+        Workbook loaded = Workbook.Load(new MemoryStream(Save(book)));
+        loaded.Worksheets["Report"].PivotTables[0].Refresh();
+
+        using ZipArchive zip = new(new MemoryStream(Save(loaded)));
+        XElement cache = XElement.Parse(Text(zip, "xl/pivotCache/pivotCacheDefinition1.xml"));
+        Assert.Equal(2, cache.Descendants().Count(e => e.Name.LocalName == "d"));
+    }
+
+    [Fact]
+    public void TwoRowFieldsOfManyItemsAreLaidOutByWhatTheRecordsHave()
+    {
+        object[][] rows = [.. Enumerable.Range(0, 5000).Select(i => new object[] { "o" + i, "r" + i, 1 })];
+        Workbook book = Report("Data!A1:C5001", ["Order", "Reference", "Units"], rows, "Order", "Reference");
+        PivotTable table = book.Worksheets["Report"].PivotTables[0];
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        table.Refresh();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 60_000_000, $"Refreshing allocated {allocated:N0} bytes.");
     }
 
     /// <summary>A workbook with the data on one sheet and a pivot table of the fields on the rows at A3 of another.</summary>

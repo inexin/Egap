@@ -132,6 +132,40 @@ public sealed class PdfToWorkbookLimitTests
     }
 
     [Fact]
+    public void CellsDrawnOneByOneKeepTheirBordersOnALongPage()
+    {
+        // Each cell is a rectangle of its own, as many report writers draw tables.
+        const int Rows = 1200;
+        const int Columns = 6;
+        const float Height = (Rows * 11) + 40;
+        using PdfDocument created = PdfDocument.Create();
+        PdfPage page = created.Pages.AddBlank(new PdfRectangle(0, 0, 400, Height));
+        Font font = Type(8);
+        using (PdfCanvas canvas = new(page))
+        {
+            for (int row = 0; row < Rows; row++)
+            {
+                for (int column = 0; column < Columns; column++)
+                {
+                    canvas.StrokeRect(new RectF(20 + (column * 60), 20 + (row * 11), 60, 11), new Stroke(0.5f), Ink);
+                }
+
+                canvas.DrawText("item", new Vector2(24, 29 + (row * 11)), font, Ink);
+                canvas.DrawText("12", new Vector2(324, 29 + (row * 11)), font, Ink);
+            }
+        }
+
+        using PdfDocument pdf = Reopen(created);
+        List<ConversionWarning> warnings = [];
+
+        Worksheet sheet = Workbook.FromPdf(pdf, new PdfToWorkbookOptions { OnWarning = warnings.Add }).Worksheets[0];
+
+        Assert.DoesNotContain(warnings, w => w.Message.Contains("too many cells", StringComparison.Ordinal));
+        CellAddress last = sheet.UsedRange!.Value.Address.Last;
+        Assert.NotEqual(CellBorderStyle.None, sheet[last.Row, 0].Style.Borders.Left.Style);
+    }
+
+    [Fact]
     public void TextInAContentControlInATableCellIsKept()
     {
         Document document = new();

@@ -177,6 +177,20 @@ public sealed class EncryptionKeptTests : IDisposable
         Assert.Equal(["name", "name_2"], output.Form.Select(field => field.PartialName).Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void CompareWritesNoPlainMarkupOfAnEncryptedOldFile()
+    {
+        Make("locked.pdf", PdfEncryption.Aes256("open", "owner", PdfPermissions.All));
+        Make("plain.pdf", null);
+
+        ToolRun run = _tool.Run("compare", "locked.pdf", "plain.pdf", "--markup", "diff.pdf", "--password-env", "PW");
+
+        Assert.Equal(ExitCodes.Failed, run.Code);
+        Assert.Contains("Nothing was written", run.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(_tool.PathOf("diff.pdf")));
+        Assert.Equal(ExitCodes.Success, _tool.Run("compare", "locked.pdf", "plain.pdf", "--password-env", "PW").Code);
+    }
+
     /// <summary>The command with the password option where it takes it: run's own options come before its steps.</summary>
     private static string[] WithPassword(string[] command) => [command[0], "--password-env", "PW", .. command[1..]];
 

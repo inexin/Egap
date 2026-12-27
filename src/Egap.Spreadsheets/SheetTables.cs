@@ -82,13 +82,29 @@ public sealed class SheetTableColumn
     internal void SetName(string value) => name = value;
 
     /// <summary>What the totals row shows for the column.</summary>
+    /// <remarks>
+    /// Where the totals row's cell holds something, saving sets this, <see cref="TotalsRowLabel"/> and
+    /// <see cref="TotalsRowFormula"/> to agree with it. Saving writes a custom column's formula into its totals cell when the
+    /// cell is empty; after the cell that held it was cleared, the column has no function.
+    /// </remarks>
     public TableTotalsFunction TotalsRowFunction { get; set; }
 
     /// <summary>Text the totals row shows for the column, such as <c>Total</c>, or null.</summary>
     public string? TotalsRowLabel { get; set; }
 
     /// <summary>The totals row's formula for <see cref="TableTotalsFunction.Custom"/>, without the leading <c>=</c>.</summary>
-    public string? TotalsRowFormula { get; set; }
+    public string? TotalsRowFormula
+    {
+        get;
+        set
+        {
+            TotalsFormulaInCell &= value == field;
+            field = value;
+        }
+    }
+
+    /// <summary>Whether the totals cell has held <see cref="TotalsRowFormula"/>, so that an empty cell now was cleared.</summary>
+    internal bool TotalsFormulaInCell { get; set; }
 
     /// <summary>The formula every data cell of the column holds, if the column is calculated; null otherwise.</summary>
     public string? CalculatedFormula { get; set; }
@@ -209,6 +225,138 @@ public sealed class SheetTable
         column.SetName(unique);
         Worksheet[Range.First.Row, Range.First.Column + at].Value = unique;
         Worksheet.Workbook.TableColumnsRenamed(this, new(StringComparer.OrdinalIgnoreCase) { [old] = unique });
+    }
+
+    /// <summary>
+    /// Makes the columns' totals say what the totals row's cells hold, since Excel reports a file where they differ as
+    /// damaged. As in Excel, a number or other value in a column with no function becomes text, its label. An empty cell
+    /// leaves its column as it is.
+    /// </summary>
+    internal void SyncTotals()
+    {
+        if (!ShowTotalsRow || Range.RowCount < 2)
+        {
+            return;
+        }
+
+        int row = Range.Last.Row;
+        int width = Math.Min(Columns.Count, Range.ColumnCount);
+        for (int i = 0; i < width; i++)
+        {
+            SheetTableColumn column = ColumnList[i];
+            int at = Range.First.Column + i;
+            bool formula = Worksheet.HasFormula(row, at);
+            CellValue value = Worksheet.Cells.GetValue(row, at);
+            if (formula)
+            {
+                column.TotalsRowLabel = null;
+                SyncTotalsFormula(column, Worksheet[row, at]);
+                continue;
+            }
+
+            if (value.Kind == CellValueKind.Empty)
+            {
+                if (column.TotalsRowFunction == TableTotalsFunction.Custom)
+                {
+                    FillTotalsFormula(column, Worksheet[row, at]);
+                }
+
+                continue;
+            }
+
+            if (column.TotalsRowFunction == TableTotalsFunction.Custom)
+            {
+                column.TotalsRowFunction = TableTotalsFunction.None;
+                column.TotalsRowFormula = null;
+            }
+
+            if (value.Kind == CellValueKind.Text)
+            {
+                if (column.TotalsRowLabel is { } label && label != value.Text)
+                {
+                    column.TotalsRowLabel = value.Text.Length > 0 ? value.Text : null;
+                }
+            }
+            else if (column.TotalsRowFunction == TableTotalsFunction.None)
+            {
+                Cell cell = Worksheet[row, at];
+                column.TotalsRowLabel = cell.Text;
+                cell.Value = column.TotalsRowLabel;
+            }
+            else
+            {
+                column.TotalsRowLabel = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A custom column's empty totals cell takes the column's formula, as Excel does not open a table whose cell lacks it. A
+    /// cell that held the formula and was cleared, or a formula that cannot be read, leaves the column with no function.
+    /// </summary>
+    private void FillTotalsFormula(SheetTableColumn column, Cell cell)
+    {
+        string text = column.TotalsRowFormula is { } formula ? ConditionalFormatRule.Stored(formula) : "";
+        if (!column.TotalsFormulaInCell && text.Length is > 0 and <= 8192 && FormulaParser.TryParse(text, r1c1: false, cell.Address) is not null)
+        {
+            cell.Formula = text;
+            SyncTotalsFormula(column, cell);
+        }
+        else
+        {
+            column.TotalsRowFunction = TableTotalsFunction.None;
+            column.TotalsRowFormula = null;
+        }
+    }
+
+    /// <summary>A built-in function stands for its SUBTOTAL over the column's data; any other formula is a custom one.</summary>
+    private void SyncTotalsFormula(SheetTableColumn column, Cell cell)
+    {
+        string formula = cell.Formula!;
+        TableTotalsFunction function = column.TotalsRowFunction == TableTotalsFunction.Custom
+            ? TableTotalsFunction.Custom
+            : BuiltInTotal(formula, cell.Address, column.Name);
+        column.TotalsRowFunction = function;
+        column.TotalsRowFormula = function == TableTotalsFunction.Custom ? formula : null;
+        column.TotalsFormulaInCell = function == TableTotalsFunction.Custom;
+    }
+
+    private TableTotalsFunction BuiltInTotal(string formula, CellAddress cell, string column)
+    {
+        if (FormulaParser.TryParse(formula, r1c1: false, cell)?.Root is not FunctionNode { Arguments: [{ Node: NumberNode code }, { Node: var over }] } call
+            || !call.Name.Equals("SUBTOTAL", StringComparison.OrdinalIgnoreCase) || !IsData(over, column, cell))
+        {
+            return TableTotalsFunction.Custom;
+        }
+
+        return code.Value switch
+        {
+            101 => TableTotalsFunction.Average,
+            102 => TableTotalsFunction.CountNumbers,
+            103 => TableTotalsFunction.Count,
+            104 => TableTotalsFunction.Max,
+            105 => TableTotalsFunction.Min,
+            107 => TableTotalsFunction.StandardDeviation,
+            109 => TableTotalsFunction.Sum,
+            110 => TableTotalsFunction.Variance,
+            _ => TableTotalsFunction.Custom,
+        };
+    }
+
+    /// <summary>Whether a reference covers exactly the data of the column the totals cell is in.</summary>
+    private bool IsData(FormulaNode node, string column, CellAddress cell)
+    {
+        if (node is StructuredNode structured)
+        {
+            return (structured.Table is null || structured.Table.Equals(Name, StringComparison.OrdinalIgnoreCase))
+                && structured.Items == TableItems.None
+                && column.Equals(structured.FirstColumn, StringComparison.OrdinalIgnoreCase)
+                && (structured.LastColumn is null || column.Equals(structured.LastColumn, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return node is ReferenceNode { Prefix: null, Area: { Kind: AreaKind.Range or AreaKind.Cell } area }
+            && area.FirstColumn == cell.Column && area.LastColumn == cell.Column
+            && area.FirstRow == Range.First.Row + (ShowHeaderRow ? 1 : 0) && area.LastRow == cell.Row - 1;
     }
 
     /// <summary>The columns' names made unique and as many as the range is wide, taking header cells' text where there is some and writing the names into the others.</summary>

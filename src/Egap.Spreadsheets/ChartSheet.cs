@@ -89,7 +89,13 @@ public sealed class ChartSheet
         return (paper, (string?)setup?.Attribute("orientation") == "portrait", (Margin("left", 0.7), Margin("top", 0.75), Margin("right", 0.7), Margin("bottom", 0.75)));
     }
 
-    private OpcPart? FindPart()
+    /// <summary>
+    /// Counts the drawing and chart parts the sheet names: each chart sheet reads its own copy, so parts many of them name
+    /// count as read again.
+    /// </summary>
+    internal void CountReads(PartReads reads) => FindPart(reads);
+
+    private OpcPart? FindPart(PartReads? reads = null)
     {
         if (part is null)
         {
@@ -97,14 +103,25 @@ public sealed class ChartSheet
         }
 
         if (SafeXml.TryLoad(part)?.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "drawing") is not { } element
-            || Related(part, (string?)element.Attribute(XlsxNames.R + "id")) is not { } drawing
-            || SafeXml.TryLoad(drawing)?.Root is not { } root)
+            || Related(part, (string?)element.Attribute(XlsxNames.R + "id")) is not { } drawing)
+        {
+            return null;
+        }
+
+        reads?.Count(drawing);
+        if (SafeXml.TryLoad(drawing)?.Root is not { } root)
         {
             return null;
         }
 
         XElement? reference = root.Descendants().FirstOrDefault(e => e.Name == SheetObjectReader.C + "chart" || e.Name == SheetObjectReader.Cx + "chart");
-        return Related(drawing, (string?)reference?.Attribute(XlsxNames.R + "id"));
+        OpcPart? found = Related(drawing, (string?)reference?.Attribute(XlsxNames.R + "id"));
+        if (found is not null)
+        {
+            reads?.Count(found);
+        }
+
+        return found;
     }
 
     private OpcPart? Related(OpcPart from, string? id)

@@ -81,6 +81,9 @@ public enum DataValidationErrorStyle
 /// </summary>
 public sealed class DataValidation
 {
+    private string? formula1;
+    private string? formula2;
+
     internal DataValidation(IEnumerable<RangeAddress> ranges, DataValidationType type)
     {
         RangeList = [.. ranges];
@@ -99,10 +102,19 @@ public sealed class DataValidation
     public ComparisonOperator Operator { get; set; }
 
     /// <summary>The first formula: the list, the custom formula, or the value compared with; null for none.</summary>
-    public string? Formula1 { get; set; }
+    /// <remarks>A leading <c>=</c> is left out, as a file holds the formula.</remarks>
+    public string? Formula1
+    {
+        get => formula1;
+        set => formula1 = value is null ? null : ConditionalFormatRule.Stored(value);
+    }
 
     /// <summary>The second formula, the upper end of <see cref="ComparisonOperator.Between"/>; null for none.</summary>
-    public string? Formula2 { get; set; }
+    public string? Formula2
+    {
+        get => formula2;
+        set => formula2 = value is null ? null : ConditionalFormatRule.Stored(value);
+    }
 
     /// <summary>Whether an empty cell is allowed. Default true, as Excel makes new rules.</summary>
     public bool AllowBlank { get; set; } = true;

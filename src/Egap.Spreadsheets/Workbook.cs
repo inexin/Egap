@@ -186,10 +186,11 @@ public sealed partial class Workbook
 
     /// <summary>
     /// Turns references to a sheet that is gone into <c>#REF!</c> and narrows 3-D references that ended at it, as Excel does
-    /// when a sheet is deleted. <paramref name="order"/> is the sheets' names in tab order, the removed one still among them.
+    /// when a sheet is deleted. <paramref name="order"/> is the sheets' names in tab order, the removed one still among them,
+    /// and <paramref name="tables"/> the names of the tables that were on it.
     /// </summary>
-    internal void SheetRemoved(string name, IReadOnlyList<string> order) =>
-        RewriteFormulas((text, _, cell) => Formulas.SheetRemove.Apply(text, cell ?? default, name, order), links: false);
+    internal void SheetRemoved(string name, IReadOnlyList<string> order, IReadOnlySet<string> tables) =>
+        RewriteFormulas((text, _, cell) => Formulas.SheetRemove.Apply(text, cell ?? default, name, order, tables), links: false);
 
     /// <summary>Writes a table's new name into whatever refers to the table.</summary>
     internal void TableRenamed(string from, string to)
@@ -718,6 +719,14 @@ public sealed partial class Workbook
             foreach (SheetTable table in sheet.Tables)
             {
                 table.SyncColumns();
+            }
+        }
+
+        foreach (Worksheet sheet in Worksheets)
+        {
+            foreach (SheetTable table in sheet.Tables)
+            {
+                table.SyncTotals();
             }
         }
 
