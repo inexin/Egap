@@ -633,8 +633,23 @@ public sealed partial class ConditionalFormatEvaluation
     /// The cell relative references in a rule's formulas count from: the first row and first column of all its ranges
     /// together, as Excel takes it, whatever order the ranges are listed in.
     /// </summary>
-    internal static CellAddress TopLeft(List<RangeAddress> ranges) =>
-        ranges.Count == 0 ? default : new CellAddress(ranges.Min(range => range.First.Row), ranges.Min(range => range.First.Column));
+    internal static CellAddress TopLeft(List<RangeAddress> ranges)
+    {
+        if (ranges.Count == 0)
+        {
+            return default;
+        }
+
+        CellAddress first = ranges[0].First;
+        int row = first.Row, column = first.Column;
+        foreach (RangeAddress range in ranges)
+        {
+            row = Math.Min(row, range.First.Row);
+            column = Math.Min(column, range.First.Column);
+        }
+
+        return new CellAddress(row, column);
+    }
 
     /// <summary>Runs a rule's formula for a cell, as an array formula written for the top-left cell of the rule's ranges.</summary>
     private CellValue Run(CompiledFormula formula, RuleState rule, int row, int column)

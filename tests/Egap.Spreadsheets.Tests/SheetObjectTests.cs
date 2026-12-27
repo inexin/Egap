@@ -576,6 +576,62 @@ public sealed class SheetObjectTests
         Assert.Throws<ArgumentException>(() => sheet.Comments.Add("A1", "x") is { } && sheet.Comments.Add("A1", "y") is { });
     }
 
+    [Fact]
+    public void TypedRuleFormulasAreStoredAsAFileHasThem()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        CellStyle style = CellStyle.Default with { Fill = CellFill.Solid(CellColor.FromRgb(255, 0, 0)) };
+        sheet.ConditionalFormats.Add("B2:B3", ConditionalFormatRule.Expression("=B2<STDEV.S($B$2:$B$3)+2", style));
+        sheet.ConditionalFormats.Add("C2:C3", ConditionalFormatRule.CellIs(ComparisonOperator.Between, "IFS(TRUE,1)", "=IFS(TRUE,3)", style));
+        sheet.DataValidations.Add(RangeAddress.Parse("D2:D3"), DataValidationType.Custom, "=ISFORMULA(D2)");
+        sheet.DataValidations.Add(RangeAddress.Parse("E2:E3"), DataValidationType.WholeNumber, "IFS(TRUE,1)", "SUM(1,2)");
+
+        (Workbook loaded, MemoryStream package) = XlsxSeed.RoundTrip(book);
+        string[] stored =
+        [
+            "B2<_xlfn.STDEV.S($B$2:$B$3)+2", "_xlfn.IFS(TRUE,1)", "_xlfn.IFS(TRUE,3)",
+            "_xlfn.ISFORMULA(D2)", "_xlfn.IFS(TRUE,1)", "SUM(1,2)",
+        ];
+        Assert.Equal(stored, RuleFormulas(package));
+
+        // What is read is written back as it was, and a formula set since is stored like a typed one.
+        (Workbook again, MemoryStream second) = XlsxSeed.RoundTrip(loaded);
+        Assert.Equal(stored, RuleFormulas(second));
+        Worksheet read = again.Worksheets[0];
+        read.ConditionalFormats[0].Rules[0].Formulas[0] = "=B2<IFS(TRUE,9)";
+        read.DataValidations[0].Formula1 = "ISFORMULA(D3)";
+        (_, MemoryStream third) = XlsxSeed.RoundTrip(again);
+        Assert.Equal(["B2<_xlfn.IFS(TRUE,9)", stored[1], stored[2], "_xlfn.ISFORMULA(D3)", stored[4], stored[5]], RuleFormulas(third));
+    }
+
+    [Fact]
+    public void AFilesRuleFormulasAreKeptAsWritten()
+    {
+        Dictionary<string, string> seed = XlsxSeed.Features();
+        seed["xl/worksheets/sheet1.xml"] = seed["xl/worksheets/sheet1.xml"]
+            .Replace("<cfRule type=\"dataBar\" priority=\"1\">", "<cfRule type=\"expression\" priority=\"2\"><formula>B2&gt;IFS(TRUE,1)</formula></cfRule><cfRule type=\"dataBar\" priority=\"1\">", StringComparison.Ordinal)
+            .Replace("<formula1>0</formula1>", "<formula1>LEN(\"a_x000A_b\")</formula1>", StringComparison.Ordinal);
+
+        Workbook book = Workbook.Load(XlsxSeed.Package(seed));
+        Worksheet data = book.Worksheets["Data"];
+        Assert.Equal("LEN(\"a\nb\")", data.DataValidations[0].Formula1);
+
+        (_, MemoryStream package) = XlsxSeed.RoundTrip(book);
+        Assert.Equal(["B2>IFS(TRUE,1)", "LEN(\"a_x000A_b\")", "100"], RuleFormulas(package));
+    }
+
+    /// <summary>The text of the first sheet's rule formulas as the package holds them: conditional formats, then validation.</summary>
+    private static string[] RuleFormulas(MemoryStream package)
+    {
+        XDocument sheet = XlsxSeed.Xml(XlsxSeed.Parts(package), "xl/worksheets/sheet1.xml");
+        return
+        [
+            .. sheet.Descendants(Ns + "cfRule").Elements(Ns + "formula").Select(e => e.Value),
+            .. sheet.Descendants(Ns + "dataValidation").Elements().Select(e => e.Value),
+        ];
+    }
+
     private static string Original(Dictionary<string, string> seed, string name) => seed[name].Trim();
 
     /// <summary>The features workbook with a drawing that holds a chart and a picture, and a VML drawing with a note shape.</summary>
