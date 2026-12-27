@@ -25,6 +25,27 @@ public class CalculationTests
         Assert.True(result.Converged);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFormulaInsideTheRangeItReadsIsCalculatedAgainAfterAnEdit(bool formulaInFirstCell)
+    {
+        Worksheet sheet = Sheet();
+        sheet["B1"].Value = 1;
+        if (formulaInFirstCell)
+        {
+            sheet["A1"].Formula = "1+1";
+        }
+
+        sheet["C5"].Formula = "INDEX(C:C,B1)";
+        sheet.Workbook.Calculate();
+
+        sheet["C1"].Value = 7;
+        sheet.Workbook.Calculate();
+
+        Assert.Equal(7, sheet["C5"].Value.Number);
+    }
+
     [Fact]
     public void OnlyFormulasReadingAChangeAreCalculatedAgain()
     {

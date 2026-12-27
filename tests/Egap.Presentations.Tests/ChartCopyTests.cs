@@ -68,6 +68,37 @@ public sealed class ChartCopyTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void LabelsInLevelsGivenToValuesThatHaveCellsLeaveThem(int series)
+    {
+        Presentation deck = Presentation.Create();
+        Chart chart = Chart.Create(ChartType.Column);
+        for (int s = 0; s < series; s++)
+        {
+            chart.Plots[0].Series.Add([(s * 10) + 1, (s * 10) + 2, (s * 10) + 3, (s * 10) + 4], name: "S" + s);
+        }
+
+        Blank(deck).Shapes.AddChart(chart, Box);
+        deck = BuildingTests.Reload(deck);
+        foreach (ChartSeries s in ((GraphicFrame)deck.Slides[0].Shapes[0]).Chart!.Series)
+        {
+            s.Categories.SetTextLevels([["a", "b", "c", "d"], ["x", null, "y", null], ["m", null, null, null], ["n", null, null, null]]);
+        }
+
+        Presentation back = BuildingTests.Reload(deck);
+        Chart read = ((GraphicFrame)back.Slides[0].Shapes[0]).Chart!;
+        Dictionary<string, string> cells = ContentEditingTests.Cells(back, back.Slides[0].Shapes[0]);
+
+        for (int s = 0; s < series; s++)
+        {
+            string column = read.Series[s].Values.Reference!.Split('$')[1];
+            Assert.Equal((s * 10) + 1, double.Parse(cells[column + "2"], System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal((s * 10) + 4, double.Parse(cells[column + "5"], System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Theory]
     [InlineData(2, false)]
     [InlineData(3, false)]
     [InlineData(2, true)]

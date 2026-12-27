@@ -7,6 +7,7 @@ using System.Xml.Linq;
 using Egap.Documents.Charts;
 
 using Egap.Documents.Docx;
+using Egap.Spreadsheets.Formulas;
 using Egap.Spreadsheets.Storage;
 
 namespace Egap.Spreadsheets.Xlsx;
@@ -466,6 +467,26 @@ internal static class SheetObjectWriter
         return element;
     }
 
+    /// <summary>
+    /// A table column's formula as its part holds it: as the cell at <paramref name="at"/> is written where that holds it,
+    /// else the file's own text while the column still has it, else the stored form of the text, as for a formula typed there.
+    /// </summary>
+    private static string ColumnFormula(SheetTable table, SheetTableColumn column, string element, string formula, CellAddress at)
+    {
+        string? stored = table.Worksheet.StoredFormula(at.Row, at.Column, formula);
+        if (stored is null)
+        {
+            if (column.Source is { } source && source.Element(source.Name.Namespace + element) is { } held && XlsxNames.Decode(held.Value) == formula)
+            {
+                return held.Value;
+            }
+
+            stored = FormulaPrinter.StoredForm(ConditionalFormatRule.Stored(formula), at, dynamic: false, table.Worksheet.Workbook, table.Worksheet);
+        }
+
+        return XlsxNames.Encode(stored);
+    }
+
     private static XElement TableXml(SheetTable table, int? newId)
     {
         XElement? source = table.Source?.Element;
@@ -501,8 +522,10 @@ internal static class SheetObjectWriter
         HashSet<int> usedIds = [.. table.Columns.Select(c => XlsxNames.Int((string?)c.Source?.Attribute("id"), 0)).Where(i => i > 0)];
         int nextColumn = 1;
         HashSet<int> written = [];
+        int index = -1;
         foreach (SheetTableColumn column in table.Columns)
         {
+            index++;
             XElement item = column.Source is null ? new XElement(ns + "tableColumn") : new XElement(column.Source.Name, column.Source.Attributes());
             int columnId = XlsxNames.Int((string?)column.Source?.Attribute("id"), 0);
             if (columnId <= 0 || !written.Add(columnId))
@@ -529,12 +552,13 @@ internal static class SheetObjectWriter
             item.SetAttributeValue("totalsRowLabel", Encoded(column.TotalsRowLabel));
             if (column.CalculatedFormula is { Length: > 0 } calculated)
             {
-                item.Add(new XElement(ns + "calculatedColumnFormula", calculated));
+                int firstData = Math.Min(range.First.Row + (table.ShowHeaderRow ? 1 : 0), range.Last.Row);
+                item.Add(new XElement(ns + "calculatedColumnFormula", ColumnFormula(table, column, "calculatedColumnFormula", calculated, new CellAddress(firstData, range.First.Column + index))));
             }
 
             if (column.TotalsRowFunction == TableTotalsFunction.Custom && column.TotalsRowFormula is { Length: > 0 } totals)
             {
-                item.Add(new XElement(ns + "totalsRowFormula", totals));
+                item.Add(new XElement(ns + "totalsRowFormula", ColumnFormula(table, column, "totalsRowFormula", totals, new CellAddress(range.Last.Row, range.First.Column + index))));
             }
 
             if (column.Source is not null)

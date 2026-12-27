@@ -108,8 +108,16 @@ internal static class DocumentCompareCommand
             Fields = !result.GetValue(options.NoFields),
             Comments = !result.GetValue(options.NoComments),
         };
-        Document original = Load(session, oldInput, oldPassword);
-        Document revised = Load(session, newInput, newPassword);
+        Document original = Load(session, oldInput, oldPassword, out bool oldEncrypted);
+        Document revised = Load(session, newInput, newPassword, out bool newEncrypted);
+
+        // A redline is a new PDF with the text of both files, removed words included, and no encryption.
+        if (redlineFormat == "pdf" && (oldEncrypted || newEncrypted))
+        {
+            InputFile encrypted = oldEncrypted ? oldInput : newInput;
+            throw EncryptionRule.Refusal($"{encrypted.Display} is encrypted and the redline PDF would not be. Decrypt it first (egap decrypt), then compare the decrypted file.");
+        }
+
         session.Cancellation.ThrowIfCancellationRequested();
         DocumentComparison comparison = DocumentCompare.Run(original, revised, compare);
         foreach (DocumentCompareWarning warning in comparison.Warnings)
@@ -159,8 +167,9 @@ internal static class DocumentCompareCommand
     }
 
     /// <summary>A document from a file: a PDF through layout analysis, anything else as its format reads it.</summary>
-    private static Document Load(EgapSession session, InputFile input, string? password)
+    private static Document Load(EgapSession session, InputFile input, string? password, out bool encryptedPdf)
     {
+        encryptedPdf = false;
         if (input.Path is null)
         {
             throw new UsageException("compare reads documents from files, not standard input; give the file's name.");
@@ -168,7 +177,10 @@ internal static class DocumentCompareCommand
 
         if (Document.Identify(input.Path) == DocumentFormatKind.Pdf)
         {
-            return ConvertCommand.FromPdf(session, input, password, PdfToDocumentMode.Flow, EmbeddedSourceMode.Prefer);
+            bool encrypted = false;
+            Document read = ConvertCommand.FromPdf(session, input, password, PdfToDocumentMode.Flow, EmbeddedSourceMode.Prefer, pdf => encrypted = pdf.IsEncrypted);
+            encryptedPdf = encrypted;
+            return read;
         }
 
         Document document = Document.Load(input.Path, out IReadOnlyList<ConversionWarning> warnings, new DocumentLoadOptions { Password = password });

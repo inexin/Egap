@@ -628,6 +628,9 @@ internal static partial class OdpCharts
                     case "am-pm":
                         code.Append("AM/PM");
                         break;
+                    case "currency-symbol":
+                        AppendLiteral(code, part.Value);
+                        break;
                     case "text":
                         {
                             // In a percentage style, the percent sign is the one that multiplies; elsewhere it is text.

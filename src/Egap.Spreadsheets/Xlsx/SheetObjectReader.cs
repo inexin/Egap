@@ -182,6 +182,8 @@ internal static class SheetObjectReader
 
     private static string? Decoded(XAttribute? attribute) => attribute is null ? null : XlsxNames.Decode(attribute.Value);
 
+    private static string? Decoded(XElement? element) => element is null ? null : XlsxNames.Decode(element.Value);
+
     internal static void ReadValidation(Worksheet sheet, XElement element)
     {
         XNamespace ns = element.Name.Namespace;
@@ -353,9 +355,9 @@ internal static class SheetObjectReader
             {
                 TotalsRowFunction = TotalsFunction((string?)column.Attribute("totalsRowFunction")),
                 TotalsRowLabel = Decoded(column.Attribute("totalsRowLabel")),
-                TotalsRowFormula = (string?)column.Element(ns + "totalsRowFormula"),
+                TotalsRowFormula = Decoded(column.Element(ns + "totalsRowFormula")),
                 TotalsFormulaInCell = column.Element(ns + "totalsRowFormula") is not null,
-                CalculatedFormula = (string?)column.Element(ns + "calculatedColumnFormula"),
+                CalculatedFormula = Decoded(column.Element(ns + "calculatedColumnFormula")),
                 Source = column,
             });
         }
