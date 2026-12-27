@@ -34,6 +34,18 @@ public sealed class OfficeMathLayoutTests
     private static string Run(string text) => $"<m:r><m:t>{text}</m:t></m:r>";
 
     [Theory]
+    [InlineData("nor")]
+    [InlineData("lit")]
+    public void AnAmpersandInNormalOrLiteralTextIsDrawn(string property)
+    {
+        static string With(string property, string text) => $"<m:r><m:rPr><m:{property}/></m:rPr><m:t>{text}</m:t></m:r>";
+        Assert.True(Inline(With(property, "R&amp;D")).Width > Inline(With(property, "RD")).Width + 2);
+
+        // Elsewhere it is an alignment point, which takes no room.
+        Assert.Equal(Inline(Run("RD")).Width, Inline(Run("R&amp;D")).Width, 1.0);
+    }
+
+    [Theory]
     [InlineData('x', null, null, 0x1D465)]
     [InlineData('h', null, null, 0x210E)]
     [InlineData('x', "p", null, 'x')]

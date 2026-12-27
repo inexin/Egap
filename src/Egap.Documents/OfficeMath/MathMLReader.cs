@@ -144,9 +144,9 @@ internal static class MathMLReader
             case "mi":
                 return Identifier(element);
             case "mn":
-                return Token(Text(element), Style(element, null));
+                return Shown(Token(Text(element), Style(element, null)));
             case "mo":
-                return Token(Text(element).Replace('-', '\u2212'), Style(element, null));
+                return Shown(Token(Text(element).Replace('-', '\u2212'), Style(element, null)));
             case "mtext":
                 return Text(element) is { Length: > 0 } text ? Normal(text) : null;
             case "ms":
@@ -197,7 +197,8 @@ internal static class MathMLReader
                 return Over(element, Child(0), Child(1), depth);
             case "munderover":
                 {
-                    MathObject lower = Object(MathKind.LowerLimit, ("e", A(0)), ("lim", A(1)));
+                    // Two objects for the one element, so the base counts both.
+                    MathObject lower = Object(MathKind.LowerLimit, ("e", Arg(Child(0), depth + 1)), ("lim", A(1)));
                     return Object(MathKind.UpperLimit, ("e", new MathRow([lower])), ("lim", A(2)));
                 }
 
@@ -272,7 +273,23 @@ internal static class MathMLReader
     {
         string text = Text(element);
         bool single = text.Length > 0 && Rune.GetRuneAt(text, 0).Utf16SequenceLength == text.Length;
-        return Token(text, Style(element, single ? null : "p"));
+        return Shown(Token(text, Style(element, single ? null : "p")));
+    }
+
+    /// <summary>
+    /// A token's own characters all show: one holding an ampersand is marked literal, so that it is not taken for the alignment
+    /// point that <c>maligngroup</c> and <c>malignmark</c> make.
+    /// </summary>
+    private static MathRun? Shown(MathRun? run)
+    {
+        if (run is not null && run.Text.Contains('&', StringComparison.Ordinal))
+        {
+            // m:lit stands first among a run's math properties.
+            run.Properties ??= new MathProperties();
+            run.Properties.Items.Insert(0, new MathProperty("lit", "1"));
+        }
+
+        return run;
     }
 
     /// <summary>The <c>sty</c> and <c>scr</c> of a token's <c>mathvariant</c>; <paramref name="fallback"/> when it has none.</summary>
@@ -600,7 +617,7 @@ internal static class MathMLReader
             {
                 if (i > 0)
                 {
-                    Add(all, Token(Between(i - 1).ToString(), null));
+                    Add(all, Shown(Token(Between(i - 1).ToString(), null)));
                 }
 
                 Add(all, Arg(children[i], depth));
@@ -636,21 +653,49 @@ internal static class MathMLReader
         MathRow e = pre == 0 ? new MathRow() : Arg(children[0], depth);
         MathNode node = new MathRow(e.Items);
 
-        // Each pair of scripts wraps what the pairs nearer the base made, within the nesting limit.
+        // Each pair of scripts wraps what the pairs nearer the base made. The nesting limit is for what comes out of that,
+        // with everything already inside the base and the scripts, not for this element alone.
         int levels = MaxDepth - depth;
-        for (int i = 0; i < post.Count && levels > 0; i += 2, levels--)
+        int height = Height(node);
+        bool Deepens(MathRow sub, MathRow sup)
         {
-            node = Object(MathKind.SubSuperscript, ("e", Wrap(node)), ("sub", Script(post, i)), ("sup", Script(post, i + 1)));
+            height = 1 + Math.Max(height, Math.Max(Height(sub), Height(sup)));
+            return height <= levels;
         }
 
-        for (int i = (prescripts.Count - 1) & ~1; i >= 0 && levels > 0; i -= 2, levels--)
+        for (int i = 0; i < post.Count; i += 2)
         {
-            node = Object(MathKind.PreSubSuperscript, ("sub", Script(prescripts, i)), ("sup", Script(prescripts, i + 1)), ("e", Wrap(node)));
+            (MathRow sub, MathRow sup) = (Script(post, i), Script(post, i + 1));
+            if (!Deepens(sub, sup))
+            {
+                return node;
+            }
+
+            node = Object(MathKind.SubSuperscript, ("e", Wrap(node)), ("sub", sub), ("sup", sup));
+        }
+
+        for (int i = (prescripts.Count - 1) & ~1; i >= 0; i -= 2)
+        {
+            (MathRow sub, MathRow sup) = (Script(prescripts, i), Script(prescripts, i + 1));
+            if (!Deepens(sub, sup))
+            {
+                return node;
+            }
+
+            node = Object(MathKind.PreSubSuperscript, ("sub", sub), ("sup", sup), ("e", Wrap(node)));
         }
 
         return node;
 
         static MathRow Wrap(MathNode inner) => inner as MathRow ?? new MathRow([inner]);
+
+        // How many objects stand one inside another.
+        static int Height(MathNode part) => part switch
+        {
+            MathRow row => row.Items.Count == 0 ? 0 : row.Items.Max(Height),
+            MathObject obj => 1 + obj.Arguments.Select(a => a.Row).Concat(obj.Rows.SelectMany(r => r)).Select(Height).DefaultIfEmpty(0).Max(),
+            _ => 0,
+        };
     }
 
     /// <summary><c>menclose</c>: a border box with the sides and strikes its <c>notation</c> names (<c>longdiv</c> when it has none).</summary>

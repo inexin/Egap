@@ -50,6 +50,45 @@ public sealed class MathMLReaderTests
         Assert.Equal(kind, Single(content).Kind.ToString());
     }
 
+    [Theory]
+    [InlineData("<mo>&amp;</mo>")]
+    [InlineData("<mi>&amp;</mi>")]
+    [InlineData("<mn>&amp;</mn>")]
+    public void AnAmpersandOfATokenIsACharacterNotAnAlignmentPoint(string token)
+    {
+        MathNode zone = Read($"<mi>A</mi>{token}<mi>B</mi>");
+        MathRun run = Assert.IsType<MathRun>(Assert.IsType<MathZone>(zone).Content.Items[1]);
+        Assert.True(run.Literal);
+        Assert.Contains("&amp;", MathMLWriter.Write(zone).ToString(), StringComparison.Ordinal);
+    }
+
+    private static int Nesting(XElement element) =>
+        (element.Name.LocalName is "sSubSup" or "sPre" ? 1 : 0) + element.Elements().Select(Nesting).DefaultIfEmpty(0).Max();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NestedMultiscriptsStayWithinTheNestingLimit(bool inScript)
+    {
+        string pairs = string.Concat(Enumerable.Repeat("<none/><mn>1</mn>", 12));
+        string content = "<mi>x</mi>";
+        for (int i = 0; i < 12; i++)
+        {
+            content = inScript
+                ? $"<mmultiscripts><mi>x</mi>{content}<none/>{pairs}</mmultiscripts>"
+                : $"<mmultiscripts>{content}{pairs}</mmultiscripts>";
+        }
+
+        Assert.InRange(Nesting(Omml.Write(Read(content))), 12, 64);
+    }
+
+    [Fact]
+    public void ManyScriptPairsOfOneElementAllStay()
+    {
+        string pairs = string.Concat(Enumerable.Repeat("<none/><mn>1</mn>", 40));
+        Assert.Equal(40, Nesting(Omml.Write(Read($"<mmultiscripts><mi>x</mi>{pairs}</mmultiscripts>"))));
+    }
+
     [Fact]
     public void FencesAndSeparatorsSplitADelimitersArguments()
     {
