@@ -671,13 +671,16 @@ formula moved to it.
 
 What `INDIRECT` and `OFFSET` refer to is only known as they run; a formula that turns out to have read another too soon is
 calculated again. `ROW`, `ROWS`, `COLUMN`, `COLUMNS`, `AREAS`, `ISREF` and `ISFORMULA` only ask where a reference is, so
-`=ROW(A1)` in A1 is not circular. In an array formula, `ROW` of several rows gives each row's number, and `COLUMN` of several
+`=ROW(A1)` in A1 is not circular. Where INDEX's numbers come from constants, `ROW` and `COLUMN`, only the cells they give
+are read, so a running total such as `=SUM(C1:INDEX(C:C,ROW()-1))` can appear many times in column C. In an array formula, `ROW` of several rows gives each row's number, and `COLUMN` of several
 columns each column's: `=SUM(ROW(A1:A3))` typed is 6. An ordinary formula from a file takes the first, as Excel does.
 
 One calculation keeps within these limits, well above what Excel's own are:
 
 - A formula may have 8,192 operators; one with more is not read, and keeps the result it was saved with.
 - The text in the arrays one cell's formula makes may be 134,217,728 characters; past that the formula gives `#VALUE!`.
+- The arrays of 65,536 cells or more that one cell's formula holds at once may have 16,777,216 cells together; past that
+  the formula gives `#VALUE!`.
 - The array formulas and spills of a workbook may fill 16,777,216 cells together. Past that an array formula leaves its
   cells as they are, and a spill gives `#SPILL!`.
 
@@ -788,8 +791,8 @@ Some calls give `#VALUE!` instead of running on:
 - SEARCH takes at most 255 characters to find, as in Excel. FIND takes any number.
 - TEXTSPLIT, CHOOSEROWS and CHOOSECOLS make arrays of at most 4,194,304 cells, and XNPV and XIRR read ranges of at most
   as many.
-- A FILTERXML expression may take 50,000,000 steps through its document, which only predicates nested over thousands of
-  elements come near.
+- A FILTERXML expression may take 50,000,000 steps through its document, which only predicates that walk thousands of
+  elements again for each element, or documents nested thousands of elements deep, come near.
 - MMULT and MINVERSE do at most 4,294,967,296 multiplications in one formula (two 1,625 by 1,625 matrices); past that
   MMULT gives `#VALUE!` and MINVERSE `#NUM!`.
 

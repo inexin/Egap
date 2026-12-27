@@ -173,11 +173,23 @@ internal static class ExcelValues
             trimmed = trimmed[..^1].TrimEnd();
         }
 
-        const NumberStyles Styles = NumberStyles.Float | NumberStyles.AllowThousands | NumberStyles.AllowCurrencySymbol | NumberStyles.AllowParentheses;
-        NumberFormatInfo numbers = culture.Name.Length == 0 && culture.NumberFormat.CurrencySymbol == "\u00A4"
-            ? EnglishNumbers
-            : culture.NumberFormat;
-        if (double.TryParse(trimmed, Styles, numbers, out number) && double.IsFinite(number))
+        // A culture made from the invariant one has no name either, so one with separators of its own is read with them,
+        // and without its currency symbol, which would bring the invariant separators for money back.
+        NumberStyles styles = NumberStyles.Float | NumberStyles.AllowThousands | NumberStyles.AllowCurrencySymbol | NumberStyles.AllowParentheses;
+        NumberFormatInfo numbers = culture.NumberFormat;
+        if (culture.Name.Length == 0 && numbers.CurrencySymbol == "\u00A4")
+        {
+            if (numbers is { NumberDecimalSeparator: ".", NumberGroupSeparator: "," })
+            {
+                numbers = EnglishNumbers;
+            }
+            else
+            {
+                styles &= ~NumberStyles.AllowCurrencySymbol;
+            }
+        }
+
+        if (double.TryParse(trimmed, styles, numbers, out number) && double.IsFinite(number))
         {
             number = percent ? number / 100 : number;
             return true;
