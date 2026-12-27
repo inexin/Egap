@@ -576,4 +576,25 @@ public sealed class RowColumnEditTests
         int last = 7 - count + 1;
         Assert.Equal("n7", last >= below ? sheet[last, 0].Value.ToString() : "n7");
     }
+
+    [Fact]
+    public void ATableTakenWholeGoesThoughItsHeaderIsInTheRowAnotherTableKeeps()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "a";
+        sheet["B1"].Value = "b";
+        sheet["D2"].Value = "d";
+        sheet["E2"].Value = "e";
+        sheet.Tables.Add("A1:B5", "A");
+        sheet.Tables.Add("D2:E4", "B");
+        sheet["G1"].Formula = "ROWS(B)";
+
+        sheet.DeleteRows(1, 4);
+
+        SheetTable left = Assert.Single(sheet.Tables);
+        Assert.Equal("A", left.Name);
+        Assert.Equal("A1:B2", left.Range.ToString());
+        Assert.Equal("ROWS(#REF!)", sheet["G1"].Formula);
+    }
 }
