@@ -87,6 +87,26 @@ public class HtmlNestingTests
     }
 
     [Fact]
+    public void EndTagsTakeFormattingLeftOutBeforeFormattingKept()
+    {
+        string open = string.Concat(Enumerable.Range(0, 16).Select(n => $"<b id=b{n}>"));
+
+        Assert.Equal(open + "x</b>y<b c>z</b>", HtmlNestingGuard.Limit(open + "<b c><b c>x</b></b></b>y<b c>z</b>"));
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ManyFormattingTagsPastTheLimitAreReadInLinearTime()
+    {
+        string page = string.Concat(Enumerable.Range(0, 16).Select(n => $"<b a{n}>")) + string.Concat(Enumerable.Repeat("<b>", 60_000));
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.NotEqual(page, HtmlNestingGuard.Limit(page));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
+    }
+
+    [Fact]
     public void NestingTheCountMissesIsStillBounded()
     {
         // The end tag of a span does not reach past the open div, so each pair leaves a div open.

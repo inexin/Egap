@@ -193,6 +193,30 @@ public sealed class AttachmentTests
     }
 
     [Fact]
+    public void DrawnAttachmentsKeepTheirOwnHeadersAndFooters()
+    {
+        Document headed = Pages("A headed document", 1);
+        headed.Sections[0].HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Its header");
+        headed.Sections[0].HeadersFooters.GetOrAdd(HeaderFooterKind.FooterPrimary).AddParagraph("Its footer");
+        using MemoryStream stream = new();
+        headed.SaveAsDocx(stream);
+
+        const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        Document document = Load(
+            Message("Headers", Part(Docx, "headed.docx", stream.ToArray()), Part("image/png", "chart.png", Png()),
+                Part(Docx, "plain.docx", AttachmentTests.Docx("A plain document"))),
+            Drawn,
+            out _);
+
+        Assert.Equal(4, document.Sections.Count);
+        foreach (Section section in document.Sections.Skip(2))
+        {
+            Assert.Equal(string.Empty, section.HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText().Trim());
+            Assert.Equal(string.Empty, section.HeadersFooters[HeaderFooterKind.FooterPrimary]!.GetText().Trim());
+        }
+    }
+
+    [Fact]
     public void NestedMessagesStopAtTheDepthLimit()
     {
         string eml = "From: Deepest <d@example.com>\r\nSubject: Level 12\r\nContent-Type: text/plain\r\n\r\nThe bottom.\r\n";

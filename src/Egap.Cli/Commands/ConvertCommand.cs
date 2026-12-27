@@ -761,7 +761,14 @@ internal static class ConvertCommand
     {
         if (uri.IsFile)
         {
-            string full = Path.GetFullPath(uri.LocalPath);
+            // A link's query and fragment ("a.png?v=2") are not part of the file's name, unless a file is named so.
+            string path = uri.LocalPath;
+            if (!File.Exists(path) && path.AsSpan().IndexOfAny('?', '#') is > 0 and var cut)
+            {
+                path = path[..cut];
+            }
+
+            string full = Path.GetFullPath(path);
             foreach (string folder in folders)
             {
                 if (full.StartsWith(Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))

@@ -37,6 +37,45 @@ public class HtmlWriterTests
         return document;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AStylesIndentAndAlignmentStayOnTheirSideWhenTheParagraphRunsTheOtherWay(bool styleRightToLeft)
+    {
+        Document document = new();
+        ParagraphStyle style = document.Styles.AddParagraphStyle("Quoted", "Quoted");
+        style.ParagraphFormat.LeftIndent = 36;
+        style.ParagraphFormat.Alignment = ParagraphAlignment.Left;
+        style.ParagraphFormat.Bidi = styleRightToLeft ? true : null;
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("Text");
+        paragraph.Style = style;
+        paragraph.Format.Bidi = !styleRightToLeft;
+
+        Paragraph again = HtmlFormat.Parse(HtmlFormat.ToHtml(document, out _)).Sections[0].Body.Paragraphs.Single();
+
+        ResolvedParagraphFormat shown = again.GetEffectiveFormat();
+        Assert.Equal(!styleRightToLeft, shown.Bidi);
+        // The 6 points are the page body's own margin in HTML.
+        Assert.Equal(36 + 6, shown.LeftIndent);
+        Assert.Equal(6, shown.RightIndent);
+        Assert.Equal(ParagraphAlignment.Left, shown.Alignment);
+    }
+
+    [Fact]
+    public void WhiteSpaceKeptInAListItemDoesNotReachTheListNestedInIt()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        List list = document.Lists.AddNumbered();
+        body.AddParagraph("First sentence.  Second sentence.").SetList(list);
+        body.AddParagraph("Nested").SetList(list, 1);
+
+        string html = HtmlFormat.ToHtml(document, out _);
+
+        Assert.Contains("<span style=\"white-space: pre-wrap;\">First sentence.  Second sentence.</span><ol", html.ReplaceLineEndings(""), StringComparison.Ordinal);
+        Assert.Equal("First sentence.  Second sentence.", HtmlFormat.Parse(html).Sections[0].Body.Paragraphs.First().GetText());
+    }
+
     [Fact]
     public void WritesSemanticHtmlThatReadsBack()
     {

@@ -15,7 +15,7 @@ internal static class LayoutDocument
         Document document = new();
         Section? section = null;
         PdfPageLayout? previous = null;
-        List? list = null;
+        List? bullets = null;
         Paragraph? last = null;
 
         // Numbered items: their numbers and punctuation are kept, and the last marker at each level tells a letter from a
@@ -64,12 +64,11 @@ internal static class LayoutDocument
                             {
                                 markers[level] = marker;
                                 lists.Add(paragraph, marker, level, (36 * (level + 1)) - 18, 36 * (level + 1));
-                                list = paragraph.ListLabel?.List;
                             }
                             else
                             {
-                                list ??= document.Lists.AddBulleted();
-                                paragraph.SetList(list, level);
+                                bullets ??= document.Lists.AddBulleted();
+                                paragraph.SetList(bullets, level);
                             }
 
                             if (block.ListMarker is string written && text.StartsWith(written, StringComparison.Ordinal))
@@ -79,7 +78,7 @@ internal static class LayoutDocument
                         }
                         else
                         {
-                            list = null;
+                            bullets = null;
                             lists.Break();
                         }
 
@@ -89,7 +88,7 @@ internal static class LayoutDocument
                     case LayoutTable table:
                         Table(section.Body, table);
                         lists.Break();
-                        list = null;
+                        bullets = null;
                         last = null;
                         break;
                     case LayoutFigure { Embedded: (ImageData image, _, _) } figure:
@@ -103,7 +102,7 @@ internal static class LayoutDocument
                         }
 
                         lists.Break();
-                        list = null;
+                        bullets = null;
                         last = null;
                         break;
                 }

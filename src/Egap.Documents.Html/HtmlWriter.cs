@@ -34,6 +34,8 @@ internal sealed partial class HtmlWriter
     // Markup view: each author's place in the palette, the authors whose colours the style sheet needs, and the change
     // whose ins or del element is open.
     private readonly bool markup;
+    private readonly Dictionary<ParagraphStyle, ParagraphFormat> styleFormats = [];
+    private bool? anyStyleRightToLeft;
     private Dictionary<string, int>? authors;
     private SortedSet<int>? authorsUsed;
     private Revision? openRevision;
@@ -360,7 +362,7 @@ internal sealed partial class HtmlWriter
             }).Append(';');
         }
 
-        if (box.Paragraphs.Skip(1).Any())
+        if (RunningParagraphs(box).Skip(1).Any() || text.Contains("\\A", StringComparison.Ordinal))
         {
             // The paragraphs are joined by line feeds, which break lines only where white space is kept.
             css.Append(" white-space: pre;");
@@ -379,22 +381,54 @@ internal sealed partial class HtmlWriter
     }
 
     /// <summary>A story's text and page numbers as a CSS content value, paragraphs joined by line breaks.</summary>
-    private static string ContentOf(Story story, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
+    private string ContentOf(Story story, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
     {
         StringBuilder content = new();
         bool firstParagraph = true;
-        foreach (Paragraph paragraph in story.Paragraphs)
+        foreach (Paragraph paragraph in RunningParagraphs(story))
         {
+            int before = content.Length;
             if (!firstParagraph)
             {
                 content.Append(" \"\\A\"");
             }
 
+            int joined = content.Length;
+            Stack<bool> open = new();
+            int code = 0;
+            FieldWalk(paragraph.Inlines, content, fields, open, ref code);
+
+            // A deleted paragraph with nothing left to show does not leave its line.
+            if (!markup && paragraph.MarkRevision is { Removes: true } && content.Length == joined)
+            {
+                content.Length = before;
+                continue;
+            }
+
             firstParagraph = false;
-            FieldWalk(paragraph.Inlines, content, fields);
         }
 
         return content.ToString().Trim();
+    }
+
+    /// <summary>A story's paragraphs, those of its content controls included; its tables are not ones a page rule holds.</summary>
+    private static IEnumerable<Paragraph> RunningParagraphs(Story story)
+    {
+        Stack<Block> blocks = new(story.Blocks.Reverse());
+        while (blocks.TryPop(out Block? block))
+        {
+            if (block is Paragraph paragraph)
+            {
+                yield return paragraph;
+            }
+            else if (block is ContentControl control)
+            {
+                foreach (Block inner in control.Blocks.Reverse())
+                {
+                    blocks.Push(inner);
+                }
+            }
+        }
     }
 
     private static string BoxName(MarginBoxPosition position) => position switch
@@ -417,14 +451,25 @@ internal sealed partial class HtmlWriter
         _ => "left-top",
     };
 
-    /// <summary>A header's inlines as a CSS content value: strings, with PAGE and NUMPAGES fields as counters.</summary>
-    private static void FieldWalk(NodeCollection<Inline> inlines, StringBuilder content, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields)
+    /// <summary>
+    /// A header's inlines as a CSS content value: strings, with PAGE and NUMPAGES fields as counters. <paramref name="open"/>
+    /// holds the open fields, true while in one's code: a field without a separator is all code, and ends at its end mark.
+    /// </summary>
+    private void FieldWalk(NodeCollection<Inline> inlines, StringBuilder content, (Dictionary<FieldStart, FieldKind> Kinds, HashSet<Node> PageResults) fields,
+        Stack<bool> open, ref int code)
     {
-        // The open fields, true while in one's code: a field without a separator is all code, and ends at its end mark.
-        Stack<bool> open = new();
-        int code = 0;
         foreach (Inline inline in inlines)
         {
+            // Outside the marked view, what a tracked change removes is not there, as in the body.
+            if (!markup && inline.Revision is { } revision)
+            {
+                warnings.Add(ConversionWarningKind.ChangesAccepted, "tracked changes, written as if accepted");
+                if (revision.Removes)
+                {
+                    continue;
+                }
+            }
+
             switch (inline)
             {
                 case FieldStart start:
@@ -453,10 +498,24 @@ internal sealed partial class HtmlWriter
                     }
 
                     break;
-                case Run run when code == 0 && !fields.PageResults.Contains(run):
+                case Ruby or Footnote or Island when code == 0:
+                    warnings.Add(ConversionWarningKind.PageLayoutDropped, "notes, ruby annotations and equations in headers and footers");
+                    if (inline is Ruby ruby)
+                    {
+                        FieldWalk(ruby.Inlines, content, fields, open, ref code);
+                    }
+
+                    break;
+                case CompositeInline composite:
+                    FieldWalk(composite.Inlines, content, fields, open, ref code);
+                    break;
+                case Run run when code == 0 && !fields.PageResults.Contains(run) && !run.GetEffectiveFormat().Hidden:
                     content.Append(' ').Append(CssQuote(Printable(run.Text)));
                     break;
-                case Tab:
+                case Break { Kind: BreakKind.Line } when code == 0:
+                    content.Append(" \"\\A\"");
+                    break;
+                case Tab when code == 0:
                     content.Append(" \"  \"");
                     break;
             }
@@ -526,7 +585,7 @@ internal sealed partial class HtmlWriter
         }
 
         body.Append('<').Append(tag);
-        List<(string, string)> direct = ParagraphCss(paragraph.Format, effective.Bidi);
+        List<(string, string)> direct = DirectCss(paragraph, effective.Bidi);
         KeepSpaces(paragraph, direct);
         Attributes(paragraph, direct, paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph), effective.Bidi);
         body.Append('>');
@@ -697,13 +756,32 @@ internal sealed partial class HtmlWriter
             }
 
             open.Push(current with { Next = number + 1 });
-            List<(string, string)> direct = ParagraphCss(item.Format, format.Bidi);
+            List<(string, string)> direct = DirectCss(item, format.Bidi);
             // The list indents its items itself, from the side they start on.
             direct.RemoveAll(format.Bidi ? d => d.Item1 is "margin-right" or "text-indent" : d => d.Item1 is "margin-left" or "text-indent");
+            // White space is kept around the item's own text only: on the item it would reach the lists nested in it, and
+            // make lines of the line feeds between their tags.
+            int own = direct.Count;
             KeepSpaces(item, direct);
+            string? spaces = null;
+            if (direct.Count > own)
+            {
+                spaces = Declarations(direct[own..]).Trim();
+                direct.RemoveRange(own, direct.Count - own);
+            }
+
             Attributes(item, direct, item.Style ?? document.Styles.GetDefault(StyleType.Paragraph), format.Bidi);
             body.Append('>');
+            if (spaces is not null)
+            {
+                body.Append("<span style=\"").Append(spaces).Append("\">");
+            }
+
             WriteInlines(item.Inlines);
+            if (spaces is not null)
+            {
+                body.Append("</span>");
+            }
 
             // A text box anchored in the item goes inside it, as it goes after a plain paragraph.
             WritePositioned(depth + 1);
@@ -1655,6 +1733,55 @@ internal sealed partial class HtmlWriter
     }
 
     private List<(string, string)> StyleParagraphCss(ParagraphFormat format) => ParagraphCss(format, format.Bidi == true);
+
+    /// <summary>
+    /// A paragraph's own formatting as CSS. Its style's class puts start and end on the sides the style's direction gives;
+    /// where the paragraph runs the other way, the style's alignment and indents are said again on the paragraph's sides.
+    /// </summary>
+    private List<(string, string)> DirectCss(Paragraph paragraph, bool rightToLeft)
+    {
+        List<(string, string)> css = ParagraphCss(paragraph.Format, rightToLeft);
+        // Where no style runs right to left, a left-to-right paragraph runs as its style does.
+        if ((!rightToLeft && !(anyStyleRightToLeft ??= document.Styles.DefaultParagraphFormat.Bidi == true
+                || document.Styles.Any(s => (s as ParagraphStyle)?.ParagraphFormat.Bidi == true)))
+            || (paragraph.Style ?? document.Styles.GetDefault(StyleType.Paragraph)) is not ParagraphStyle style)
+        {
+            return css;
+        }
+
+        if (!styleFormats.TryGetValue(style, out ParagraphFormat? styled))
+        {
+            styleFormats[style] = styled = Merged(style, s => (s as ParagraphStyle)?.ParagraphFormat, document.Styles.DefaultParagraphFormat);
+        }
+
+        if ((styled.Bidi == true) == rightToLeft)
+        {
+            return css;
+        }
+
+        ParagraphFormat direct = paragraph.Format, moved = new();
+        if (direct.Alignment is null)
+        {
+            moved.Alignment = styled.Alignment;
+        }
+
+        // Both sides are said, as the class's margin on the side that is now the other one must give way.
+        if (styled.LeftIndent is not null || styled.RightIndent is not null)
+        {
+            if (direct.LeftIndent is null)
+            {
+                moved.LeftIndent = styled.LeftIndent ?? 0;
+            }
+
+            if (direct.RightIndent is null)
+            {
+                moved.RightIndent = styled.RightIndent ?? 0;
+            }
+        }
+
+        css.AddRange(ParagraphCss(moved, rightToLeft));
+        return css;
+    }
 
     /// <summary>
     /// A paragraph format as CSS. The model's left and right are the paragraph's start and end: right to left, CSS's right

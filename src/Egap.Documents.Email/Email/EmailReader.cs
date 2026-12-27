@@ -110,7 +110,9 @@ internal sealed partial class EmailReader
         List<EmailAttachment> resources = [];
         if (email.HtmlBody is { } html && related.Count > 0)
         {
-            bool[] linked = LinkedParts.Find(html, [.. related.Select(p => (MimeInput.ContentId(p), MimeInput.ContentLocation(p)))], limits.Cancellation);
+            // A part sent as an attachment is shown only when its cid: URL is used: a location alone may be its name in the text.
+            bool[] linked = LinkedParts.Find(html,
+                [.. related.Select(p => (MimeInput.ContentId(p), IsAttachment(p) ? null : MimeInput.ContentLocation(p)))], limits.Cancellation);
             for (int i = 0; i < related.Count; i++)
             {
                 if (linked[i])
