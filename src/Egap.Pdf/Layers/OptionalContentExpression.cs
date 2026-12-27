@@ -133,12 +133,21 @@ internal static class OptionalContentExpression
     /// off. Returns false when that is never anything, whatever the other groups' states: its content then never shows and
     /// the dictionary is left as it is.
     /// </summary>
-    public static bool Drop(PdfDictionary ocmd, PdfDictionary group, bool apply)
+    public static bool Drop(PdfDictionary ocmd, PdfDictionary group, bool apply, Rewritten? rewritten = null)
     {
         if (ocmd.Get("VE") is PdfArray expression)
         {
+            // An expression held by reference and rewritten for another dictionary is that rewrite for this one too.
+            bool indirect = ocmd["VE"] is PdfReference;
+            if (apply && indirect && rewritten is not null && rewritten.Expressions.TryGetValue(expression, out PdfReference? done))
+            {
+                ocmd["VE"] = done;
+                RemoveMember(ocmd, group);
+                return true;
+            }
+
             // Settled first without building anything, which is all that is asked for when nothing is applied.
-            if (Settle(expression, group, new Dictionary<PdfArray, bool?>(ReferenceEqualityComparer.Instance), 0) is false)
+            if (Settle(expression, group, rewritten?.Settled ?? new Dictionary<PdfArray, bool?>(ReferenceEqualityComparer.Instance), 0) is false)
             {
                 return false;
             }
@@ -147,19 +156,25 @@ internal static class OptionalContentExpression
             {
                 // Arrays the expression reaches by reference stay indirect objects, so one used many times is written once.
                 PdfObjectTable? objects = PdfObjectTable.OwnerOf(ocmd)?.Reference.Resolver as PdfObjectTable;
-                object simplified = Simplify(expression, group, objects, new Dictionary<PdfArray, object>(ReferenceEqualityComparer.Instance), 0);
+                object simplified = Simplify(expression, group, objects, rewritten?.Simplified ?? new Dictionary<PdfArray, object>(ReferenceEqualityComparer.Instance), 0);
                 if (ReferenceEquals(simplified, Unchanged))
                 {
                     RemoveMember(ocmd, group);
                 }
-                else if (simplified is PdfArray rest)
+                else if (simplified is PdfObject other)
                 {
-                    ocmd["VE"] = rest.GetName(0) is not null ? rest : new PdfArray([PdfName.Get("And"), rest]);
-                    RemoveMember(ocmd, group);
-                }
-                else if (simplified is PdfObject single)
-                {
-                    ocmd["VE"] = new PdfArray([PdfName.Get("And"), single]);
+                    PdfArray value = other is PdfArray rest && rest.GetName(0) is not null ? rest : new PdfArray([PdfName.Get("And"), other]);
+                    if (indirect && rewritten is not null && objects is not null)
+                    {
+                        PdfReference shared = objects.Add(value);
+                        rewritten.Expressions[expression] = shared;
+                        ocmd["VE"] = shared;
+                    }
+                    else
+                    {
+                        ocmd["VE"] = value;
+                    }
+
                     RemoveMember(ocmd, group);
                 }
                 else
@@ -199,6 +214,17 @@ internal static class OptionalContentExpression
 
                 return others;
         }
+    }
+
+    /// <summary>What one pass dropping a group has worked out of the expressions, which many dictionaries may share.</summary>
+    internal sealed class Rewritten
+    {
+        public Dictionary<PdfArray, bool?> Settled { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Dictionary<PdfArray, object> Simplified { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>By a rewritten expression that dictionaries held by reference: the object that now holds it.</summary>
+        public Dictionary<PdfArray, PdfReference> Expressions { get; } = new(ReferenceEqualityComparer.Instance);
     }
 
     private static void Always(PdfDictionary ocmd)
