@@ -55,7 +55,7 @@ Document notes = TextFormat.Load("notes.txt");                    // one paragra
 1. A ZIP package whose first entry is EPUB's `mimetype` is `Epub`.
 2. A ZIP package whose first entry is an OpenDocument Text or template `mimetype`, or whose extension is `.odt`, `.ott` or
    `.fodt`, is `Odt`.
-3. A ZIP package with a part under `xl/`, or whose extension is `.xlsx`, `.xlsm`, `.xltx` or `.xltm`, is `Xlsx`: an Excel
+3. A ZIP package with a part under `xl/`, or whose extension is `.xlsx`, `.xlsm`, `.xltx`, `.xltm` or `.xlsb`, is `Xlsx`: an Excel
    workbook, which Egap.Documents does not load as a document.
 4. Another ZIP package is `Docx`. A compound file with a `WordDocument` stream is `Doc`, a binary Word file (see
    [DOC](doc.md)); one with a `__properties_version1.0` stream is `Msg`, an Outlook item (see

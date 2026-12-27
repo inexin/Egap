@@ -70,6 +70,10 @@ then report `ConversionWarningKind.IntegrityNotChecked`. A record that is there 
 the content does not match it. Standard encryption (Excel 2007) and XLS encryption have no such record, and the property
 is false for them.
 
+`Document.Load`, after `SpreadsheetFormat.Register()`, opens an encrypted XLSX or XLSB with
+`DocumentLoadOptions.Password` or `PasswordCallback`, and needs neither for Excel's default password. It goes by the
+file's extension to tell such a file from an encrypted Word file, so give it a path, not a stream.
+
 ```csharp
 using Egap.Spreadsheets;
 

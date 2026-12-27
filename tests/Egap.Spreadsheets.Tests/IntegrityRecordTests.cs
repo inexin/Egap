@@ -137,6 +137,89 @@ public sealed class IntegrityRecordTests
         }
     }
 
+    [Theory]
+    [InlineData(".xlsx", WorkbookFormat.Xlsx, WorkbookEncryption.Agile)]
+    [InlineData(".xlsm", WorkbookFormat.Xlsm, WorkbookEncryption.Agile)]
+    [InlineData(".xltx", WorkbookFormat.Xltx, WorkbookEncryption.Standard)]
+    public async Task DocumentLoadTakesThePassword(string extension, WorkbookFormat format, WorkbookEncryption encryption)
+    {
+        SpreadsheetFormat.Register();
+        using TempFile file = new(extension, Saved(Password, encryption, format));
+
+        Assert.Contains("x", Document.Load(file.Path, new DocumentLoadOptions { Password = Password }).GetText(), StringComparison.Ordinal);
+        Document loaded = await Document.LoadAsync(file.Path, new DocumentLoadOptions { Password = Password }, TestContext.Current.CancellationToken);
+        Assert.Contains("x", loaded.GetText(), StringComparison.Ordinal);
+
+        DocumentPasswordException missing = Assert.Throws<DocumentPasswordException>(() => Document.Load(file.Path));
+        Assert.False(missing.WrongPassword);
+        DocumentPasswordException wrong = Assert.Throws<DocumentPasswordException>(() => Document.Load(file.Path, new DocumentLoadOptions { Password = "no" }));
+        Assert.True(wrong.WrongPassword);
+    }
+
+    [Fact]
+    public void DocumentLoadAsksTheCallbackUntilItGivesNull()
+    {
+        SpreadsheetFormat.Register();
+        using TempFile file = new(".xlsx", Saved(Password));
+        List<int> attempts = [];
+
+        Document document = Document.Load(file.Path, new DocumentLoadOptions
+        {
+            PasswordCallback = attempt =>
+            {
+                attempts.Add(attempt);
+                return attempt < 3 ? "no" : Password;
+            },
+        });
+
+        Assert.Contains("x", document.GetText(), StringComparison.Ordinal);
+        Assert.Equal([1, 2, 3], attempts);
+        DocumentPasswordException wrong = Assert.Throws<DocumentPasswordException>(() => Document.Load(file.Path, new DocumentLoadOptions { PasswordCallback = n => n == 1 ? "no" : null }));
+        Assert.True(wrong.WrongPassword);
+        DocumentPasswordException missing = Assert.Throws<DocumentPasswordException>(() => Document.Load(file.Path, new DocumentLoadOptions { PasswordCallback = _ => null }));
+        Assert.False(missing.WrongPassword);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("another")]
+    public void DocumentLoadOpensAFileWithTheDefaultPasswordWithoutAsking(string? password)
+    {
+        SpreadsheetFormat.Register();
+        using TempFile file = new(".xlsx", Saved("VelvetSweatshop"));
+
+        Document document = Document.Load(file.Path, new DocumentLoadOptions { Password = password, PasswordCallback = _ => throw new InvalidOperationException("Asked.") });
+
+        Assert.Contains("x", document.GetText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DocumentLoadOpensAnEncryptedXlsbAndWarns()
+    {
+        SpreadsheetFormat.Register();
+        byte[] data = File.ReadAllBytes(Oracle("xlsb", "encrypted.xlsb"));
+        using TempFile whole = new(".xlsb", data);
+        using TempFile changed = new(".xlsb", WithoutRecord(data));
+        DocumentLoadOptions options = new() { Password = "Egap xlsb 1" };
+
+        Document.Load(whole.Path, out IReadOnlyList<ConversionWarning> none, options);
+        Document.Load(changed.Path, out IReadOnlyList<ConversionWarning> warned, options);
+
+        Assert.DoesNotContain(none, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
+        Assert.Contains(warned, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
+    }
+
+    [Fact]
+    public void DocumentLoadWarnsWithTheUsersPassword()
+    {
+        SpreadsheetFormat.Register();
+        using TempFile file = new(".xlsx", WithoutRecord(Saved(Password)));
+
+        Document.Load(file.Path, out IReadOnlyList<ConversionWarning> warnings, new DocumentLoadOptions { Password = Password });
+
+        Assert.Single(warnings, w => w.Kind == ConversionWarningKind.IntegrityNotChecked);
+    }
+
     private static byte[] Saved(string? password, WorkbookEncryption encryption = WorkbookEncryption.Agile, WorkbookFormat format = WorkbookFormat.Xlsx)
     {
         Workbook book = Workbook.Create();
@@ -157,6 +240,19 @@ public sealed class IntegrityRecordTests
         CompoundFileWriter.Write(changed, [("EncryptionInfo", [.. info[..8], .. Encoding.UTF8.GetBytes(xml.ToString(SaveOptions.DisableFormatting))]),
             ("EncryptedPackage", file.ReadStream("EncryptedPackage")!)]);
         return changed.ToArray();
+    }
+
+    private sealed class TempFile : IDisposable
+    {
+        public TempFile(string extension, byte[] data)
+        {
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.IO.Path.GetRandomFileName() + extension);
+            File.WriteAllBytes(Path, data);
+        }
+
+        public string Path { get; }
+
+        public void Dispose() => File.Delete(Path);
     }
 
     private sealed class ForwardOnlyStream(byte[] data) : MemoryStream(data, writable: false)
