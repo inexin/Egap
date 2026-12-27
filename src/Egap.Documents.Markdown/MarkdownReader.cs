@@ -73,13 +73,13 @@ internal sealed class MarkdownReader
     private TaskList? boxed;
 
     /// <summary>
-    /// Notes referred to only from other notes, which follow the body's last note reference in their own order, so that the
-    /// document numbers them as the numbers inside notes say.
+    /// Notes referred to only from other notes, each of which goes before the body's first reference to a later note, so that
+    /// the document numbers them as the numbers inside notes say.
     /// </summary>
     private readonly PriorityQueue<MdFootnote, int> notesFromNotes = new();
 
-    /// <summary>The last note reference in the body.</summary>
-    private (NodeCollection<Inline> Inlines, Inline Node)? lastBodyNote;
+    /// <summary>The body's note references in their order, each with its note's number; kept while notes refer to notes.</summary>
+    private readonly List<(NodeCollection<Inline> Inlines, Inline Node, int Order)> bodyNotes = [];
 
     /// <summary>The notes referred to from the body, and those queued from notes; null when the file has no notes.</summary>
     private HashSet<MdFootnote>? placedNotes;
@@ -699,7 +699,7 @@ internal sealed class MarkdownReader
             if (size > noteCopies)
             {
                 AppendRun(target, definition.Order.ToString(CultureInfo.InvariantCulture), new RunFormat { VerticalPosition = VerticalTextPosition.Superscript }, null);
-                NoteBodyReference(target);
+                NoteBodyReference(target, definition);
                 return;
             }
 
@@ -726,42 +726,105 @@ internal sealed class MarkdownReader
         }
 
         target.Add(note);
-        NoteBodyReference(target);
+        NoteBodyReference(target, definition);
     }
 
     /// <summary>Remembers where the body refers to a note, when what was just added is in the body.</summary>
-    private void NoteBodyReference(NodeCollection<Inline> target)
+    private void NoteBodyReference(NodeCollection<Inline> target, MdFootnote definition)
     {
-        if (notesInProgress == 0)
+        if (notesInProgress == 0 && placedNotes is not null)
         {
-            lastBodyNote = (target, target[^1]);
+            bodyNotes.Add((target, target[^1], definition.Order));
         }
     }
 
-    /// <summary>Adds the notes only notes refer to after the body's last note reference; adding one may queue more.</summary>
+    /// <summary>
+    /// Adds the notes only notes refer to, each before the body's first reference to a note of a higher number, or after the
+    /// last reference; adding one may queue more.
+    /// </summary>
     private void PlaceNotesFromNotes()
     {
-        if (notesFromNotes.Count == 0 || lastBodyNote is not var (inlines, last))
+        if (notesFromNotes.Count == 0 || bodyNotes.Count == 0)
         {
             return;
         }
 
-        List<Inline> after = [];
-        while (inlines[^1] != last)
-        {
-            after.Add(inlines[^1]);
-            inlines.Remove(inlines[^1]);
-        }
-
+        List<(int Order, Inline Node)> queued = [];
         while (notesFromNotes.TryDequeue(out MdFootnote? next, out _))
         {
-            AddFootnote(inlines, next);
+            // Made on its own, outside the body, and moved to its place once all are known.
+            Paragraph holder = new(document);
+            notesInProgress++;
+            AddFootnote(holder.Inlines, next);
+            notesInProgress--;
+            FlushRun();
+            Inline made = holder.Inlines[0];
+            holder.Inlines.Remove(made);
+            queued.Add((next.Order, made));
         }
 
-        FlushRun();
-        for (int i = after.Count - 1; i >= 0; i--)
+        queued.Sort(static (a, b) => a.Order.CompareTo(b.Order));
+
+        // What goes before each reference, and after the last one.
+        Dictionary<Inline, List<Inline>> before = [];
+        List<Inline> last = [];
+        int reference = 0;
+        foreach ((int order, Inline node) in queued)
         {
-            inlines.Add(after[i]);
+            while (reference < bodyNotes.Count && bodyNotes[reference].Order < order)
+            {
+                reference++;
+            }
+
+            if (reference == bodyNotes.Count)
+            {
+                last.Add(node);
+                continue;
+            }
+
+            if (!before.TryGetValue(bodyNotes[reference].Node, out List<Inline>? list))
+            {
+                before.Add(bodyNotes[reference].Node, list = []);
+            }
+
+            list.Add(node);
+        }
+
+        // Each run of inlines that takes notes is rebuilt once, from its first place for one on.
+        Dictionary<NodeCollection<Inline>, Inline> firsts = [];
+        foreach ((NodeCollection<Inline> inlines, Inline node, _) in bodyNotes)
+        {
+            if (before.ContainsKey(node) || (node == bodyNotes[^1].Node && last.Count > 0))
+            {
+                firsts.TryAdd(inlines, node);
+            }
+        }
+
+        foreach ((NodeCollection<Inline> inlines, Inline first) in firsts)
+        {
+            List<Inline> tail = [];
+            Inline taken;
+            do
+            {
+                taken = inlines[^1];
+                inlines.Remove(taken);
+                tail.Add(taken);
+            }
+            while (taken != first);
+
+            for (int i = tail.Count - 1; i >= 0; i--)
+            {
+                if (before.TryGetValue(tail[i], out List<Inline>? notes))
+                {
+                    notes.ForEach(n => inlines.Add(n));
+                }
+
+                inlines.Add(tail[i]);
+                if (tail[i] == bodyNotes[^1].Node)
+                {
+                    last.ForEach(n => inlines.Add(n));
+                }
+            }
         }
     }
 

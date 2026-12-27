@@ -125,6 +125,15 @@ public sealed class MarkdownLimitTests
     }
 
     [Fact]
+    public void ANoteReferredToByAnEarlierNoteKeepsItsNumberWithDefinitionsBetweenParagraphs()
+    {
+        Document document = MarkdownFormat.Parse("One[^a].\n\n[^a]: See [^c].\n[^c]: C text\n\nTwo[^b].\n\n[^b]: B text");
+
+        Assert.Equal(["See 2.", "C text", "B text"], document.Descendants().OfType<Footnote>().Select(f => f.GetText().Trim('\u0002', ' ', '\r')));
+        Assert.Equal(["One\u0002.", "Two\u0002\u0002."], document.Sections[0].Body.Paragraphs.Select(p => p.GetText().TrimEnd('\r')));
+    }
+
+    [Fact]
     public void NumberedHeadingsAreHeadings()
     {
         Document document = new();
