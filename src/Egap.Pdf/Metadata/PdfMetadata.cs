@@ -333,11 +333,17 @@ public sealed class PdfMetadata
     /// <summary>Writes the PDF/A identification, creating the XMP packet from the Info values when there is none.</summary>
     internal void SetPdfAId(int part, string? conformance, string? revision)
     {
+        SetPdfAId((part.ToString(System.Globalization.CultureInfo.InvariantCulture), conformance, revision));
+    }
+
+    /// <summary>Writes the PDF/A identification as <see cref="GetPdfAId"/> gives it; nulls remove it.</summary>
+    internal void SetPdfAId((string? Part, string? Conformance, string? Revision) id)
+    {
         CreateXmp();
         XmpPacket packet = Xmp()!;
-        packet.SetText(XmpPacket.PdfAId + "part", part.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        packet.SetText(XmpPacket.PdfAId + "conformance", conformance);
-        packet.SetText(XmpPacket.PdfAId + "rev", revision);
+        packet.SetText(XmpPacket.PdfAId + "part", id.Part);
+        packet.SetText(XmpPacket.PdfAId + "conformance", id.Conformance);
+        packet.SetText(XmpPacket.PdfAId + "rev", id.Revision);
         Write(packet);
     }
 

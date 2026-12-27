@@ -163,6 +163,86 @@ public sealed class PdfAFormAndFileTests
         Assert.NotNull(form.Dictionary.Get<PdfDictionary>("Resources")?.Get<PdfDictionary>("ColorSpace")?.Get("Cs0"));
     }
 
+    /// <summary>
+    /// A PDF/A-2b file with a form to be drawn, whose embedded font has widths for <c>a</c> and for a private-use
+    /// character but a glyph for <c>a</c> alone.
+    /// </summary>
+    private static PdfDocument FormInAFontOfOneGlyph(string value)
+    {
+        byte[] converted;
+        using (PdfDocument shown = PdfDocument.Open(PdfAConvertTests.Breaking("BT /F1 12 Tf 72 700 Td (a) Tj ET")))
+        {
+            Assert.True(PdfAConverter.Convert(shown, PdfAConformance.PdfA2b).Succeeded);
+            converted = Save(shown);
+        }
+
+        PdfDocument pdf = PdfDocument.Open(converted);
+        PdfReference font = (PdfReference)pdf.Pages[0].Dictionary.Get<PdfDictionary>("Resources")!.Get<PdfDictionary>("Font")!["F1"]!;
+        PdfDictionary dictionary = (PdfDictionary)font.Resolve();
+        dictionary["FirstChar"] = new PdfInteger(97);
+        dictionary["LastChar"] = new PdfInteger(98);
+        dictionary["Widths"] = new PdfArray { new PdfInteger(556), new PdfInteger(556) };
+        dictionary["Encoding"] = new PdfDictionary
+        {
+            ["BaseEncoding"] = PdfName.Get("WinAnsiEncoding"),
+            ["Differences"] = new PdfArray { new PdfInteger(98), PdfName.Get("uniE000") },
+        };
+        dictionary.Remove("ToUnicode");
+        PdfTextField field = pdf.Form.AddTextField("name", 0, new PdfRectangle(72, 600, 300, 620), new PdfTextFieldOptions());
+        pdf.Catalog.Get<PdfDictionary>("AcroForm")!["DR"] = new PdfDictionary { ["Font"] = new PdfDictionary { ["F1"] = font } };
+        field.Dictionary["DA"] = PdfString.FromText("/F1 12 Tf 0 g");
+        field.Dictionary["V"] = PdfString.FromText(value);
+        foreach (PdfWidgetAnnotation widget in field.Widgets)
+        {
+            widget.Dictionary.Remove("AP");
+        }
+
+        pdf.Form.NeedAppearances = true;
+        return pdf;
+    }
+
+    [Fact]
+    public void WhatADrawnFieldWouldBreakIsSeenBeforeAnythingChanges()
+    {
+        using PdfDocument pdf = FormInAFontOfOneGlyph("a\uE000");
+
+        PdfAReport report = PdfAConverter.Convert(pdf, PdfAConformance.PdfA3b);
+
+        Assert.False(report.Succeeded, report.ToString());
+        Assert.Empty(report.Fixes);
+        Assert.True(pdf.Form.NeedAppearances);
+        using PdfDocument saved = PdfDocument.Open(Save(pdf));
+        Assert.True(PdfAConverter.Check(saved, PdfAConformance.PdfA2b).Issues.All(i => i.Clause != "6.6.4"));
+    }
+
+    [Fact]
+    public void AFieldDrawnInAFontThatHasItsLettersConverts()
+    {
+        using PdfDocument pdf = FormInAFontOfOneGlyph("a");
+
+        PdfAReport report = PdfAConverter.Convert(pdf, PdfAConformance.PdfA3b);
+
+        Assert.True(report.Succeeded, report.ToString());
+        PdfStream drawn = pdf.Form.GetTerminalFields().Single().Widgets[0].GetAppearance()!;
+        Assert.Contains("(a)", Encoding.Latin1.GetString(drawn.GetDecodedBytes()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFieldWithAValueAndNoAppearanceIsDrawnWithItsText()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        PdfTextField field = pdf.Form.AddTextField("name", 0, new PdfRectangle(72, 700, 300, 720), new PdfTextFieldOptions { Value = "shown" });
+        field.Widgets[0].Dictionary.Remove("AP");
+
+        PdfAReport report = PdfAConverter.Convert(pdf, PdfAConformance.PdfA2b);
+
+        Assert.True(report.Succeeded, report.ToString());
+        using PdfDocument saved = PdfDocument.Open(Save(pdf));
+        PdfStream drawn = saved.Form.GetTerminalFields().Single().Widgets[0].GetAppearance()!;
+        Assert.Contains("(shown)", Encoding.Latin1.GetString(drawn.GetDecodedBytes()), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AStoredAppearanceIsKeptForTextThatCannotBeDrawn()
     {

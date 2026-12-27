@@ -83,14 +83,14 @@ internal sealed partial class PdfARules
             Jpeg2000();
         }
 
-        Dictionary<PdfDictionary, HashSet<int>> used = TextUse.Scan(document, forms, ResourcesOf);
-        Fonts(resources, used);
         if (foreseen.Count > 0)
         {
             resources = [.. resources, .. foreseen.Select(f => f.Dictionary.Get<PdfDictionary>("Resources")).OfType<PdfDictionary>()];
             forms = [.. forms, .. foreseen];
         }
 
+        Dictionary<PdfDictionary, HashSet<int>> used = TextUse.Scan(document, forms, ResourcesOf);
+        Fonts(resources, used);
         Graphics(resources, forms);
         Colors(forms, used);
         Gaps();
