@@ -50,23 +50,197 @@ internal static class ScriptLinks
         removed = false;
         if (!markup.Contains("href", StringComparison.OrdinalIgnoreCase))
         {
-            return markup;
+            // A link tag that does not end here could still get an address.
+            return OffAnyStart(markup, href: false, ref removed);
         }
 
         // What <style>, <textarea> and their like hold is text in HTML, and markup inside <svg> and <math>. Without
         // knowing where the markup lands, both readings are made and a link either one finds loses its address.
-        string kept = Read(Read(markup, holdsText: true, ref removed), holdsText: false, ref removed);
+        string kept = Read(Read(markup, holdsText: true, ref removed, out _), holdsText: false, ref removed, out int tags);
 
         // Markup that goes into <svg> or <math> and out again needs some of each reading. A link the HTML parser still finds
         // then has the whole of it written as text.
         if ((kept.Contains("<svg", StringComparison.OrdinalIgnoreCase) || kept.Contains("<math", StringComparison.OrdinalIgnoreCase)) && LinksToScript(kept))
         {
             removed = true;
-            return kept.Replace("<", "&lt;", StringComparison.Ordinal);
+            return AsText(kept);
         }
 
-        return kept;
+        // A tag can start elsewhere only at a "<" that the last reading did not take for one.
+        return TagStarts(kept) > tags ? OffAnyStart(kept, href: true, ref removed) : kept;
     }
+
+    private static int TagStarts(string markup)
+    {
+        int starts = 0;
+        for (int at = markup.IndexOf('<', StringComparison.Ordinal); at >= 0; at = markup.IndexOf('<', at + 1))
+        {
+            if (at + 1 < markup.Length && char.IsAsciiLetter(markup[at + 1]))
+            {
+                starts++;
+            }
+        }
+
+        return starts;
+    }
+
+    private static string AsText(string markup) => markup.Replace("<", "&lt;", StringComparison.Ordinal);
+
+    // A piece of raw markup is written among other content, so its tags are looked for at every "<", not only where reading
+    // it alone finds them: one with a link to a script, or a link tag that does not end here, has its "<" written as "&lt;".
+    private static string OffAnyStart(string markup, bool href, ref bool removed)
+    {
+        StringBuilder? kept = null;
+        int copied = 0;
+
+        // Tags read from every "<" can overlap; past this the whole of it is written as text.
+        long left = (32L * markup.Length) + 4096;
+        for (int at = markup.IndexOf('<', StringComparison.Ordinal); at >= 0; at = markup.IndexOf('<', at + 1))
+        {
+            // Without an href in the markup only a link tag that does not end here is of interest.
+            if (at + 1 == markup.Length || !(href ? char.IsAsciiLetter(markup[at + 1]) : markup[at + 1] is 'a' or 'A' or 'm' or 'M'))
+            {
+                continue;
+            }
+
+            int end = TagEnd(markup, at, out bool link, out bool script);
+            left -= (end < 0 ? markup.Length : end) - at;
+            if (left < 0)
+            {
+                removed = true;
+                return AsText(markup);
+            }
+
+            if (!script && !(end < 0 && link))
+            {
+                continue;
+            }
+
+            removed |= script;
+            (kept ??= new()).Append(markup, copied, at - copied).Append("&lt;");
+            copied = at + 1;
+        }
+
+        return kept is null ? markup : kept.Append(markup, copied, markup.Length - copied).ToString();
+    }
+
+    // Reads the start tag at the "<" as the HTML tokenizer reads one (WHATWG HTML, 13.2.5): where it ends, or -1 when the
+    // markup ends inside it; whether it is one that can be a link, an <a>, an <area> or (by its "m") a MathML element; and
+    // whether it has a link to a script.
+    private static int TagEnd(string markup, int start, out bool link, out bool script)
+    {
+        script = false;
+        int at = start + 1;
+        while (at < markup.Length && markup[at] is not ('/' or '>') && !Space(markup[at]))
+        {
+            at++;
+        }
+
+        ReadOnlySpan<char> tag = markup.AsSpan(start + 1, at - start - 1);
+        link = Is(tag, "a") || Is(tag, "area") || tag is ['m' or 'M', ..];
+        bool hyperlink = !(Is(tag, "image") || Is(tag, "use") || Is(tag, "feimage") || Is(tag, "link") || Is(tag, "base"));
+        while (true)
+        {
+            while (at < markup.Length && (markup[at] == '/' || Space(markup[at])))
+            {
+                at++;
+            }
+
+            if (at >= markup.Length)
+            {
+                return -1;
+            }
+
+            if (markup[at] == '>')
+            {
+                return at + 1;
+            }
+
+            // A name may start with "=".
+            int name = at++;
+            while (at < markup.Length && markup[at] is not ('/' or '>' or '=') && !Space(markup[at]))
+            {
+                at++;
+            }
+
+            bool href = hyperlink && markup.AsSpan(name, at - name) is var written && (Is(written, "href") || Is(written, "xlink:href"));
+            while (at < markup.Length && Space(markup[at]))
+            {
+                at++;
+            }
+
+            if (at >= markup.Length || markup[at] != '=')
+            {
+                continue;
+            }
+
+            at++;
+            while (at < markup.Length && Space(markup[at]))
+            {
+                at++;
+            }
+
+            if (at >= markup.Length)
+            {
+                return -1;
+            }
+
+            int value;
+            if (markup[at] is '"' or '\'')
+            {
+                value = at + 1;
+                at = markup.IndexOf(markup[at], value);
+                if (at < 0)
+                {
+                    return -1;
+                }
+            }
+            else
+            {
+                value = at;
+                while (at < markup.Length && markup[at] != '>' && !Space(markup[at]))
+                {
+                    at++;
+                }
+            }
+
+            script |= href && IsScriptReferenced(markup.AsSpan(value, at - value));
+            if (at < markup.Length && markup[at] is '"' or '\'')
+            {
+                at++;
+            }
+        }
+    }
+
+    // Whether an attribute's value, as written and so with its character references, is a script address.
+    private static bool IsScriptReferenced(ReadOnlySpan<char> value)
+    {
+        int at = 0;
+        while (at < value.Length && (value[at] <= ' ' || Ignored(value[at])))
+        {
+            at++;
+        }
+
+        if (at == value.Length || (value[at] | 0x20) is not ('j' or 'v' or 'd') && value[at] != '&')
+        {
+            return false;
+        }
+
+        if (!value.Contains('&'))
+        {
+            return IsScriptAsWritten(value.ToString());
+        }
+
+        // The tokenizer resolves the references. No quote comes before the end of a scheme, so either kind will do.
+        char quote = value.Contains('"') ? '\'' : '"';
+        using TextSource source = new($"<a href={quote}{value}{quote}>");
+        using HtmlTokenizer tokenizer = new(source, HtmlEntityProvider.Resolver);
+        return tokenizer.Get() is HtmlTagToken { Attributes: [var address, ..] } && IsScriptAsWritten(address.Value);
+    }
+
+    private static bool Is(ReadOnlySpan<char> written, string name) => written.Equals(name, StringComparison.OrdinalIgnoreCase);
+
+    private static bool Space(char c) => c is ' ' or '\t' or '\n' or '\f' or '\r';
 
     // Whether the markup, parsed as the content of a page's body, holds a hyperlink to a script.
     private static bool LinksToScript(string markup)
@@ -93,8 +267,9 @@ internal static class ScriptLinks
         return false;
     }
 
-    private static string Read(string markup, bool holdsText, ref bool removed)
+    private static string Read(string markup, bool holdsText, ref bool removed, out int tags)
     {
+        tags = 0;
         using TextSource source = new(markup);
         using HtmlTokenizer tokenizer = new(source, HtmlEntityProvider.Resolver);
         StringBuilder? kept = null;
@@ -116,8 +291,15 @@ internal static class ScriptLinks
                 break;
             }
 
+            if (token is not HtmlTagToken { Type: HtmlTokenType.StartTag } tag)
+            {
+                continue;
+            }
+
+            tags++;
+
             // An SVG image or a style sheet link is not a hyperlink.
-            if (token is not HtmlTagToken { Type: HtmlTokenType.StartTag, Name: not ("image" or "use" or "feimage" or "link" or "base") } tag)
+            if (tag.Name is "image" or "use" or "feimage" or "link" or "base")
             {
                 continue;
             }

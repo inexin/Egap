@@ -146,6 +146,61 @@ public class ScriptLinkTests
         Assert.DoesNotContain(BookLinks(WithMarkup(markup)), ScriptLinks.IsScript);
     }
 
+    [Theory]
+    [InlineData("<title>", "<!--</title><a href=\"javascript:go()\">label</a>-->")]
+    [InlineData("<title>", "<b title='</title><a href=\"javascript:go()\">label</a>'>")]
+    [InlineData("<textarea>", "<!--</textarea><a href=javascript:go()>label</a>-->")]
+    [InlineData("<style>", "<?x </style><a href=\"javascript:go()\">label</a>?>")]
+    [InlineData("<xmp>", "</p title=\"</xmp><a href='javascript:go()'>label</a>\">")]
+    [InlineData("<iframe>", "<![CDATA[</iframe><a href=\"javascript:go()\">label</a>]]>")]
+    [InlineData("<noembed>", "<!DOCTYPE x PUBLIC \"</noembed><a href=javascript:go()>label</a>\">")]
+    [InlineData("<script>", "<!--</script><a href=\"&#106;avascript&colon;go()\">label</a>-->")]
+    [InlineData("<title>", "<!--</title><a x=\"--> <b\" href=\"javascript:go()\">label</a>")]
+    [InlineData("<title>", "<b x=\"</title><a href=javascript:go()\">label</b>")]
+    [InlineData("<div title='", "<!--'><a href=\"javascript:go()\">label</a>-->")]
+    [InlineData("<a ", "<!-- href=\"javascript:go()\" -->label")]
+    [InlineData("<a x='1' ", "<p href=\"javascript:go()\">label")]
+    [InlineData("<a ", "<!--\nhref=\"javascript:go()\" -->label")]
+    [InlineData("<math><mi ", "<!--\nhref=\"javascript:go()\" -->label")]
+    public void RawMarkupInPiecesKeepsNoScriptAddress(string first, string second)
+    {
+        foreach (Document document in new[] { WithMarkup("", first, second), WithBlocks(first, second) })
+        {
+            string html = document.ToHtml(out _);
+
+            Assert.Contains("label", html, StringComparison.Ordinal);
+            using AngleSharp.Html.Dom.IHtmlDocument page = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(html);
+            Assert.DoesNotContain(
+                page.All.SelectMany(e => e.Attributes).Where(a => a.LocalName == "href"),
+                a => ScriptLinks.IsScript(a.Value.TrimStart()));
+        }
+    }
+
+    [Theory]
+    [InlineData("<!-- <a href=\"https://example.com/\">x</a> -->")]
+    [InlineData("<p title=\"a <b> c\"><a href=\"https://example.com/\">label</a></p>")]
+    [InlineData("<code>href=\"javascript:go()\"</code> <a href=\"#x\">label</a>")]
+    [InlineData("<script>if (a <b) x = 'href';</script>")]
+    public void MarkupWithoutAHiddenScriptLinkIsWrittenAsItIs(string markup)
+    {
+        string html = WithMarkup(markup).ToHtml(out IReadOnlyList<ConversionWarning> warnings);
+
+        Assert.Contains(markup, html, StringComparison.Ordinal);
+        Assert.Empty(warnings);
+    }
+
+    private static Document WithBlocks(params string[] blocks)
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        foreach (string markup in blocks)
+        {
+            body.Blocks.Add(new BlockIsland(document, "html", markup));
+        }
+
+        return document;
+    }
+
     [Fact]
     public void InlineMarkupKeepsTheTagWithoutItsAddress()
     {
@@ -156,7 +211,7 @@ public class ScriptLinkTests
 
     [Theory]
     [InlineData("<p><a href=\"https://example.com\">javascript:</a></p>")]
-    [InlineData("<!-- <a href=\"javascript:go()\"> --><p title=\"href=javascript:\">x</p>")]
+    [InlineData("<!-- <a href=\"https://example.com/\"> --><p title=\"href=javascript:\">x</p>")]
     [InlineData("<svg><image href=\"data:image/svg+xml;base64,PHN2Zy8+\"/></svg>")]
     public void OtherMarkupIsWrittenAsItIs(string markup)
     {
