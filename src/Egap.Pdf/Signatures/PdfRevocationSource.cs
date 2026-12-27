@@ -122,7 +122,10 @@ public abstract class PdfRevocationSource
     {
         internal override Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken)
         {
-            return Task.FromResult(Best(Answers(ocsps, crls, certificate, issuer), DateTimeOffset.MaxValue));
+            // The time the answer is needed for is not known here, so an unknown status gives way to any that knows.
+            List<RevocationData> answers = [.. Answers(ocsps, crls, certificate, issuer)];
+            return Task.FromResult(Best(answers.Where(a => a.Answer.Status != RevocationStatus.Unknown), DateTimeOffset.MaxValue)
+                ?? Best(answers, DateTimeOffset.MaxValue));
         }
     }
 
