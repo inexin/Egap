@@ -19,7 +19,20 @@ internal static class StructureCleanup
     /// <summary>Whether a property list holds its content in words or files.</summary>
     public static bool HoldsContent(PdfDictionary dictionary)
     {
-        return RepeatsContent(dictionary) || Holds.Any(key => dictionary.ContainsKey(key));
+        if (RepeatsContent(dictionary))
+        {
+            return true;
+        }
+
+        foreach (string key in Holds)
+        {
+            if (dictionary.ContainsKey(key))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Removes the words and files a property list or element holds of its own content.</summary>

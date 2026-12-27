@@ -425,17 +425,21 @@ internal sealed partial class PdfARules
 
                 PdfRectangle box = annotation.Rectangle;
                 bool needsAppearance = subtype is not ("Popup" or "Link") && box.Width > 0 && box.Height > 0;
-                if (needsAppearance && dictionary.Get<PdfDictionary>("AP")?.Get("N") is null && UndrawnText(annotation) is string undrawn)
+                if (needsAppearance && dictionary.Get<PdfDictionary>("AP")?.Get("N") is null)
                 {
-                    // An empty appearance would show the field as blank.
-                    Issue("6.3.3", $"the text of the field {undrawn} cannot be drawn, and it has no appearance to keep", page: number);
-                }
-                else if (needsAppearance && dictionary.Get<PdfDictionary>("AP")?.Get("N") is null)
-                {
-                    Issue("6.3.3", $"a {subtype} annotation has no appearance; one is drawn", () => Appearance(annotation, box), number);
-                    if (!fixing)
+                    PdfStream? text = FieldText(annotation);
+                    if (text is null && UndrawnText(annotation) is string undrawn)
                     {
-                        Foresee(annotation);
+                        // An empty appearance would show the field as blank.
+                        Issue("6.3.3", $"the text of the field {undrawn} cannot be drawn, and it has no appearance to keep", page: number);
+                    }
+                    else
+                    {
+                        Issue("6.3.3", $"a {subtype} annotation has no appearance; one is drawn", () => Appearance(annotation, box, text), number);
+                        if (!fixing)
+                        {
+                            Foresee(annotation, text);
+                        }
                     }
                 }
 
@@ -480,9 +484,9 @@ internal sealed partial class PdfARules
     }
 
     /// <summary>Draws, without storing it, the appearance conversion would give the annotation.</summary>
-    private void Foresee(PdfAnnotation annotation)
+    private void Foresee(PdfAnnotation annotation, PdfStream? text)
     {
-        if (FieldText(annotation) is PdfStream text)
+        if (text is not null)
         {
             foreseen.Add(text);
             return;
@@ -496,9 +500,9 @@ internal sealed partial class PdfARules
         }
     }
 
-    private void Appearance(PdfAnnotation annotation, PdfRectangle box)
+    private void Appearance(PdfAnnotation annotation, PdfRectangle box, PdfStream? text)
     {
-        if (FieldText(annotation) is PdfStream text)
+        if (text is not null)
         {
             annotation.Dictionary["AP"] = new PdfDictionary { ["N"] = document.Objects.Add(text) };
             return;
@@ -519,10 +523,10 @@ internal sealed partial class PdfARules
         annotation.Dictionary["AP"] = new PdfDictionary { ["N"] = document.Objects.Add(empty) };
     }
 
-    /// <summary>The name of the text or choice field whose text this widget should show and Egap cannot draw, or null.</summary>
+    /// <summary>For a widget whose text was not drawn: the name of its field if it has text to show, else null.</summary>
     private string? UndrawnText(PdfAnnotation annotation)
     {
-        if (TextWidget(annotation) is not { } found || Drawn(found.Field, found.Widget) is not null)
+        if (TextWidget(annotation) is not { } found)
         {
             return null;
         }

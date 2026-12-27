@@ -986,7 +986,16 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         /// <summary>Notes the soft mask of what is painted here, when an area reaches it: a text edit leaves masks alone.</summary>
         private void NoteMask(PdfRectangle? painted)
         {
-            if (State.SoftMask is not PdfDictionary mask || Edit is not null || (painted is PdfRectangle bounds && !areas.Any(a => Overlaps(a, bounds))))
+            // Asked for every glyph and path, so the test without a mask allocates nothing.
+            if (State.SoftMask is PdfDictionary mask && Edit is null)
+            {
+                NoteMask(mask, painted);
+            }
+        }
+
+        private void NoteMask(PdfDictionary mask, PdfRectangle? painted)
+        {
+            if (painted is PdfRectangle bounds && !areas.Any(a => Overlaps(a, bounds)))
             {
                 return;
             }
