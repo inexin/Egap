@@ -65,6 +65,7 @@ internal sealed partial class PostScriptInterpreter
                 return PsError.InvalidAccess;
             }
 
+            Charge(operand.Length / 64);
             data = operand.StringSpan.ToArray();
             start = 0;
         }
@@ -74,12 +75,15 @@ internal sealed partial class PostScriptInterpreter
         }
 
         ReadOnlySpan<byte> span = data.Span;
+        int from = start;
+
         // Only these cannot be the first byte of ciphertext (Type 1 Font Format 7.2); NUL and form feed can.
         while (start < span.Length && span[start] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
         {
             start++;
         }
 
+        Charge((start - from) / 64);
         int end = TrailerStart(span, start);
         bool hex = end - start >= 4 && IsHex(span[start]) && IsHex(span[start + 1]) && IsHex(span[start + 2]) && IsHex(span[start + 3]);
         int count = Math.Max(0, (end - start) / (hex ? 2 : 1));
@@ -424,7 +428,11 @@ internal sealed partial class PostScriptInterpreter
             }
 
             cmapText.Append("\nend").Append(section).Append('\n');
-            Charge(count);
+
+            // The words around the section and the blanks and brackets around its tokens are kept too.
+            long around = (2L * section.Length) + 12 + (3L * count);
+            Charge(count + (around / 16));
+            Allocate(around * 2, global: true);
         }
 
         Pop(count + 1);
@@ -455,7 +463,7 @@ internal sealed partial class PostScriptInterpreter
                 text.Append(((int)o.RealValue).ToString(CultureInfo.InvariantCulture));
                 break;
             case PsType.Name:
-                text.Append('/').Append(SelectorName(o.AsName));
+                text.Append('/').Append(NameText(o.AsName));
                 break;
             case PsType.Array or PsType.PackedArray when !inArray:
                 text.Append('[');
