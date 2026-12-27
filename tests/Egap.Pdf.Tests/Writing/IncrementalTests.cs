@@ -51,6 +51,29 @@ public sealed class IncrementalTests
     }
 
     [Fact]
+    public void AnUpdateOfAFileWhoseNumbersReachTheTopKeepsAPositiveSize()
+    {
+        Parsing.FileBuilder file = new Parsing.FileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>")
+            .Object(int.MaxValue, "<< >>");
+        long xref = file.XrefTable("/Root 1 0 R /Size 4");
+        byte[] bytes = file.StartXref(xref).ToArray();
+
+        using MemoryStream saved = new();
+        using (PdfDocument pdf = PdfDocument.Open(bytes))
+        {
+            pdf.Pages[0].Rotate = 90;
+            pdf.Save(saved);
+        }
+
+        using PdfDocument reopened = PdfDocument.Open(saved.ToArray(), new PdfReadOptions { Strict = true });
+        Assert.Equal(90, reopened.Pages[0].Rotate);
+        Assert.Equal(int.MaxValue + 1L, reopened.Trailer.GetInt("Size"));
+    }
+
+    [Fact]
     public void EditsAreAppendedAfterTheOriginalBytes()
     {
         byte[] original = Classic();

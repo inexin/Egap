@@ -9,8 +9,13 @@ internal readonly record struct StoredObject(int ObjectNumber, PdfObject Value);
 internal static class ObjectStreamReader
 {
     /// <summary>The objects by index; an index whose entry is malformed holds <see langword="null"/>.</summary>
-    public static StoredObject?[] Read(PdfStream stream, int streamNumber, PdfReadOptions options, WarningLog log, IObjectResolver resolver)
+    public static StoredObject?[] Read(PdfStream stream, int streamNumber, PdfReadOptions options, WarningLog log, IObjectResolver resolver) =>
+        Read(stream, streamNumber, options, log, resolver, out _);
+
+    /// <summary>As the other overload; <paramref name="decoded"/> says how many bytes the stream decoded to.</summary>
+    public static StoredObject?[] Read(PdfStream stream, int streamNumber, PdfReadOptions options, WarningLog log, IObjectResolver resolver, out int decoded)
     {
+        decoded = 0;
         PdfDictionary dictionary = stream.Dictionary;
         long count = dictionary.GetInt("N") ?? -1;
         long first = dictionary.GetInt("First") ?? -1;
@@ -26,6 +31,7 @@ internal static class ObjectStreamReader
         }
 
         byte[] data = stream.GetDecodedBytes();
+        decoded = data.Length;
         if (first > data.Length)
         {
             log.Add(PdfWarningCode.MalformedObjectStream, "The object stream's /First is past the end of its data.", null, streamNumber);

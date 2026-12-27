@@ -56,6 +56,12 @@ internal sealed class StandardSecurityHandler
     /// </summary>
     public string? EmbeddedFileFilter { get; private init; }
 
+    /// <summary>Whether <see cref="EmbeddedFileFilter"/> encrypts unlike the filter every other stream takes.</summary>
+    public bool FilesDiffer => EmbeddedFileFilter is { } files && Method(files, cryptFilters) != streamMethod;
+
+    /// <summary>The embedded file streams of the document this handler opened, for those without a <c>/Type</c>.</summary>
+    public ListedFiles? Files { get; set; }
+
     /// <summary>The revision, <c>/R</c>.</summary>
     public int Revision { get; }
 

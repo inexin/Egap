@@ -42,7 +42,7 @@ internal static class ObjectEncryption
                 EncryptStrings(streamCopy.Dictionary, number, generation, handler, deterministic);
                 if (!(streamCopy.Dictionary.GetName("Type")?.Value == "Metadata" && !handler.EncryptMetadata))
                 {
-                    streamCopy.ReplaceData(new BytesData(handler.EncryptStream(stream.GetEncodedBytes(), number, generation, ObjectDecryption.CryptFilter(streamCopy, handler), deterministic)));
+                    streamCopy.ReplaceData(new BytesData(handler.EncryptStream(stream.GetEncodedBytes(), number, generation, ObjectDecryption.CryptFilter(streamCopy, handler, stream), deterministic)));
                 }
 
                 return streamCopy;

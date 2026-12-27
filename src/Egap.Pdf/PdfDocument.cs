@@ -107,6 +107,7 @@ public sealed partial class PdfDocument : IDisposable
         {
             byte[] firstId = (xref.Trailer.Get<PdfArray>("ID") is { Count: > 0 } ids ? ids.Get<PdfString>(0)?.Bytes.ToArray() : null) ?? [];
             security = global::Egap.Pdf.Security.StandardSecurityHandler.Open(encrypt, firstId, Options.Password, log);
+            security.Files = new global::Egap.Pdf.Security.ListedFiles(objects);
             loader.EncryptNumber = (encryption as PdfReference)?.ObjectNumber;
             EncryptNumber = loader.EncryptNumber;
             loader.Decryptor = security;
@@ -699,7 +700,40 @@ public sealed partial class PdfDocument : IDisposable
     /// The fonts, images and other objects Egap has written for drawing, by what they were made from, so that 1,000 pages
     /// drawn with one font or image write it once (Phase 3 design Q6).
     /// </summary>
-    internal Content.ResourceCache WrittenResources { get; } = new();
+    internal Content.ResourceCache WrittenResources { get; private set; } = new();
+
+    /// <summary>
+    /// Runs <paramref name="draw"/> with a drawing cache of its own, so what it writes (a form, fonts, images) is its alone,
+    /// and notes in <paramref name="undo"/> how to take that away again.
+    /// </summary>
+    internal PdfReference DrawApart(Func<PdfReference> draw, List<Action> undo)
+    {
+        Content.ResourceCache shared = WrittenResources;
+        int first = Objects.PeekNextNumber(), end = first;
+        undo.Add(() =>
+        {
+            for (int number = first; number < end; number++)
+            {
+                if (Objects.GetReference(number) is { } added)
+                {
+                    Objects.Remove(added);
+                }
+            }
+        });
+
+        WrittenResources = new();
+        try
+        {
+            PdfReference drawn = draw();
+            WrittenResources.Finish();
+            return drawn;
+        }
+        finally
+        {
+            WrittenResources = shared;
+            end = Objects.PeekNextNumber();
+        }
+    }
 
     /// <summary>What renders of this document's pages share: colour spaces, fonts and decoded images (Phase 4 design Q3).</summary>
     internal Rendering.RenderCache RenderCache => LazyInitializer.EnsureInitialized(ref renderCache, () => new Rendering.RenderCache(this));
@@ -960,7 +994,10 @@ public sealed partial class PdfDocument : IDisposable
     /// with no changes the file is copied byte for byte. A document that needed repair, or a <see cref="PdfSaveMode.Rewrite"/>,
     /// is written whole (hub Q8). Saving over the file the document was opened from appends the changes in place, cutting
     /// the file back if writing fails; a rewrite over it goes through a temporary file, as does writing over any
-    /// other file that holds something, which a failed save therefore leaves as it was.
+    /// other file that holds something, which a failed save therefore leaves as it was. Where no new file can be made beside
+    /// such a file or put in its place (a read-only folder, a file mounted by itself), it is written in the system's temporary
+    /// folder and copied over the file: a save that fails then puts the old bytes back, but a process that stops during the
+    /// copy can leave the file half written.
     /// </summary>
     public void Save(string path, PdfSaveOptions? options = null)
     {
@@ -1028,28 +1065,94 @@ public sealed partial class PdfDocument : IDisposable
         // A file that may not be written is refused, as it would be if written in place.
         File.OpenHandle(target, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose();
         string temporary = TemporaryBeside(target);
+        FileStream beside;
         try
         {
-            using (FileStream output = new(temporary, FileMode.CreateNew, FileAccess.Write))
+            beside = NewPrivateFile(temporary);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            using FileStream apart = NewScratchFile();
+            write(apart);
+            apart.Position = 0;
+            CopyOver(apart, target);
+            return;
+        }
+
+        try
+        {
+            using (beside)
             {
-                write(output);
+                write(beside);
             }
 
-            if (OperatingSystem.IsWindows())
+            try
             {
-                // Keeps the replaced file's permissions and attributes.
-                File.Replace(temporary, target, null, ignoreMetadataErrors: true);
+                if (OperatingSystem.IsWindows())
+                {
+                    // Keeps the replaced file's permissions and attributes.
+                    File.Replace(temporary, target, null, ignoreMetadataErrors: true);
+                }
+                else
+                {
+                    File.SetUnixFileMode(temporary, File.GetUnixFileMode(target));
+                    File.Move(temporary, target, overwrite: true);
+                }
             }
-            else
+            catch (Exception e) when ((e is UnauthorizedAccessException or IOException) && File.Exists(temporary))
             {
-                File.SetUnixFileMode(temporary, File.GetUnixFileMode(target));
-                File.Move(temporary, target, overwrite: true);
+                using FileStream written = File.OpenRead(temporary);
+                CopyOver(written, target);
             }
         }
         finally
         {
             File.Delete(temporary);
         }
+    }
+
+    /// <summary>Writes <paramref name="content"/> into the file at <paramref name="target"/>, putting its old bytes back if that fails.</summary>
+    private static void CopyOver(Stream content, string target)
+    {
+        using FileStream file = new(target, FileMode.OpenOrCreate, FileAccess.ReadWrite);
+        using FileStream before = NewScratchFile();
+        file.CopyTo(before);
+        try
+        {
+            file.Position = 0;
+            content.CopyTo(file);
+            file.SetLength(file.Position);
+            file.Flush();
+        }
+        catch
+        {
+            file.Position = 0;
+            before.Position = 0;
+            before.CopyTo(file);
+            file.SetLength(before.Length);
+            throw;
+        }
+    }
+
+    /// <summary>A private file in the system's temporary folder that goes when it is closed.</summary>
+    private static FileStream NewScratchFile()
+    {
+        return NewPrivateFile(Path.Combine(Path.GetTempPath(), $"egap-{Guid.NewGuid():N}.tmp"), FileAccess.ReadWrite, FileOptions.DeleteOnClose);
+    }
+
+    /// <summary>
+    /// A new file only its owner can read (on Unix): what is written into it is as private as the file it will replace can
+    /// be, until it takes that file's permissions.
+    /// </summary>
+    private static FileStream NewPrivateFile(string path, FileAccess access = FileAccess.Write, FileOptions options = FileOptions.None)
+    {
+        FileStreamOptions created = new() { Mode = FileMode.CreateNew, Access = access, Options = options };
+        if (!OperatingSystem.IsWindows())
+        {
+            created.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, created);
     }
 
     private static string TemporaryBeside(string path)
@@ -1287,7 +1390,7 @@ public sealed partial class PdfDocument : IDisposable
         string temporary = TemporaryBeside(path);
         try
         {
-            using (FileStream output = new(temporary, FileMode.CreateNew, FileAccess.Write))
+            using (FileStream output = NewPrivateFile(temporary))
             {
                 write(output);
             }

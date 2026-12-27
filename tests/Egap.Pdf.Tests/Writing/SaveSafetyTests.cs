@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 
+using Egap.Pdf.Objects;
 using Egap.Pdf.Tests.Parsing;
 using Egap.Pdf.Tests.Signatures;
 
@@ -134,6 +135,80 @@ public sealed class SaveSafetyTests : IDisposable
     }
 
     [Fact]
+    public void TheTemporaryFileOfASaveIsTheOwnersAlone()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes.");
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string path = Path.Combine(folder, "private.pdf");
+        File.WriteAllBytes(path, SignedFiles.Base);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        List<UnixFileMode> seen = [];
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        PdfStream probe = new(new PdfDictionary());
+        probe.ReplaceData(new Probe(() =>
+        {
+            foreach (string other in Directory.GetFiles(folder).Where(f => f != path))
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    seen.Add(File.GetUnixFileMode(other));
+                }
+            }
+        }));
+        pdf.Catalog["Probe"] = pdf.Objects.Add(probe);
+
+        pdf.Save(path);
+
+        Assert.NotEmpty(seen);
+        Assert.All(seen, mode => Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode));
+    }
+
+    [Fact]
+    public void AFileThatCannotBeReplacedIsWrittenInto()
+    {
+        string path = Path.Combine(folder, "there.pdf");
+        File.WriteAllBytes(path, SignedFiles.Signed());
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+
+        // Windows: a file another holds without letting it be deleted. Elsewhere: a folder nothing new can be made in.
+        UnixFileMode mode = default;
+        FileStream? held = null;
+        if (OperatingSystem.IsWindows())
+        {
+            held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        }
+        else
+        {
+            mode = File.GetUnixFileMode(folder);
+            File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        try
+        {
+            pdf.Save(path);
+        }
+        finally
+        {
+            held?.Dispose();
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(folder, mode);
+            }
+        }
+
+        using PdfDocument saved = PdfDocument.Open(path, new PdfReadOptions { Strict = true });
+        Assert.Single(saved.Pages);
+        Assert.Empty(saved.Signatures);
+        Assert.Single(Directory.GetFiles(folder));
+    }
+
+    [Fact]
     public void SavingOverAnotherFileKeepsItsPermissions()
     {
         string path = Path.Combine(folder, "private.pdf");
@@ -197,5 +272,17 @@ public sealed class SaveSafetyTests : IDisposable
 
         Assert.Equal(SignedFiles.Base, File.ReadAllBytes(path));
         Assert.Equal(2, Directory.GetFiles(folder).Length);
+    }
+
+    /// <summary>Stream data that says when a save reads it.</summary>
+    private sealed class Probe(Action onRead) : StreamData
+    {
+        public override long Length => 1;
+
+        public override byte[] Read()
+        {
+            onRead();
+            return [0];
+        }
     }
 }

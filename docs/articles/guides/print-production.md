@@ -158,7 +158,7 @@ Conversion adds the output intent, sets a trim box (the crop box) and a bleed bo
 identification, title, dates and `/Trapped`, embeds fonts (from the machine, or bundled substitutes with
 `AllowFontSubstitution`), converts colours the output intent does not allow through `PdfColorConverter`, spot colours'
 alternate colours included, removes transfer functions, external content references and the scripts and event actions of
-the document, its pages, annotations and fields, empties PostScript XObjects, and flattens annotations and form fields that
+the document, its pages, outline items, annotations and fields, empties PostScript XObjects, and flattens annotations and form fields that
 print inside the bleed box. Without an `OutputCondition`, an output intent whose embedded profile serves is kept, whatever
 it names. In PDF/X-1a and X-3 a colour key becomes a stencil mask, since a soft mask is transparency.
 

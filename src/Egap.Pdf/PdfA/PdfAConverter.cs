@@ -55,6 +55,7 @@ public static class PdfAConverter
         }
 
         PdfAConformance before = document.WriterConformance;
+        (string?, string?, string?) identified = document.Metadata.GetPdfAId();
         List<PdfAIssue> fixes = PdfA.PdfARules.Run(document, conformance, options, fixing: true, allowLossy: true);
         document.WriterConformance = conformance;
 
@@ -66,6 +67,12 @@ public static class PdfAConverter
         {
             // Saving must not then refuse the document for rules it was never brought to meet.
             document.WriterConformance = before;
+
+            // Nor must the file say it is what it could not be made.
+            if (document.Metadata.GetPdfAId() != identified)
+            {
+                document.Metadata.SetPdfAId(identified);
+            }
         }
 
         return new PdfAReport(conformance, succeeded, all);

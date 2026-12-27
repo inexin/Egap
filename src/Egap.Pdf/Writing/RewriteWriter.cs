@@ -50,6 +50,7 @@ internal sealed class RewriteWriter
         switch (options.Encryption.Kind)
         {
             case PdfEncryptionKind.Keep when document.Security is { } existing:
+                existing.Files?.Refresh();
                 writer.security = existing;
                 writer.encryptDictionary = Kept(Inline(document.Trailer.Get<PdfDictionary>("Encrypt")!), existing);
                 break;

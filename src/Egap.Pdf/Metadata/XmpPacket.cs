@@ -362,6 +362,13 @@ internal sealed class XmpPacket
         Set(name, value is null ? null : new XElement(name, new XElement(Rdf + "Seq", new XElement(Rdf + "li", value))));
     }
 
+    /// <summary>How many items a list property holds, where <see cref="GetList"/> reads it.</summary>
+    public int ListCount(XName name)
+    {
+        XElement? holder = Descriptions().FirstOrDefault(d => d.Attribute(name) is not null || d.Element(name) is not null);
+        return holder is null ? 0 : holder.Attribute(name) is not null ? 1 : Items(holder.Element(name)!).Count;
+    }
+
     /// <summary>Binds a prefix to a namespace on the first description, so properties in it are written with that prefix.</summary>
     public void DeclarePrefix(XNamespace ns, string prefix)
     {

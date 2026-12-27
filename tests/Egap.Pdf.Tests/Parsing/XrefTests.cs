@@ -39,6 +39,45 @@ public sealed class XrefTests
     }
 
     [Fact]
+    public void CrossReferenceRowsThatListNothingCountAgainstTheFilesSize()
+    {
+        FileBuilder file = new FileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        long at = file.Position;
+        file.Stream(4, "/Type /XRef /W [0 1 0] /Size 4000000 /Root 1 0 R /Filter /FlateDecode", Egap.Pdf.Filters.FlateFilter.Encode(new byte[4_000_000]));
+        byte[] bytes = file.StartXref(at).ToArray();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        using PdfDocument pdf = PdfDocument.Open(bytes);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Single(pdf.Pages);
+        Assert.True(allocated < 100_000_000, $"{allocated:N0} bytes");
+    }
+
+    [Fact]
+    public void ObjectStreamsFoundByScanningShareTheDecodedLimit()
+    {
+        FileBuilder file = new FileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>");
+        for (int i = 0; i < 10; i++)
+        {
+            file.ObjectStream(10 + i, (100 + i, "<< >>" + new string(' ', 1 << 20)));
+        }
+
+        byte[] bytes = file.ToArray();
+
+        PdfLimitException e = Assert.Throws<PdfLimitException>(() => PdfDocument.Open(bytes, new PdfReadOptions { MaxDecodedStreamBytes = 4 << 20 }));
+        Assert.Equal(nameof(PdfReadOptions.MaxDecodedStreamBytes), e.Limit);
+        using PdfDocument within = PdfDocument.Open(bytes, new PdfReadOptions { MaxDecodedStreamBytes = 16 << 20 });
+        Assert.Single(within.Pages);
+    }
+
+    [Fact]
     public void ReadsAClassicTable()
     {
         FileBuilder file = Basic();

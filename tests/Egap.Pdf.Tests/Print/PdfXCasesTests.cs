@@ -169,6 +169,63 @@ public sealed class PdfXCasesTests
         Assert.Equal("DeviceCMYK", space.GetName(2)?.Value);
     }
 
+    [Theory]
+    [InlineData("All", "DeviceRGB", 3)]
+    [InlineData("All", "DeviceCMYK", 4)]
+    [InlineData("Black", "DeviceGray", 1)]
+    public void ProcessInkSeparationsAreJudgedByTheirAlternate(string colorant, string alternate, int components)
+    {
+        using PdfDocument pdf = Page("/S cs 1 scn 0 0 10 10 re f", (d, page) =>
+        {
+            PdfDictionary function = new()
+            {
+                ["FunctionType"] = new PdfInteger(2),
+                ["Domain"] = Numbers(0, 1),
+                ["C0"] = Numbers(new int[components]),
+                ["C1"] = Numbers([.. Enumerable.Repeat(1, components)]),
+                ["N"] = new PdfInteger(1),
+            };
+            page.Resources!["ColorSpace"] = new PdfDictionary { ["S"] = new PdfArray { Name("Separation"), Name(colorant), Name(alternate), function } };
+        });
+
+        // An RGB printing condition: the sRGB profile as an output device's.
+        byte[] data = [.. Egap.Pdf.PdfA.SrgbProfile.Data];
+        "prtr"u8.CopyTo(data.AsSpan(12));
+        PdfStream profile = Stream(new PdfDictionary { ["N"] = new PdfInteger(3) }, data);
+        pdf.Catalog["OutputIntents"] = new PdfArray
+        {
+            new PdfDictionary { ["Type"] = Name("OutputIntent"), ["S"] = Name("GTS_PDFX"), ["OutputConditionIdentifier"] = PdfString.FromText("RGB press"), ["DestOutputProfile"] = pdf.Objects.Add(profile) },
+        };
+
+        PdfAReport report = PdfXConverter.Convert(pdf, PdfXConformance.PdfX4, cancellationToken: Cancel);
+
+        Assert.True(report.Succeeded, report.ToString());
+        Assert.DoesNotContain(PdfXConverter.Check(pdf, PdfXConformance.PdfX4, Cancel).Issues, i => i.Clause == "ColorSpace");
+    }
+
+    [Fact]
+    public void AnImageOnlyAPatternDrawsIsChecked()
+    {
+        using PdfDocument pdf = Page("/Pattern cs /P scn 0 0 10 10 re f", (d, page) =>
+        {
+            PdfStream image = Image(1, "DeviceGray", 1);
+            image.Dictionary["Filter"] = Name("JPXDecode");
+            PdfStream pattern = Stream(new PdfDictionary
+            {
+                ["PatternType"] = new PdfInteger(1),
+                ["PaintType"] = new PdfInteger(1),
+                ["TilingType"] = new PdfInteger(1),
+                ["BBox"] = Numbers(0, 0, 10, 10),
+                ["XStep"] = new PdfInteger(10),
+                ["YStep"] = new PdfInteger(10),
+                ["Resources"] = new PdfDictionary { ["XObject"] = Named(d, "Im", image) },
+            }, "/Im Do"u8.ToArray());
+            page.Resources!["Pattern"] = Named(d, "P", pattern);
+        });
+
+        Assert.Contains(PdfXConverter.Check(pdf, PdfXConformance.PdfX1a, Cancel).Issues, i => i.Description.Contains("JPEG 2000", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void APostScriptObjectIsLeftEmpty()
     {

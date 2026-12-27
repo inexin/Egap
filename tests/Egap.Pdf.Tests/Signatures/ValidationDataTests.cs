@@ -77,6 +77,48 @@ public sealed class ValidationDataTests
     }
 
     [Theory]
+    [InlineData(null, null)]
+    [InlineData(-10, RevocationStatus.Good)]
+    [InlineData(25, null)]
+    public void ACrlIssuedAfterTheCertificateExpiredSaysItIsGoodOnlyWhenItKeepsExpiredOnes(int? keptFromDays, object? expected)
+    {
+        using Pki pki = new();
+        // The leaf expires in 20 days.
+        (string, bool, byte[])[] kept = keptFromDays is int days ? [("2.5.29.60", false, Time(Now.AddDays(days)))] : [];
+        byte[] crl = pki.Crl(Now.AddDays(21), Now.AddDays(28), revoked: false, kept);
+
+        Assert.Equal((RevocationStatus?)expected, Crl.Read(crl, pki.Leaf, pki.Root)?.Status);
+        Assert.Equal(RevocationStatus.Revoked, Crl.Read(pki.Crl(Now.AddDays(21), Now.AddDays(28), revoked: true), pki.Leaf, pki.Root)!.Status);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheCrlIsAskedWhenTheResponderDoesNotKnow(bool listed)
+    {
+        using Pki pki = new(ocsp: "http://ca.test/ocsp");
+        byte[] unknown = pki.OcspUnknown(Now);
+        byte[] crl = pki.Crl(Now.AddDays(-1), Now.AddDays(10), revoked: listed);
+        using HttpClient http = new(new ByPath(path => path == "/ocsp" ? unknown : crl));
+
+        RevocationData? data = await PdfRevocationSource.Online(http).GetAsync(pki.Leaf, pki.Root, TestContext.Current.CancellationToken);
+
+        Assert.Equal(listed ? RevocationStatus.Revoked : RevocationStatus.Good, data!.Answer.Status);
+    }
+
+    [Fact]
+    public async Task AnUnknownAnswerIsKeptWhenThereIsNoOther()
+    {
+        using Pki pki = new(ocsp: "http://ca.test/ocsp");
+        byte[] unknown = pki.OcspUnknown(Now);
+        using HttpClient http = new(new ByPath(path => path == "/ocsp" ? unknown : []));
+
+        RevocationData? data = await PdfRevocationSource.Online(http).GetAsync(pki.Leaf, pki.Root, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RevocationStatus.Unknown, data!.Answer.Status);
+    }
+
+    [Theory]
     [InlineData(-240, PdfVerdict.Indeterminate)]
     [InlineData(-25, PdfVerdict.Indeterminate)]
     [InlineData(-23, PdfVerdict.Valid)]
@@ -233,6 +275,13 @@ public sealed class ValidationDataTests
         };
     }
 
+    private static byte[] Time(DateTimeOffset time)
+    {
+        AsnWriter writer = new(AsnEncodingRules.DER);
+        writer.WriteGeneralizedTime(time, omitFractionalSeconds: true);
+        return writer.Encode();
+    }
+
     /// <summary>An IssuingDistributionPoint naming one URI.</summary>
     private static byte[] Point(string uri)
     {
@@ -340,6 +389,52 @@ public sealed class ValidationDataTests
             return list.Encode();
         }
 
+        /// <summary>A response, signed by the root, that does not know the leaf.</summary>
+        public byte[] OcspUnknown(DateTimeOffset now)
+        {
+            AsnReader single = new AsnReader(Ocsp.Request(Leaf, Root), AsnEncodingRules.DER).ReadSequence().ReadSequence().ReadSequence().ReadSequence();
+            AsnWriter data = new(AsnEncodingRules.DER);
+            using (data.PushSequence())
+            {
+                using (data.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 2)))
+                {
+                    data.WriteOctetString(new byte[20]);
+                }
+
+                data.WriteGeneralizedTime(now, omitFractionalSeconds: true);
+                using (data.PushSequence())
+                using (data.PushSequence())
+                {
+                    data.WriteEncodedValue(single.ReadEncodedValue().Span);
+                    data.WriteNull(new Asn1Tag(TagClass.ContextSpecific, 2));
+                    data.WriteGeneralizedTime(now.AddMinutes(-1), omitFractionalSeconds: true);
+                }
+            }
+
+            byte[] tbs = data.Encode();
+            AsnWriter basic = new(AsnEncodingRules.DER);
+            using (basic.PushSequence())
+            {
+                basic.WriteEncodedValue(tbs);
+                WriteAlgorithm(basic);
+                basic.WriteBitString(rootKey.SignData(tbs, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+            }
+
+            AsnWriter response = new(AsnEncodingRules.DER);
+            using (response.PushSequence())
+            {
+                response.WriteEnumeratedValue(Status.Successful);
+                using (response.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0)))
+                using (response.PushSequence())
+                {
+                    response.WriteObjectIdentifier("1.3.6.1.5.5.7.48.1.1");
+                    response.WriteOctetString(basic.Encode());
+                }
+            }
+
+            return response.Encode();
+        }
+
         public PdfVerdict Check(byte[][] crls, PdfVerifyOptions options)
         {
             RevocationCheck.Store store = new([], [], [.. crls.Select(c => (ReadOnlyMemory<byte>)c)]);
@@ -361,6 +456,19 @@ public sealed class ValidationDataTests
                 writer.WriteObjectIdentifier("1.2.840.113549.1.1.11");
                 writer.WriteNull();
             }
+        }
+    }
+
+    private enum Status
+    {
+        Successful = 0,
+    }
+
+    private sealed class ByPath(Func<string, byte[]> content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(content(request.RequestUri!.AbsolutePath)) });
         }
     }
 

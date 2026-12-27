@@ -19,6 +19,9 @@ internal static class ChangeAnalyzer
     private const int Suspicious = 100;
     private const int Disallowed = 200;
 
+    /// <summary>The most dictionaries, arrays and streams one revision's roles are read from.</summary>
+    private const int MaxWalked = 2_000_000;
+
     /// <summary>Field keys whose change is filling the form or drawing its appearance.</summary>
     private static readonly HashSet<string> FillingKeys = ["V", "AS", "AP", "RV", "MK", "DA", "Q", "DS"];
 
@@ -49,7 +52,7 @@ internal static class ChangeAnalyzer
     }
 
     /// <summary>What is judged at most this level for a signature: its DocMDP, or a certification's before it, else annotations.</summary>
-    public static List<PdfSignatureChange> Analyze(PdfDocument document, PdfSignature signature, out bool complete)
+    public static List<PdfSignatureChange> Analyze(PdfDocument document, PdfSignature signature, out bool complete, int maxWalked = MaxWalked)
     {
         List<PdfSignatureChange> changes = [];
         complete = true;
@@ -97,7 +100,11 @@ internal static class ChangeAnalyzer
 
             try
             {
-                Compare(before, after, index, signature.Name, permission, locks, changes);
+                if (!Compare(before, after, index, signature.Name, permission, locks, changes, maxWalked))
+                {
+                    complete = false;
+                    changes.Add(new PdfSignatureChange(index, 0, PdfChangeVerdict.Suspicious, "The revision has too many objects to be compared in full."));
+                }
             }
             catch (PdfException e)
             {
@@ -181,10 +188,12 @@ internal static class ChangeAnalyzer
         return permission;
     }
 
-    private static void Compare(PdfDocument before, PdfDocument after, int revision, string signedField, int permission, List<PdfFieldLock> locks, List<PdfSignatureChange> changes)
+    /// <summary>Judges one revision's changes; false when a revision was too large to read every object's roles.</summary>
+    private static bool Compare(PdfDocument before, PdfDocument after, int revision, string signedField, int permission, List<PdfFieldLock> locks, List<PdfSignatureChange> changes, int maxWalked)
     {
-        Graph old = Walk(before, signedField, locks);
-        Graph now = Walk(after, signedField, locks);
+        Graph old = Walk(before, signedField, locks, maxWalked);
+        Graph now = Walk(after, signedField, locks, maxWalked);
+        Func<int, bool> existed = number => before.Xref.TryGet(number, out Parsing.XrefEntry entry) && entry.Kind != Parsing.XrefEntryKind.Free;
         HashSet<int> numbers = [.. before.Xref.Entries.Select(e => e.Key), .. after.Xref.Entries.Select(e => e.Key)];
         foreach (int number in numbers.Order())
         {
@@ -244,7 +253,7 @@ internal static class ChangeAnalyzer
             }
 
             bool list = old.Lists.Contains(number) || now.Lists.Contains(number);
-            (int level, string description) = Judge(number, roles, oldValue, newValue, had, has, after, signedField, locks, list ? 0 : owned);
+            (int level, string description) = Judge(number, roles, oldValue, newValue, had, has, after, existed, signedField, locks, list ? 0 : owned);
             if (owned > level)
             {
                 (level, description) = (owned, string.Create(CultureInfo.InvariantCulture, $"Object {number}, part of an annotation or of a locked or signed field, was {(has ? "changed" : "removed")}."));
@@ -262,6 +271,8 @@ internal static class ChangeAnalyzer
                 changes.Add(new PdfSignatureChange(revision, 0, Verdict(level, permission), $"The trailer's /{key} changed."));
             }
         }
+
+        return old.Complete && now.Complete;
     }
 
     private static PdfChangeVerdict Verdict(int level, int permission)
@@ -276,7 +287,7 @@ internal static class ChangeAnalyzer
     }
 
     /// <summary>The level one changed object needs, by the roles it plays in either revision, and a sentence on it.</summary>
-    private static (int Level, string Description) Judge(int number, Role roles, PdfObject oldValue, PdfObject newValue, bool hadEntry, bool hasEntry, PdfDocument after, string signedField, List<PdfFieldLock> locks, int owned)
+    private static (int Level, string Description) Judge(int number, Role roles, PdfObject oldValue, PdfObject newValue, bool hadEntry, bool hasEntry, PdfDocument after, Func<int, bool> existed, string signedField, List<PdfFieldLock> locks, int owned)
     {
         string what = string.Create(CultureInfo.InvariantCulture, $"Object {number}");
         if (roles == Role.None)
@@ -325,7 +336,7 @@ internal static class ChangeAnalyzer
 
         if ((roles & (Role.Widget | Role.Field)) != 0)
         {
-            return JudgeField(what, oldValue, newValue, hadEntry, after, signedField, locks);
+            return JudgeField(what, oldValue, newValue, hadEntry, existed, signedField, locks);
         }
 
         if ((roles & Role.Form) != 0)
@@ -382,7 +393,7 @@ internal static class ChangeAnalyzer
 
     /// <summary>
     /// A list of annotations or fields: each added item is judged by what it is (a document timestamp's widget is long-term
-    /// data, a new signature's is signing, any other is an annotation); removing a widget is never allowed, any other
+    /// data, a new signature's is signing, any other is an annotation); removing a widget or field is never allowed, any other
     /// annotation from DocMDP 3.
     /// </summary>
     private static (int Level, string Description) JudgeList(string what, PdfArray older, PdfArray newer, PdfDocument after)
@@ -400,7 +411,8 @@ internal static class ChangeAnalyzer
 
         foreach (PdfReference removed in older.OfType<PdfReference>().Where(r => !now.Contains((r.ObjectNumber, r.Generation))))
         {
-            level = Math.Max(level, (removed.Resolve() as PdfDictionary)?.GetName("Subtype")?.Value == "Widget" ? Disallowed : Annotating);
+            PdfObject gone = removed.Resolve() ?? PdfNull.Instance;
+            level = Math.Max(level, IsWidgetOrField(gone) ? Disallowed : Annotating);
         }
 
         // Direct items cannot be told apart by reference: any change among them is judged as an annotation's, and a widget
@@ -408,7 +420,7 @@ internal static class ChangeAnalyzer
         List<PdfObject> oldDirect = [.. older.Where(i => i is not PdfReference)], newDirect = [.. newer.Where(i => i is not PdfReference)];
         if (oldDirect.Count != newDirect.Count || oldDirect.Zip(newDirect).Any(p => !Same(p.First, p.Second, 0)))
         {
-            bool widgetGone = oldDirect.Count(IsWidget) > newDirect.Count(IsWidget);
+            bool widgetGone = oldDirect.Count(IsWidgetOrField) > newDirect.Count(IsWidgetOrField);
             level = Math.Max(level, widgetGone ? Disallowed : Annotating);
         }
 
@@ -443,7 +455,26 @@ internal static class ChangeAnalyzer
             && after.Catalog.Get<PdfDictionary>("AcroForm")?.Get<PdfArray>("Fields") is { } fields && fields.Contains(rootReference);
     }
 
-    private static bool IsWidget(PdfObject value) => value is PdfDictionary dictionary && dictionary.GetName("Subtype")?.Value == "Widget";
+    private static bool IsWidgetOrField(PdfObject value) => value is PdfDictionary dictionary && (dictionary.GetName("Subtype")?.Value == "Widget" || IsBareField(dictionary));
+
+    /// <summary>A field's entry, its own or the nearest parent's (12.7.4.1); null when none has it.</summary>
+    private static PdfObject? Inherited(PdfDictionary field, string key)
+    {
+        HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+        for (PdfDictionary? node = field; node is not null && seen.Add(node); node = node.Get("Parent") as PdfDictionary)
+        {
+            if (node.Get(key) is PdfObject value and not PdfNull)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A field dictionary that is no widget of its own.</summary>
+    private static bool IsBareField(PdfDictionary dictionary) =>
+        dictionary.GetName("Subtype") is null && (dictionary.ContainsKey("FT") || dictionary.ContainsKey("T") || dictionary.ContainsKey("Kids"));
 
     /// <summary>The form, held in an object of its own or in the catalog: its fields may be added to, filled or signed.</summary>
     private static (int Level, string Description) JudgeForm(string what, PdfObject oldForm, PdfObject newForm)
@@ -474,7 +505,7 @@ internal static class ChangeAnalyzer
         return (level, $"{what}, the catalog, changed its {string.Join(", ", keys.Select(k => "/" + k))}.");
     }
 
-    private static (int Level, string Description) JudgeField(string what, PdfObject oldValue, PdfObject newValue, bool hadEntry, PdfDocument after, string signedField, List<PdfFieldLock> locks)
+    private static (int Level, string Description) JudgeField(string what, PdfObject oldValue, PdfObject newValue, bool hadEntry, Func<int, bool> existed, string signedField, List<PdfFieldLock> locks)
     {
         if (newValue is not PdfDictionary field)
         {
@@ -484,10 +515,16 @@ internal static class ChangeAnalyzer
         string name = FullName(field);
         if (!hadEntry)
         {
-            // A new field: a new signature field (with its widget) is signing, other fields need form filling at least.
+            // A new field: a new signature field (with its widget) is signing, other fields need form filling at least. A new
+            // widget of a new field takes the value from it; a widget added to a field that was there before does not.
             PdfObject value = field.Get("V") ?? PdfNull.Instance;
-            bool signature = (field.GetName("FT")?.Value ?? (field.Get("Parent")?.Resolve() as PdfDictionary)?.GetName("FT")?.Value) == "Sig"
-                && IsSignature(value);
+            PdfDictionary node = field;
+            for (int depth = 0; depth < 64 && value is PdfNull && node["Parent"] is PdfReference parent && !existed(parent.ObjectNumber) && parent.Resolve() is PdfDictionary up; depth++)
+            {
+                (node, value) = (up, up.Get("V") ?? PdfNull.Instance);
+            }
+
+            bool signature = Inherited(field, "FT") is PdfName { Value: "Sig" } && IsSignature(value);
             int level = signature && IsDocumentTimestamp(value) ? LongTerm : FormFilling;
             return (signature ? level : Annotating, $"{what}, the new field '{name}', was added.");
         }
@@ -498,7 +535,7 @@ internal static class ChangeAnalyzer
         }
 
         List<string> keys = ChangedKeys(old, field);
-        if (name == signedField || (old.GetName("FT")?.Value == "Sig" && old.Get("V") is not null && keys.Contains("V")))
+        if (name == signedField || (keys.Contains("V") && Inherited(old, "FT") is PdfName { Value: "Sig" } && Inherited(old, "V") is not null))
         {
             return (Disallowed, $"{what}, the signed field '{name}', was changed after signing.");
         }
@@ -728,9 +765,9 @@ internal static class ChangeAnalyzer
     /// What the catalog and trailer reach in a revision: each indirect object's roles; which are lists of annotations or
     /// fields; and, for what an annotation or field holds in objects of its own, the level changing it needs.
     /// </summary>
-    private sealed record Graph(Dictionary<int, Role> Roles, Dictionary<int, int> Owned, HashSet<int> Lists);
+    private sealed record Graph(Dictionary<int, Role> Roles, Dictionary<int, int> Owned, HashSet<int> Lists, bool Complete);
 
-    private static Graph Walk(PdfDocument document, string signedField, List<PdfFieldLock> locks)
+    private static Graph Walk(PdfDocument document, string signedField, List<PdfFieldLock> locks, int maxWalked)
     {
         Dictionary<int, Role> roles = [];
         Dictionary<int, int> levels = [];
@@ -739,7 +776,7 @@ internal static class ChangeAnalyzer
         Visit(document.Trailer["Root"], Role.Catalog, 0);
         Visit(document.Trailer["Info"], Role.Info, 0);
         int steps = 0;
-        while (queue.Count > 0 && steps++ < 2_000_000)
+        while (queue.Count > 0 && steps++ < maxWalked)
         {
             (PdfObject value, Role role, int owned) = queue.Dequeue();
             switch (value)
@@ -780,7 +817,16 @@ internal static class ChangeAnalyzer
             }
         }
 
-        return new Graph(roles, levels, lists);
+        return new Graph(roles, levels, lists, queue.Count == 0);
+
+        // Only what can hold other objects waits its turn: numbers and strings have nothing under them.
+        void Enqueue(PdfObject value, Role role, int owned)
+        {
+            if (value is PdfDictionary or PdfArray or PdfStream)
+            {
+                queue.Enqueue((value, role, owned));
+            }
+        }
 
         void Visit(PdfObject? value, Role role, int owned)
         {
@@ -828,11 +874,11 @@ internal static class ChangeAnalyzer
                     levels[number] = owned;
                 }
 
-                queue.Enqueue((resolved, role, owned));
+                Enqueue(resolved, role, owned);
                 return;
             }
 
-            queue.Enqueue((value, role, owned));
+            Enqueue(value, role, owned);
         }
     }
 

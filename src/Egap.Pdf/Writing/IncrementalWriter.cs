@@ -36,6 +36,7 @@ internal static class IncrementalWriter
         }
 
         SortedDictionary<int, XrefWriterEntry> entries = [];
+        document.Security?.Files?.Refresh();
         foreach (IndirectEntry entry in changed.OrderBy(e => e.Number))
         {
             if (entry.State == EntryState.Deleted)
@@ -57,12 +58,12 @@ internal static class IncrementalWriter
 
         // Past every number in use or named by a reference, so the update's own cross-reference stream takes none of them.
         int highest = document.Objects.Entries.Select(e => e.Number).DefaultIfEmpty(0).Max();
-        int size = (int)Math.Max(Math.Max(highest + 1L, document.Objects.PeekNextNumber()), Math.Min(document.Trailer.GetInt("Size") ?? 0, int.MaxValue));
+        long size = Math.Max(Math.Max(highest + 1L, document.Objects.PeekNextNumber()), Math.Min(document.Trailer.GetInt("Size") ?? 0, int.MaxValue));
         long xref;
         if (previous.IsStream)
         {
             // The cross-reference stream is an object too: the next number.
-            int number = size++;
+            int number = size <= int.MaxValue ? (int)size++ : UnusedNumber(document);
             long offset = baseLength + output.Length;
             xref = offset;
             entries[number] = new XrefWriterEntry(1, offset, 0);
@@ -85,8 +86,21 @@ internal static class IncrementalWriter
         return (output.ToArray(), xref);
     }
 
+    /// <summary>The lowest number no object of the file has, for a file whose numbers reach the top.</summary>
+    private static int UnusedNumber(PdfDocument document)
+    {
+        HashSet<int> used = [.. document.Objects.Entries.Select(e => e.Number), .. document.Xref.Entries.Select(e => e.Key)];
+        int number = 1;
+        while (used.Contains(number))
+        {
+            number++;
+        }
+
+        return number;
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5351", Justification = "The file ID is an identifier, not security; the spec suggests MD5 (14.4).")]
-    private static PdfDictionary Trailer(PdfDocument document, int size, long previous, ByteWriter written, PdfSaveOptions options)
+    private static PdfDictionary Trailer(PdfDocument document, long size, long previous, ByteWriter written, PdfSaveOptions options)
     {
         PdfDictionary trailer = new() { ["Size"] = size };
         foreach ((PdfName key, PdfObject value) in document.Trailer.Entries)
