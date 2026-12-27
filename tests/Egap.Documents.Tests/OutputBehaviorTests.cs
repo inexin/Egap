@@ -205,7 +205,22 @@ public sealed class OutputBehaviorTests
         Assert.Null(cells[0].Format.MarginLeft);
         Assert.Null(cells[0].Format.MarginTop);
         Assert.Equal(9, cells[1].Format.MarginLeft);
-        Assert.Null(cells[1].Format.MarginRight);
+        Assert.Equal(0, cells[1].Format.MarginRight);
+    }
+
+    [Fact]
+    public void ACellPaddedWithNoneHasNone()
+    {
+        Document document = Report.Create(r => r.Page(p => p.Content().Table(t =>
+        {
+            t.Columns(2).CellPadding(5);
+            t.Cell().Padding(0).Text("a");
+            t.Cell().Padding(0, 10).Text("b");
+        })));
+
+        Cell[] cells = [.. document.Descendants<Cell>()];
+        Assert.Equal([0, 0, 0, 0], [cells[0].Format.MarginTop, cells[0].Format.MarginLeft, cells[0].Format.MarginBottom, cells[0].Format.MarginRight]);
+        Assert.Equal([0, 10, 0, 10], [cells[1].Format.MarginTop, cells[1].Format.MarginLeft, cells[1].Format.MarginBottom, cells[1].Format.MarginRight]);
     }
 
     [Fact]
