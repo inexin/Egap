@@ -216,12 +216,12 @@ internal static class FormFieldExport
         return (first, Union(column.Count > 0 ? column : on), boxes, wraps);
     }
 
-    /// <summary>Whether each page that shows the control shows it whole: it is in a header, a footer or a table's header row.</summary>
+    /// <summary>Whether each page that shows the control shows it whole: it is in a header, a footer or a table's header or footer row.</summary>
     private static bool Repeats(Node control)
     {
         for (Node? n = control; n is not null; n = n.Parent)
         {
-            if (n is HeaderFooter or Row { Format.IsHeader: true })
+            if (n is HeaderFooter or Row { Format.IsHeader: true } or Row { Format.IsFooter: true })
             {
                 return true;
             }
