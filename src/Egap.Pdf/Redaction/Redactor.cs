@@ -134,6 +134,12 @@ internal static class Redactor
         StructureCleanup.Apply(document, counters);
         AnnotationRemoval.Empty(document, counters);
         ContentGraph.Sweep(document, counters.Candidates);
+
+        // Said last: a strict document throws here, with the redaction done.
+        if (counters.PastBudget)
+        {
+            document.Log.Add(PdfWarningCode.MalformedContent, "Forms drawn again and again were removed whole past the limit of what redaction reads again.");
+        }
     }
 
     /// <summary>

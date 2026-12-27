@@ -414,7 +414,26 @@ public sealed class RedactionRemovalTests
 
         pdf.ApplyRedactions();
 
+        Assert.DoesNotContain(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedContent);
         Assert.True(Holds(Saved(pdf), "(Kept)"));
+    }
+
+    [Fact]
+    public void AFormRemovedPastTheWalkLimitIsWarnedOf()
+    {
+        // One form drawn more often, each time in another place, than it is read again.
+        const int Draws = 20_100;
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /F0 5 0 R >> >> >>",
+            Stream(string.Concat(Enumerable.Range(0, Draws).Select(i => FormattableString.Invariant($"q 1 0 0 1 {i * 0.001} 0 cm /F0 Do Q\n")))),
+            Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 595 842]"));
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(60, 690, 400, 720)));
+
+        pdf.ApplyRedactions();
+
+        Assert.Single(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedContent && w.Message.Contains("removed whole", StringComparison.Ordinal));
     }
 
     [Theory]

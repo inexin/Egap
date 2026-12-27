@@ -555,7 +555,18 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             return known;
         }
 
-        if (depth >= document.Options.MaxNestingDepth || !counters.MayWalk(form.Form) || !open.Add(form.Form))
+        if (depth >= document.Options.MaxNestingDepth)
+        {
+            return Unreadable();
+        }
+
+        if (!counters.MayWalk(form.Form))
+        {
+            counters.PastBudget = true;
+            return Unreadable();
+        }
+
+        if (!open.Add(form.Form))
         {
             return Unreadable();
         }
@@ -1201,6 +1212,9 @@ internal sealed class RedactionCounters
         return !walked.Contains(stream)
             || (walksAgain < MaxWalksAgain + (WalksAgainPerPage * pages) && operationsAgain < MaxOperationsAgain + (OperationsAgainPerPage * pages));
     }
+
+    /// <summary>Whether a form was removed whole because it may not be walked again.</summary>
+    public bool PastBudget { get; set; }
 
     /// <summary>Notes a walk of a form or pattern and its operators.</summary>
     public void Walked(PdfStream stream, int operations)

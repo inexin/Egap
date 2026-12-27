@@ -13,7 +13,8 @@ is left in older revisions. What goes with them:
 - the editable copy of the document that a [hybrid PDF](pdf-export-and-conversion.md) from Egap.Documents carries.
   Other attachments stay. A PDF/A-4f file left without an attachment then claims PDF/A-4.
 
-A covered form that cannot be read is removed whole, as a covered image that cannot be decoded is.
+A covered form that cannot be read is removed whole, as a covered image that cannot be decoded is. So is a form drawn
+again and again past the limit on reading it again; the document's warnings then say so.
 
 ```csharp
 using Egap.Pdf;
