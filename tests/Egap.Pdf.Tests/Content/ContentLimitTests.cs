@@ -64,6 +64,18 @@ public sealed class ContentLimitTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
+    public async Task InlineImageDataFullOfOpenStringsIsReadQuickly()
+    {
+        byte[] content = System.Text.Encoding.ASCII.GetBytes("BI /W 1 /H 1 /BPC 8 /CS /G /F /Fl ID " + string.Concat(Enumerable.Repeat("xEI(", 60_000)));
+
+        PdfContent read = await Task.Run(() => PdfContent.Parse(content), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+
+        Assert.Single(read);
+    }
+
+    [Fact]
     public void ClipsKeepTheirOrderAndWhatWasSaved()
     {
         string clips = string.Concat(Enumerable.Range(1, 40).Select(i => $"0 0 {i} {i} re W n "));
