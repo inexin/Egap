@@ -56,6 +56,9 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
     /// <summary>Whether the timestamp authority's certificate is revoked too.</summary>
     public bool TsaRevoked { get; set; }
 
+    /// <summary>Whether OCSP answers that it does not know the certificate.</summary>
+    public bool OcspUnknown { get; set; }
+
     public int OcspRequests { get; private set; }
 
     public int CrlRequests { get; private set; }
@@ -154,7 +157,11 @@ internal sealed class TestCertificateAuthority : HttpMessageHandler
             using (data.PushSequence())
             {
                 data.WriteEncodedValue(id.Span);
-                if (revoked)
+                if (OcspUnknown)
+                {
+                    data.WriteNull(new Asn1Tag(TagClass.ContextSpecific, 2));
+                }
+                else if (revoked)
                 {
                     using (data.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1)))
                     {
