@@ -318,11 +318,11 @@ internal sealed partial class OdtWriter
 
             element.Add(new XAttribute(StyleNs + "class", p.ParagraphFormat.OutlineLevel is >= 0 and <= 8 ? "chapter" : "text"));
             element.Add(ParagraphProperties(WithInheritedTabStops(p), IndentOf(p, null)));
-            element.Add(Hyphenate(TextProperties(p.RunFormat, StyleSize(p)), p.ParagraphFormat.SuppressAutoHyphens));
+            element.Add(Hyphenate(TextProperties(p.RunFormat, StyleSize(p), InScript(p)), p.ParagraphFormat.SuppressAutoHyphens));
         }
         else if (style is CharacterStyle c)
         {
-            element.Add(TextProperties(c.RunFormat, StyleSize(c)));
+            element.Add(TextProperties(c.RunFormat, StyleSize(c), InScript(c)));
         }
 
         return element;
@@ -343,12 +343,14 @@ internal sealed partial class OdtWriter
     }
 
     /// <summary>
-    /// A style's formatting with the tab stops of the styles under it when it has stops of its own: the model adds them up, and
-    /// ODF's <c>style:tab-stops</c> replaces the parent's.
+    /// A style's formatting with the tab stops of the styles under it when it has stops of its own, or an indent of its own to
+    /// count theirs from: the model adds them up, and ODF's <c>style:tab-stops</c> replaces the parent's.
     /// </summary>
     private ParagraphFormat WithInheritedTabStops(ParagraphStyle style)
     {
-        if (style.ParagraphFormat.TabStops is null)
+        ParagraphStyle? parent = style.BasedOn as ParagraphStyle;
+        if (style.ParagraphFormat.TabStops is null
+            && !(style.ParagraphFormat.LeftIndent is { } indent && Math.Abs(indent - IndentOf(parent, null)) > 0.01 && HasTabStops(parent)))
         {
             return style.ParagraphFormat;
         }
@@ -364,6 +366,32 @@ internal sealed partial class OdtWriter
         merged.CopyRaw(style.ParagraphFormat);
         merged.TabStops = MergeTabStops(levels);
         return merged;
+    }
+
+    /// <summary>Whether a style, one it builds on or the document's defaults give tab stops.</summary>
+    private bool HasTabStops(ParagraphStyle? style)
+    {
+        for (Style? s = style; s is ParagraphStyle p; s = s.BasedOn)
+        {
+            if (p.ParagraphFormat.TabStops is not null)
+            {
+                return true;
+            }
+        }
+
+        return document.Styles.DefaultParagraphFormat.TabStops is not null;
+    }
+
+    /// <summary>Whether a style or one it builds on puts its text above or below the line.</summary>
+    private bool InScript(Style? style)
+    {
+        VerticalTextPosition? position = null;
+        for (; position is null && style is not null; style = style.BasedOn)
+        {
+            position = style switch { ParagraphStyle p => p.RunFormat.VerticalPosition, CharacterStyle c => c.RunFormat.VerticalPosition, _ => null };
+        }
+
+        return (position ?? document.Styles.DefaultRunFormat.VerticalPosition) is VerticalTextPosition.Superscript or VerticalTextPosition.Subscript;
     }
 
     /// <summary>The tab stops of formats given nearest first, added up as the model adds them, a Clear stop taking one out.</summary>
@@ -904,9 +932,10 @@ internal sealed partial class OdtWriter
 
     /// <summary>
     /// <c>style:text-properties</c> (ODF 1.3 Part 3, 17.10) for run formatting; null when it sets nothing. <paramref name="size"/>
-    /// is the size the text has, for a raised or lowered baseline given in points.
+    /// is the size the text has, for a raised or lowered baseline given in points. With <paramref name="script"/> the styles
+    /// make the text superscript or subscript, which a raise of 0 must not replace.
     /// </summary>
-    private XElement? TextProperties(RunFormat f, double? size)
+    private XElement? TextProperties(RunFormat f, double? size, bool script = false)
     {
         XElement t = new(StyleNs + "text-properties");
         if (FontOf(f.FontAscii ?? f.FontHighAnsi, f.ThemeFontAscii ?? f.ThemeFontHighAnsi) is { } font)
@@ -1014,7 +1043,7 @@ internal sealed partial class OdtWriter
                 _ => "0% 100%",
             }));
         }
-        else if (f.Position is { } raise)
+        else if (f.Position is { } raise && !(raise == 0 && script))
         {
             double basis = f.Size ?? size ?? document.Styles.DefaultRunFormat.Size ?? 12;
             t.Add(new XAttribute(StyleNs + "text-position", Percent(raise / basis * 100) + " 100%"));

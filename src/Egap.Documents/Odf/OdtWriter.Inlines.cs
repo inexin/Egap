@@ -642,7 +642,9 @@ internal sealed partial class OdtWriter
         string? parent = StyleName(run.Style);
 
         // A raise or lowering is written in percent of the size the text has, which its styles may give.
-        XElement? props = run.Format.IsEmpty ? null : TextProperties(run.Format, run.Format.Position is null ? null : run.GetEffectiveFormat().Size);
+        ResolvedRunFormat? effective = run.Format.IsEmpty || run.Format.Position is null ? null : run.GetEffectiveFormat();
+        XElement? props = run.Format.IsEmpty ? null : TextProperties(run.Format, effective?.Size,
+            effective?.VerticalPosition is VerticalTextPosition.Superscript or VerticalTextPosition.Subscript);
         return props is null ? parent : Auto("text", parent, null, props);
     }
 

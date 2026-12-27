@@ -758,15 +758,21 @@ internal sealed partial class OdtWriter
         string parent = ParagraphStyleName(paragraph?.Style);
         ParagraphFormat format = paragraph?.Format ?? new ParagraphFormat();
         double indent = 0;
-        if (paragraph is not null && format.TabStops is not null)
+        ParagraphStyle? style = paragraph?.Style ?? document.Styles.DefaultParagraphStyle;
+        bool own = paragraph is not null && format.TabStops is not null;
+        if (own || (paragraph is not null && (format.LeftIndent is not null || format.List is not null) && HasTabStops(style)))
         {
-            // A paragraph's tab stops add to its style's in the model, and replace them in ODF.
-            ResolvedParagraphFormat effective = paragraph.GetEffectiveFormat();
-            ParagraphFormat merged = new();
-            merged.CopyRaw(format);
-            merged.TabStops = effective.TabStops;
-            format = merged;
-            indent = effective.LeftIndent;
+            // A paragraph's tab stops add to its style's in the model, and replace them in ODF. ODF also counts the stops a
+            // paragraph inherits from its own indent, so another indent than the style's writes them again.
+            ResolvedParagraphFormat effective = paragraph!.GetEffectiveFormat();
+            if (own || Math.Abs(effective.LeftIndent - IndentOf(style, null)) > 0.01)
+            {
+                ParagraphFormat merged = new();
+                merged.CopyRaw(format);
+                merged.TabStops = effective.TabStops;
+                format = merged;
+                indent = effective.LeftIndent;
+            }
         }
 
         XElement? props = ParagraphProperties(format, indent);

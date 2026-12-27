@@ -64,6 +64,43 @@ public sealed partial class OdtWriterTests
 
     private static XElement Content(Document document, out IReadOnlyList<ConversionWarning> warnings) => Part(Save(document, out warnings), "content.xml");
 
+    [Fact]
+    public void InheritedTabStopsCountFromTheIndentOfTheParagraphThatUsesThem()
+    {
+        Document document = NewDocument(out Body body);
+        ParagraphStyle tabbed = document.Styles.AddParagraphStyle("Tabbed");
+        tabbed.ParagraphFormat.TabStops = [new TabStop(200)];
+        ParagraphStyle indented = document.Styles.AddParagraphStyle("Indented");
+        indented.BasedOn = tabbed;
+        indented.ParagraphFormat.LeftIndent = 50;
+        Paragraph direct = body.AddParagraph("a\tb");
+        direct.Style = tabbed;
+        direct.Format.LeftIndent = 36;
+        body.AddParagraph("c\td").Style = indented;
+
+        byte[] package = Save(document);
+
+        static string[] Stops(XElement part) => [.. part.Descendants(Style + "tab-stop").Select(t => (string)t.Attribute(Style + "position")!)];
+        Assert.Equal(["164pt"], Stops(Part(package, "content.xml")));
+        Assert.Equal(["200pt", "150pt"], Stops(Part(package, "styles.xml")));
+    }
+
+    [Fact]
+    public void ARaiseOfZeroKeepsTheSuperscriptOfTheStyle()
+    {
+        Document document = NewDocument(out Body body);
+        CharacterStyle raised = document.Styles.AddCharacterStyle("Raised");
+        raised.RunFormat.VerticalPosition = VerticalTextPosition.Superscript;
+        Run run = body.AddParagraph("").AddRun("x");
+        run.Style = raised;
+        run.Format.Position = 0;
+        run.Format.Bold = true;
+
+        XElement content = Content(document);
+
+        Assert.DoesNotContain(content.Descendants(Style + "text-properties"), t => t.Attribute(Style + "text-position") is not null);
+    }
+
     private static XElement Body(XElement content) => content.Element(Office + "body")!.Element(Office + "text")!;
 
     private static Document LoadDocx(string name)
