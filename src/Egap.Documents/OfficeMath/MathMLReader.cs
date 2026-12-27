@@ -282,7 +282,7 @@ internal static class MathMLReader
     /// </summary>
     private static MathRun? Shown(MathRun? run)
     {
-        if (run is not null && run.Text.Contains('&', StringComparison.Ordinal))
+        if (run?.Content is [string text] && text.Contains('&', StringComparison.Ordinal))
         {
             // m:lit stands first among a run's math properties.
             run.Properties ??= new MathProperties();
