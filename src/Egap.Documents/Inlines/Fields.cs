@@ -517,54 +517,84 @@ public sealed class Field
         return Missing(story);
     }
 
-    /// <summary>The field starts of <paramref name="story"/> that have an end, found once for its version.</summary>
-    internal static HashSet<FieldStart> StartsWithEnds(Story story)
+    /// <summary>
+    /// Whether what follows <paramref name="start"/> may be a field's code: it has an end, or a separator that closes the code
+    /// while the end is in another section's story. Found once for the story's version.
+    /// </summary>
+    internal static bool BeginsCode(Story story, FieldStart start)
+    {
+        EndedFieldStarts fields = Ends(story);
+        return fields.Starts.Contains(start) || fields.Separated?.Contains(start) == true;
+    }
+
+    /// <summary>
+    /// Keeps what was found for <paramref name="version"/> of a story through changes that add and remove no field character.
+    /// </summary>
+    internal static void KeepEnds(Story story, long version)
+    {
+        if (story.EndedFields is { } fields && fields.Version == version && story.Version != version)
+        {
+            story.EndedFields = fields with { Version = story.Version };
+        }
+    }
+
+    private static EndedFieldStarts Ends(Story story)
     {
         if (story.EndedFields?.Version != story.Version)
         {
-            story.EndedFields = new EndedFieldStarts(story.Version, EndedStarts(story));
+            story.EndedFields = EndedStarts(story);
         }
 
-        return story.EndedFields.Starts;
+        return story.EndedFields;
     }
 
     /// <summary>Notes which of <paramref name="story"/>'s field starts have fields, after one turned out to have none.</summary>
     private static Field? Missing(Story story)
     {
-        if (story.EndedFields?.Version != story.Version)
-        {
-            story.EndedFields = new EndedFieldStarts(story.Version, EndedStarts(story));
-        }
-
+        Ends(story);
         return null;
     }
 
     /// <summary>The starts in <paramref name="story"/> that have an end and no more than <see cref="MaxNesting"/> levels inside, in one walk.</summary>
-    private static HashSet<FieldStart> EndedStarts(Story story)
+    private static EndedFieldStarts EndedStarts(Story story)
     {
         HashSet<FieldStart> ended = [];
-        Stack<(FieldStart Start, int Height)> open = new();
+        Stack<(FieldStart Start, int Height, bool Separated)> open = new();
         foreach (Node node in story.Descendants())
         {
             if (node is FieldStart start && start.OwnerStory == story)
             {
-                open.Push((start, 0));
+                open.Push((start, 0, false));
             }
-            else if (node is FieldEnd && node.OwnerStory == story && open.TryPop(out (FieldStart Start, int Height) field))
+            else if (node is FieldSeparator && node.OwnerStory == story && open.TryPop(out (FieldStart Start, int Height, bool Separated) code))
+            {
+                open.Push((code.Start, code.Height, true));
+            }
+            else if (node is FieldEnd && node.OwnerStory == story && open.TryPop(out (FieldStart Start, int Height, bool Separated) field))
             {
                 if (field.Height <= MaxNesting)
                 {
                     ended.Add(field.Start);
                 }
 
-                if (open.TryPop(out (FieldStart Start, int Height) outer))
+                if (open.TryPop(out (FieldStart Start, int Height, bool Separated) outer))
                 {
-                    open.Push((outer.Start, Math.Max(outer.Height, field.Height + 1)));
+                    open.Push((outer.Start, Math.Max(outer.Height, field.Height + 1), outer.Separated));
                 }
             }
         }
 
-        return ended;
+        // The starts left open whose code a separator closes.
+        HashSet<FieldStart>? separated = null;
+        foreach ((FieldStart start, _, bool closed) in open)
+        {
+            if (closed)
+            {
+                (separated ??= []).Add(start);
+            }
+        }
+
+        return new EndedFieldStarts(story.Version, ended, separated);
     }
 
     /// <summary>A field in a paragraph not yet in a story: its parts must be in that paragraph.</summary>
@@ -684,4 +714,4 @@ internal struct FieldLevels
 }
 
 /// <summary>The field starts of a story that begin fields, as of the story's <paramref name="Version"/>.</summary>
-internal sealed record EndedFieldStarts(long Version, HashSet<FieldStart> Starts);
+internal sealed record EndedFieldStarts(long Version, HashSet<FieldStart> Starts, HashSet<FieldStart>? Separated);
