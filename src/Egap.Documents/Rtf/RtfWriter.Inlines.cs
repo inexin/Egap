@@ -22,7 +22,7 @@ internal sealed partial class RtfWriter
     private int paragraphSerial;
 
     /// <summary>A note's first paragraph starts with its automatic mark.</summary>
-    private bool noteMarkPending;
+    private Footnote? noteMarkPending;
 
     /// <summary>A field being written: the paragraph it opened in and whether its result has begun.</summary>
     private sealed class OpenField(int paragraph, Revision? revision)
@@ -493,9 +493,9 @@ internal sealed partial class RtfWriter
             Word("ftnalt");
         }
 
-        noteMarkPending = note.CustomMark is not { Length: > 0 };
+        noteMarkPending = note;
         WriteInnerStory(note.Story.Blocks);
-        noteMarkPending = false;
+        noteMarkPending = null;
         Close();
     }
 

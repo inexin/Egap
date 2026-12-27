@@ -32,6 +32,22 @@ public class NoteLayoutTests
         Assert.Same(first.Story.Paragraphs.Single(), note.Node);
     }
 
+    [Theory]
+    [InlineData("1", "1984 edition", "11984 edition")]
+    [InlineData("a", "as above", "aas above")]
+    [InlineData("*", "* Starred", "* Starred")]
+    public void ANoteShowsItsCustomMarkOnce(string mark, string text, string shown)
+    {
+        Document document = new();
+        Footnote note = document.AddSection().Body.AddParagraph("Text").AddFootnote(text);
+        note.CustomMark = mark;
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        LineBox line = layout.Pages[0].Boxes.OfType<AreaBox>().Single(a => a.Area == PageArea.Notes).Descendants().OfType<LineBox>().Single();
+        Assert.Equal(shown, line.Text);
+    }
+
     [Fact]
     public void ALineMovesWithItsNoteWhenTheNoteDoesNotFit()
     {

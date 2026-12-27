@@ -228,6 +228,27 @@ public class DocxWriterTests
         Assert.Equal(("*", RevisionKind.Deletion), (read.CustomMark, read.Revision?.Kind));
     }
 
+    [Theory]
+    [InlineData("*", "Text", "*Text")]
+    [InlineData("1", "1984 edition", "11984 edition")]
+    [InlineData("a", "as above", "aas above")]
+    [InlineData("*", "* Starred", "* Starred")]
+    public void ANoteWithACustomMarkHoldsItOnceInDocxAndRtf(string mark, string text, string written)
+    {
+        Document document = new();
+        Footnote note = document.AddSection().Body.AddParagraph("Text").AddFootnote(text);
+        note.CustomMark = mark;
+
+        Footnote docx = DocxFormat.Load(new MemoryStream(Save(document))).Descendants<Footnote>().Single();
+        using MemoryStream rtf = new();
+        RtfFormat.Save(document, rtf);
+        rtf.Position = 0;
+        Footnote read = RtfFormat.Load(rtf).Descendants<Footnote>().Single();
+
+        Assert.Equal(written, docx.Story.Paragraphs.First().GetText());
+        Assert.Equal(written, read.Story.Paragraphs.First().GetText());
+    }
+
     [Fact]
     public void AMovedHyperlinkKeepsItsMoveRange()
     {

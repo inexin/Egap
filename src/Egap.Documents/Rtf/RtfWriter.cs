@@ -261,14 +261,26 @@ internal sealed partial class RtfWriter
         currentLevel = level;
         paragraphSerial++;
         ParagraphProperties(paragraph, level);
-        if (noteMarkPending)
+        if (noteMarkPending is { } note)
         {
-            // A note's text starts with its number, which the note's reference gives it.
-            noteMarkPending = false;
-            Open();
-            Word("super");
-            Word("chftn");
-            Close();
+            // A note's text starts with its number, which the note's reference gives it, or with its own mark, which is
+            // written where the text does not hold it.
+            noteMarkPending = null;
+            if (note.CustomMark is not { Length: > 0 } mark)
+            {
+                Open();
+                Word("super");
+                Word("chftn");
+                Close();
+            }
+            else if (!note.TextHoldsMark(paragraph))
+            {
+                Open();
+                RunWords(given.Run(null, null), null);
+                Word("super");
+                Text(mark);
+                Close();
+            }
         }
 
         WriteInlines(paragraph);
