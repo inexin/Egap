@@ -58,6 +58,7 @@ internal sealed partial class DocxWriter
         name = PartFor(type, name);
         string previous = currentPart;
         currentPart = name;
+        inNotes = true;
         XElement root = original?.LoadXml().Root is { } originalRoot ? new XElement(originalRoot.Name, originalRoot.Attributes()) : NewRoot(endnote ? "endnotes" : "footnotes");
         List<XElement> special = [.. data?.SpecialNotes.Where(n => n.Name.LocalName == element) ?? []];
         if (special.Count == 0 && original is null)
@@ -88,6 +89,7 @@ internal sealed partial class DocxWriter
         }
 
         currentPart = previous;
+        inNotes = false;
         FinishPart(name, root);
         package.AddXmlPart(name, WordType + (endnote ? "endnotes+xml" : "footnotes+xml"), Xml(root));
         writtenParts.Add(name);
@@ -177,6 +179,7 @@ internal sealed partial class DocxWriter
         name = PartFor(OpcRelationshipTypes.Comments, name);
         string previous = currentPart;
         currentPart = name;
+        inNotes = true;
         XElement root = original?.LoadXml().Root is { } originalRoot ? new XElement(originalRoot.Name, originalRoot.Attributes()) : NewRoot("comments");
         List<(int Index, XElement Element)> written = [];
         Dictionary<Comment, string> paraIds = [];
@@ -213,6 +216,7 @@ internal sealed partial class DocxWriter
         written.AddRange(data?.Unreferenced.Where(n => n.Name.LocalName == "comment").Select(n => (PositionOf(n), new XElement(n))) ?? []);
         root.Add(written.Select((w, i) => (w, i)).OrderBy(x => x.w.Index).ThenBy(x => x.i).Select(x => x.w.Element));
         currentPart = previous;
+        inNotes = false;
         FinishPart(name, root);
         package.AddXmlPart(name, WordType + "comments+xml", Xml(root));
         writtenParts.Add(name);
