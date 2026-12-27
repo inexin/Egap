@@ -562,7 +562,11 @@ public static partial class PdfConvert
         // The path comes from a document's link, which may hold what no file name can.
         try
         {
-            string full = Path.GetFullPath(Path.Combine(root, path));
+            if (FullPathIn(root, path) is not { } full)
+            {
+                return null;
+            }
+
             string prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
             return full.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && File.Exists(full)
                 ? File.ReadAllBytes(full)
@@ -572,6 +576,24 @@ public static partial class PdfConvert
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The full path of <paramref name="path"/> taken from the folder <paramref name="root"/> (itself a full path); null, on
+    /// Windows, for a path on a server or share the folder is not on, which is refused as written. Whether the full path lies
+    /// inside the folder is the caller's to check.
+    /// </summary>
+    internal static string? FullPathIn(string root, string path, Func<string, string>? fullPath = null)
+    {
+        // Combine takes a rooted path as it is, so the joined path is the one to look at.
+        string joined = Path.Combine(root, path);
+        if (OperatingSystem.IsWindows() && joined is ['\\' or '/', '\\' or '/', ..]
+            && !string.Equals(Path.GetPathRoot(joined), Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return (fullPath ?? Path.GetFullPath)(joined);
     }
 
     private static bool IsImage(ReadOnlySpan<byte> bytes)
