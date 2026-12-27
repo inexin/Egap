@@ -890,6 +890,29 @@ public class DocxSaveKeepsTests
         return DocxFormat.Load(new MemoryStream(Package(body, parts)));
     }
 
+    [Fact]
+    public void ATextBoxAsWideAsItsTextIsSavedWithRoomForIt()
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("");
+        Shape shape = new(document, ShapeKind.Rectangle, 0, 30) { Floating = new FloatingPlacement(), FitToText = true };
+        shape.AddTextBox().Blocks.Add(new Paragraph(document));
+        ((Paragraph)shape.TextBox!.Blocks[0]).AddRun("A line as wide as its text");
+        paragraph.Inlines.Add(shape);
+
+        byte[] docx = Save(document);
+        using MemoryStream rtf = new();
+        RtfFormat.Save(document, rtf);
+
+        using ZipArchive zip = new(new MemoryStream(docx));
+        using Stream part = zip.GetEntry("word/document.xml")!.Open();
+        XElement body = XDocument.Load(part).Root!;
+        XElement extent = body.Descendants(Wp + "extent").Single();
+        Assert.InRange((long)extent.Attribute("cx")!, 100 * 12700, 400 * 12700);
+        Assert.Equal("none", (string?)body.Descendants().Single(e => e.Name.LocalName == "bodyPr").Attribute("wrap"));
+        Assert.Contains("WrapText", Encoding.ASCII.GetString(rtf.ToArray()), StringComparison.Ordinal);
+    }
+
     private static byte[] Save(Document document)
     {
         using MemoryStream stream = new();

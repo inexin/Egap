@@ -877,7 +877,7 @@ internal sealed partial class DocxWriter
             }
         }
 
-        long cx = (long)Math.Round(shape.Width * 12700);
+        long cx = (long)Math.Round(shape.WrittenWidth * 12700);
         long cy = (long)Math.Round(shape.Height * 12700);
         int id = NextDrawingId();
         XElement spPr = new(Ns.Wps + "spPr", new XElement(Ns.A + "xfrm", shape.Rotation != 0 ? new XAttribute("rot", Math.Round(shape.Rotation * 60000).ToString(CultureInfo.InvariantCulture)) : null,
@@ -914,6 +914,11 @@ internal sealed partial class DocxWriter
         }
 
         XElement bodyPr = new(Ns.Wps + "bodyPr");
+        if (shape.HasAutomaticWidth)
+        {
+            bodyPr.Add(new XAttribute("wrap", "none"));
+        }
+
         if (shape.TextInsets is { } insets)
         {
             foreach ((string name, double value) in (ReadOnlySpan<(string, double)>)[("lIns", insets.Left), ("tIns", insets.Top), ("rIns", insets.Right), ("bIns", insets.Bottom)])
