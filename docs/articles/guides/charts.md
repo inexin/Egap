@@ -132,7 +132,11 @@ A chart draws as far as its data can be told apart:
 - The first 255 series, Excel's most.
 - Where a series' saved data claims far more points than it holds, up to 10,000 points, and past that up to where its
   points reach, by at most 100 places for each point it holds.
-- A surface with very many cells is drawn through every few of its columns.
+- A surface with very many cells is drawn through every few of its columns, and a 3D area chart with very many points
+  through every few of its points.
+- Along each series, one error bar in each direction and the first 16 trendlines. A moving average takes at most 255 points.
+- The first 64 levels of a category axis.
+- Of a very long title, label or legend entry, as many lines as fit the chart's height, and no fewer than 64.
 - An axis with more than 2,000 labels makes room for them from a sample.
 
 ```csharp
