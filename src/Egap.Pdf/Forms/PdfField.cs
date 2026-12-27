@@ -195,13 +195,22 @@ public class PdfField : IEquatable<PdfField>
     /// </returns>
     public bool UpdateAppearances()
     {
+        return UpdateWidgets(null);
+    }
+
+    /// <summary>
+    /// <see cref="UpdateAppearances()"/> for some of the widgets, or all with <see langword="null"/>: a pass over many fields
+    /// draws the widgets they share once.
+    /// </summary>
+    internal bool UpdateWidgets(IReadOnlyList<PdfWidgetAnnotation>? widgets)
+    {
         switch (this)
         {
             case PdfTextField or PdfComboBoxField or PdfListBoxField:
-                return Forms.FieldAppearance.Update(this);
+                return Forms.FieldAppearance.Update(this, widgets);
             case PdfCheckBoxField or PdfRadioButtonField:
                 string? value = (RawValue as PdfName)?.Value ?? (RawValue as PdfString)?.ToText();
-                foreach (PdfWidgetAnnotation widget in Widgets)
+                foreach (PdfWidgetAnnotation widget in widgets ?? Widgets)
                 {
                     widget.AppearanceState = value is not null && value != "Off" && OnStates(widget).Contains(value) ? value : "Off";
                 }
@@ -415,7 +424,7 @@ public class PdfField : IEquatable<PdfField>
     }
 
     /// <summary>Whether a dictionary is a widget annotation: <c>/Subtype /Widget</c>, or no subtype but a rectangle.</summary>
-    private static bool IsWidget(PdfDictionary dictionary)
+    internal static bool IsWidget(PdfDictionary dictionary)
     {
         return dictionary.GetName("Subtype")?.Value is string subtype ? subtype == "Widget" : dictionary.Get("Rect") is PdfArray;
     }

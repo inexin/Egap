@@ -164,7 +164,10 @@ internal static class LayerContentRemover
     private static void NoteTags(
         PdfContent content, PdfDictionary? resources, List<(int Start, int End, bool Closed)> regions, PdfDictionary owner, HashSet<(PdfDictionary, int)> tags)
     {
-        Stack<PdfOperation> open = new();
+        List<PdfOperation> open = [];
+
+        // How many of the open sequences, from the outermost, are noted: regions inside deep nesting note each once.
+        int noted = 0;
         int next = 0;
         for (int i = 0; i < content.Count && next < regions.Count; i++)
         {
@@ -172,9 +175,9 @@ internal static class LayerContentRemover
             (int start, int end, _) = regions[next];
             if (i == start)
             {
-                foreach (PdfOperation around in open)
+                for (; noted < open.Count; noted++)
                 {
-                    Note(around);
+                    Note(open[noted]);
                 }
             }
 
@@ -184,12 +187,14 @@ internal static class LayerContentRemover
                     if (i >= start)
                     {
                         Note(op);
+                        noted += noted == open.Count ? 1 : 0;
                     }
 
-                    open.Push(op);
+                    open.Add(op);
                     break;
-                case "EMC":
-                    open.TryPop(out _);
+                case "EMC" when open.Count > 0:
+                    open.RemoveAt(open.Count - 1);
+                    noted = Math.Min(noted, open.Count);
                     break;
             }
 
@@ -391,11 +396,13 @@ internal static class LayerContentRemover
                 return;
             }
 
+            // Membership dictionaries that share an expression by reference go on sharing what it becomes.
+            OptionalContentExpression.Rewritten rewritten = new();
             foreach ((PdfDictionary oc, bool gone) in affected)
             {
                 if (!gone && oc.GetName("Type")?.Value == "OCMD" && OptionalContentExpression.Names(oc, group))
                 {
-                    OptionalContentExpression.Drop(oc, group, apply: true);
+                    OptionalContentExpression.Drop(oc, group, apply: true, rewritten);
                 }
             }
         }

@@ -33,7 +33,7 @@ internal sealed class WidgetFields(PdfDocument document)
         }
 
         // A field that is its own widget may not be in the set of an array another field listed first.
-        return widgets.Contains(widget) || (ReferenceEquals(field.Dictionary, widget) && field.Widgets is [var own, ..] && ReferenceEquals(own.Dictionary, widget));
+        return widgets.Contains(widget) || (ReferenceEquals(field.Dictionary, widget) && PdfField.IsWidget(widget));
     }
 
     /// <summary>The first field of the form's tree whose widgets include this one, or null.</summary>

@@ -727,10 +727,13 @@ internal sealed class PdfXRules
         {
             // A widget without an appearance, or whose value viewers are asked to redraw, is drawn first.
             bool redraw = document.Form.NeedAppearances;
+            HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
             foreach (PdfField field in document.Form.GetTerminalFields())
             {
+                // Only the widgets flattened here are drawn, and those that fields share only once.
                 bool text = field is PdfTextField or PdfChoiceField;
-                if (!field.Widgets.Any(w => widgets.Contains(w.Dictionary) && (w.GetAppearance() is null || (redraw && text))))
+                List<PdfWidgetAnnotation> own = [.. field.WidgetsNotListed(listed).Where(w => widgets.Contains(w.Dictionary))];
+                if (!own.Exists(w => w.GetAppearance() is null || (redraw && text)))
                 {
                     continue;
                 }
@@ -739,11 +742,11 @@ internal sealed class PdfXRules
                 {
                     if (text)
                     {
-                        Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: !redraw);
+                        Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: !redraw, own);
                     }
                     else
                     {
-                        field.UpdateAppearances();
+                        field.UpdateWidgets(own);
                     }
                 }
                 catch (PdfException e) when (e is not PdfLimitException)

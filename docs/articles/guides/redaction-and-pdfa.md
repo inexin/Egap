@@ -8,6 +8,9 @@ is left in older revisions. What goes with them:
 - the original images and forms, unless something else still draws them;
 - the words that repeat the covered content (`/ActualText`, `/Alt` and `/E`) on its marked content and structure elements,
   and the titles (`/T`) of those elements;
+- the pronunciation (`/Phoneme`) and associated files (`/AF`) of that marked content, those elements and the elements above
+  them;
+- what a soft mask's group draws under an area. A mask whose group cannot be redacted is left empty;
 - a covered form field with its value, when no other widget shows it;
 - the thumbnail and private application data of each redacted page;
 - the editable copy of the document that a [hybrid PDF](pdf-export-and-conversion.md) from Egap.Documents carries.
@@ -74,10 +77,11 @@ converter enforce, so use a validator such as veraPDF when conformance must be p
 
 A PDF/A output intent the file has stays. Without one, the intent gets `OutputIntentProfile`, else a profile from the
 file's other intents that suits its colours, else sRGB. PDF/A allows one profile, so intents naming another lose it. The
-files of file attachment annotations follow the same rules as the document's attachments.
+files of file attachment annotations follow the same rules as the document's attachments. PDF/A-2 carries only attachments
+that are PDF/A-1 or PDF/A-2 files, and PDF/A-4 also PDF/A-4 ones; PDF/A-3 and 4f carry any file.
 
-A form that asks viewers to draw it cannot be converted when a field's text cannot be drawn and the field has no
-appearance to keep. The report says which field, and the document stays as it was.
+A document cannot be converted, or saved as PDF/A, when a field's text cannot be drawn and its widget has no appearance
+to keep. The message names the field, and the document stays as it was.
 
 ## E-invoices
 

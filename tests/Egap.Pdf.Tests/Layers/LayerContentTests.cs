@@ -205,6 +205,49 @@ public sealed class LayerContentTests
         Assert.Contains("re", saved.Pages[0].GetContent().Select(o => o.Operator));
     }
 
+    [Fact]
+    public void AnExpressionThatMembershipsShareIsWrittenOnce()
+    {
+        const int memberships = 100;
+        string members = string.Concat(Enumerable.Repeat("6 0 R ", 1_000));
+        string names = string.Concat(Enumerable.Range(0, memberships).Select(i => $"/M{i} {8 + i} 0 R "));
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [5 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << {names}>> >> >>",
+            Redaction.RedactionRemovalTests.Stream(string.Concat(Enumerable.Range(0, memberships).Select(i => $"/OC /M{i} BDC 0 0 10 10 re f EMC "))),
+            "<< /Type /OCG /Name (A) >>",
+            "<< /Type /OCG /Name (B) >>",
+            $"[/Or 5 0 R {members}]",
+        ];
+        objects.AddRange(Enumerable.Repeat("<< /Type /OCMD /VE 7 0 R >>", memberships));
+        using PdfDocument pdf = Redaction.RedactionRemovalTests.Build([.. objects]);
+
+        Assert.True(pdf.Layers.Remove(pdf.Layers[0], removeContent: true));
+
+        using MemoryStream output = new();
+        pdf.Save(output, new PdfSaveOptions { Compression = PdfCompression.None });
+        Assert.InRange(output.Length, 1, 60_000);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void SequencesAroundManyRegionsAreNotedOnce()
+    {
+        const int depth = 100_000;
+        const int regions = 20_000;
+        StringBuilder content = new();
+        content.Insert(0, "/P << /MCID 1 >> BDC ", depth);
+        content.Insert(content.Length, "/OC /L1 BDC 0 0 1 1 re f EMC ", regions);
+        content.Insert(content.Length, "EMC ", depth);
+        (PdfDocument pdf, _) = Document(content.ToString());
+        using (pdf)
+        {
+            Bounded.Ends(() => Assert.Equal(regions, pdf.Layers[0].RemoveContent()), seconds: 20);
+        }
+    }
+
     private static PdfStream Form(string content)
     {
         PdfStream form = new(new PdfDictionary

@@ -144,6 +144,38 @@ public sealed class ChangeJudgementTests
     }
 
     [Theory]
+    [InlineData(1, "/Rect [0 0 0 0]", PdfVerdict.Valid)]
+    [InlineData(1, "/Rect [0 0 595 842] /F 2", PdfVerdict.Valid)]
+    [InlineData(1, "/Rect [0 0 595 842]", PdfVerdict.Invalid)]
+    [InlineData(1, "/Rect [0 0 0 0] /A << /S /URI /URI (http://example.test) >>", PdfVerdict.Invalid)]
+    [InlineData(2, "/Rect [0 0 595 842]", PdfVerdict.Valid)]
+    public void OnlyATimestampFieldThatShowsNothingIsValidationData(int level, string widget, PdfVerdict expected)
+    {
+        byte[] updated = Update(Signed(Certification(level)), f => f
+            .Object(1, Catalog("", "20 0 R"))
+            .Object(3, Page(annotations: "7 0 R 20 0 R"))
+            .Object(20, $"<< /Type /Annot /Subtype /Widget /FT /Sig /T (Stamp) /V 21 0 R {widget} >>")
+            .Object(21, "<< /Type /DocTimeStamp /ByteRange [0 1 2 3] /Contents <00> >>"));
+
+        Assert.Equal(expected, Judge(updated));
+    }
+
+    [Theory]
+    [InlineData("<< /Type /Annot /Subtype /Screen /Rect [0 0 10 10] /A << /S /Rendition /AN 11 0 R >> >>")]
+    [InlineData("<< /Type /Annot /Subtype /Widget /FT /Btn /T (b) /Rect [0 0 10 10] /A << /S /Hide /T [11 0 R] >> >>")]
+    public void AnAnnotationWhoseActionNamesItIsComparedOnce(string annotation)
+    {
+        FileBuilder builder = new("");
+        builder.Raw(SignedFiles.Base);
+        builder.Object(11, annotation);
+        byte[] signed = SignedFiles.Signed(signatureEntries: Certification(2), source: Section(builder, SignedFiles.Base), annotations: "11 0 R", size: Size);
+
+        byte[] updated = Update(signed, f => f.Object(1, Catalog("/DSS << >>")));
+
+        Assert.Equal(PdfVerdict.Valid, Judge(updated));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("/V << /Type /DocTimeStamp >>")]
     [InlineData("/V << /Type /DocTimeStamp /ByteRange [0 1 2 3] /Contents <00> >>")]
