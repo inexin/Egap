@@ -82,6 +82,29 @@ public class FloatingTableTests
     }
 
     [Theory]
+    [InlineData(FloatingAlignment.Inside, 612 - Margin - 100)]
+    [InlineData(FloatingAlignment.Outside, Margin)]
+    public void ATableCarriedToTheNextPageTakesThatPagesSide(FloatingAlignment alignment, double edge)
+    {
+        Document document = new();
+        Body body = Body(document);
+        body.AddParagraph("Above").Format.SpaceAfter = 600;
+        Table table = body.AddTable(1, 1);
+        table.Grid = [100];
+        table.Format.Layout = TableLayoutKind.Fixed;
+        table.Rows[0].Format.Height = 100;
+        table.Rows[0].Format.CantSplit = true;
+        table.Format.Position = new TablePosition { HorizontalAnchor = HorizontalAnchor.Margin, HorizontalAlignment = alignment };
+        body.AddParagraph("x");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        (PageLayout page, LayoutBox box) = layout.FindBoxes(table).Single();
+        Assert.Equal(1, page.Index);
+        Assert.Equal(edge, box.Bounds.X, 1);
+    }
+
+    [Theory]
     [InlineData(FloatingAlignment.Inside, 540 - 150 + 7.2)]
     [InlineData(FloatingAlignment.Outside, Margin - 10.8)]
     public void BeforeMode15InsideAndOutsidePlaceByTheCellsTextOnTheSideTheyFallOn(FloatingAlignment alignment, double edge)

@@ -222,8 +222,7 @@ internal sealed partial class Paginator
         LayoutRect bounds = FloatBounds(placement, probe.Width, height, y);
         bounds = ClearOtherTables(bounds, position);
 
-        // The position puts the table's edge, or below mode 15 its cells' text (see FloatShift).
-        bool split = PlaceFloatingRows(table, position, bounds.X - probe.Left + FloatShift(table, OnPageSide(placement.HorizontalAlignment, page!.Number % 2 == 0)), bounds.Y, 0);
+        bool split = PlaceFloatingRows(table, position, FloatPlanX(table, probe, placement, bounds), bounds.Y, 0);
 
         // Word 2013 moves the text after a table that breaks to the page where the table ends, unless
         // allowTextAfterFloatingTableBreak lets it follow the first part.
@@ -234,6 +233,15 @@ internal sealed partial class Paginator
                 NewPage();
             }
         }
+    }
+
+    /// <summary>
+    /// Where to plan a floating table on this page so that it lands at <paramref name="bounds"/>: the position puts the
+    /// table's edge, or below mode 15 its cells' text (see FloatShift).
+    /// </summary>
+    private double FloatPlanX(Table table, TablePlan probe, FloatingPlacement placement, LayoutRect bounds)
+    {
+        return bounds.X - probe.Left + FloatShift(table, OnPageSide(placement.HorizontalAlignment, page!.Number % 2 == 0));
     }
 
     /// <summary>
@@ -346,7 +354,16 @@ internal sealed partial class Paginator
         carriedTables.Clear();
         foreach ((Table table, TablePosition position, int row, Cursor[]? resume, List<Merge>? merges, double planX) in carried)
         {
-            PlaceFloatingRows(table, position, planX, page!.Geometry.BodyTop, row, resume, merges);
+            double x = planX;
+            if (position.HorizontalAlignment is FloatingAlignment.Inside or FloatingAlignment.Outside)
+            {
+                // The inside and outside change sides with the page.
+                TablePlan probe = Plan(table, 0, Column.Width);
+                FloatingPlacement placement = PlacementOf(position);
+                x = FloatPlanX(table, probe, placement, FloatBounds(placement, probe.Width, 0, page!.Geometry.BodyTop));
+            }
+
+            PlaceFloatingRows(table, position, x, page!.Geometry.BodyTop, row, resume, merges);
         }
     }
 
