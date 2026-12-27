@@ -1404,7 +1404,7 @@ internal sealed class RedactionCounters
 
     private readonly Dictionary<PdfStream, PdfContent?> contents = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The content of a form or pattern, kept from its second reading on: a small operator count may hide much data.</summary>
+    /// <summary>The content of a form or pattern, kept from its second reading on.</summary>
     public PdfContent Content(PdfStream stream)
     {
         if (contents.TryGetValue(stream, out PdfContent? content) && content is not null)

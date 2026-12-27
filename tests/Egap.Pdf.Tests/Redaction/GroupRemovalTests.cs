@@ -79,7 +79,7 @@ public sealed class GroupRemovalTests
     }
 
     [Fact]
-    public void ATileFarFromTheOriginIsNotCountedForEver()
+    public void ATileFarFromTheOriginStandsForItsWholeCell()
     {
         // The area lies between the rows of tiles, at column ten thousand million million and on.
         using PdfDocument pdf = Build(
