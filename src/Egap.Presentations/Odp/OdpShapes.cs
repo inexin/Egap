@@ -433,8 +433,21 @@ internal sealed partial class OdpShapes
             new XElement(A + "ext", new XAttribute("cx", right - left), new XAttribute("cy", bottom - top)),
             new XElement(A + "chOff", new XAttribute("x", left), new XAttribute("y", top)),
             new XElement(A + "chExt", new XAttribute("cx", right - left), new XAttribute("cy", bottom - top)));
+        // A group whose shapes are all hidden is a hidden group: ODF hides the shapes, not the group.
+        XElement cNvPr = CNvPr(element);
+        XAttribute?[] hidden = [.. children.Select(c => c.Elements().FirstOrDefault()?.Element(P + "cNvPr")?.Attribute("hidden"))];
+        if (hidden.All(h => h is not null))
+        {
+            foreach (XAttribute? attribute in hidden)
+            {
+                attribute!.Remove();
+            }
+
+            cNvPr.SetAttributeValue("hidden", "1");
+        }
+
         XElement group = new(P + "grpSp",
-            new XElement(P + "nvGrpSpPr", CNvPr(element), new XElement(P + "cNvGrpSpPr"), new XElement(P + "nvPr")),
+            new XElement(P + "nvGrpSpPr", cNvPr, new XElement(P + "cNvGrpSpPr"), new XElement(P + "nvPr")),
             new XElement(P + "grpSpPr", groupXfrm));
         group.Add(children);
         return group;

@@ -69,11 +69,11 @@ internal static class Bullets
         XElement? size = First(chain, "buSzPct", "buSzPts", "buSzTx");
         if (size?.Name.LocalName == "buSzPct" && PptxNames.Percent(size, "val") is double percent)
         {
-            look = look with { Size = Math.Max(0.5f, (float)(first.Size * percent / 100000)) };
+            look = look with { Size = Math.Max(0.5f, (float)(first.Size * Math.Min(percent, 400_000) / 100000)) };
         }
         else if (size?.Name.LocalName == "buSzPts" && PptxNames.Long(size, "val") is long points)
         {
-            look = look with { Size = Math.Max(0.5f, points / 100f * fontScale) };
+            look = look with { Size = Math.Max(0.5f, Math.Min(points, TextRuns.MaxSize) / 100f * fontScale) };
         }
 
         return look;

@@ -171,10 +171,21 @@ internal sealed partial class OdpShapes
             }
         }
 
-        // A row stands for as many rows as it says (ODF 1.3 Part 3, 19.691), each cell of each counted below.
-        List<XElement> rows = [.. table.Descendants(TableNs + "table-row").Where(r => r.Ancestors(TableNs + "table").First() == table)
-            .SelectMany(r => Enumerable.Repeat(r, Math.Clamp(int.TryParse((string?)r.Attribute(RowsRepeated), out int times) ? times : 1, 1, 1000)))];
-        int columnCount = Math.Max(columns.Count, rows.Select(r => r.Elements().Count(c => c.Name == TableNs + "table-cell" || c.Name == TableNs + "covered-table-cell")).DefaultIfEmpty(0).Max());
+        // A row stands for as many rows as it says (ODF 1.3 Part 3, 19.691): each counted as it is listed, and each cell of
+        // each below.
+        List<XElement> rows = [];
+        int columnCount = columns.Count;
+        foreach (XElement row in table.Descendants(TableNs + "table-row").Where(r => r.Ancestors(TableNs + "table").First() == table))
+        {
+            for (int times = Math.Clamp(int.TryParse((string?)row.Attribute(RowsRepeated), out int repeated) ? repeated : 1, 1, 1000); times > 0; times--)
+            {
+                part.Context.Count();
+                rows.Add(row);
+            }
+
+            columnCount = Math.Max(columnCount, row.Elements().Count(c => c.Name == TableNs + "table-cell" || c.Name == TableNs + "covered-table-cell"));
+        }
+
         (XElement xfrm, long frameWidth, long frameHeight) = TransformAndSize(frame);
         while (columns.Count < columnCount)
         {
@@ -217,7 +228,6 @@ internal sealed partial class OdpShapes
         List<List<(XElement Cell, bool Covered)>> grid = [];
         foreach (XElement row in rows)
         {
-            part.Context.Count();
             List<(XElement, bool)> cells = [];
             foreach (XElement cell in row.Elements())
             {
