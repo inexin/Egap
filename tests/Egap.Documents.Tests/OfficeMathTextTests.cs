@@ -38,6 +38,10 @@ public sealed class OfficeMathTextTests
         { $"<m:sSup><m:e>{Run("x")}</m:e><m:sup>{Run("2")}</m:sup></m:sSup>{Run("y")}", "x^2 y" },
         { $"<m:sSub><m:e>{Run("x")}</m:e><m:sub>{Run("i")}</m:sub></m:sSub>{Run("3")}", "x_i 3" },
         { $"<m:sSup><m:e>{Run("x")}</m:e><m:sup>{Run("2")}</m:sup></m:sSup>{Run("+y")}", "x^2+y" },
+        // A space keeps a number apart from the number a fraction or script starts with.
+        { $"{Run("2")}<m:f><m:num>{Run("1")}</m:num><m:den>{Run("2")}</m:den></m:f>", "2 1/2" },
+        { $"{Run("3")}<m:sSup><m:e>{Run("10")}</m:e><m:sup>{Run("2")}</m:sup></m:sSup>", "3 10^2" },
+        { $"{Run("2")}<m:sSup><m:e>{Run("x")}</m:e><m:sup>{Run("2")}</m:sup></m:sSup>", "2x^2" },
     };
 
     [Theory]

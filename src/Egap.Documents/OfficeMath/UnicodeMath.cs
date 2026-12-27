@@ -75,9 +75,11 @@ internal static class UnicodeMath
                 continue;
             }
 
-            // A space ends an object's last operand (x^2 y), which would otherwise take in the letters and digits after it.
-            if (afterObject && (char.IsLetterOrDigit(text[start - 1]) || char.IsLowSurrogate(text[start - 1]))
-                && (char.IsLetterOrDigit(text[start]) || char.IsHighSurrogate(text[start])))
+            // A space ends an object's last operand (x^2 y), which would otherwise take in the letters and digits after it,
+            // and keeps a number apart from one an object starts with (2 1/2).
+            bool endsOperand = afterObject && (char.IsLetterOrDigit(text[start - 1]) || char.IsLowSurrogate(text[start - 1]))
+                && (char.IsLetterOrDigit(text[start]) || char.IsHighSurrogate(text[start]));
+            if (endsOperand || (start > 0 && item is MathObject or MathOther { Content: [MathObject] } && char.IsDigit(text[start - 1]) && char.IsDigit(text[start])))
             {
                 text.Insert(start, ' ');
             }
