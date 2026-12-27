@@ -993,7 +993,9 @@ whole-column range reads only as far as the sheet holds anything.
 
 `sheet.Tables` holds Excel tables: a named range with a header row, filter buttons, a style and an optional totals row,
 which formulas can name, as in `SUM(Sales[Amount])`. `Add` names empty header cells `Column1`, `Column2` and so on and
-turns other values into text, as Excel does; saving keeps the header cells and the column names the same. Setting a
+turns other values into text, as Excel does; saving keeps the header cells and the column names the same, and makes the
+totals row's labels and functions say what its cells hold. As in Excel, a number in a totals cell of a column with no
+function becomes text. Setting a
 table's `Name` or a column's `Name` renames it in the formulas that refer to it, and a column's also writes its header cell.
 `sheet.DataValidations` says what cells take and shows drop-down lists and input messages, and
 `sheet.ConditionalFormats` holds rules that style cells by their values or draw bars, colour scales and icons in them.

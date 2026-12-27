@@ -721,6 +721,14 @@ public sealed partial class Workbook
             }
         }
 
+        foreach (Worksheet sheet in Worksheets)
+        {
+            foreach (SheetTable table in sheet.Tables)
+            {
+                table.SyncTotals();
+            }
+        }
+
         if (format is WorkbookFormat.Ods or WorkbookFormat.Ots or WorkbookFormat.Fods)
         {
             Ods.OdsWriter.Write(this, stream, format, encrypt ? password : null);
