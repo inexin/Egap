@@ -25,7 +25,9 @@ internal sealed partial class PdfARules
         // Saving only sees that there is a PDF/A intent: other intents' profiles are the caller's to choose.
         bool others = allowLossy && intents.Any(d => d.ContainsKey("DestOutputProfile") && !pdfa.Contains(d)
             && (shared is null || !ReferenceEquals(d.Get<PdfStream>("DestOutputProfile"), shared)));
-        if (agreed && !others)
+        // From PDF/A-2 no output intent may point at a profile outside the file (PDF/X-4p's way).
+        bool referring = part >= 2 && intents.Any(d => d.ContainsKey("DestOutputProfileRef") && (allowLossy || pdfa.Contains(d)));
+        if (agreed && !others && !referring)
         {
             return space;
         }
@@ -33,6 +35,7 @@ internal sealed partial class PdfARules
         string added = shared is not null ? $"the file's {space} profile"
             : options.OutputIntentProfile is { } profile ? $"the given {ColorScan.ProfileSpace(profile.Span)} profile" : "sRGB";
         string what = pdfa.Count == 0 && !others ? $"the file has no PDF/A output intent; one with {added} is added"
+            : agreed && !others ? "an output intent refers to a profile outside the file; the reference is removed"
             : agreed ? "output intents name other profiles than the PDF/A one; they are given that one or lose theirs"
             : $"the output intents lack a profile or name different ones; they are made to agree on {added}";
         Issue("6.2.3", what, () => Agree(intents, pdfa, source, agreed));
@@ -70,6 +73,11 @@ internal sealed partial class PdfARules
         PdfReference reference = (PdfReference)kept["DestOutputProfile"]!;
         foreach (PdfDictionary intent in intents)
         {
+            if (part >= 2)
+            {
+                intent.Remove("DestOutputProfileRef");
+            }
+
             if (!intent.ContainsKey("DestOutputProfile") || ReferenceEquals(intent.Get<PdfStream>("DestOutputProfile"), target))
             {
                 continue;

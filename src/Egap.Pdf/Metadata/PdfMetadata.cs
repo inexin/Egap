@@ -174,7 +174,8 @@ public sealed class PdfMetadata
     ];
 
     /// <summary>The Info entries whose value the XMP packet lacks or holds differently, as PDF/A-1 to 3 forbid.</summary>
-    internal List<string> InfoXmpMismatches()
+    /// <param name="oneCreator">PDF/A-1: <c>dc:creator</c> is one item holding all the names.</param>
+    internal List<string> InfoXmpMismatches(bool oneCreator = false)
     {
         List<string> keys = [];
         if (Info is not PdfDictionary info)
@@ -197,7 +198,7 @@ public sealed class PdfMetadata
             bool same = packet is not null && kind switch
             {
                 'a' => Equal(value, packet.GetAlternative(property)),
-                's' => Equal(value, packet.GetList(property)),
+                's' => Equal(value, packet.GetList(property)) && (!oneCreator || packet.ListCount(property) <= 1),
                 'd' => PdfDate.ParsePdf(value) is DateTimeOffset date && PdfDate.ParseXmp(packet.GetText(property)) is DateTimeOffset other && date == other,
                 _ => Equal(value, packet.GetText(property)),
             };
@@ -217,7 +218,7 @@ public sealed class PdfMetadata
     }
 
     /// <summary>Sets the XMP packet's paired properties from the Info entries; an Info date that does not parse is removed.</summary>
-    internal void SyncXmpFromInfo()
+    internal void SyncXmpFromInfo(bool oneCreator = false)
     {
         if (Info is not PdfDictionary info)
         {
@@ -226,7 +227,7 @@ public sealed class PdfMetadata
 
         CreateXmp();
         // A property that already says what Info says is left as it is, with its other languages and items.
-        HashSet<string> differing = [.. InfoXmpMismatches()];
+        HashSet<string> differing = [.. InfoXmpMismatches(oneCreator)];
         XmpPacket packet = Xmp()!;
         foreach ((string key, XName property, char kind) in InfoPairs)
         {

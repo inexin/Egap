@@ -354,6 +354,18 @@ internal sealed partial class PdfARules
     /// <summary>The resource an operator names: its category and name, or null when it names none.</summary>
     private static (string Category, PdfName Name)? Reference(PdfOperation operation)
     {
+        if (operation is PdfInlineImage image)
+        {
+            // An inline image names a colour space in its parameters, as such or as the base of an indexed one (8.9.7).
+            PdfObject? space = image.Parameters.Get("CS") ?? image.Parameters.Get("ColorSpace");
+            if (space is PdfArray { Count: > 1 } indexed && indexed[0] is PdfName { Value: "I" or "Indexed" })
+            {
+                space = indexed[1];
+            }
+
+            return space is PdfName named && named.Value is not ("G" or "RGB" or "CMYK" or "DeviceGray" or "DeviceRGB" or "DeviceCMYK") ? ("ColorSpace", named) : null;
+        }
+
         (string? category, int index) = operation.Operator switch
         {
             "Do" => ("XObject", 0),

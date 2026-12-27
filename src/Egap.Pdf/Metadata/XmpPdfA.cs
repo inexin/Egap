@@ -236,45 +236,37 @@ internal static class XmpPdfA
     private static HashSet<(string, string)> Declared(XDocument document)
     {
         // Each name belongs to the nearest schema around it, so the names are walked once however many URIs a schema has.
-        Dictionary<XElement, string> fromElement = [];
-        Dictionary<XElement, string> fromAttribute = [];
+        // A schema may give its namespace as an element and its names as attributes, or the other way (RDF mixes them freely).
+        Dictionary<XElement, string> schemas = [];
         foreach (XElement element in document.Descendants())
         {
             if (element.Name == Schema + "namespaceURI" && element.Parent is XElement parent)
             {
-                fromElement.TryAdd(parent, element.Value.Trim());
+                schemas.TryAdd(parent, element.Value.Trim());
             }
 
             if (element.Attribute(Schema + "namespaceURI") is XAttribute uri)
             {
-                fromAttribute.Add(element, uri.Value.Trim());
+                schemas.TryAdd(element, uri.Value.Trim());
             }
         }
 
         HashSet<(string, string)> declared = [];
-        if (fromElement.Count == 0 && fromAttribute.Count == 0)
+        if (schemas.Count == 0)
         {
             return declared;
         }
 
         foreach (XElement element in document.Descendants())
         {
-            if (element.Name == Property + "name" && Nearest(element, fromElement) is string ns)
+            if (element.Name == Property + "name" && Nearest(element, schemas) is string ns)
             {
                 declared.Add((ns, element.Value.Trim()));
             }
 
-            if (element.Attribute(Property + "name") is XAttribute name)
+            if (element.Attribute(Property + "name") is XAttribute name && Nearest(element, schemas) is string nsOfAttribute)
             {
-                if (Nearest(element, fromElement) is string nsOfElement)
-                {
-                    declared.Add((nsOfElement, name.Value.Trim()));
-                }
-
-                if (Nearest(element, fromAttribute) is string nsOfAttribute)
-                {
-                    declared.Add((nsOfAttribute, name.Value.Trim()));
-                }
+                declared.Add((nsOfAttribute, name.Value.Trim()));
             }
         }
 

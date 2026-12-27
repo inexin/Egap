@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text;
+using System.Xml.Linq;
+
+using Egap.Pdf.Objects;
 
 namespace Egap.Pdf.Tests.PdfA;
 
@@ -34,6 +37,130 @@ public sealed class PdfAFormAndFileTests
 
         pdf.Form.NeedAppearances = true;
         return pdf;
+    }
+
+    /// <summary>The breaking file with <paramref name="properties"/> as its XMP metadata.</summary>
+    private static PdfDocument WithXmp(string properties)
+    {
+        PdfDocument pdf = PdfDocument.Open(PdfAConvertTests.Breaking());
+        string xmp = "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>"
+            + "<rdf:Description rdf:about='' xmlns:dc='http://purl.org/dc/elements/1.1/' xmlns:ex='http://example.com/ns/'"
+            + " xmlns:pdfaExtension='http://www.aiim.org/pdfa/ns/extension/' xmlns:pdfaSchema='http://www.aiim.org/pdfa/ns/schema#'"
+            + " xmlns:pdfaProperty='http://www.aiim.org/pdfa/ns/property#'>" + properties + "</rdf:Description></rdf:RDF></x:xmpmeta>";
+        PdfStream metadata = new(new PdfDictionary { ["Type"] = PdfName.Get("Metadata"), ["Subtype"] = PdfName.Get("XML") });
+        metadata.SetDecodedBytes(Encoding.UTF8.GetBytes(xmp), compress: false);
+        pdf.Catalog["Metadata"] = pdf.Objects.Add(metadata);
+        return pdf;
+    }
+
+    [Theory]
+    [InlineData(PdfAConformance.PdfA1b, 1)]
+    [InlineData(PdfAConformance.PdfA2b, 2)]
+    public void TheAuthorIsOneCreatorForPdfA1(PdfAConformance conformance, int creators)
+    {
+        using PdfDocument pdf = WithXmp("<dc:creator><rdf:Seq><rdf:li>Ada</rdf:li><rdf:li>Bo</rdf:li></rdf:Seq></dc:creator>");
+        pdf.Trailer.Get<PdfDictionary>("Info")!["Author"] = PdfString.FromText("Ada; Bo");
+
+        PdfAReport report = PdfAConverter.Convert(pdf, conformance);
+
+        Assert.True(report.Succeeded, report.ToString());
+        using PdfDocument saved = PdfDocument.Open(Save(pdf));
+        XNamespace rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+        XElement creator = saved.Metadata.GetXmp()!.Descendants(XName.Get("creator", "http://purl.org/dc/elements/1.1/")).Single();
+        Assert.Equal(creators, creator.Descendants(rdf + "li").Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnExtensionSchemaMayMixElementsAndAttributes(bool attributeSchema)
+    {
+        const string uri = "http://example.com/ns/";
+        const string details = "<pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>A code</pdfaProperty:description>";
+        string schema = attributeSchema
+            ? $"<rdf:li><rdf:Description pdfaSchema:schema='S' pdfaSchema:namespaceURI='{uri}' pdfaSchema:prefix='ex'><pdfaSchema:property><rdf:Seq>"
+                + $"<rdf:li rdf:parseType='Resource'><pdfaProperty:name>Code</pdfaProperty:name>{details}</rdf:li></rdf:Seq></pdfaSchema:property></rdf:Description></rdf:li>"
+            : $"<rdf:li rdf:parseType='Resource'><pdfaSchema:schema>S</pdfaSchema:schema><pdfaSchema:namespaceURI>{uri}</pdfaSchema:namespaceURI><pdfaSchema:prefix>ex</pdfaSchema:prefix>"
+                + $"<pdfaSchema:property><rdf:Seq><rdf:li><rdf:Description pdfaProperty:name='Code'>{details}</rdf:Description></rdf:li></rdf:Seq></pdfaSchema:property></rdf:li>";
+        using PdfDocument pdf = WithXmp($"<pdfaExtension:schemas><rdf:Bag>{schema}</rdf:Bag></pdfaExtension:schemas><ex:Code>42</ex:Code>");
+
+        PdfAReport report = PdfAConverter.Convert(pdf, PdfAConformance.PdfA2b);
+
+        Assert.True(report.Succeeded, report.ToString());
+        Assert.DoesNotContain(report.Fixes, i => i.Clause == "6.6.2.3");
+        using PdfDocument saved = PdfDocument.Open(Save(pdf));
+        Assert.Contains("42", saved.Metadata.GetXmp()!.Descendants(XName.Get("Code", uri)).Single().Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAttachedPdfAOfALevelEgapDoesNotWriteCounts()
+    {
+        using PdfDocument inner = WithXmp("<pdfaid:part xmlns:pdfaid='http://www.aiim.org/pdfa/ns/id/'>1</pdfaid:part>"
+            + "<pdfaid:conformance xmlns:pdfaid='http://www.aiim.org/pdfa/ns/id/'>A</pdfaid:conformance>");
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        pdf.Attachments.Add("old.pdf", Save(inner), PdfAttachmentRelationship.Data, "application/pdf");
+
+        PdfAReport report = PdfAConverter.Convert(pdf, PdfAConformance.PdfA2b);
+
+        Assert.True(report.Succeeded, report.ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoOutputIntentKeepsAReferenceToAProfileOutsideTheFile(bool alsoPdfA)
+    {
+        using PdfDocument pdf = PdfDocument.Open(PdfAConvertTests.Breaking());
+        if (alsoPdfA)
+        {
+            Assert.True(PdfAConverter.Convert(pdf, PdfAConformance.PdfA2b).Succeeded);
+        }
+
+        PdfArray intents = pdf.Catalog.Get<PdfArray>("OutputIntents") ?? [];
+        intents.Add(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("OutputIntent"),
+            ["S"] = PdfName.Get("GTS_PDFX"),
+            ["OutputConditionIdentifier"] = PdfString.FromText("FOGRA39"),
+            ["DestOutputProfileRef"] = new PdfDictionary { ["ProfileName"] = PdfString.FromText("FOGRA39") },
+        });
+        pdf.Catalog["OutputIntents"] = intents;
+
+        PdfAReport report = PdfAConverter.Convert(pdf, PdfAConformance.PdfA2b);
+
+        Assert.True(report.Succeeded, report.ToString());
+        Assert.All(pdf.Catalog.Get<PdfArray>("OutputIntents")!, i => Assert.False(((PdfDictionary)i.Resolve()).ContainsKey("DestOutputProfileRef")));
+    }
+
+    [Theory]
+    [InlineData("/Cs0")]
+    [InlineData("[/I /Cs0 1 <000000FFFFFF>]")]
+    public void AFormGetsTheColourSpaceItsInlineImageNames(string space)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        PdfStream form = new(new PdfDictionary
+        {
+            ["Type"] = PdfName.Get("XObject"),
+            ["Subtype"] = PdfName.Get("Form"),
+            ["BBox"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(10), new PdfInteger(10) },
+        });
+        form.SetDecodedBytes(Encoding.ASCII.GetBytes($"q 10 0 0 10 0 0 cm BI /W 1 /H 1 /BPC 8 /CS {space} ID \0\0\0 EI Q"));
+        PdfStream content = new(new PdfDictionary());
+        content.SetDecodedBytes("/Fm0 Do"u8);
+        PdfDictionary page = pdf.Pages[0].Dictionary;
+        page["Contents"] = pdf.Objects.Add(content);
+        page["Resources"] = new PdfDictionary
+        {
+            ["ColorSpace"] = new PdfDictionary { ["Cs0"] = PdfName.Get("DeviceRGB") },
+            ["XObject"] = new PdfDictionary { ["Fm0"] = pdf.Objects.Add(form) },
+        };
+
+        PdfAReport report = PdfAConverter.Convert(pdf, PdfAConformance.PdfA2b);
+
+        Assert.True(report.Succeeded, report.ToString());
+        Assert.NotNull(form.Dictionary.Get<PdfDictionary>("Resources")?.Get<PdfDictionary>("ColorSpace")?.Get("Cs0"));
     }
 
     [Fact]

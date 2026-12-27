@@ -187,9 +187,9 @@ internal sealed partial class PdfARules
         }
 
         // PDF/A-4 drops the Info dictionary below, so its values are carried into the XMP first, as for the other parts.
-        foreach (string key in metadata.InfoXmpMismatches())
+        foreach (string key in metadata.InfoXmpMismatches(oneCreator: part == 1))
         {
-            Issue("6.6.3", $"the document information's {key} has no equal in the XMP metadata; the XMP is set from it", metadata.SyncXmpFromInfo);
+            Issue("6.6.3", $"the document information's {key} has no equal in the XMP metadata; the XMP is set from it", () => metadata.SyncXmpFromInfo(oneCreator: part == 1));
         }
 
         if (part == 4 && document.Trailer.Get<PdfDictionary>("Info") is PdfDictionary info
@@ -766,7 +766,8 @@ internal sealed partial class PdfARules
             }
 
             using PdfDocument embedded = PdfDocument.Open(bytes);
-            return PdfAWriter.Read(embedded) != PdfAConformance.None;
+            // Any level of any part will do, the ones Egap does not write included.
+            return PdfAWriter.ClaimedPart(embedded) > 0;
         }
         catch (PdfException)
         {
