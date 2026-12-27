@@ -206,6 +206,20 @@ public sealed class PivotTableCheckTests
         Assert.Equal(2, cache.Descendants().Count(e => e.Name.LocalName == "d"));
     }
 
+    [Fact]
+    public void TwoRowFieldsOfManyItemsAreLaidOutByWhatTheRecordsHave()
+    {
+        object[][] rows = [.. Enumerable.Range(0, 5000).Select(i => new object[] { "o" + i, "r" + i, 1 })];
+        Workbook book = Report("Data!A1:C5001", ["Order", "Reference", "Units"], rows, "Order", "Reference");
+        PivotTable table = book.Worksheets["Report"].PivotTables[0];
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        table.Refresh();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 60_000_000, $"Refreshing allocated {allocated:N0} bytes.");
+    }
+
     /// <summary>A workbook with the data on one sheet and a pivot table of the fields on the rows at A3 of another.</summary>
     private static Workbook Report(string source, string[] names, object[][] rows, params string[] onRows)
     {
