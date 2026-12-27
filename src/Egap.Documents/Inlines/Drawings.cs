@@ -473,6 +473,68 @@ public sealed class Shape : Inline
         set => SetProperty(ref fitToText, value);
     }
 
+    /// <summary>Whether the width is left to the text, which DOCX and RTF cannot say: their writers give <see cref="WrittenWidth"/>.</summary>
+    internal bool HasAutomaticWidth => Width <= 0 && FitToText && Floating is not null && TextBox is not null;
+
+    /// <summary>
+    /// <see cref="Width"/>, or for an automatic width room for the longest paragraph, estimated from its characters' sizes and
+    /// kept within the page's text width.
+    /// </summary>
+    internal double WrittenWidth
+    {
+        get
+        {
+            if (!HasAutomaticWidth)
+            {
+                return Width;
+            }
+
+            double widest = 0;
+            foreach (Paragraph paragraph in Descendants<Paragraph>())
+            {
+                double line = 0;
+                foreach (Inline inline in paragraph.Descendants<Inline>())
+                {
+                    switch (inline)
+                    {
+                        case Run run:
+                            double size = run.GetEffectiveFormat().Size;
+                            foreach (char c in run.Text)
+                            {
+                                // East Asian characters are as wide as they are high; the rest average a little over half.
+                                line += c >= '\u2E80' ? size : size * 0.6;
+                            }
+
+                            break;
+                        case Tab:
+                            line += 36;
+                            break;
+                        case Break:
+                            widest = Math.Max(widest, line);
+                            line = 0;
+                            break;
+                    }
+                }
+
+                widest = Math.Max(widest, line);
+            }
+
+            double room = 468;
+            for (Node? node = Parent; node is not null; node = node.Parent)
+            {
+                if (node is Section section)
+                {
+                    PageSetup page = section.PageSetup;
+                    room = (page.PageWidth ?? 612) - (page.MarginLeft ?? 72) - (page.MarginRight ?? 72);
+                    break;
+                }
+            }
+
+            (double left, _, double right, _) = TextInsets ?? (7.2, 3.6, 7.2, 3.6);
+            return Math.Clamp(widest + left + right + 4, 18, Math.Max(72, room));
+        }
+    }
+
     /// <summary>
     /// Where a text box's text sits between its top and bottom insets: <see cref="VerticalAlignment.Top"/> (the default),
     /// <see cref="VerticalAlignment.Center"/> or <see cref="VerticalAlignment.Bottom"/> (DrawingML's <c>anchor</c>, VML's

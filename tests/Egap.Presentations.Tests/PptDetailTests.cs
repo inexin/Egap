@@ -302,6 +302,29 @@ public sealed class PptDetailTests
         AssertPictures(deck, "/ppt/theme/theme1.xml");
     }
 
+    [Theory]
+    [InlineData(true, "Saved", "101010")]
+    [InlineData(false, "Egap", "FFFFFF")]
+    public void AThemePackageAsPowerPointSavesItGivesItsThemeThroughTheThemeManager(bool related, string name, string light)
+    {
+        PptBuilder builder = OneSlide();
+        string theme = $"<a:theme {Namespaces} name=\"Saved\"><a:themeElements><a:clrScheme name=\"Saved\"><a:dk1><a:srgbClr val=\"FFFF00\"/></a:dk1><a:lt1><a:srgbClr val=\"101010\"/></a:lt1><a:dk2><a:srgbClr val=\"202020\"/></a:dk2></a:clrScheme></a:themeElements></a:theme>";
+        string relationship = "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme1.xml\"/>";
+        string map = $"<a:clrMap xmlns:a=\"{A.NamespaceName}\" bg1=\"dk2\" tx1=\"lt1\" bg2=\"dk1\" tx2=\"lt2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>";
+        builder.MasterRecords =
+        [
+            .. Record(0x040E, RoundTrip($"<a:themeManager xmlns:a=\"{A.NamespaceName}\"/>", related ? relationship : "", ("drs/theme1.xml", Encoding.UTF8.GetBytes(theme)))),
+            .. Record(0x040F, Encoding.UTF8.GetBytes(map)),
+        ];
+
+        Presentation deck = Load(builder);
+
+        // Without its theme the colour scheme's is used, where light 1 is the background.
+        XElement saved = deck.Package.Xml(deck.Package.GetPart("/ppt/theme/theme1.xml")!).Root;
+        Assert.Equal(name, (string?)saved.Attribute("name"));
+        Assert.Equal(light, Color(saved.Descendants(A + "lt1").Single()));
+    }
+
     [Fact]
     public void RoundTripPictureBulletsKeepTheirPictures()
     {
@@ -352,6 +375,62 @@ public sealed class PptDetailTests
 
         XElement body = deck.Package.Xml(deck.Package.GetPart("/ppt/slideMasters/slideMaster2.xml")!).Root.Element(P + "txStyles")!.Element(P + "bodyStyle")!;
         Assert.Equal("FFFFFF", Color(body));
+    }
+
+    /// <summary>A second design, dark with white other text, whose title master the first slide follows.</summary>
+    private static PptBuilder TitledSecondDesign(uint? background = null)
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = MasterStyle(4, 1);
+        builder.SecondMaster = (Dark, MasterStyle(4, 1));
+        builder.TitleMaster = (Dark, background);
+        return builder;
+    }
+
+    private static XElement Root(Presentation deck, string part) => deck.Package.Xml(deck.Package.GetPart(part)!).Root;
+
+    [Fact]
+    public void ATitleSlideOfAnotherDesignsTitleMasterTakesThatDesign()
+    {
+        Presentation deck = Load(TitledSecondDesign());
+
+        SlideLayout layout = deck.Slides[0].Layout!;
+        Assert.Equal("Title Slide", layout.Name);
+        Assert.Equal(deck.SlideMasters[1].PartName, layout.Master.PartName);
+    }
+
+    [Fact]
+    public void TextOutsidePlaceholdersTakesItsOwnMastersOtherStyle()
+    {
+        Presentation deck = Load(TitledSecondDesign());
+
+        XElement[] shapes = [.. Root(deck, "/ppt/slides/slide1.xml").Descendants(P + "sp")];
+        Assert.Equal("FFFFFF", Color(shapes[1].Descendants(A + "lstStyle").Single()));
+    }
+
+    [Theory]
+    [InlineData(0x00FF00u, "00FF00")]
+    // Without one of its own the title master shows its main master's, in the slide's scheme.
+    [InlineData(null, "808080")]
+    public void ATitleSlideWithItsOwnSchemeKeepsTheTitleMastersBackground(uint? background, string shown)
+    {
+        PptBuilder builder = TitledSecondDesign(background);
+        builder.SlideScheme = [0x808080, 0xFFFFFF, 0x808080, 0xEEEEEE, 0xBBE0E3, 0x333399, 0x009999, 0x99CC00];
+        builder.SlideFlags = 0x5;
+        XElement slide = Root(Load(builder), "/ppt/slides/slide1.xml");
+
+        Assert.Equal(shown, Color(slide.Element(P + "cSld")!.Element(P + "bg")!));
+    }
+
+    [Fact]
+    public void APentagonArrowsAndAChevronsTipIsAsLongAsOfficeArtHasIt()
+    {
+        foreach (int type in (int[])[15, 55])
+        {
+            // The tip starts at 19200 of 21600 of the width: 2400/21600 of 1600, against a height of 1200.
+            Assert.Equal([("adj", "14815")], Adjusts(Added(OneSlide(), Shape(20, type, [(0x147, 19200)]))));
+            Assert.Equal([("adj", "33333")], Adjusts(Added(OneSlide(), Shape(20, type, []))));
+        }
     }
 
     /// <summary>A master's placeholder: its OEPlaceholderAtom (7 date, 8 slide number, 9 footer) and its text.</summary>

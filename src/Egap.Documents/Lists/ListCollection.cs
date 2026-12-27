@@ -19,6 +19,10 @@ public sealed class ListCollection : IReadOnlyCollection<List>
     // The first list of each id: a scan for every paragraph that names one made loading quadratic.
     private readonly Dictionary<int, List> listsById = [];
 
+    // The largest id of each kind: a scan for the next one made adding many lists quadratic.
+    private int? maxDefinitionId;
+    private int? maxListId;
+
     internal ListCollection(Document document)
     {
         this.document = document;
@@ -42,9 +46,7 @@ public sealed class ListCollection : IReadOnlyCollection<List>
     /// <summary>Adds a definition with default levels ("%1." decimal at every level, no indents).</summary>
     public ListDefinition AddDefinition()
     {
-        ListDefinition definition = new(document, NextDefinitionId());
-        definitions.Add(definition);
-        definitionSet.Add(definition);
+        ListDefinition definition = AddDefinition(NextDefinitionId());
         document.NotifyFormattingChanged($"ListDefinitions.{definition.Id}.Added");
         return definition;
     }
@@ -136,6 +138,7 @@ public sealed class ListCollection : IReadOnlyCollection<List>
         ListDefinition definition = new(document, id);
         definitions.Add(definition);
         definitionSet.Add(definition);
+        maxDefinitionId = Math.Max(maxDefinitionId ?? id, id);
         return definition;
     }
 
@@ -146,6 +149,7 @@ public sealed class ListCollection : IReadOnlyCollection<List>
         lists.Add(list);
         listSet.Add(list);
         listsById.TryAdd(id, list);
+        maxListId = Math.Max(maxListId ?? id, id);
         return list;
     }
 
@@ -229,11 +233,11 @@ public sealed class ListCollection : IReadOnlyCollection<List>
 
     private int NextDefinitionId()
     {
-        return definitions.Count == 0 ? 0 : definitions.Max(d => d.Id) + 1;
+        return maxDefinitionId + 1 ?? 0;
     }
 
     private int NextListId()
     {
-        return lists.Count == 0 ? 1 : lists.Max(l => l.Id) + 1;
+        return maxListId + 1 ?? 1;
     }
 }

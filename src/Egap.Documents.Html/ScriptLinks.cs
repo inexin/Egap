@@ -51,6 +51,13 @@ internal static class ScriptLinks
             return markup;
         }
 
+        // What <style>, <textarea> and their like hold is text in HTML, and markup inside <svg> and <math>. Without
+        // knowing where the markup lands, both readings are made and a link either one finds loses its address.
+        return Read(Read(markup, holdsText: true, ref removed), holdsText: false, ref removed);
+    }
+
+    private static string Read(string markup, bool holdsText, ref bool removed)
+    {
         using TextSource source = new(markup);
         using HtmlTokenizer tokenizer = new(source, HtmlEntityProvider.Resolver);
         StringBuilder? kept = null;
@@ -78,10 +85,21 @@ internal static class ScriptLinks
                 continue;
             }
 
+            if (holdsText)
+            {
+                tokenizer.State = tag.Name switch
+                {
+                    "title" or "textarea" => HtmlParseMode.RCData,
+                    "style" or "xmp" or "iframe" or "noembed" or "noframes" or "noscript" => HtmlParseMode.Rawtext,
+                    "script" => HtmlParseMode.Script,
+                    _ => tokenizer.State,
+                };
+            }
+
             List<HtmlAttributeToken> attributes = tag.Attributes;
             for (int i = 0; i < attributes.Count; i++)
             {
-                if (attributes[i].Name is not ("href" or "xlink:href") || !IsScript(attributes[i].Value))
+                if (attributes[i].Name is not ("href" or "xlink:href") || !IsScriptAsWritten(attributes[i].Value))
                 {
                     continue;
                 }
@@ -95,6 +113,19 @@ internal static class ScriptLinks
         }
 
         return kept is null ? markup : kept.Append(markup, copied, markup.Length - copied).ToString();
+    }
+
+    // A browser drops every control character and space before an address. IsScript keeps two of them, which a writer's
+    // own attributes show as hyphens; markup that is copied as it is has no such change.
+    private static bool IsScriptAsWritten(string address)
+    {
+        int at = 0;
+        while (at < address.Length && address[at] <= ' ')
+        {
+            at++;
+        }
+
+        return IsScript(address[at..]);
     }
 
     private static bool Ignored(char c) => char.IsControl(c) && c is not ('\u001E' or '\u001F');

@@ -918,10 +918,10 @@ internal sealed partial class HtmlReader
     }
 
     /// <summary>The kind of label each list level was given.</summary>
-    private readonly Dictionary<(int List, int Level), (NumberStyle Number, string Text)> listLevels = [];
+    private readonly Dictionary<(ListDefinition List, int Level), (NumberStyle Number, string Text)> listLevels = [];
 
     /// <summary>The list that stands in for another from a level on, where a nested list there is of another kind.</summary>
-    private readonly Dictionary<(int List, int Level, NumberStyle Number, string Text), List> otherKinds = [];
+    private readonly Dictionary<(ListDefinition List, int Level, NumberStyle Number, string Text), List> otherKinds = [];
 
     private void ConfigureLevel(ListState lists, string type)
     {
@@ -942,28 +942,34 @@ internal sealed partial class HtmlReader
         // kind than the level already has gets a list of its own, so bullets stay bullets and numbers stay numbers.
         bool first = !lists.Chosen;
         lists.Chosen = true;
-        if (listLevels.TryGetValue((lists.List.Id, lists.Level), out (NumberStyle Number, string Text) had))
+        if (listLevels.TryGetValue((lists.List.Definition, lists.Level), out (NumberStyle Number, string Text) had))
         {
             if (!first || had == (number, text))
             {
                 return;
             }
 
-            (int, int, NumberStyle, string) key = (lists.List.Id, lists.Level, number, text);
+            (ListDefinition, int, NumberStyle, string) key = (lists.List.Definition, lists.Level, number, text);
             if (!otherKinds.TryGetValue(key, out List? other))
             {
                 other = number == NumberStyle.Bullet ? document.Lists.AddBulleted() : document.Lists.AddNumbered();
                 otherKinds[key] = other;
             }
+            else if (number != NumberStyle.Bullet)
+            {
+                // Each nested list numbers from 1: the stand-in's counters go on until a list restarts them.
+                other = document.Lists.Add(other.Definition);
+                other.Overrides[lists.Level].StartAt = 1;
+            }
 
             lists.List = other;
-            if (listLevels.ContainsKey((other.Id, lists.Level)))
+            if (listLevels.ContainsKey((other.Definition, lists.Level)))
             {
                 return;
             }
         }
 
-        listLevels[(lists.List.Id, lists.Level)] = (number, text);
+        listLevels[(lists.List.Definition, lists.Level)] = (number, text);
         ListLevel level = lists.List.Definition.Levels[lists.Level];
         level.NumberStyle = number;
         level.LevelText = text;

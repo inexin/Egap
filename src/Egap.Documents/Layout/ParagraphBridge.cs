@@ -402,7 +402,8 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
             _ = length;
         }
 
-        if (noteMark is not null)
+        // A mark of the note's own is often written at the start of its text, and is not shown twice.
+        if (noteMark is not null && !(noteMark.CustomMark is { Length: > 0 } custom && paragraph.GetText().AsSpan().TrimStart().StartsWith(custom, StringComparison.Ordinal)))
         {
             // The note's own text starts with its mark, as Word's footnoteRef shows it.
             TextStyle markStyle = Mark();
@@ -1542,7 +1543,9 @@ internal sealed class ParagraphBridge(FontProvider fonts, Document document, Rev
         {
             bool onlyDefaults = tabs.Count == 0;
             double after = tabs.Count > 0 ? tabs[^1].Position : 0;
-            for (double stop = (Math.Floor((origin + after) / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
+            // Nor from further before the margin than they reach after it, however far out an indent is.
+            double from = Math.Clamp(origin + after, -DefaultStopsReach, DefaultStopsReach);
+            for (double stop = (Math.Floor(from / interval) + 1) * interval; stop <= DefaultStopsReach; stop += interval)
             {
                 if (stop - origin > 0.01)
                 {

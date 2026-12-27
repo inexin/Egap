@@ -50,6 +50,9 @@ internal sealed class Slot
 
     public BoxStyle? Box { get; set; }
 
+    /// <summary>Whether the box's padding was given, so that a side of 0 means none rather than the table's.</summary>
+    public bool Padded { get; set; }
+
     public GroupPaging? Paging { get; set; }
 
     public static Slot Flow(ReportBuilder report, NodeCollection<Block> blocks, TextStyle style, double width)
@@ -76,8 +79,8 @@ internal sealed class Slot
     /// <summary>The width inside the box: less its margins, borders and padding, and the padding a table gives its cell.</summary>
     public double Inner => Math.Max(1, (Box?.Width.Unit == WidthUnit.Points ? Box.Width.Value : Width - (Box?.MarginsX ?? 0)) - (Box?.Horizontal ?? 0) - TablePadding);
 
-    // The table's padding on the sides where the cell's own box has none.
-    private double TablePadding => tablePadding is null ? 0 : (Box?.PaddingLeft > 0 ? 0 : tablePadding()) + (Box?.PaddingRight > 0 ? 0 : tablePadding());
+    // The table's padding, unless the cell was given its own.
+    private double TablePadding => tablePadding is null || Padded ? 0 : 2 * tablePadding();
 
     /// <summary>The blocks the content goes into, made once: the box and paging settings applied where the slot keeps them.</summary>
     public NodeCollection<Block> Open()
@@ -160,11 +163,15 @@ internal sealed class Slot
         }
 
         CellFormat format = target.Format;
-        // A side the box does not pad keeps the table's padding.
-        format.MarginTop = box.PaddingTop > 0 ? box.PaddingTop : format.MarginTop;
-        format.MarginBottom = box.PaddingBottom > 0 ? box.PaddingBottom : format.MarginBottom;
-        format.MarginLeft = box.PaddingLeft > 0 ? box.PaddingLeft : format.MarginLeft;
-        format.MarginRight = box.PaddingRight > 0 ? box.PaddingRight : format.MarginRight;
+        // A cell that was not given padding keeps the table's.
+        if (Padded)
+        {
+            format.MarginTop = box.PaddingTop;
+            format.MarginBottom = box.PaddingBottom;
+            format.MarginLeft = box.PaddingLeft;
+            format.MarginRight = box.PaddingRight;
+        }
+
         format.BorderTop = box.BorderTop ?? format.BorderTop;
         format.BorderRight = box.BorderRight ?? format.BorderRight;
         format.BorderBottom = box.BorderBottom ?? format.BorderBottom;
@@ -223,6 +230,7 @@ public sealed partial class Container
     /// <summary>Padding on each side.</summary>
     public Container Padding(Length top, Length right, Length bottom, Length left)
     {
+        slot.Padded = true;
         return Box(b => b with { PaddingTop = b.PaddingTop + top, PaddingRight = b.PaddingRight + right, PaddingBottom = b.PaddingBottom + bottom, PaddingLeft = b.PaddingLeft + left });
     }
 

@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace Egap.Documents.Tests;
 
@@ -9,6 +9,20 @@ namespace Egap.Documents.Tests;
 public class EditingTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 16, 14, 5, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void AFieldStartWithoutAnEndHidesNoTextFromFindAndReplace()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Paragraph first = body.AddParagraph();
+        first.Inlines.Add(new FieldStart(document));
+        first.AddRun(" code ");
+        body.AddParagraph("Hello");
+
+        Assert.Single(document.Find("Hello"));
+        Assert.Equal(1, document.Replace("Hello", "Bye"));
+    }
 
     [Fact]
     public void DateAndPropertyFieldsUpdate()
@@ -388,5 +402,38 @@ public class EditingTests
         body.AddParagraph("second");
         first.Runs.Single().Revision = new Revision(RevisionKind.Deletion, "Ada");
         return (doc, p);
+    }
+
+    [Theory]
+    [InlineData(DocumentFormatKind.Docx)]
+    [InlineData(DocumentFormatKind.Rtf)]
+    [InlineData(DocumentFormatKind.Odt)]
+    public void ATabKeepsItsFormattingWhenSaved(DocumentFormatKind format)
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("a");
+        Tab tab = paragraph.AddTab();
+        tab.Formatting = new Run(document);
+        tab.Formatting.Format.Underline = UnderlineStyle.Single;
+        paragraph.AddRun("b");
+
+        using MemoryStream stream = new();
+        if (format == DocumentFormatKind.Docx)
+        {
+            DocxFormat.Save(document, stream);
+        }
+        else if (format == DocumentFormatKind.Rtf)
+        {
+            RtfFormat.Save(document, stream);
+        }
+        else
+        {
+            OdtFormat.Save(document, stream);
+        }
+
+        stream.Position = 0;
+        Tab read = Assert.Single(Document.Load(stream).Descendants<Tab>());
+
+        Assert.Equal(UnderlineStyle.Single, read.Formatting?.Format.Underline);
     }
 }

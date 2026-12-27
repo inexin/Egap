@@ -181,10 +181,12 @@ public sealed partial class SlideShapeCollection
                 {
                     // A picture fill without its picture is no fill: the automatic one draws.
                     element.Parent!.Remove();
+                    break;
                 }
                 else
                 {
                     element.Remove();
+                    break;
                 }
             }
         }

@@ -188,7 +188,7 @@ internal sealed partial class Paginator
         else
         {
             // The position puts the table's edge, or its cells' text below mode 15, as in the body.
-            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), width), bounds.Y);
+            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left + FloatShift(table, OnPageSide(placement.HorizontalAlignment, page!.Number % 2 == 0)), width), bounds.Y);
             bounds = box.Bounds;
             page!.Floats.Add(new PlacedFloat(placement, bounds, box) { Table = position });
         }
@@ -223,7 +223,7 @@ internal sealed partial class Paginator
         bounds = ClearOtherTables(bounds, position);
 
         // The position puts the table's edge, or below mode 15 its cells' text (see FloatShift).
-        bool split = PlaceFloatingRows(table, position, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), bounds.Y, 0);
+        bool split = PlaceFloatingRows(table, position, bounds.X - probe.Left + FloatShift(table, OnPageSide(placement.HorizontalAlignment, page!.Number % 2 == 0)), bounds.Y, 0);
 
         // Word 2013 moves the text after a table that breaks to the page where the table ends, unless
         // allowTextAfterFloatingTableBreak lets it follow the first part.

@@ -114,7 +114,7 @@ internal static class ScenePictures
             }
 
             if (image.Filters.Count == 1 && image.Filters[0].Value == "DCTDecode" && image.ColorSpace is PdfName { Value: "DeviceRGB" or "DeviceGray" }
-                && DefaultDecode(image.Parameters.Get("Decode")?.Resolve()))
+                && DefaultDecode(image.Parameters.Get("Decode")?.Resolve()) && ColoursAsStored(image))
             {
                 return new ImageData(image.GetRawBytes(), "image/jpeg");
             }
@@ -152,6 +152,21 @@ internal static class ScenePictures
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether a JPEG's <c>/ColorTransform</c> leaves its components to be read as a JPEG's usually are; otherwise the file
+    /// alone would show other colours.
+    /// </summary>
+    private static bool ColoursAsStored(PdfImage image)
+    {
+        PdfObject? parameters = (image.Parameters.Get("DecodeParms") ?? image.Parameters.Get("DP"))?.Resolve();
+        if (parameters is PdfArray { Count: > 0 } array)
+        {
+            parameters = array[0].Resolve();
+        }
+
+        return parameters is not PdfDictionary dictionary || dictionary.Get("ColorTransform")?.Resolve() is not PdfInteger transform || transform.Value == 1;
     }
 
     internal static ImageData Png(Raster raster)

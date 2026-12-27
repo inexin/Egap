@@ -203,6 +203,101 @@ public sealed class FieldTextTests
         Assert.Equal("old", last[0].Start.GetField()!.Result);
     }
 
+    [Fact]
+    public void TabsAndBreaksCountForMoreThanCharactersAgainstTheAmountWritten()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Paragraph first = body.AddParagraph();
+        first.Inlines.Add(new BookmarkStart(document, "b0"));
+        for (int i = 0; i < 20; i++)
+        {
+            first.Inlines.Add(new Tab(document));
+        }
+
+        first.Inlines.Add(new BookmarkEnd(document, "b0"));
+        for (int level = 1; level <= 8; level++)
+        {
+            Paragraph paragraph = body.AddParagraph();
+            paragraph.Inlines.Add(new BookmarkStart(document, $"b{level}"));
+            paragraph.AddField($"REF b{level - 1}", "old");
+            paragraph.AddField($"REF b{level - 1}", "old");
+            paragraph.Inlines.Add(new BookmarkEnd(document, $"b{level}"));
+        }
+
+        document.UpdateFields(new FieldUpdateOptions { MaxResultCharacters = 20_000 });
+
+        Assert.InRange(document.Descendants<Tab>().Count(), 20, 250);
+    }
+
+    [Fact]
+    public void OneUpdateSpendsABoundedAmountOnOperands()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Paragraph first = body.AddParagraph();
+        first.Inlines.Add(new BookmarkStart(document, "a"));
+        first.AddRun(new string('a', 2000));
+        first.Inlines.Add(new BookmarkEnd(document, "a"));
+        List<Field> fields = [];
+        for (int i = 0; i < 10; i++)
+        {
+            fields.Add(body.AddParagraph().AddField("IF a = *b \"x\" \"y\"", "old"));
+            fields.Add(body.AddParagraph().AddField("= a + 1", "old"));
+        }
+
+        document.UpdateFields(new FieldUpdateOptions { MaxOperandWork = 10_000 });
+
+        Assert.Equal("y", fields[0].Start.GetField()!.Result);
+        Assert.All(fields.TakeLast(10), f => Assert.Equal("old", f.Start.GetField()!.Result));
+    }
+
+    [Theory]
+    [InlineData("= DEFINED(Total + Tax + Fee) + 1 + 1", "2")]
+    [InlineData("= DEFINED(1 + 1/0 + 1) + 5 + 5", "10")]
+    public void AnErrorInsideDefinedLeavesTheSumAroundItAsItIs(string code, string expected)
+    {
+        Assert.Equal(expected, Updated(code));
+    }
+
+    [Theory]
+    [InlineData("TOC \\o")]
+    [InlineData("TOC \\o \\h \\z")]
+    public void AnOutlineSwitchWithoutARangeListsEveryLevel(string code)
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        Field field = body.AddParagraph().AddField(code, "old");
+        for (int level = 1; level <= 3; level++)
+        {
+            Paragraph heading = body.AddParagraph();
+            heading.AddRun($"Heading {level}");
+            heading.Format.OutlineLevel = level - 1;
+        }
+
+        document.UpdateFields();
+
+        Assert.Equal(3, Entries(document, field).Count);
+    }
+
+    [Fact]
+    public void AFieldLeftOpenInAHeaderDoesNotTakeABodyBookmarksTextAway()
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph().Inlines.Add(new FieldStart(document));
+        Section second = document.AddSection();
+        Paragraph paragraph = second.Body.AddParagraph();
+        paragraph.Inlines.Add(new BookmarkStart(document, "B"));
+        paragraph.AddRun("text");
+        paragraph.Inlines.Add(new BookmarkEnd(document, "B"));
+        Field field = second.Body.AddParagraph().AddField("REF B", "old");
+
+        document.UpdateFields();
+
+        Assert.Equal("text", field.Start.GetField()!.Result);
+    }
+
     [Theory]
     [InlineData("Los Angeles", "B")]
     [InlineData("Rio de Janeiro", "B")]

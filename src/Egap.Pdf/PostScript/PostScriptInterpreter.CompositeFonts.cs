@@ -350,15 +350,15 @@ internal sealed partial class PostScriptInterpreter
     }
 
     // One string for each name, however often a CMap maps to it.
-    private readonly ConditionalWeakTable<PsName, string> selectorNames = [];
+    private readonly ConditionalWeakTable<PsName, string> nameTexts = [];
 
-    private string SelectorName(PsName name)
+    private string NameText(PsName name)
     {
-        if (!selectorNames.TryGetValue(name, out string? text))
+        if (!nameTexts.TryGetValue(name, out string? text))
         {
             text = name.ToString();
             Allocate((text.Length * 2L) + 32, global: true);
-            selectorNames.Add(name, text);
+            nameTexts.Add(name, text);
         }
 
         return text;
@@ -369,7 +369,7 @@ internal sealed partial class PostScriptInterpreter
         return to.Type switch
         {
             PsType.String when to.Length <= 8 => new CMapSelector(selectedFont, 0, to.StringSpan.ToArray()),
-            PsType.Name => new CMapSelector(selectedFont, 0, null, SelectorName(to.AsName)),
+            PsType.Name => new CMapSelector(selectedFont, 0, null, NameText(to.AsName)),
             _ => null,
         };
     }

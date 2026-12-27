@@ -94,6 +94,36 @@ public sealed class MarkdownLimitTests
         Assert.Equal(3, MarkdownFormat.Parse("a[^1] b[^1] c[^1]\n\n[^1]: note").Descendants().OfType<Footnote>().Count());
     }
 
+    [Theory]
+    [InlineData("<div>", "</div>")]
+    [InlineData("a <span title=\"", "\">b</span>")]
+    [InlineData("![", "](x.png)")]
+    [InlineData("```", "\n    code\n    ```")]
+    public void ManyReferencesToANoteOfMuchMarkupDoNotCopyItEachTime(string start, string end)
+    {
+        Document document = MarkdownFormat.Parse(Repeat("[^1] ", 100) + "\n\n[^1]: x\n\n    " + start + new string('a', 200_000) + end);
+
+        Assert.InRange(document.Descendants().OfType<Footnote>().Count(), 1, 40);
+    }
+
+    [Fact]
+    public void ALongChainOfNotesReferringToNotesIsRead() => ChildProcess.Run(typeof(MarkdownLimitTests), nameof(ALongChainOfNotesReferringToNotesIsRead), () =>
+    {
+        const int Count = 50_000;
+        string markdown = "x[^0]\n\n" + string.Concat(Enumerable.Range(0, Count).Select(i => $"[^{i}]: [^{i + 1}]\n")) + $"[^{Count}]: end";
+
+        Assert.Equal(Count + 1, MarkdownFormat.Parse(markdown).Descendants().OfType<Footnote>().Count());
+    });
+
+    [Fact]
+    public void NotesOnlyNotesReferToAreNumberedAsTheNotesSay()
+    {
+        Document document = MarkdownFormat.Parse("a[^1] b[^2] c\n\n[^1]: one, see [^3]\n[^2]: two\n[^3]: three");
+
+        Assert.Equal(["one, see 3", "two", "three"], document.Descendants().OfType<Footnote>().Select(f => f.GetText().Trim('\u0002', ' ', '\r')));
+        Assert.Equal("a\u0002 b\u0002\u0002 c", document.Sections[0].Body.Paragraphs.First().GetText());
+    }
+
     [Fact]
     public void NumberedHeadingsAreHeadings()
     {

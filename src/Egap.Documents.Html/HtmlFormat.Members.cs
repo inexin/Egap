@@ -119,8 +119,15 @@ public static partial class HtmlFormat
         return new HtmlLoadOptions
         {
             BaseUri = new Uri(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar),
-            ResourceResolver = uri => uri.IsFile ? PdfConvert.ReadInside(root, uri.LocalPath) : null,
+            ResourceResolver = uri => uri.IsFile ? ReadFile(root, uri.LocalPath) : null,
             UserStyleSheets = userStyleSheets ?? [],
         };
     }
+
+    /// <summary>
+    /// The file <paramref name="path"/> names inside <paramref name="root"/>: as written, else without a link's query and
+    /// fragment ("a.png?v=2"), as it is found on a web site.
+    /// </summary>
+    private static byte[]? ReadFile(string root, string path) =>
+        PdfConvert.ReadInside(root, path) ?? (path.AsSpan().IndexOfAny('?', '#') is > 0 and var cut ? PdfConvert.ReadInside(root, path[..cut]) : null);
 }

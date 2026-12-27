@@ -77,7 +77,12 @@ internal sealed partial class DocxWriter
             XElement e = Kept(note.Story)?.Original is { } keptNote ? new XElement(keptNote.Name, keptNote.Attributes()) : new XElement(Ns.W + element);
             e.SetAttributeValue(Ns.W + "id", noteIds[note]);
             List<XElement> blocks = WriteStory(note.Story.Blocks);
-            EnsureMarker(blocks, endnote ? "endnoteRef" : "footnoteRef", endnote ? "EndnoteReference" : "FootnoteReference");
+            // A note with a mark of its own has no automatic number to show: its text holds the mark.
+            if (note.CustomMark is not { Length: > 0 })
+            {
+                EnsureMarker(blocks, endnote ? "endnoteRef" : "footnoteRef", endnote ? "EndnoteReference" : "FootnoteReference");
+            }
+
             e.Add(blocks);
             root.Add(e);
         }

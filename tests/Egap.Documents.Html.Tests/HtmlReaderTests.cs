@@ -27,6 +27,54 @@ public class HtmlReaderTests
         </body></html>
         """;
 
+    [Theory]
+    [InlineData("<ul><li>a<ul><li>x</li></ul></li><li>b<ol><li>one</li><li>two</li></ol></li><li>c<ol><li>one</li></ol></li></ul>", "1. 2. 1.")]
+    [InlineData("<ol><li>a<ol type=a><li>x</li></ol></li><li>b<ol><li>one</li></ol></li><li>c<ol><li>one</li><li>two</li></ol></li></ol>", "a. 1. 1. 2.")]
+    public void NestedListsOfAnotherKindEachNumberFromTheStart(string html, string labels)
+    {
+        Document document = HtmlFormat.Parse(html);
+
+        Assert.Equal(labels, string.Join(' ', document.Sections[0].Body.Paragraphs
+            .Where(p => p.Format.ListLevel == 1 && p.ListLabel is { } label && label.Text.EndsWith('.'))
+            .Select(p => p.ListLabel!.Text)));
+    }
+
+    [Theory]
+    [InlineData("inline-block")]
+    [InlineData("inline-flex")]
+    public void TheBackgroundOfAnInlineBoxReachesTheTextOfElementsInIt(string display)
+    {
+        Document document = HtmlFormat.Parse($"<p><a href='https://e.com' style='display:{display};background:#007bff;color:#fff'><strong>Buy now</strong></a></p>");
+
+        Run run = Assert.Single(document.Descendants().OfType<Run>(), r => r.Text == "Buy now");
+        Assert.NotNull(run.Format.Shading);
+    }
+
+    [Theory]
+    [InlineData("<table dir=rtl style='margin-right:20px'><tr><td style='padding-right:8px;border-right:1px solid'>1<td>2</table>")]
+    [InlineData("<div dir=rtl><table style='margin-right:20px'><tr><td style='padding-right:8px;border-right:1px solid'>1<td>2</table></div>")]
+    public void ARightToLeftTableHasItsColumnsFromTheRight(string html)
+    {
+        Table table = Assert.Single(HtmlFormat.Parse(html).Descendants().OfType<Table>());
+
+        Assert.True(table.Format.Bidi);
+        Assert.Equal(21, table.Format.Indent);
+        CellFormat first = table.Rows[0].Cells[0].Format;
+        Assert.Equal(6, first.MarginLeft);
+        Assert.NotNull(first.BorderLeft);
+        Assert.Null(first.BorderRight);
+    }
+
+    [Fact]
+    public void ATableOfAFixedWidthInACellKeepsItsWidth()
+    {
+        Document document = HtmlFormat.Parse(
+            "<table width=600><tr><td width=20></td><td><table width=560><tr><td>Text</td></tr></table></td><td width=20></td></tr></table>");
+
+        Table inner = Assert.Single(document.Descendants().OfType<Table>(), t => t.Parent is Cell);
+        Assert.Equal(TableWidth.Points(420), inner.Format.Width);
+    }
+
     [Fact]
     public void BlocksInlinesAndPageSetup()
     {

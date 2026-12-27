@@ -66,9 +66,20 @@ internal sealed partial class RtfWriter
             case Run run:
                 WriteRun(run);
                 break;
-            case Tab:
+            case Tab { Formatting: var formatting }:
                 bool tab = OpenMarked(inline);
-                Word("tab");
+                if (formatting is null)
+                {
+                    Word("tab");
+                }
+                else
+                {
+                    Open();
+                    RunWords(FormatOf(formatting), formatting.Style is { IsInDocument: true } ? formatting.Style : null);
+                    Word("tab");
+                    Close();
+                }
+
                 CloseMarked(tab);
                 break;
             case Break @break:
@@ -860,7 +871,7 @@ internal sealed partial class RtfWriter
             ShapeKind.Line => 20,
             _ => shape.TextBox is not null ? 202 : 1,
         };
-        Marked(shape, () => ShapeGroup(placement, shape.Width, shape.Height, type, () =>
+        Marked(shape, () => ShapeGroup(placement, shape.WrittenWidth, shape.Height, type, () =>
         {
             Property("fFilled", shape.Fill is null ? 0 : 1);
             if (shape.Fill is { } fill)
@@ -890,6 +901,11 @@ internal sealed partial class RtfWriter
                 Property("dxTextRight", Emu(right));
                 Property("dyTextBottom", Emu(bottom));
                 Property("fFitShapeToText", shape.FitToText ? 1 : 0);
+                if (shape.HasAutomaticWidth)
+                {
+                    Property("WrapText", 2);
+                }
+
                 if (shape.TextVerticalAlignment != VerticalAlignment.Top)
                 {
                     Property("anchorText", shape.TextVerticalAlignment == VerticalAlignment.Center ? 1 : 2);

@@ -17,10 +17,17 @@ internal static partial class PdfToPresentation
     private const double MaxPicturePixels = 25_000_000;
 
     /// <summary>
-    /// The most pictures a slide's clipped or blended shapes and images are drawn as, one drawing of the page each: past it, a
-    /// slide's drawings are one picture and its images are placed as stored.
+    /// The most pictures a slide's parts are drawn as, one drawing of the page each: clipped or blended shapes and images,
+    /// stencil masks, images that do not decode, pattern fills, shadings and figures. Past it, the page's drawings are one
+    /// picture.
     /// </summary>
     private const int MaxDrawnParts = 64;
+
+    /// <summary>
+    /// The most comparisons made to find which images of a page kept as one picture can be placed over it; a page of more
+    /// keeps them all in the picture.
+    /// </summary>
+    private const long MaxCoverTests = 4_000_000;
 
     /// <summary>The most shapes a slide holds, counting those in groups: more and PowerPoint grows slow to open and edit it.</summary>
     internal const int MaxSlideShapes = 2000;
@@ -45,6 +52,8 @@ internal static partial class PdfToPresentation
         private readonly TextMeasurer measurer;
         private readonly StoredPictures pictures;
         private int drawnImages;
+        private int drawnParts;
+        private bool tooManyDrawn;
         private readonly CancellationToken cancellationToken;
 
         /// <summary>EMUs per page point on this slide.</summary>
@@ -59,6 +68,7 @@ internal static partial class PdfToPresentation
         private readonly Dictionary<string, string> media = [];
         private readonly Dictionary<SceneLink, XElement?> hyperlinks = [];
         private IReadOnlyList<PdfPlacedImage>? placed;
+        private PlacedImages? placedAt;
         private bool placedRead;
         private uint nextId;
         private int nextRelationship = 1;
@@ -160,47 +170,164 @@ internal static partial class PdfToPresentation
                 }
             }
 
-            foreach ((FigureDraft figure, List<PageShading> shadings, long order, _) in figures)
+            // What the page paints, in paint order. With the drawings kept as one picture, only what nothing paints over is
+            // placed again on top of it.
+            List<XElement> Paint(bool whole)
             {
-                bool picture = pictured.Contains(figure);
-                painted.Add((order, () => Figure(figure, shadings, picture)));
-            }
-
-            foreach (PageImage image in images)
-            {
-                painted.Add((Order(image), () => Loose(image)));
-            }
-
-            if (collapse)
-            {
-                painted.Add((-1, () => Region(Content.Bounds, "Drawing")));
-            }
-            else
-            {
-                foreach (SceneShape shape in shapes)
+                drawnParts = 0;
+                tooManyDrawn = false;
+                List<(long Order, Func<XElement?> Make)> painted = [];
+                if (whole)
                 {
-                    painted.Add((Order(shape.Path), () => Shape(shape)));
+                    painted.Add((-1, () => Region(Content.Bounds, "Drawing")));
+                    HashSet<object> covered = Covered(images, figures, shapes, loose);
+                    foreach ((FigureDraft figure, List<PageShading> shadings, long order, _) in figures)
+                    {
+                        if (!covered.Contains(figure))
+                        {
+                            bool picture = pictured.Contains(figure);
+                            painted.Add((order, () => Figure(figure, shadings, picture)));
+                        }
+                    }
+
+                    foreach (PageImage image in images)
+                    {
+                        if (!covered.Contains(image))
+                        {
+                            painted.Add((Order(image), () => Drawn(image).Shape));
+                        }
+                    }
+                }
+                else
+                {
+                    foreach ((FigureDraft figure, List<PageShading> shadings, long order, _) in figures)
+                    {
+                        bool picture = pictured.Contains(figure);
+                        painted.Add((order, () => Figure(figure, shadings, picture)));
+                    }
+
+                    foreach (PageImage image in images)
+                    {
+                        painted.Add((Order(image), () => Loose(image)));
+                    }
+
+                    foreach (SceneShape shape in shapes)
+                    {
+                        painted.Add((Order(shape.Path), () => Shape(shape)));
+                    }
+
+                    foreach (PageShading shading in loose)
+                    {
+                        painted.Add((Order(shading), () => Shading(shading)));
+                    }
                 }
 
-                foreach (PageShading shading in loose)
+                // A stable sort by paint order: things with none keep the order they were listed in.
+                List<XElement> made = [];
+                foreach ((long _, Func<XElement?> make) in painted.OrderBy(p => p.Order))
                 {
-                    painted.Add((Order(shading), () => Shading(shading)));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (make() is XElement element)
+                    {
+                        made.Add(element);
+                    }
+
+                    // In the one picture already, a part past the limit is left to it; else the page is painted again as one.
+                    if (tooManyDrawn && !whole)
+                    {
+                        break;
+                    }
                 }
+
+                return made;
             }
 
-            // A stable sort by paint order: things with none keep the order they were listed in.
-            foreach ((long _, Func<XElement?> make) in painted.OrderBy(p => p.Order))
+            HashSet<string> before = [.. usedRelationships];
+            List<XElement> drawn = Paint(collapse);
+            if (tooManyDrawn && !collapse)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (make() is XElement element)
-                {
-                    tree.Add(element);
-                }
+                Forget(before);
+                warnings.Add(ConversionWarningKind.LayoutApproximated, "Slides of many parts that only a drawing holds had their drawings kept as one picture.");
+                drawn = Paint(true);
             }
 
+            tree.Add(drawn);
             tree.Add(text);
             slide.Xml.MarkChanged();
         }
+
+        /// <summary>Removes the relationships made since <paramref name="before"/> and the media no other slide shows.</summary>
+        private void Forget(HashSet<string> before)
+        {
+            List<string> targets = [];
+            foreach (string id in usedRelationships.Where(id => !before.Contains(id)).ToList())
+            {
+                if (package.Relationship(slide.PartName, id) is { External: false } relationship)
+                {
+                    targets.Add(relationship.TargetName);
+                    package.RemoveRelationship(slide.PartName, id);
+                    usedRelationships.Remove(id);
+                    foreach (string part in media.Where(m => m.Value == id).Select(m => m.Key).ToList())
+                    {
+                        media.Remove(part);
+                    }
+                }
+            }
+
+            package.RemoveUnreferenced(targets);
+            foreach (byte[] bytes in pictures.Parts.Where(p => package.GetPart(p.Value) is null).Select(p => p.Key).ToList())
+            {
+                pictures.Parts.Remove(bytes);
+            }
+        }
+
+        /// <summary>
+        /// The images and figures that the page's one picture shows alone: those see-through or blended, which placed again
+        /// would be painted twice, and those something in the picture paints over.
+        /// </summary>
+        private HashSet<object> Covered(List<PageImage> images, List<(FigureDraft Figure, List<PageShading> Shadings, long Order, int Parts)> figures,
+            List<SceneShape> shapes, List<PageShading> shadings)
+        {
+            HashSet<object> covered = new(ReferenceEqualityComparer.Instance);
+            List<(long Order, PageBox Box, object Item)> placed = [.. images.Select(i => (Order(i), i.Shown, (object)i)), .. figures.Select(f => (f.Order, f.Figure.Box, (object)f.Figure))];
+            List<(long Order, PageBox Box)> over = [.. shapes.Select(s => (Order(s.Path), s.Bounds)), .. shadings.Select(s => (Order(s), s.Bounds))];
+            if (placed.Count * (long)(placed.Count + over.Count) > MaxCoverTests)
+            {
+                covered.UnionWith(placed.Select(p => p.Item));
+                return covered;
+            }
+
+            // From the last painted down: an image left in the picture covers those painted before it too.
+            foreach ((long order, PageBox box, object item) in placed.OrderByDescending(p => p.Order))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if ((item is PageImage image && !PlacedAgain(image)) || (item is FigureDraft figure && !PlacedAgain(figure)) || over.Exists(o => o.Order > order && Meets(o.Box, box)))
+                {
+                    covered.Add(item);
+                    over.Add((order, box));
+                }
+            }
+
+            return covered;
+        }
+
+        /// <summary>Whether an image drawn a second time over the page's picture looks as it did: a stored, opaque, unblended one.</summary>
+        private bool PlacedAgain(PageImage image)
+        {
+            if (image.Paint is not { Blended: false, FillAlpha: >= 0.999 } paint || Match(image) is not { } stored
+                || stored.Stream?.Dictionary.Get("SMask") is not null || pictures.Of(stored) is null)
+            {
+                return false;
+            }
+
+            ClipFit fit = Fit(paint.Clips, Seen(image.Bounds)).Fit;
+            return fit == ClipFit.Inside || (fit == ClipFit.Cut && Upright(image));
+        }
+
+        /// <summary>Whether all a figure paints is opaque and unblended, so that placing it again changes nothing.</summary>
+        private bool PlacedAgain(FigureDraft figure) =>
+            figure.Images.All(PlacedAgain)
+            && figure.Paths.All(p => p.Paint is not { } paint || (!paint.Blended && paint.FillAlpha >= 0.999 && paint.StrokeAlpha >= 0.999));
 
         /// <summary>The shapes an element of the shape tree is: a group counts the shapes in it.</summary>
         private static int Count(XElement element) =>
@@ -246,11 +373,10 @@ internal static partial class PdfToPresentation
             if (image is not null)
             {
                 List<SceneShape> under = Fills(Order(image));
-                SceneShape? colour = Page(under);
 
-                // A scan that leaves part of a coloured page bare is a picture on that colour.
+                // A scan that leaves part of a page bare is a picture on what is painted there, unless that is plain white.
                 bool covers = Holds(image.Bounds, Content.Bounds, 2);
-                if ((covers || colour?.Fill is null or { R: 255, G: 255, B: 255 }) && pictures.Of(Match(image)) is byte[] bytes && Media(bytes) is string rid)
+                if ((covers || under.All(s => s is { Stroked: false, Fill: { R: 255, G: 255, B: 255 } })) && pictures.Of(Match(image)) is byte[] bytes && Media(bytes) is string rid)
                 {
                     done.Add(image);
                     done.UnionWith(under.Select(s => s.Path));
@@ -392,10 +518,14 @@ internal static partial class PdfToPresentation
             if (!placedRead)
             {
                 placed = PdfLayoutAnalyzer.Placed(pdf.Pages[Content.Index]);
+                placedAt = new PlacedImages(placed, Content);
                 placedRead = true;
             }
 
-            return PdfLayoutAnalyzer.Match(image, placed, Content);
+            // Looked up by what it draws and where, so that a page of many images is not gone through for each.
+            return placedAt!.At(image) is { } near && PdfLayoutAnalyzer.Match(image, near, Content) is { } found
+                ? found
+                : PdfLayoutAnalyzer.Match(image, placed, Content);
         }
 
         /// <summary>The relationship id of the media part holding <paramref name="bytes"/>; null for bytes PowerPoint cannot show.</summary>
@@ -530,6 +660,14 @@ internal static partial class PdfToPresentation
             {
                 return null;
             }
+
+            if (drawnParts >= MaxDrawnParts)
+            {
+                tooManyDrawn = true;
+                return null;
+            }
+
+            drawnParts++;
 
             double dpi = Math.Min(options.FigureResolution, 72 * Math.Sqrt(MaxPicturePixels / (box.Width * box.Height)));
             double scale = dpi / 72;

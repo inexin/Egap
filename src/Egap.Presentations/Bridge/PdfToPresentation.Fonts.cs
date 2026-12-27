@@ -165,14 +165,14 @@ internal static partial class PdfToPresentation
     }
 
     /// <summary>How many of the characters a font program has a glyph for; null when it does not load.</summary>
-    private static int? Covered(byte[] program, HashSet<int> characters)
+    internal static int? Covered(byte[] program, HashSet<int> characters)
     {
         try
         {
             IReadOnlyList<Typeface> faces = FontLoader.LoadAll(program);
             return faces.Count == 0 ? null : characters.Count(c => faces[0].TryGetGlyph(c, out ushort glyph) && glyph != 0);
         }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException or ArgumentException or Egami.LimitExceededException)
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException or ArgumentException or Egami.EgamiException)
         {
             return null;
         }
@@ -197,7 +197,7 @@ internal static partial class PdfToPresentation
     }
 
     /// <summary>A font program as Embedded OpenType, uncompressed; null when Egami cannot load it as a font.</summary>
-    private static byte[]? Eot(byte[] program)
+    internal static byte[]? Eot(byte[] program)
     {
         try
         {
@@ -208,7 +208,7 @@ internal static partial class PdfToPresentation
 
             return WebFontWriter.Write(program, new WebFontOptions { Format = WebFontFormat.Eot });
         }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException or ArgumentException or Egami.LimitExceededException)
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException or ArgumentException or Egami.EgamiException)
         {
             return null;
         }

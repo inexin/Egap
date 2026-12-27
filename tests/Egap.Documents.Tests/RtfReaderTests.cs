@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 
 using Egap.Documents.Rtf;
@@ -21,6 +21,18 @@ public class RtfReaderTests
     private static List<Paragraph> Paragraphs(Document document) => [.. document.Sections[0].Body.Blocks.OfType<Paragraph>()];
 
     private static List<Run> Runs(Document document) => [.. document.Descendants<Run>()];
+
+    [Theory]
+    [InlineData(@"\txe See gadget")]
+    [InlineData(@"\rxe mark")]
+    public void TextAfterAnEntryWithASwitchOutsideAGroupStays(string switched)
+    {
+        Document document = RtfFormat.Parse(@"{\rtf1\ansi First {\xe Widget" + switched + @"} second.\par Third.\par}");
+
+        string body = string.Join("|", document.Sections[0].Body.Paragraphs.Select(p => string.Concat(p.Inlines.OfType<Run>().Select(r => r.Text))));
+        Assert.Contains("second.", body);
+        Assert.EndsWith("Third.", body);
+    }
 
     [Fact]
     public void IdentifyFindsRtfByItsBytesAndExtension()

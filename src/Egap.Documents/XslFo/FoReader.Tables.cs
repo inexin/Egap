@@ -1,4 +1,4 @@
-namespace Egap.Documents.XslFo;
+﻿namespace Egap.Documents.XslFo;
 
 /// <summary>Tables and lists.</summary>
 internal sealed partial class FoReader
@@ -10,8 +10,17 @@ internal sealed partial class FoReader
     {
         FoStyle style = StyleOf(element, parentStyle, flow.Width);
         Close(flow);
+        bool span = SpanAll(style, flow);
+        BreakBefore(style, flow);
         AddId(element, flow, false);
         flow.PendingSpace = Collapse(flow.PendingSpace, style.Space(FoEdge.Before));
+        if (style.Keeps("keep-with-previous") && flow.Container.Blocks.Count > 0 && flow.Container.Blocks[^1] is Paragraph previous)
+        {
+            previous.Format.KeepWithNext = true;
+        }
+
+        BlockContainer started = flow.Container;
+        int first = started.Blocks.Count;
         bool after = style.Keyword("caption-side") is "after" or "bottom" or "end" or "right";
         FoElement? caption = element.FirstFo("table-caption");
         FoElement? table = element.FirstFo("table");
@@ -31,6 +40,24 @@ internal sealed partial class FoReader
         }
 
         flow.PendingSpace = Collapse(flow.PendingSpace, style.Space(FoEdge.After));
+        if (style.Keeps("keep-together") && flow.Container == started && started.Blocks.Count - first > 1)
+        {
+            Group(started.Blocks, first);
+        }
+
+        BreakAfter(style, flow);
+        if (span)
+        {
+            EndSpan(flow);
+        }
+    }
+
+    private static void AddMarkers(Paragraph paragraph, List<(string Class, string Text, int Table)>? markers)
+    {
+        if (markers is not null)
+        {
+            paragraph.PageMarkers = [.. paragraph.PageMarkers ?? [], .. markers];
+        }
     }
 
     private void Caption(FoElement caption, FoStyle style, Flow flow, InlineState state, int depth, bool keep)
@@ -508,6 +535,47 @@ internal sealed partial class FoReader
         GroupBorders(groupStyle, context, firstRow);
     }
 
+    /// <summary>The runs of columns that spanning cells cover, in order, those that meet or overlap made one.</summary>
+    private static List<(int Start, int End)> Covered(TableContext context)
+    {
+        List<(int Start, int End)> runs = [];
+        foreach ((int start, (CellSlot slot, int _)) in context.Spanning.OrderBy(s => s.Key))
+        {
+            int end = start + slot.Columns;
+            if (runs.Count > 0 && start <= runs[^1].End)
+            {
+                runs[^1] = (runs[^1].Start, Math.Max(runs[^1].End, end));
+            }
+            else
+            {
+                runs.Add((start, end));
+            }
+        }
+
+        return runs;
+    }
+
+    /// <summary><paramref name="column"/>, or the first after it that no run covers.</summary>
+    private static int PastCovered(List<(int Start, int End)> runs, int column)
+    {
+        // The last run that starts at or before the column.
+        int low = 0, high = runs.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (runs[middle].Start <= column)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low > 0 && column < runs[low - 1].End ? runs[low - 1].End : column;
+    }
+
     private void AddRow(IEnumerable<FoElement> cells, FoStyle rowStyle, FoStyle groupStyle, TableContext context, RowKind kind, int depth)
     {
         Row row = new(document);
@@ -542,6 +610,8 @@ internal sealed partial class FoReader
             }
         }
 
+        // The columns cells from rows above still cover, worked out once for the row: it may have any number of cells.
+        List<(int Start, int End)> covered = Covered(context);
         List<CellSlot> slots = [];
         int column = 0;
         foreach (FoElement cellElement in cells)
@@ -553,10 +623,7 @@ internal sealed partial class FoReader
             }
 
             // A cell goes to the first column no cell from a row above still covers, whichever column of its span that is.
-            while (CoveredUntil(context, column) is { } end)
-            {
-                column = end;
-            }
+            column = PastCovered(covered, column);
 
             cellStyle.TableColumn = column < context.ColumnStyles.Count ? context.ColumnStyles[column] : null;
             int columns = (int)Math.Clamp(cellStyle.Number("number-columns-spanned") ?? 1, 1, 1000);
@@ -575,19 +642,6 @@ internal sealed partial class FoReader
 
             slots.Add(slot);
             column += columns;
-        }
-
-        static int? CoveredUntil(TableContext context, int column)
-        {
-            foreach ((int start, (CellSlot slot, int _)) in context.Spanning)
-            {
-                if (column >= start && column < start + slot.Columns)
-                {
-                    return start + slot.Columns;
-                }
-            }
-
-            return null;
         }
 
         // Cells spanning down from rows above take their place in this row as continuations.
@@ -742,7 +796,7 @@ internal sealed partial class FoReader
                 bool rtl = context.Style.RightToLeft;
                 if (column < context.ColumnStyles.Count && context.ColumnStyles[column] is { } first)
                 {
-                    Take(cell.Format, rtl ? FoEdge.End : FoEdge.Start, first.Border(FoEdge.Start), rtl);
+                    Take(cell.Format, FoEdge.Start, first.Border(FoEdge.Start), rtl);
                     if (i == 0)
                     {
                         Take(cell.Format, FoEdge.Before, first.Border(FoEdge.Before), rtl);
@@ -756,7 +810,7 @@ internal sealed partial class FoReader
 
                 if (column + columns - 1 < context.ColumnStyles.Count && context.ColumnStyles[column + columns - 1] is { } last)
                 {
-                    Take(cell.Format, rtl ? FoEdge.Start : FoEdge.End, last.Border(FoEdge.End), rtl);
+                    Take(cell.Format, FoEdge.End, last.Border(FoEdge.End), rtl);
                 }
 
                 column += columns;
@@ -1039,6 +1093,8 @@ internal sealed partial class FoReader
                 first.Inlines.Insert(at++, inline);
             }
 
+            // The label's paragraph goes, and its markers with its text.
+            AddMarkers(first, labelParagraph.PageMarkers);
             if (moved.Count > 0)
             {
                 first.Inlines.Insert(at, new Tab(document));
@@ -1076,6 +1132,19 @@ internal sealed partial class FoReader
             {
                 labelFirst.Format.SpaceBefore = bodyFirst.Format.SpaceBefore;
                 bodyFirst.Format.SpaceBefore = 0;
+            }
+        }
+
+        // Markers left waiting in the label, with no text after them, go with the item's text.
+        if (scratch.PendingMarkers is { } unplaced)
+        {
+            if (first is not null)
+            {
+                AddMarkers(first, unplaced);
+            }
+            else
+            {
+                (flow.PendingMarkers ??= []).AddRange(unplaced);
             }
         }
 

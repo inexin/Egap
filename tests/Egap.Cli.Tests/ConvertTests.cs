@@ -41,6 +41,18 @@ public sealed class ConvertTests : IDisposable
     }
 
     [Fact]
+    public void ALinkToALocalPictureMayCarryAQuery()
+    {
+        WriteInputs();
+        _tool.Write("query.html", "<img src=\"pixel.png?v=2\">"u8.ToArray());
+
+        Assert.Equal(ExitCodes.Success, _tool.Run("convert", "query.html", "-o", "query.pdf").Code);
+
+        using PdfDocument pdf = PdfDocument.Open(_tool.PathOf("query.pdf"));
+        Assert.Single(pdf.Pages[0].GetImages());
+    }
+
+    [Fact]
     public void AGeoTiffKeepsItsCoordinatesUnlessNoGeo()
     {
         using (Raster<Rgb8> map = Raster.Create<Rgb8>(8, 8, new Rgb8(0, 128, 0)))

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 using Egap.Pdf.Content;
@@ -559,12 +560,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     /// <summary>A colour space as a PDF object, a device space's name or a reference, made in the document the first time the job uses it.</summary>
     private PdfObject SpaceObject(PostScriptInterpreter interpreter, PsColorSpace space)
     {
-        if (!spaceKeys.TryGetValue(space, out string? key))
-        {
-            key = SpaceKey(space);
-            spaceKeys.Add(space, key);
-        }
-
+        string key = KeyOf(interpreter, space);
         if (!spaceObjects.TryGetValue(key, out (PdfObject Value, int Index) made))
         {
             PdfObject value = MakeSpace(interpreter, space);
@@ -576,8 +572,20 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         return made.Value;
     }
 
+    /// <summary>A space's key, worked out once for each space.</summary>
+    private string KeyOf(PostScriptInterpreter interpreter, PsColorSpace space)
+    {
+        if (!spaceKeys.TryGetValue(space, out string? key))
+        {
+            key = SpaceKey(interpreter, space);
+            spaceKeys.Add(space, key);
+        }
+
+        return key;
+    }
+
     /// <summary>What makes two colour spaces the same PDF resource: the family, white point, colorants and procedure.</summary>
-    private static string SpaceKey(PsColorSpace space)
+    private static string SpaceKey(PostScriptInterpreter interpreter, PsColorSpace space)
     {
         StringBuilder key = new();
         key.Append(space.Family);
@@ -588,17 +596,33 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
 
         if (space.Names is { } names)
         {
-            key.Append(':').AppendJoin('\u0001', names);
+            // Long names go in as their digest: the key is kept with every space that says it.
+            int length = 0;
+            foreach (string name in names)
+            {
+                length += name.Length;
+            }
+
+            interpreter.Charge(length / 64);
+            key.Append(':');
+            if (length <= 256)
+            {
+                key.AppendJoin('\u0001', names);
+            }
+            else
+            {
+                key.Append(Convert.ToHexString(SHA256.HashData(Encoding.Unicode.GetBytes(string.Join('\u0001', names)))));
+            }
         }
 
         if (space.Base is { } alternative)
         {
-            key.Append('>').Append(SpaceKey(alternative));
+            key.Append('>').Append(SpaceKey(interpreter, alternative));
 
             // A tint function is sampled through all of a CIE-based alternative, not only its white point.
             if (space.TintTransform.Reference is not null && alternative.Cie is { } through)
             {
-                AppendCie(key, through);
+                AppendCie(interpreter, key, through);
             }
         }
 
@@ -611,7 +635,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     }
 
     /// <summary>Every parameter of a CIE-based space: numbers by value, procedures and tables by which they are.</summary>
-    private static void AppendCie(StringBuilder key, PsCie cie)
+    private static void AppendCie(PostScriptInterpreter interpreter, StringBuilder key, PsCie cie)
     {
         foreach (double[] numbers in (double[][])[cie.RangeIn, cie.RangeHijk, cie.RangeAbc, cie.MatrixAbc, cie.RangeLmn, cie.MatrixLmn, cie.BlackPoint])
         {
@@ -629,10 +653,32 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
         }
 
         key.Append('|').AppendJoin(',', cie.TableSize);
+        if (cie.TableStrings.Length == 0)
+        {
+            return;
+        }
+
+        // One digest of all the strings, which are all of the length the table's size gives.
+        long bytes = (long)cie.TableStrings.Length * cie.TableStrings[0].Length;
+        interpreter.Charge(cie.TableStrings.Length + (bytes / 64));
+        // A few strings go in as a digest each, more of them as one digest of them all, so that the key stays short.
+        if (cie.TableStrings.Length <= 64)
+        {
+            foreach (byte[] table in cie.TableStrings)
+            {
+                key.Append('|').Append(Convert.ToHexString(SHA256.HashData(table)));
+            }
+
+            return;
+        }
+
+        using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (byte[] table in cie.TableStrings)
         {
-            key.Append('|').Append(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(table)));
+            digest.AppendData(table);
         }
+
+        key.Append('|').Append(Convert.ToHexString(digest.GetHashAndReset()));
     }
 
     private PdfObject MakeSpace(PostScriptInterpreter interpreter, PsColorSpace space)
@@ -679,7 +725,7 @@ internal sealed partial class PostScriptPdfDevice(PdfDocument document) : PostSc
     /// </summary>
     private PdfReference TransferSpace(PostScriptInterpreter interpreter, PsColorSpace space, PsTransfer transfer)
     {
-        (PsTransfer, string) key = (transfer, SpaceKey(space));
+        (PsTransfer, string) key = (transfer, KeyOf(interpreter, space));
         if (!transferSpaces.TryGetValue(key, out PdfReference? made))
         {
             PsColorSpace target = space.Base ?? space;

@@ -233,6 +233,23 @@ public class ListTests
     }
 
     [Fact]
+    public void AnOverriddenStartHoldsAlsoAfterALevelRestarts()
+    {
+        Document document = new();
+        List list = document.Lists.AddNumbered();
+        list.Overrides[1].StartAt = 5;
+        Body body = document.AddSection().Body;
+        foreach (int level in new[] { 0, 1, 1, 0, 1, 1 })
+        {
+            Paragraph paragraph = body.AddParagraph("x");
+            paragraph.SetList(list);
+            paragraph.Format.ListLevel = level;
+        }
+
+        Assert.Equal([1, 5, 6, 2, 5, 6], body.Paragraphs.Select(p => p.ListLabel!.Value));
+    }
+
+    [Fact]
     public void ListsMustBelongToTheDocument()
     {
         Document doc = new();

@@ -128,8 +128,11 @@ internal static class EmbeddedWorkbook
         IReadOnlyList<ChartSeries> series = chart.Series;
         Sheet first = book.Sheets[0];
 
-        // New columns go after every column the chart reads already, from B; new categories go in column A.
-        int nextColumn = 2;
+        // New columns go after every column the chart reads already, from B; new categories go in column A, and labels in
+        // levels in a column a level from there, the values after them.
+        int nextColumn = series.SelectMany(References).All(r => Range.Parse(r) is null)
+            ? series.Select(s => s.Categories).Where(c => c.Count > 0).Select(c => c.TextLevels.Count).FirstOrDefault() is > 1 and var depth ? depth + 1 : 2
+            : 2;
         foreach (ChartSeries s in series)
         {
             foreach (string? reference in References(s))
@@ -144,6 +147,7 @@ internal static class EmbeddedWorkbook
         ChartData? sharedData = series.Select(s => s.Categories).FirstOrDefault(c => c.Reference is not null);
         string? sharedCategories = sharedData?.Reference;
         Dictionary<string, ChartData> writtenCategories = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> moved = new(StringComparer.OrdinalIgnoreCase);
         foreach (ChartSeries s in series)
         {
             ChartData values = s.Values;
@@ -172,7 +176,7 @@ internal static class EmbeddedWorkbook
                 if (sharedCategories is null)
                 {
                     sharedData = categories;
-                    sharedCategories = new Range(first.Name, 1, 2, 1, categories.Count + 1).ToString();
+                    sharedCategories = new Range(first.Name, 1, 2, Math.Max(1, Math.Min(categories.TextLevels.Count, nextColumn - 1)), categories.Count + 1).ToString();
                     categories.Reference = sharedCategories;
                 }
                 else if (SameData(categories, sharedData!))
@@ -188,6 +192,19 @@ internal static class EmbeddedWorkbook
                 && categories.Reference is { } taken && writtenCategories.TryGetValue(taken, out ChartData? other) && !SameData(categories, other))
             {
                 categories.Reference = OwnColumn(categories.Count);
+            }
+
+            // Cells that other series' labels were moved from are theirs too; labels in levels without a block of cells to
+            // hold them get one of their own.
+            if (categories.Reference is { } from && moved.TryGetValue(from, out string? to))
+            {
+                categories.Reference = to;
+            }
+            else if (categories.TextLevels.Count is > 1 and var levels && Range.Parse(categories.Reference) is { } block
+                && block.Right - block.Left + 1 < levels && (block.Left == block.Right || block.Bottom - block.Top + 1 != levels))
+            {
+                moved[categories.Reference!] = categories.Reference = new Range(block.Sheet, nextColumn, 2, nextColumn + levels - 1, categories.Count + 1).ToString();
+                nextColumn += levels;
             }
 
             Write(book, values);
@@ -267,7 +284,7 @@ internal static class EmbeddedWorkbook
         IReadOnlyList<IReadOnlyList<string?>> levels = data.TextLevels;
         // Labels in levels fill a block: the side as long as there are levels holds them, so the data runs along the other.
         bool across = levels.Count > 1
-            ? range.Bottom - range.Top + 1 == levels.Count && range.Right - range.Left + 1 != levels.Count
+            ? range.Left != range.Right && range.Bottom - range.Top + 1 == levels.Count && range.Right - range.Left + 1 != levels.Count
             : range.Top == range.Bottom && range.Left != range.Right;
         int length = across ? range.Right - range.Left + 1 : range.Bottom - range.Top + 1;
         if (count > 0 && count != length)
