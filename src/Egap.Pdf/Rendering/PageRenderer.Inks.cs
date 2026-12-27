@@ -405,9 +405,10 @@ internal sealed partial class PageRenderer
     internal const long MaxReplayedOperators = 50_000_000;
 
     /// <summary>
-    /// The most tiles one render records inside pattern cells, for patterns in patterns: each is held in memory with its cell.
+    /// The most tiles one render records inside pattern cells, for patterns in patterns. Each is held in memory with its
+    /// cell, so it counts as 48 of the operators of <see cref="MaxReplayedOperators"/>.
     /// </summary>
-    internal const long MaxRecordedTiles = 1 << 20;
+    private const long MaxRecordedTiles = MaxReplayedOperators / 48;
 
     private long replayed;
 
@@ -428,12 +429,10 @@ internal sealed partial class PageRenderer
 
         // What a cell leaves out for tiles other cells recorded depends on this render, so it is not shared with others.
         layered |= !room;
-        string message = room
-            ? $"The page's tiling patterns draw more than {MaxReplayedOperators:N0} operators in their tiles; some fills were left out."
-            : $"The page's tiling patterns inside patterns have more than {MaxRecordedTiles:N0} tiles; some fills were left out.";
+        string message = $"The page's tiling patterns draw more than {MaxReplayedOperators:N0} operators in their tiles; some fills were left out.";
         if (settings.Strict)
         {
-            throw new PdfLimitException(room ? nameof(MaxReplayedOperators) : nameof(MaxRecordedTiles), message);
+            throw new PdfLimitException(nameof(MaxReplayedOperators), message);
         }
 
         if (!replaysLeftOut)

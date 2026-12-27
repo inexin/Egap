@@ -160,7 +160,7 @@ public sealed class RenderTilingTests
 
         using PdfSeparations plates = page.RenderSeparations(new PdfRenderOptions { Dpi = 72, OnWarning = warnings.Add }, cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Contains(warnings, w => w.Message.Contains("patterns inside patterns", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.Message.Contains("operators in their tiles", StringComparison.Ordinal));
     }
 
     [Fact]
