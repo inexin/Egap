@@ -181,6 +181,31 @@ public sealed class PivotTableCheckTests
         Assert.Equal("2", (string?)kept.Attribute("count"));
     }
 
+    [Fact]
+    public void DatesWithFractionsOfASecondAreTheSameItemsAfterASave()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet data = book.Worksheets[0];
+        data.Name = "Data";
+        data["A1"].Value = "When";
+        data["B1"].Value = "Units";
+        for (int r = 0; r < 2; r++)
+        {
+            data[r + 1, 0].Value = 43924.5204 + r;
+            data[r + 1, 0].Style = CellStyle.Default with { NumberFormat = "yyyy-mm-dd hh:mm" };
+            data[r + 1, 1].Value = 1;
+        }
+
+        book.Worksheets.Add("Report").PivotTables.Add("A3", "Data!A1:B3", new PivotTableOptions { Rows = { "When" }, Values = { new PivotValueField("Units") } });
+
+        Workbook loaded = Workbook.Load(new MemoryStream(Save(book)));
+        loaded.Worksheets["Report"].PivotTables[0].Refresh();
+
+        using ZipArchive zip = new(new MemoryStream(Save(loaded)));
+        XElement cache = XElement.Parse(Text(zip, "xl/pivotCache/pivotCacheDefinition1.xml"));
+        Assert.Equal(2, cache.Descendants().Count(e => e.Name.LocalName == "d"));
+    }
+
     /// <summary>A workbook with the data on one sheet and a pivot table of the fields on the rows at A3 of another.</summary>
     private static Workbook Report(string source, string[] names, object[][] rows, params string[] onRows)
     {

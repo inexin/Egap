@@ -128,9 +128,13 @@ internal readonly struct PivotValue : IEquatable<PivotValue>
     private static double Serial(DateTime date, bool date1904) =>
         !date1904 && date >= CacheDay0 && date < CacheDay61 ? (date - CacheDay0).TotalDays : ExcelValues.Serial(date, date1904) ?? 0;
 
+    /// <summary>A date's serial number in whole seconds, which is all the cache writes of a date.</summary>
+    private static long Second(double serial) => (long)Math.Round(serial * 86400);
+
     /// <summary>A serial number as the cache writes a date: <c>2020-04-03T00:00:00</c>.</summary>
     public static string DateText(double serial, bool date1904)
     {
+        serial = Second(serial) / 86400.0;
         // The day after the last one there is, which a field's maximum date can name, is written as that day.
         DateTime date = !date1904 && serial is >= 0 and < 61
             ? CacheDay0.AddSeconds(Math.Round(serial * 86400))
@@ -171,6 +175,7 @@ internal readonly struct PivotValue : IEquatable<PivotValue>
     {
         PivotValueKind.Text or PivotValueKind.Error => string.Equals(text, other.text, StringComparison.OrdinalIgnoreCase),
         PivotValueKind.Blank => true,
+        PivotValueKind.Date => Second(number) == Second(other.number),
         _ => number.Equals(other.number),
     };
 
@@ -180,6 +185,7 @@ internal readonly struct PivotValue : IEquatable<PivotValue>
     {
         PivotValueKind.Text or PivotValueKind.Error => HashCode.Combine(Kind, StringComparer.OrdinalIgnoreCase.GetHashCode(Text)),
         PivotValueKind.Blank => 0,
+        PivotValueKind.Date => HashCode.Combine(Kind, Second(number)),
         _ => HashCode.Combine(Kind, number),
     };
 
