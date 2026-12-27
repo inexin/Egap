@@ -125,7 +125,8 @@ internal static class XlsbDrawings
         {
             foreach (string prefix in ((string?)from.Attribute("Requires") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (from.GetNamespaceOfPrefix(prefix) is { } ns)
+                // xml and xmlns are declared everywhere, and xmlns may not be declared again.
+                if (prefix is not ("xml" or "xmlns") && from.GetNamespaceOfPrefix(prefix) is { } ns)
                 {
                     to.SetAttributeValue(XNamespace.Xmlns + prefix, ns.NamespaceName);
                 }

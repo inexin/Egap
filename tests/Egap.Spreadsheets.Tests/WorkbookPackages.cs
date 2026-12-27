@@ -108,19 +108,20 @@ internal static class WorkbookPackages
     /// </summary>
     public static MemoryStream XlsbFile(byte[]? data = null, byte[]? after = null, byte[]? workbook = null, byte[]? sheets = null,
         (string Id, string Type, string Target)[]? sheetRels = null, (string Id, string Type, string Target)[]? workbookRels = null,
-        (string Name, byte[] Data)[]? parts = null)
+        (string Name, byte[] Data)[]? parts = null, byte[]? before = null)
     {
         List<(string, byte[])> files =
         [
             ("[Content_Types].xml", Bytes("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
                 + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
                 + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                + "<Default Extension=\"png\" ContentType=\"image/png\"/>"
                 + "<Default Extension=\"bin\" ContentType=\"application/vnd.ms-excel.worksheet\"/>"
                 + "<Override PartName=\"/xl/workbook.bin\" ContentType=\"application/vnd.ms-excel.sheet.binary.macroEnabled.main\"/></Types>")),
             ("_rels/.rels", Bytes(Relationships(("rId1", "officeDocument", "xl/workbook.bin")))),
             ("xl/_rels/workbook.bin.rels", Bytes(Relationships([("rId1", "worksheet", "worksheets/sheet1.bin"), .. workbookRels ?? []]))),
             ("xl/workbook.bin", Join(Record(131), sheets ?? Sheet("rId1", "Sheet1"), workbook ?? [], Record(132))),
-            ("xl/worksheets/sheet1.bin", Join(Record(129), Record(145), data ?? [], Record(146), after ?? [], Record(130))),
+            ("xl/worksheets/sheet1.bin", Join(Record(129), before ?? [], Record(145), data ?? [], Record(146), after ?? [], Record(130))),
         ];
         if (sheetRels is not null)
         {

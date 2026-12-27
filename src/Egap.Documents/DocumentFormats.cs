@@ -258,8 +258,8 @@ public sealed partial class Document
 
     /// <summary>
     /// Tells which format a file is in without loading it, from its first bytes and, for text, its extension: a ZIP package
-    /// whose first entry is an EPUB <c>mimetype</c> is EPUB, one with a part under <c>xl/</c> or named .xlsx, .xlsm, .xltx or
-    /// .xltm is an Excel workbook, another ZIP package is Word's, a compound file with a <c>WordDocument</c> stream is a
+    /// whose first entry is an EPUB <c>mimetype</c> is EPUB, one with a part under <c>xl/</c> or named .xlsx, .xlsm, .xltx,
+    /// .xltm or .xlsb is an Excel workbook, another ZIP package is Word's, a compound file with a <c>WordDocument</c> stream is a
     /// binary Word file (DOC), one with an Outlook properties stream is an MSG file, a compound file that holds an encrypted package is Word's, or an Excel workbook when its name
     /// says so, and another compound file is taken as Word's, an OpenDocument text package is ODT, a MIME
     /// message of <c>multipart/related</c> parts is MHTML, <c>%PDF-</c> is PDF, <c>{\rtf</c> is RTF, a JSON object naming the <c>DoclingDocument</c> schema is
@@ -666,7 +666,7 @@ public sealed partial class Document
         ".FO" or ".XSLFO" or ".FOB" => DocumentFormatKind.XslFo,
         ".DOC" or ".DOT" => DocumentFormatKind.Doc,
         ".ODT" or ".OTT" or ".FODT" or ".FOTT" => DocumentFormatKind.Odt,
-        ".XLSX" or ".XLSM" or ".XLTX" or ".XLTM" => DocumentFormatKind.Xlsx,
+        ".XLSX" or ".XLSM" or ".XLTX" or ".XLTM" or ".XLSB" => DocumentFormatKind.Xlsx,
         ".CSV" or ".TSV" or ".TAB" => DocumentFormatKind.Csv,
         ".PPTX" or ".PPTM" or ".PPSX" or ".PPSM" or ".POTX" or ".POTM" => DocumentFormatKind.Pptx,
         ".ODP" or ".OTP" or ".FODP" => DocumentFormatKind.Odp,

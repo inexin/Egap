@@ -84,6 +84,11 @@ internal sealed class SheetPdfExporter : IPageTagger
                 }
             }
 
+            if (book.IntegrityNotChecked)
+            {
+                warnings.Add(Egap.Documents.ConversionWarningKind.IntegrityNotChecked, Egap.Documents.Office.OfficeEncryption.NotCheckedMessage);
+            }
+
             if (options.OnWarning is { } warn)
             {
                 foreach (Egap.Documents.ConversionWarning warning in warnings.ToList())

@@ -45,6 +45,15 @@ public sealed partial class Workbook
     internal Xlsx.KeptTheme? KeptTheme { get; set; }
 
     /// <summary>
+    /// Whether the file this workbook was loaded from is an encrypted XLSX, XLSM, XLTX, XLTM or XLSB that holds no integrity
+    /// record, so its content was not checked against one; refuse such a workbook when its content has to be checked.
+    /// <see cref="ToDocument()"/> and PDF saving then report <see cref="ConversionWarningKind.IntegrityNotChecked"/>. False
+    /// for a file that is not encrypted, for standard encryption and XLS encryption, which have no such record, and for a
+    /// workbook made in memory. It tells how the workbook was loaded, so saving does not change it.
+    /// </summary>
+    public bool IntegrityNotChecked { get; internal set; }
+
+    /// <summary>
     /// Whether dates count days from 1904-01-01, as old Mac workbooks do, rather than from 1900-01-01. Changing it changes the
     /// date every date cell shows; the numbers stay.
     /// </summary>
