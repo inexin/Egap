@@ -202,6 +202,74 @@ public sealed class BarcodeFieldTests
     }
 
     [Theory]
+    [InlineData("among text", "A  B")]
+    [InlineData("two barcodes", " ")]
+    [InlineData("in a nested IF, among text", "A  B")]
+    [InlineData("in a compared IF", "no")]
+    [InlineData("in an IF that cannot be worked out", "")]
+    public void AnIfShowingABarcodeKeepsOnlyItsText(string shape, string expected)
+    {
+        object[] flag = [" MERGEFIELD Flag "], barcode = [" MERGEBARCODE Code QR "];
+        object[] inner = [" IF ", flag, " = \"1\" \"A ", barcode, " B\" \"\" "];
+        object[] code = shape switch
+        {
+            "among text" => inner,
+            "two barcodes" => [" IF ", flag, " = \"1\" \"", barcode, " ", barcode, "\" \"\" "],
+            "in a nested IF, among text" => [" IF ", flag, " = \"1\" \"", inner, "\" \"\" "],
+            "in a compared IF" => [" IF ", inner, " = \"1\" \"yes\" \"no\" "],
+            _ => [" IF ", flag, " ", barcode],
+        };
+
+        Document merged = Merge(code);
+
+        Assert.DoesNotContain(merged.Descendants<Run>(), r => r.Text.Contains('\uE000', StringComparison.Ordinal));
+        // An IF that is left a field shows its result; one worked out is its text.
+        Field? outer = merged.Descendants<FieldStart>().FirstOrDefault()?.GetField();
+        Assert.Equal(expected, outer?.Result ?? merged.Sections[0].Body.Paragraphs.Single().GetText());
+    }
+
+    [Fact]
+    public void ABarcodeANestedIfChoosesTakesTheOuterIfsPlace()
+    {
+        object[] flag = [" MERGEFIELD Flag "], barcode = [" MERGEBARCODE Code QR "];
+        object[] inner = [" IF ", flag, " = \"1\" \"", barcode, "\" \"\" "];
+
+        Document merged = Merge([" IF ", flag, " = \"1\" \"", inner, "\" \"\" "]);
+
+        Assert.Equal(FieldKind.DisplayBarcode, merged.Descendants<FieldStart>().Single().GetField()!.Kind);
+        Assert.DoesNotContain(merged.Descendants<Run>(), r => r.Text.Contains('\uE000', StringComparison.Ordinal));
+    }
+
+    private static Document Merge(object[] code)
+    {
+        Document template = WithField(" QUOTE ");
+        Paragraph paragraph = template.Sections[0].Body.Paragraphs.Single();
+        paragraph.Inlines.Clear();
+        foreach (Inline inline in Nested(template, code))
+        {
+            paragraph.Inlines.Add(inline);
+        }
+
+        return template.MailMerge([MergeData.From(new Dictionary<string, object?> { ["Flag"] = "1", ["Code"] = "https://egap.dev" })]).Single();
+    }
+
+    /// <summary>A field of code parts: a string is text, an array a nested field.</summary>
+    private static IEnumerable<Inline> Nested(Document document, object[] parts)
+    {
+        yield return new FieldStart(document);
+        foreach (object part in parts)
+        {
+            foreach (Inline inline in part is string text ? [new Run(document, text)] : Nested(document, (object[])part))
+            {
+                yield return inline;
+            }
+        }
+
+        yield return new FieldSeparator(document);
+        yield return new FieldEnd(document);
+    }
+
+    [Theory]
     [InlineData("John R Smith")]
     [InlineData("say \"no\" now")]
     public void AMergedValueInAnIfThatStaysAFieldIsOneOperand(string name)

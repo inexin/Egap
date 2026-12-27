@@ -287,7 +287,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         Dictionary<FieldStart, FieldStart>? operands = null;
 
         // The barcodes in the code of an IF that is left as text: one the IF chooses takes the IF's place.
-        List<(FieldStart Barcode, FieldStart If)>? barcodes = null;
+        List<FieldStart>? barcodes = null;
         foreach (Field field in roots.SelectMany(r => r.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>())
         {
             FieldKind kind = field.Kind;
@@ -320,9 +320,9 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
                         {
                             (operands ??= [])[nested] = field.Start;
                         }
-                        else if (!paged && inner == FieldKind.MergeBarcode)
+                        else if (!paged && inner == FieldKind.MergeBarcode && barcodes?.Contains(nested) != true)
                         {
-                            (barcodes ??= []).Add((nested, field.Start));
+                            (barcodes ??= []).Add(nested);
                         }
                     }
                 }
@@ -387,7 +387,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         // An IF shows text: a barcode stands in it as a mark, to be put where the IF was.
         for (int i = 0; i < (barcodes?.Count ?? 0); i++)
         {
-            if (barcodes![i].Barcode is { Parent: not null } start && start.GetField() is { Kind: FieldKind.DisplayBarcode } barcode)
+            if (barcodes![i] is { Parent: not null } start && start.GetField() is { Kind: FieldKind.DisplayBarcode } barcode)
             {
                 FieldUpdater.SetResult(barcode, Mark(i));
             }
@@ -417,11 +417,23 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         // What an IF that could not be worked out holds is text too.
         foreach (FieldStart start in held ?? [])
         {
-            if (start.Parent is not null && start.GetField() is { } left)
+            if (start.Parent is not null && start.GetField() is { } left && !ReplaceWithBarcode(left, barcodes))
             {
                 Replace(left, operands?.TryGetValue(start, out FieldStart? holder) == true && holder.GetField() is { } condition
                     ? AsOperand(condition, start, left.Result)
                     : left.Result);
+            }
+        }
+
+        // No mark stays: not in a barcode's result, nor in what an IF shows or was flattened to beside one.
+        if (barcodes is not null)
+        {
+            foreach (Run run in roots.SelectMany(r => r.Descendants<Run>()).Where(r => r.Text.Contains('\uE000', StringComparison.Ordinal)).ToList())
+            {
+                for (int i = 0; i < barcodes.Count; i++)
+                {
+                    run.Text = run.Text.Replace(Mark(i), "", StringComparison.Ordinal);
+                }
             }
         }
 
@@ -444,13 +456,13 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
     /// Puts the barcode an IF chose in the IF's place, when it is all the IF shows. A barcode among other text leaves the IF
     /// a field, with a warning; false when the IF chose none.
     /// </summary>
-    private bool ReplaceWithBarcode(Field condition, List<(FieldStart Barcode, FieldStart If)>? barcodes)
+    private bool ReplaceWithBarcode(Field condition, List<FieldStart>? barcodes)
     {
         string result = barcodes is null ? "" : condition.Result;
         for (int i = 0; i < (barcodes?.Count ?? 0); i++)
         {
-            (FieldStart start, FieldStart holder) = barcodes![i];
-            if (holder != condition.Start || !result.Contains(Mark(i), StringComparison.Ordinal) || start.GetField() is not { } barcode)
+            FieldStart start = barcodes![i];
+            if (!result.Contains(Mark(i), StringComparison.Ordinal) || !condition.CodeNodes.Contains(start) || start.GetField() is not { } barcode)
             {
                 continue;
             }
