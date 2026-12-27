@@ -11,6 +11,11 @@ internal static class LinkedParts
     /// <summary>Up to this many parts, each is searched for on its own, which needs no table of what to look for.</summary>
     private const int FewParts = 16;
 
+    // A search on its own starts again after each occurrence that does not stand as a URL, so it is only for short names that
+    // turn up so few times; the others are looked for in the one pass.
+    private const int LongestAlone = 512;
+    private const int MostLooks = 64;
+
     /// <summary>The most characters of Content-IDs and Content-Locations searched for together; parts past it are attachments.</summary>
     private const int MaxSearched = 1 << 20;
 
@@ -18,16 +23,8 @@ internal static class LinkedParts
     public static bool[] Find(string html, IReadOnlyList<(string? ContentId, string? Location)> parts, CancellationToken cancellation)
     {
         bool[] linked = new bool[parts.Count];
-        if (parts.Count <= FewParts)
+        if (parts.Count <= FewParts && FindEach(html, parts, linked, cancellation))
         {
-            for (int i = 0; i < parts.Count; i++)
-            {
-                cancellation.ThrowIfCancellationRequested();
-                (string? id, string? location) = parts[i];
-                linked[i] = (id is not null && (Stands(html, "cid:" + id) || Stands(html, "cid:" + Uri.EscapeDataString(id))))
-                    || (location is not null && Stands(html, location));
-            }
-
             return linked;
         }
 
@@ -65,8 +62,52 @@ internal static class LinkedParts
         }
     }
 
-    /// <summary>Whether the HTML holds <paramref name="url"/> somewhere as a URL of its own.</summary>
-    private static bool Stands(string html, string url)
+    /// <summary>Searches for each part on its own; false where that is not for these names and this body.</summary>
+    private static bool FindEach(string html, IReadOnlyList<(string? ContentId, string? Location)> parts, bool[] linked, CancellationToken cancellation)
+    {
+        foreach ((string? id, string? location) in parts)
+        {
+            if (id?.Length > LongestAlone || location?.Length > LongestAlone)
+            {
+                return false;
+            }
+        }
+
+        for (int i = 0; i < parts.Count; i++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            (string? id, string? location) = parts[i];
+            bool? found = false;
+            if (id is not null)
+            {
+                found = Stands(html, "cid:" + id);
+                if (found == false)
+                {
+                    found = Stands(html, "cid:" + Uri.EscapeDataString(id));
+                }
+            }
+
+            if (found == false && location is not null)
+            {
+                found = Stands(html, location);
+            }
+
+            if (found is null)
+            {
+                return false;
+            }
+
+            linked[i] = found.Value;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the HTML holds <paramref name="url"/> somewhere as a URL of its own; null when it turns up too often otherwise
+    /// to go on looking this way.
+    /// </summary>
+    private static bool? Stands(string html, string url)
     {
         if (url.Length == 0)
         {
@@ -74,11 +115,17 @@ internal static class LinkedParts
         }
 
         bool cid = IsCid(url);
+        int looks = MostLooks;
         for (int at = html.IndexOf(url, StringComparison.OrdinalIgnoreCase); at >= 0; at = html.IndexOf(url, at + 1, StringComparison.OrdinalIgnoreCase))
         {
             if (Ends(html, at + url.Length) && (cid || Starts(html, at)))
             {
                 return true;
+            }
+
+            if (--looks == 0)
+            {
+                return null;
             }
         }
 

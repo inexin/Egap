@@ -233,6 +233,32 @@ public sealed class MessageContentTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(40)]
+    public void ANameThatTurnsUpOftenAsTextIsStillFoundAsALink(int others)
+    {
+        List<(string?, string?)> parts =
+        [
+            (null, "a.png"), (null, new string('b', 600)),
+            .. Enumerable.Range(0, others).Select(i => ((string?)$"other{i}", (string?)null)),
+        ];
+        string html = string.Concat(Enumerable.Repeat("a.png ", 200)) + "<img src=a.png><img src=\"" + new string('b', 600) + "\">";
+
+        Assert.Equal([true, true], LinkedParts.Find(html, parts, default).Take(2));
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ALongRepetitiveLocationIsSearchedForInOnePass()
+    {
+        List<(string?, string?)> parts = [(null, new string('a', 100_000))];
+        string html = new string('a', 1_000_000) + "b";
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.DoesNotContain(true, LinkedParts.Find(html, parts, default));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), watch.Elapsed.ToString());
+    }
+
     private static EmailMessage Related(string body) =>
         EmailFormat.ReadMessage(Encoding.ASCII.GetBytes("From: a@example.com\r\nSubject: s\r\nMIME-Version: 1.0\r\n" + body.ReplaceLineEndings("\r\n")));
 
