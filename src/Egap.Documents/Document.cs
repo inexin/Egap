@@ -444,6 +444,12 @@ public sealed partial class Document : Node
     }
 
     /// <summary>
+    /// The document whose throwaway nodes this thread is building, to resolve their formats: their changes are not counted.
+    /// </summary>
+    [ThreadStatic]
+    internal static Document? Scratching;
+
+    /// <summary>
     /// The one path every change takes: counts it, stamps the nearest paragraph and story, and raises <see cref="Changed"/>.
     /// <paramref name="where"/> is the node the change is inside (the parent for an insertion or removal, the node itself
     /// otherwise).
@@ -459,7 +465,7 @@ public sealed partial class Document : Node
         // A node out of the tree (built but not inserted yet, or taken out) is stamped all the same, so that what was kept
         // for it (markup read with it, resolved formats, layout) is not used once it is back.
         bool inTree = at0 is not null;
-        if (!inTree && Copying > 0)
+        if (!inTree && (Copying > 0 || Scratching == this))
         {
             return;
         }

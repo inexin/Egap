@@ -149,6 +149,18 @@ public class DocxBoundsTests
     }
 
     [Fact]
+    public void ACellSpansAsManyColumnsAsTheGridHas()
+    {
+        string grid = string.Concat(Enumerable.Repeat("<w:gridCol w:w=\"100\"/>", 80));
+        Document document = Load($"<w:tbl><w:tblGrid>{grid}</w:tblGrid><w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"80\"/></w:tcPr><w:p/></w:tc></w:tr>"
+            + "<w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"70\"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:gridSpan w:val=\"70\"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>");
+
+        Table table = document.Sections[0].Body.Tables.Single();
+        Assert.Equal(80, table.Rows[0].Cells[0].Format.GridSpan);
+        Assert.Equal([70, 63], table.Rows[1].Cells.Select(c => c.Format.GridSpan ?? 1));
+    }
+
+    [Fact]
     public void AnRtfPartNamedManyTimesIsReadOnlyAsFarAsTheLimitAllows()
     {
         string chunks = string.Concat(Enumerable.Repeat("<w:altChunk r:id=\"rIdC\"/>", 10));
@@ -499,6 +511,21 @@ public class DocxBoundsTests
             ("comments.xml", "comments", WordType + "comments+xml", $"<w:comments {Namespaces}>{comments}</w:comments>"),
             ("commentsExtended.xml", "http://schemas.microsoft.com/office/2011/relationships/commentsExtended", WordType + "commentsExtended+xml", $"<w15:commentsEx {Namespaces}>{extended}</w15:commentsEx>"),
         ]);
+    }
+
+    [Fact]
+    public void AnEditedNestedBoxWithTwoBoxesInItsFallbackIsSaved()
+    {
+        const string Box = "<v:rect style=\"width:9pt;height:9pt\"><v:textbox><w:txbxContent>";
+        const string End = "</w:txbxContent></v:textbox></v:rect>";
+        string body = "<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"v\"><w:pict>" + Box + NestedBoxes(1, "inner") + End
+            + "</w:pict></mc:Choice><mc:Fallback><w:pict>" + Box + End + Box + End + "</w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>";
+        Document document = Load(body);
+        document.Descendants<Run>().Single(r => r.Text == "inner").Text = "changed";
+
+        Document saved = DocxFormat.Load(new MemoryStream(Save(document)));
+
+        Assert.Single(saved.Descendants<Run>(), r => r.Text == "changed");
     }
 
     private static string NestedBoxes(int depth, string text)

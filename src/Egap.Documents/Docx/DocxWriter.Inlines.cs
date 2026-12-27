@@ -137,7 +137,7 @@ internal sealed partial class DocxWriter
     private void WriteInline(Inline inline, XElement target)
     {
         DocxExtension? kept = Kept(inline);
-        if (kept is { Hoisted: true } && kept.Original?.Annotation<HoistedMark>() is { } mark && mark.Mark == inline && mark.InPlace)
+        if (kept is not null && WrittenBetween(inline, kept))
         {
             // Written from between the blocks, where the reader found it.
             if (inline is BookmarkStart hoisted && kept.Original is { } element && DocxUnits.Int(element.W("id")) is int hoistedId)
@@ -156,9 +156,19 @@ internal sealed partial class DocxWriter
                 // Text is field code while the innermost open field is before its separator (17.16.23).
                 WriteRun(run, kept, target, openFields is { Count: > 0 } && openFields[^1], deleted);
                 break;
-            case Tab:
-                target.Add(RunWith(kept, kept?.Original?.Name == Ns.W + "ptab" ? new XElement(kept.Original) : new XElement(Ns.W + "tab")));
-                break;
+            case Tab tab:
+                {
+                    XElement tabRun = RunWith(kept, kept?.Original?.Name == Ns.W + "ptab" ? new XElement(kept.Original) : new XElement(Ns.W + "tab"));
+                    // A tab from another format, or made by a field update, has no run properties kept: its own are written.
+                    if (kept?.RunProperties is null && tab.Formatting is { } formatting && DocxPropertyWriter.Run(formatting.Format, formatting.Style, null) is { } tabProperties)
+                    {
+                        tabRun.AddFirst(tabProperties);
+                    }
+
+                    target.Add(tabRun);
+                    break;
+                }
+
             case Break breakNode:
                 {
                     XElement br = kept?.Original is { } original && original.Name == Ns.W + "br" ? new XElement(original) : new XElement(Ns.W + "br");
@@ -851,7 +861,11 @@ internal sealed partial class DocxWriter
                     }
                     else if (content.Ancestors(MarkupCompatibility.Mc + "Fallback").FirstOrDefault() is { } fallback && !first.Ancestors().Contains(fallback))
                     {
-                        fallback.Remove();
+                        // A fallback with two boxes is met twice, and goes once.
+                        if (fallback.Parent is not null)
+                        {
+                            fallback.Remove();
+                        }
                     }
                     else
                     {
@@ -863,7 +877,7 @@ internal sealed partial class DocxWriter
             }
         }
 
-        long cx = (long)Math.Round(shape.Width * 12700);
+        long cx = (long)Math.Round(shape.WrittenWidth * 12700);
         long cy = (long)Math.Round(shape.Height * 12700);
         int id = NextDrawingId();
         XElement spPr = new(Ns.Wps + "spPr", new XElement(Ns.A + "xfrm", shape.Rotation != 0 ? new XAttribute("rot", Math.Round(shape.Rotation * 60000).ToString(CultureInfo.InvariantCulture)) : null,
@@ -900,6 +914,11 @@ internal sealed partial class DocxWriter
         }
 
         XElement bodyPr = new(Ns.Wps + "bodyPr");
+        if (shape.HasAutomaticWidth)
+        {
+            bodyPr.Add(new XAttribute("wrap", "none"));
+        }
+
         if (shape.TextInsets is { } insets)
         {
             foreach ((string name, double value) in (ReadOnlySpan<(string, double)>)[("lIns", insets.Left), ("tIns", insets.Top), ("rIns", insets.Right), ("bIns", insets.Bottom)])

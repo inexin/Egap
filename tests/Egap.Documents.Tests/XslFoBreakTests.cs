@@ -26,6 +26,84 @@ public sealed class XslFoBreakTests
         return [.. document.Layout().Pages.Select(p => p.Boxes.SelectMany(b => b.Descendants()).OfType<LineBox>().Select(l => l.Text.Trim().Trim('\u200B')).Where(t => t.Length > 0).ToList())];
     }
 
+    [Theory]
+    [InlineData("break-before=\"page\"", "")]
+    [InlineData("", "break-after=\"page\"")]
+    public void ATableAndCaptionBreaksAsItIsTold(string table, string after)
+    {
+        string flow = $"""
+            <fo:block>a</fo:block>
+            <fo:table-and-caption {table}{after}><fo:table-caption><fo:block>T1</fo:block></fo:table-caption>
+              <fo:table><fo:table-column column-width="150pt"/><fo:table-body><fo:table-row><fo:table-cell><fo:block>cell</fo:block></fo:table-cell></fo:table-row></fo:table-body></fo:table>
+            </fo:table-and-caption>
+            <fo:block>b</fo:block>
+            """;
+
+        List<List<string>> pages = Lines(Page(flow), out _);
+
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(table.Length > 0 ? ["a"] : ["a", "T1", "cell"], pages[0]);
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void ASpannedRowOfManyCellsIsPassedOverOnce()
+    {
+        // 1,500 cells spanning down, then 1,500 cells that each ask for the first column.
+        string flow = $"""
+            <fo:table><fo:table-body>
+              <fo:table-row>{string.Concat(Enumerable.Repeat("<fo:table-cell number-rows-spanned=\"3\"><fo:block/></fo:table-cell>", 1500))}</fo:table-row>
+              <fo:table-row>{string.Concat(Enumerable.Repeat("<fo:table-cell column-number=\"1\"><fo:block/></fo:table-cell>", 1500))}</fo:table-row>
+            </fo:table-body></fo:table>
+            """;
+
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        Document document = XslFoFormat.Parse(Page(flow));
+
+        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(5));
+        Row second = document.Sections[0].Body.Blocks.OfType<Table>().Single().Rows[1];
+        Assert.Equal(3000, second.Cells.Count);
+    }
+
+    [Theory]
+    [InlineData("<fo:block><fo:marker marker-class-name=\"t\">A</fo:marker>1.</fo:block>")]
+    [InlineData("<fo:block><fo:marker marker-class-name=\"t\">A</fo:marker></fo:block>")]
+    public void AMarkerInAListLabelIsRetrieved(string label)
+    {
+        string fo = $"""
+            <fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
+              <fo:layout-master-set><fo:simple-page-master master-name="p" page-width="200pt" page-height="200pt" margin="10pt"><fo:region-body margin-top="30pt"/><fo:region-before extent="30pt"/></fo:simple-page-master></fo:layout-master-set>
+              <fo:page-sequence master-reference="p">
+                <fo:static-content flow-name="xsl-region-before"><fo:block>[<fo:retrieve-marker retrieve-class-name="t"/>]</fo:block></fo:static-content>
+                <fo:flow flow-name="xsl-region-body"><fo:list-block><fo:list-item>
+                  <fo:list-item-label>{label}</fo:list-item-label><fo:list-item-body><fo:block>x</fo:block></fo:list-item-body>
+                </fo:list-item></fo:list-block></fo:flow>
+              </fo:page-sequence>
+            </fo:root>
+            """;
+
+        List<List<string>> pages = Lines(fo, out _);
+
+        Assert.Contains("[A]", pages[0]);
+    }
+
+    [Fact]
+    public void AColumnsBordersAreOnItsOwnSidesInARightToLeftTable()
+    {
+        string fo = Page("""
+            <fo:table writing-mode="rl-tb" border-collapse="collapse"><fo:table-column column-width="150pt" border-start-style="solid" border-start-width="2pt"/>
+              <fo:table-body><fo:table-row><fo:table-cell><fo:block>x</fo:block></fo:table-cell></fo:table-row></fo:table-body>
+            </fo:table>
+            """);
+
+        Document document = XslFoFormat.Parse(fo);
+
+        CellFormat format = document.Sections[0].Body.Blocks.OfType<Table>().Single().Rows[0].Cells[0].Format;
+        Assert.NotNull(format.BorderRight);
+        Assert.Null(format.BorderLeft);
+    }
+
     [Fact]
     public void HeadersAndFootersRepeatOnEveryPage()
     {

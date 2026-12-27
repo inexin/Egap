@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.Linq;
 
 using Egap.Documents.Docx;
+using Egap.Documents.Layout;
 using Egap.Documents.Office;
 
 namespace Egap.Documents.Tests;
@@ -394,6 +395,59 @@ public class DocxSaveKeepsTests
     }
 
     [Fact]
+    public void ANoteWithAMarkOfItsOwnGetsNoAutomaticNumberAndShowsItsMarkOnce()
+    {
+        const string Footnotes = "<w:footnotes " + Namespaces + "><w:footnote w:id=\"1\"><w:p><w:r><w:t>* text</w:t></w:r></w:p></w:footnote></w:footnotes>";
+        Document document = Load("<w:p><w:r><w:t>body</w:t></w:r><w:r><w:footnoteReference w:id=\"1\" w:customMarkFollows=\"1\"/><w:t>*</w:t></w:r></w:p>", [
+            ("/word/footnotes.xml", WordType + "footnotes+xml", Footnotes, Relationships + "footnotes")]);
+        LayoutOptions options = new() { Fonts = new FontSettings { UseSystemFonts = false } };
+        Assert.Contains(document.Layout(options).Pages[0].Boxes.OfType<AreaBox>().SelectMany(a => a.Descendants().OfType<LineBox>()), l => l.Text == "* text");
+
+        document.Descendants<Run>().Single(r => r.Text == "* text").Text = "* more";
+
+        Assert.DoesNotContain(Part(Save(document), "word/footnotes.xml").Descendants(), e => e.Name.LocalName == "footnoteRef");
+    }
+
+    [Fact]
+    public void ADocumentIsSavedOverAFileAReaderThatSharesItHolds()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".docx");
+        try
+        {
+            Document document = new();
+            document.AddSection().Body.AddParagraph("first");
+            document.Save(path);
+            document.Descendants<Run>().Single().Text = "second";
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                document.Save(path);
+            }
+
+            Assert.Equal("second", Document.Load(path).Descendants<Run>().Single().Text);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void AFlexRowOfMoreItemsThanATableRowHoldsGoesOnInTheNext()
+    {
+        Document document = new();
+        FlexContainer flex = document.AddSection().Body.Blocks.Add(new FlexContainer(document));
+        for (int i = 0; i < 100; i++)
+        {
+            flex.AddItem("item " + i);
+        }
+
+        Table table = DocxFormat.Load(new MemoryStream(Save(document))).Descendants<Table>().Single();
+
+        Assert.All(table.Rows, row => Assert.InRange(row.Cells.Count, 1, 63));
+        Assert.Equal(Enumerable.Range(0, 100).Select(i => "item " + i), table.Rows.SelectMany(r => r.Cells).Select(c => c.GetText().Trim()));
+    }
+
+    [Fact]
     public void BuiltInStylesAreFoundByNameAndByDefault()
     {
         Document document = Load("<w:p/>", [("/word/styles.xml", WordType + "styles+xml", "<w:styles " + Namespaces + ">"
@@ -709,6 +763,106 @@ public class DocxSaveKeepsTests
         Assert.Contains(saved.Descendants(), e => e.Name.LocalName == "cellDel");
     }
 
+    [Fact]
+    public void ACopiedDocumentKeepsItsOwnMarksBetweenBlocks()
+    {
+        const string Body = "<w:p><w:r><w:t>one</w:t></w:r></w:p><w:bookmarkStart w:id=\"0\" w:name=\"x\"/><w:p><w:r><w:t>two</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>three</w:t></w:r><w:bookmarkEnd w:id=\"0\"/></w:p>";
+
+        // A change in the copy next to the mark writes it once.
+        Document original = Load(Body);
+        Document copy = original.Clone();
+        copy.Descendants<Run>().Single(r => r.Text == "two").Text = "changed";
+        Assert.Single(MainPart(Save(copy)).Descendants(W + "bookmarkStart"));
+
+        // A mark removed from the copy stays removed, and what is done to the original does not move the copy's.
+        original = Load(Body);
+        copy = original.Clone();
+        Document removed = original.Clone();
+        removed.Descendants<BookmarkStart>().Single().Remove();
+        removed.Descendants<BookmarkEnd>().Single().Remove();
+        Assert.Empty(MainPart(Save(removed)).Descendants(W + "bookmarkStart"));
+
+        original.Descendants<BookmarkStart>().Single().Paragraph!.Remove();
+        Assert.Single(MainPart(Save(copy)).Descendants(W + "bookmarkStart"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHeaderOfTwoSectionsKeepsItsMarksBetweenBlocks(bool first)
+    {
+        const string Body = "<w:p><w:pPr><w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId1\"/></w:sectPr></w:pPr></w:p><w:p/>"
+            + "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId1\"/></w:sectPr>";
+        string header = "<w:hdr " + Namespaces + "><w:p><w:r><w:t>A</w:t></w:r></w:p><w:bookmarkStart w:id=\"1\" w:name=\"h\"/>"
+            + "<w:p><w:r><w:t>B</w:t></w:r><w:bookmarkEnd w:id=\"1\"/></w:p></w:hdr>";
+        Document document = Load(Body, [("/word/header1.xml", WordType + "header+xml", header, Relationships + "header")]);
+        document.Sections[first ? 0 : 1].HeadersFooters[HeaderFooterKind.HeaderPrimary]!.Descendants<Run>().First().Text = "changed";
+
+        byte[] saved = Save(document);
+
+        foreach (string name in Names(saved).Where(n => n.StartsWith("word/header", StringComparison.Ordinal)))
+        {
+            XElement written = Part(saved, name);
+            Assert.Equal("bookmarkStart", written.Elements().ElementAt(1).Name.LocalName);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AMarkAfterTheLastParagraphCanBeRemoved(bool change)
+    {
+        Document document = Load("<w:p><w:bookmarkStart w:id=\"0\" w:name=\"x\"/><w:r><w:t>x</w:t></w:r></w:p><w:bookmarkEnd w:id=\"0\"/><w:sectPr/>");
+        if (change)
+        {
+            document.Descendants<Run>().Single().Text = "y";
+        }
+
+        document.Descendants<BookmarkStart>().Single().Remove();
+        document.Descendants<BookmarkEnd>().Single().Remove();
+
+        Assert.Empty(MainPart(Save(document)).Descendants(W + "bookmarkEnd"));
+    }
+
+    [Theory]
+    [InlineData("</w:tr><w:permEnd w:id=\"5\"/>", "")]
+    [InlineData("<w:permEnd w:id=\"5\"/></w:tr>", "")]
+    [InlineData("</w:tr>", "<w:permEnd w:id=\"5\"/>")]
+    public void AnEditableRangeEndingBetweenCellsOrRowsIsKept(string endOfRow, string endOfTable)
+    {
+        Document document = Load("<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid><w:tr><w:tc><w:p><w:permStart w:id=\"5\" w:edGrp=\"everyone\"/>"
+            + "<w:r><w:t>first</w:t></w:r></w:p></w:tc>" + endOfRow + "<w:tr><w:tc><w:p><w:r><w:t>second</w:t></w:r></w:p></w:tc></w:tr>" + endOfTable
+            + "</w:tbl><w:p/>");
+        document.Descendants<Run>().Single(r => r.Text == "second").Text = "changed";
+
+        XElement body = MainPart(Save(document));
+
+        Assert.Single(body.Descendants(W + "permEnd"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMarkAfterADeletedRowIsWrittenInItsParagraph(bool wholeTable)
+    {
+        Document document = Load("<w:p><w:bookmarkStart w:id=\"1\" w:name=\"b\"/><w:r><w:t>x</w:t></w:r></w:p><w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid>"
+            + "<w:tr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr><w:bookmarkEnd w:id=\"1\"/></w:tbl><w:p><w:r><w:t>text</w:t></w:r></w:p>");
+        Table table = document.Descendants<Table>().Single();
+        if (wholeTable)
+        {
+            table.Remove();
+        }
+        else
+        {
+            table.Rows[^1].Remove();
+        }
+
+        XElement body = MainPart(Save(document));
+
+        Assert.Single(body.Descendants(W + "bookmarkEnd"));
+    }
+
     private static byte[] Png()
     {
         return Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
@@ -734,6 +888,29 @@ public class DocxSaveKeepsTests
     private static Document Load(string body, (string Name, string ContentType, string Content, string Type)[]? parts = null)
     {
         return DocxFormat.Load(new MemoryStream(Package(body, parts)));
+    }
+
+    [Fact]
+    public void ATextBoxAsWideAsItsTextIsSavedWithRoomForIt()
+    {
+        Document document = new();
+        Paragraph paragraph = document.AddSection().Body.AddParagraph("");
+        Shape shape = new(document, ShapeKind.Rectangle, 0, 30) { Floating = new FloatingPlacement(), FitToText = true };
+        shape.AddTextBox().Blocks.Add(new Paragraph(document));
+        ((Paragraph)shape.TextBox!.Blocks[0]).AddRun("A line as wide as its text");
+        paragraph.Inlines.Add(shape);
+
+        byte[] docx = Save(document);
+        using MemoryStream rtf = new();
+        RtfFormat.Save(document, rtf);
+
+        using ZipArchive zip = new(new MemoryStream(docx));
+        using Stream part = zip.GetEntry("word/document.xml")!.Open();
+        XElement body = XDocument.Load(part).Root!;
+        XElement extent = body.Descendants(Wp + "extent").Single();
+        Assert.InRange((long)extent.Attribute("cx")!, 100 * 12700, 400 * 12700);
+        Assert.Equal("none", (string?)body.Descendants().Single(e => e.Name.LocalName == "bodyPr").Attribute("wrap"));
+        Assert.Contains("WrapText", Encoding.ASCII.GetString(rtf.ToArray()), StringComparison.Ordinal);
     }
 
     private static byte[] Save(Document document)

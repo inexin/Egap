@@ -33,8 +33,11 @@ internal sealed class FormulaEvaluator
     // The left spine of the chain of operators being worked out, shared by the nested chains.
     private List<Binary>? chain;
 
-    private FormulaEvaluator(Document document, Node? at, Func<string, Bookmark?>? bookmarks, Dictionary<Table, TableCells>? tables)
+    private readonly FieldWork? work;
+
+    private FormulaEvaluator(Document document, Node? at, Func<string, Bookmark?>? bookmarks, Dictionary<Table, TableCells>? tables, FieldWork? work)
     {
+        this.work = work;
         grids = tables ?? [];
         this.bookmarks = bookmarks ?? document.GetBookmark;
         cell = at?.GetAncestor<Cell>();
@@ -55,9 +58,9 @@ internal sealed class FormulaEvaluator
     /// references), or Word's error text. <paramref name="bookmarks"/> finds bookmarks by name (the document's own lookup
     /// when null).
     /// </summary>
-    public static (double Value, string? Error) Evaluate(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null, Dictionary<Table, TableCells>? tables = null)
+    public static (double Value, string? Error) Evaluate(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null, Dictionary<Table, TableCells>? tables = null, FieldWork? work = null)
     {
-        (double value, string? error, _) = EvaluateWithLook(expression, document, at, bookmarks, tables);
+        (double value, string? error, _) = EvaluateWithLook(expression, document, at, bookmarks, tables, work);
         return (value, error);
     }
 
@@ -65,9 +68,9 @@ internal sealed class FormulaEvaluator
     /// As <see cref="Evaluate"/>, and the look of the cell and bookmark numbers the formula read (digit grouping, a
     /// negative in parentheses), which Word gives the result too.
     /// </summary>
-    public static (double Value, string? Error, NumberLook Look) EvaluateWithLook(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null, Dictionary<Table, TableCells>? tables = null)
+    public static (double Value, string? Error, NumberLook Look) EvaluateWithLook(string expression, Document document, Node? at, Func<string, Bookmark?>? bookmarks = null, Dictionary<Table, TableCells>? tables = null, FieldWork? work = null)
     {
-        FormulaEvaluator evaluator = new(document, at, bookmarks, tables);
+        FormulaEvaluator evaluator = new(document, at, bookmarks, tables, work);
         try
         {
             Expr tree = evaluator.ParseAll(expression);
@@ -630,14 +633,23 @@ internal sealed class FormulaEvaluator
             node = binary.Left;
         }
 
-        double value = Scalar(node);
-        for (int i = spine.Count - 1; i >= mark; i--)
+        try
         {
-            value = Apply(spine[i].Op, value, Scalar(spine[i].Right));
-            spine.RemoveAt(i);
-        }
+            int end = spine.Count;
+            double value = Scalar(node);
+            for (int i = end - 1; i >= mark; i--)
+            {
+                value = Apply(spine[i].Op, value, Scalar(spine[i].Right));
+                spine.RemoveAt(i);
+            }
 
-        return value;
+            return value;
+        }
+        finally
+        {
+            // An error leaves no operators behind for the chain around, which DEFINED goes on with.
+            spine.RemoveRange(mark, spine.Count - mark);
+        }
     }
 
     private static double Apply(string op, double a, double b)
@@ -843,7 +855,9 @@ internal sealed class FormulaEvaluator
         {
             // Word puts the bookmark's text in the formula: text without digits reads as 0, and other text that is no
             // number is a syntax error at what follows.
-            string text = bookmark.Text.Replace(ControlChar.ParagraphBreak, ' ').Trim();
+            string read = bookmark.Text;
+            Spend(read.Length);
+            string text = read.Replace(ControlChar.ParagraphBreak, ' ').Trim();
             double? number = TextNumber(text) ?? (text.AsSpan().ContainsAnyInRange('0', '9') ? null : 0);
             if (number is null)
             {
@@ -886,7 +900,20 @@ internal sealed class FormulaEvaluator
     /// <summary>A cell's number, noting whether it had digit grouping.</summary>
     private double? CellNumber(Cell c)
     {
-        return TextNumber(CellText(c));
+        string text = CellText(c);
+
+        // What an ordinary cell holds is free: a table may be summed row by row.
+        Spend(Math.Max(0, text.Length - 256));
+        return TextNumber(text);
+    }
+
+    /// <summary>Counts text read against the update's work, ending the evaluation when there is none left.</summary>
+    private void Spend(int characters)
+    {
+        if (work?.Take(characters) == false)
+        {
+            throw new FormulaException("");
+        }
     }
 
     /// <summary>The number <paramref name="text"/> is, noting its look.</summary>

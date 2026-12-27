@@ -128,13 +128,32 @@ public sealed class SectionBreakCompareTests
         Document original = TwoSections("Introduction to the report.", "The findings follow here.", null);
         Document revised = DocumentCompareTests.Make("Introduction to the report.", "The findings follow here.");
 
-        DocumentComparison comparison = DocumentCompare.Run(original, revised);
+        DocumentComparison comparison = DocumentCompare.Run(original, revised, new DocumentCompareOptions { Base = CompareBase.Original });
 
         // OpenDocument, LibreOffice's included, tracks no section breaks: the break is written as it stands, and said so.
         using MemoryStream stream = new();
         IReadOnlyList<ConversionWarning> warnings = OdtFormat.Save(comparison.Document, stream);
         Assert.Contains(warnings, w => w.Kind == ConversionWarningKind.ChangesAccepted && w.Message.Contains("section breaks", StringComparison.Ordinal));
         Assert.Equal(2, OdtFormat.Load(new MemoryStream(stream.ToArray())).Sections.Count);
+    }
+
+    [Fact]
+    public void AnInheritedHeaderIsTheOriginalsOwnWhereTheRevisedDocumentAddsASectionBeforeIt()
+    {
+        Document original = TwoSections("Opening part.", "Findings.", "Title");
+        original.Sections[1].Body.AddParagraph("Closing words.");
+        Document revised = TwoSections("Opening part.", "Findings.", "Title");
+        revised.Sections[1].HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Annex");
+        Section last = revised.AddSection();
+        last.Body.AddParagraph("Closing words.");
+        last.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph("Back");
+
+        DocumentComparison comparison = DocumentCompare.Run(original, revised, new DocumentCompareOptions { Base = CompareBase.Original });
+
+        (Document accepted, Document rejected) = Settle(comparison.Document);
+        static string? InForce(Document document) => document.Sections.Reverse().Select(s => s.HeadersFooters[HeaderFooterKind.HeaderPrimary]).FirstOrDefault(h => h is not null)?.GetText();
+        Assert.Equal("Back\r", InForce(accepted));
+        Assert.Equal("Title\r", InForce(rejected));
     }
 
     private static Document TwoSections(string first, string second, string? header)

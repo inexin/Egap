@@ -517,6 +517,17 @@ public sealed class Field
         return Missing(story);
     }
 
+    /// <summary>The field starts of <paramref name="story"/> that have an end, found once for its version.</summary>
+    internal static HashSet<FieldStart> StartsWithEnds(Story story)
+    {
+        if (story.EndedFields?.Version != story.Version)
+        {
+            story.EndedFields = new EndedFieldStarts(story.Version, EndedStarts(story));
+        }
+
+        return story.EndedFields.Starts;
+    }
+
     /// <summary>Notes which of <paramref name="story"/>'s field starts have fields, after one turned out to have none.</summary>
     private static Field? Missing(Story story)
     {

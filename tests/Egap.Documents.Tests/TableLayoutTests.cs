@@ -99,6 +99,101 @@ public class TableLayoutTests
     }
 
     [Fact]
+    public void AMergedCellTallerThanAPageGoesOnFromRowToPage()
+    {
+        Document document = new();
+        Table table = document.AddSection().Body.AddTable(2, 2);
+        table.Grid = [200, 200];
+        table.Rows[0].Cells[0].Format.VerticalMerge = VerticalMerge.Restart;
+        table.Rows[1].Cells[0].Format.VerticalMerge = VerticalMerge.Continue;
+        for (int i = 0; i < 110; i++)
+        {
+            table.Rows[0].Cells[0].AddParagraph("m" + i);
+        }
+
+        table.Rows[0].Cells[1].Paragraphs.Single().AddRun("one");
+        table.Rows[1].Cells[1].Paragraphs.Single().AddRun("two");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        AssertLinesOnTheBody(layout, "m", 110);
+    }
+
+    [Theory]
+    [InlineData(50)]
+    [InlineData(52)]
+    public void ANestedTableWithMergedCellsGoesOnToTheNextPage(int lines)
+    {
+        Document document = new();
+        Table outer = document.AddSection().Body.AddTable(1, 1);
+        Cell cell = outer.Rows[0].Cells[0];
+        for (int i = 0; i < lines; i++)
+        {
+            cell.AddParagraph("f" + i);
+        }
+
+        Table nested = cell.Blocks.Add(new Table(document));
+        for (int r = 0; r < 12; r++)
+        {
+            Row row = nested.Rows.Add(new Row(document));
+            row.Cells.Add(new Cell(document)).AddParagraph(r == 0 ? "merged" : "");
+            row.Cells.Add(new Cell(document)).AddParagraph("n" + r);
+            row.Cells[0].Format.VerticalMerge = r == 0 ? VerticalMerge.Restart : VerticalMerge.Continue;
+        }
+
+        cell.AddParagraph("after");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        AssertLinesOnTheBody(layout, "n", 12);
+        AssertLinesOnTheBody(layout, "after", 1);
+    }
+
+    [Fact]
+    public void TheRestOfAMergedCellMakesItsLastRowTallEnough()
+    {
+        Document document = new();
+        Body body = document.AddSection().Body;
+        for (int i = 0; i < 28; i++)
+        {
+            body.AddParagraph("f" + i);
+        }
+
+        Table table = body.AddTable(2, 2);
+        table.Grid = [200, 200];
+        table.Rows[0].Cells[0].Format.VerticalMerge = VerticalMerge.Restart;
+        table.Rows[1].Cells[0].Format.VerticalMerge = VerticalMerge.Continue;
+        table.Rows[0].Format.Height = 250;
+        List<Picture> pictures = [];
+        for (int i = 0; i < 3; i++)
+        {
+            Paragraph paragraph = i == 0 ? table.Rows[0].Cells[0].Paragraphs.Single() : table.Rows[0].Cells[0].AddParagraph();
+            pictures.Add(paragraph.AddPicture(Pixel, 100, 200));
+        }
+
+        body.AddParagraph("after");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        PageLayout last = layout.Pages[^1];
+        LineBox after = last.BodyLines.Single(l => l.Text == "after");
+        double lowest = layout.Pages.SelectMany((page, index) => index == layout.Pages.Count - 1
+            ? page.Boxes.SelectMany(b => b.Descendants()).OfType<ObjectBox>()
+            : []).Max(o => o.Bounds.Bottom);
+        Assert.True(after.Bounds.Y >= lowest - 0.5, $"the text starts at {after.Bounds.Y}, a picture ends at {lowest}");
+    }
+
+    private static readonly ImageData Pixel = ImageData.FromBytes(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))!;
+
+    /// <summary>The lines starting with <paramref name="prefix"/> and a number (or being it) are all there, each on the body.</summary>
+    private static void AssertLinesOnTheBody(DocumentLayout layout, string prefix, int count)
+    {
+        LineBox[] lines = [.. layout.Pages.SelectMany(p => p.BodyLines).Where(l => l.Text == prefix || (l.Text.StartsWith(prefix, StringComparison.Ordinal) && int.TryParse(l.Text[prefix.Length..], out _)))];
+        Assert.Equal(count, lines.Length);
+        Assert.All(lines, line => Assert.True(line.Bounds.Bottom <= 720.5, $"{line.Text} ends at {line.Bounds.Bottom}"));
+    }
+
+    [Fact]
     public void HeaderRowsRepeatAndRowsSplit()
     {
         Document document = new();

@@ -81,6 +81,34 @@ public class FloatingTableTests
         Assert.Equal(612 - Margin, layout.FindBoxes(tables[1]).Single().Box.Bounds.Right, 1);
     }
 
+    [Theory]
+    [InlineData(FloatingAlignment.Inside, 540 - 150 + 7.2)]
+    [InlineData(FloatingAlignment.Outside, Margin - 10.8)]
+    public void BeforeMode15InsideAndOutsidePlaceByTheCellsTextOnTheSideTheyFallOn(FloatingAlignment alignment, double edge)
+    {
+        Document document = new();
+        document.Settings.CompatibilityMode = 14;
+        Body body = Body(document);
+        body.AddParagraph().AddBreak(BreakKind.Page);
+        Table table = body.AddTable(1, 2);
+        table.Grid = [75, 75];
+        table.Format.Layout = TableLayoutKind.Fixed;
+        table.Format.CellMarginLeft = 10.8;
+        table.Format.CellMarginRight = 7.2;
+        table.Format.Position = new TablePosition
+        {
+            HorizontalAnchor = HorizontalAnchor.Margin,
+            HorizontalAlignment = alignment,
+            VerticalAnchor = VerticalAnchor.Page,
+            VerticalOffset = 200,
+        };
+        body.AddParagraph("x");
+
+        LayoutRect bounds = document.Layout(Isolated).FindBoxes(table).Single().Box.Bounds;
+
+        Assert.Equal(edge, bounds.X, 2);
+    }
+
     [Fact]
     public void DocxReadsAndWritesTablePositions()
     {

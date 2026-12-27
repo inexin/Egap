@@ -201,6 +201,16 @@ internal sealed partial class Paginator
             return false;
         }
 
+        // The floats may cover this column alone: then the next page has room, in the columns that had it here.
+        for (int before = 0; before < column; before++)
+        {
+            ColumnGeometry other = page.Columns[before];
+            if (Available(stories, page.ColumnTop(before), height, other.X, other.Width, Math.Min(other.Width, 36), []) is not double free || free < page.ColumnBottom(before))
+            {
+                return false;
+            }
+        }
+
         // A first, even or odd page's own header may leave the next page free: move on to see, but not more than twice.
         bool even = document.Settings.EvenAndOddHeaders && (page.Number + 1) % 2 == 0;
         bool same = ReferenceEquals(StoryFor(page.Section, header: true, first: false, even), page.Header?.Node)

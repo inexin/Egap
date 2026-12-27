@@ -67,6 +67,30 @@ public class FloatInHeaderTests
     }
 
     [Fact]
+    public void AHeaderFloatOverOneColumnLeavesThatColumnEmpty()
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        section.PageSetup.EqualColumnWidths = false;
+        section.PageSetup.Columns = [new TextColumn(216, 36), new TextColumn(216, 0)];
+        Table table = section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddTable(1, 1);
+        table.Grid = [216];
+        table.Format.Layout = TableLayoutKind.Fixed;
+        table.Format.Position = new TablePosition { HorizontalAnchor = HorizontalAnchor.Page, HorizontalOffset = 324, VerticalAnchor = VerticalAnchor.Page };
+        table.Rows[0].Format.Height = 790;
+        table.Rows[0].Format.HeightRule = RowHeightRule.Exactly;
+        for (int i = 0; i < 100; i++)
+        {
+            section.Body.AddParagraph("line " + i);
+        }
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        Assert.All(layout.Pages.SelectMany(p => p.BodyLines), l => Assert.True(l.Bounds.X < 306, $"line at {l.Bounds} under the header's picture"));
+        Assert.Equal(100, layout.Pages.Sum(p => p.BodyLines.Count()));
+    }
+
+    [Fact]
     public void TheHeaderDoesNotGrowToHoldItsTable()
     {
         // Word: a table of six 18-point rows under a one-line header reaches down to 144; the body still starts at the top

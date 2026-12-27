@@ -147,6 +147,38 @@ public class FootnoteRoomTests
         AssertNoteClear(layout);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFloatInAColumnsNoteStaysWithItsColumnWhenThePageGoesOnInOne(bool table)
+    {
+        (Document document, Body body) = Page();
+        document.Sections[0].PageSetup.ColumnCount = 2;
+        for (int i = 0; i < 14; i++)
+        {
+            body.AddParagraph("l" + i);
+        }
+
+        Footnote note = body.Paragraphs.Last().AddFootnote(" the note");
+        Shape shape = new(document, ShapeKind.Rectangle, 20, 20) { Floating = new FloatingPlacement() };
+        note.Story.Blocks.OfType<Paragraph>().First().Inlines.Add(shape);
+        if (table)
+        {
+            Table grid = note.Story.Blocks.Add(new Table(document));
+            grid.Rows.Add(new Row(document)).Cells.Add(new Cell(document)).AddParagraph("cell");
+        }
+
+        Section after = document.AddSection();
+        after.PageSetup.PageWidth = after.PageSetup.PageHeight = 300;
+        after.PageSetup.SectionStart = SectionStart.Continuous;
+        after.Body.AddParagraph("one column");
+
+        DocumentLayout layout = document.Layout(Isolated);
+
+        LayoutRect placed = layout.FindBoxes(shape).Single().Box.Bounds;
+        Assert.True(placed.X > 100, $"the shape is at {placed.X}");
+    }
+
     private static IEnumerable<LineBox> NoteLines(PageLayout page)
     {
         return page.Boxes.OfType<AreaBox>().Where(a => a.Area == PageArea.Notes).SelectMany(a => a.Descendants().OfType<LineBox>());

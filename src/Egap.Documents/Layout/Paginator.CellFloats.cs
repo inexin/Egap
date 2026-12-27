@@ -260,7 +260,7 @@ internal sealed partial class Paginator
         {
             // The position puts the table's edge where it says, in every compatibility mode as Word 2013's layout places a body
             // table (half its left border further right when aligned left or by an offset).
-            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left + FloatShift(table, placement.HorizontalAlignment), cell.TextWidth), bounds.Y);
+            box = PlaceWholeTable(Plan(table, bounds.X - probe.Left + FloatShift(table, OnPageSide(placement.HorizontalAlignment, page!.Number % 2 == 0)), cell.TextWidth), bounds.Y);
             bounds = box.Bounds;
         }
 

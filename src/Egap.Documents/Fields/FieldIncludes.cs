@@ -20,9 +20,15 @@ public sealed record FieldUpdateOptions
 
     /// <summary>
     /// The most characters one update writes into results: a result over 1,024 characters that would go past it is left as
-    /// it was, and so are the REF and STYLEREF fields after it.
+    /// it was, and so are the REF and STYLEREF fields after it. A tab or break counts as 100 characters.
     /// </summary>
     internal int MaxResultCharacters { get; init; } = 16 * 1024 * 1024;
+
+    /// <summary>
+    /// The most one update spends on the operands of IF and formula fields (wildcard steps and characters read): when it is
+    /// used up, the fields of these kinds still to come are left as they were.
+    /// </summary>
+    internal long MaxOperandWork { get; init; } = 200_000_000;
 }
 
 /// <summary>What an INCLUDETEXT field asks for, as <see cref="FieldUpdateOptions.IncludeResolver"/> gets it.</summary>

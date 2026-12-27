@@ -115,12 +115,10 @@ internal sealed class OfficeArtPictures(long maxPicture, long maxTotal)
 
         if (!blips.TryGetValue((data, start), out ImageData? image))
         {
-            image = OfficeArt.Blip(data, start, end, maxPicture);
-            if (image is not null)
-            {
-                Count(image.Bytes.Length);
-            }
+            image = OfficeArt.Blip(data, start, end, maxPicture, out long held);
 
+            // A blip that gives no picture still counts what reading it took.
+            Count(Math.Max(image?.Bytes.Length ?? 0, held));
             blips[(data, start)] = image;
         }
 
@@ -240,13 +238,13 @@ internal static class OfficeArt
     }
 
     /// <summary>
-    /// The pictures of an OfficeArtDggContainer's blip store (OfficeArtBStoreContainer) in order, a null for each one that is
-    /// missing or not a picture; an FBSE without its blip points into <paramref name="delay"/> for it.
+    /// Where the pictures of an OfficeArtDggContainer's blip store (OfficeArtBStoreContainer) lie, in order, a null for each
+    /// one that is missing; an FBSE without its blip points into <paramref name="delay"/> for it. Each is read when a shape
+    /// uses it (<see cref="OfficeArtPictures.Blip"/>).
     /// </summary>
-    public static List<ImageData?> Store(byte[] data, int start, int end, byte[] delay, long maxPicture)
+    public static List<(byte[] Data, int Start, int End)?> Store(byte[] data, int start, int end, byte[] delay)
     {
-        List<ImageData?> blips = [];
-        OfficeArtPictures pictures = new(maxPicture, long.MaxValue);
+        List<(byte[] Data, int Start, int End)?> blips = [];
         if (Records(data, start, end).Cast<Record?>().FirstOrDefault() is not { Type: DggContainer } dgg)
         {
             return blips;
@@ -258,7 +256,7 @@ internal static class OfficeArt
             {
                 foreach (Record fbse in Records(data, record.Body, record.End))
                 {
-                    blips.Add(fbse.Type == Fbse && BlipPlace(data, fbse, delay) is { } place ? pictures.Blip(place.Data, place.Start, place.End) : null);
+                    blips.Add(fbse.Type == Fbse ? BlipPlace(data, fbse, delay) : null);
                 }
             }
         }
@@ -467,8 +465,10 @@ internal static class OfficeArt
     /// 34-byte header (cbSize, rcBounds, ptSize in EMUs, cbSave, compression: 0 deflated, 0xFE stored); a bitmap (JPEG, PNG,
     /// DIB, TIFF) a tag byte.
     /// </summary>
-    public static ImageData? Blip(byte[] data, int start, int end, long maxPicture)
+    /// <remarks><paramref name="held"/> is how many bytes reading it took, also when it gives no picture.</remarks>
+    public static ImageData? Blip(byte[] data, int start, int end, long maxPicture, out long held)
     {
+        held = 0;
         if (Records(data, start, end).Cast<Record?>().FirstOrDefault() is not { } blip)
         {
             return null;
@@ -495,7 +495,7 @@ internal static class OfficeArt
                     byte[]? bytes = header[32] switch
                     {
                         0xFE => stored.ToArray(),
-                        0 when size <= maxPicture => Inflate(stored, (int)size),
+                        0 when size <= maxPicture => Inflate(stored, (int)size, out held),
                         _ => null,
                     };
                     if (bytes is null || bytes.Length == 0)
@@ -519,6 +519,7 @@ internal static class OfficeArt
                     }
 
                     byte[] bytes = body[(uids + 1)..].ToArray();
+                    held = bytes.Length;
                     return ImageData.FromBytes(blip.Type == 0xF01F ? WordPictures.WithBitmapFileHeader(bytes) : bytes);
                 }
 
@@ -527,14 +528,16 @@ internal static class OfficeArt
         }
     }
 
-    private static byte[]? Inflate(ReadOnlySpan<byte> stored, int size)
+    private static byte[]? Inflate(ReadOnlySpan<byte> stored, int size, out long held)
     {
+        held = 0;
         try
         {
             using ZLibStream inflater = new(new MemoryStream(stored.ToArray()), CompressionMode.Decompress);
 
             // Deflate gives at most 1,032 bytes for one, so a size the data cannot reach is not allocated.
             byte[] bytes = new byte[Math.Min(size, (1032L * stored.Length) + 64)];
+            held = bytes.Length;
             int read = inflater.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
             return read == size ? bytes : bytes[..read];
         }
