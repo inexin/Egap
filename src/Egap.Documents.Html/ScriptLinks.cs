@@ -1,6 +1,8 @@
 using System.Text;
 
+using AngleSharp.Dom;
 using AngleSharp.Html;
+using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
 using AngleSharp.Html.Parser.Tokens;
 using AngleSharp.Text;
@@ -53,7 +55,42 @@ internal static class ScriptLinks
 
         // What <style>, <textarea> and their like hold is text in HTML, and markup inside <svg> and <math>. Without
         // knowing where the markup lands, both readings are made and a link either one finds loses its address.
-        return Read(Read(markup, holdsText: true, ref removed), holdsText: false, ref removed);
+        string kept = Read(Read(markup, holdsText: true, ref removed), holdsText: false, ref removed);
+
+        // Markup that goes into <svg> or <math> and out again needs some of each reading. A link the HTML parser still finds
+        // then has the whole of it written as text.
+        if ((kept.Contains("<svg", StringComparison.OrdinalIgnoreCase) || kept.Contains("<math", StringComparison.OrdinalIgnoreCase)) && LinksToScript(kept))
+        {
+            removed = true;
+            return kept.Replace("<", "&lt;", StringComparison.Ordinal);
+        }
+
+        return kept;
+    }
+
+    // Whether the markup, parsed as the content of a page's body, holds a hyperlink to a script.
+    private static bool LinksToScript(string markup)
+    {
+        HtmlParser parser = new();
+        using IHtmlDocument page = parser.ParseDocument("");
+        foreach (INode node in parser.ParseFragment(markup, page.Body!))
+        {
+            if (node is not IElement root)
+            {
+                continue;
+            }
+
+            foreach (IElement element in root.QuerySelectorAll("*").Prepend(root))
+            {
+                if (element.LocalName is not ("image" or "use" or "feimage" or "link" or "base")
+                    && element.Attributes.Any(a => a.LocalName is "href" or "xlink:href" && IsScriptAsWritten(a.Value)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static string Read(string markup, bool holdsText, ref bool removed)

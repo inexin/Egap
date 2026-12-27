@@ -133,6 +133,8 @@ public class ScriptLinkTests
     [InlineData("<math><mi href=\"javascript:go()\">label</mi></math>")]
     [InlineData("<a href=\"javascript:go()\" href=\"javascript:go()\"/>label")]
     [InlineData("label<a href=\"javascript:go()")]
+    [InlineData("<svg><style></svg><title><!--</title><a href=\"javascript:go()\">label</a>-->")]
+    [InlineData("<math><style></math><textarea><!--</textarea><a href=\"javascript:go()\">label</a>-->")]
     public void RawMarkupKeepsNoScriptAddress(string markup)
     {
         string html = WithMarkup(markup).ToHtml(out IReadOnlyList<ConversionWarning> warnings);

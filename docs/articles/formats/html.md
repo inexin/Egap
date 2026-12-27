@@ -189,7 +189,8 @@ The page rule comes from the first section: a later section with another page se
 picture written by its address (`ImageWriter` or a linked picture) is the file as it is; a linked one gives a warning.
 
 A link whose address runs script (`javascript:`, `vbscript:`, or `data:` of HTML or XML, SVG included) keeps its text and
-is written without the address, with a warning, in HTML, MHTML and EPUB.
+is written without the address, with a warning, in HTML, MHTML and EPUB. Raw markup with `<svg>` or `<math>` whose
+link cannot be taken off on its own is written as text.
 
 In `Markup`, inserted text is in `<ins>` and deleted text in `<del>`, each with `data-author` and `datetime` and a class
 `egap-author-1`, `egap-author-2` and so on that colours it per author, in the colours of PDF markup. A deleted paragraph is
