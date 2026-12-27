@@ -36,7 +36,7 @@ public class PdfContentWalker
     private readonly List<PdfMarkedContent> marked = [];
     private readonly List<PdfDictionary?> resourceStack = [];
     private readonly HashSet<PdfStream> open = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<PdfStream, PdfContent> forms = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<PdfStream, PdfContent> forms = new(ReferenceEqualityComparer.Instance);
     private WarningLog log = new(strict: false);
     private PdfReadOptions options = PdfReadOptions.Default;
 
@@ -756,6 +756,26 @@ public class PdfContentWalker
             path = outerPath;
             pendingClip = outerClip;
         }
+    }
+
+    /// <summary>
+    /// Keeps the content read in <paramref name="other"/>'s store: a walker for a pattern's cell or a mask's group reads no
+    /// stream that the walkers around it have read.
+    /// </summary>
+    internal void ShareContentOf(PdfContentWalker other)
+    {
+        forms = other.forms;
+    }
+
+    /// <summary>A stream's content, decoded and parsed once however often it is asked for.</summary>
+    internal PdfContent ContentOf(PdfStream stream)
+    {
+        if (!forms.TryGetValue(stream, out PdfContent? content))
+        {
+            forms[stream] = content = PdfContent.Read(stream);
+        }
+
+        return content;
     }
 
     private PdfContent Read(PdfStream stream)

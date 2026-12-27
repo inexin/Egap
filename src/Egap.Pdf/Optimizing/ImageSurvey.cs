@@ -35,6 +35,9 @@ internal static class ImageSurvey
         ArgumentNullException.ThrowIfNull(document);
         Dictionary<object, SurveyedImage> images = new(ReferenceEqualityComparer.Instance);
         List<SurveyedImage> order = [];
+
+        // The collector whose store of read content the appearances' collectors share.
+        PdfPage.ImageCollector? appearances = null;
         for (int index = 0; index < document.Pages.Count; index++)
         {
             PdfPage page = document.Pages[index];
@@ -62,7 +65,7 @@ internal static class ImageSurvey
 
             foreach (PdfAnnotation annotation in page.Annotations)
             {
-                Appearances(images, order, annotation, page.Resources, index, unit, document);
+                Appearances(images, order, annotation, page.Resources, index, unit, document, ref appearances);
             }
         }
 
@@ -353,7 +356,7 @@ internal static class ImageSurvey
 
     /// <summary>The images every appearance stream of an annotation draws, placed in its rectangle.</summary>
     private static void Appearances(Dictionary<object, SurveyedImage> images, List<SurveyedImage> order, PdfAnnotation annotation, PdfDictionary? pageResources,
-        int page, double unit, PdfDocument document)
+        int page, double unit, PdfDocument document, ref PdfPage.ImageCollector? appearances)
     {
         if (annotation.Dictionary.Get<PdfDictionary>("AP") is not PdfDictionary ap || annotation.Rectangle.IsEmpty)
         {
@@ -382,8 +385,9 @@ internal static class ImageSurvey
                     PdfMatrix placement = (PdfMatrix.FromArray(stream.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity)
                         * new PdfMatrix(m[0], m[1], m[2], m[3], m[4], m[5]);
                     PdfPage.ImageCollector collector = new(document);
+                    collector.ShareContentOf(appearances ??= collector);
                     collector.StartIn(placement);
-                    collector.Walk(PdfContent.Read(stream), resources, placement, document.Options);
+                    collector.Walk(collector.ContentOf(stream), resources, placement, document.Options);
                     foreach (PdfPlacedImage placed in collector.Images)
                     {
                         Add(images, order, placed.Image, placed.Matrix, unit, page, appearance: true);

@@ -483,8 +483,9 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             try
             {
                 ImageCollector inner = new(document, walks, ofPattern: true) { RepeatsFromStart = repeat };
+                inner.ShareContentOf(this);
                 inner.StartIn(matrix);
-                inner.Walk(PdfContent.Read(pattern), pattern.Dictionary.Get<PdfDictionary>("Resources") ?? Resources, matrix, document.Options);
+                inner.Walk(ContentOf(pattern), pattern.Dictionary.Get<PdfDictionary>("Resources") ?? Resources, matrix, document.Options);
                 Images.AddRange(inner.Images);
             }
             catch (PdfLimitException e) when (e.Limit == nameof(MaxRepeatedOperations))
