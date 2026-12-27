@@ -93,6 +93,13 @@ public sealed class SheetReader : IDisposable
     /// <summary>The zero-based index of the row last read; rows the file leaves out are skipped.</summary>
     public int Row { get; private set; } = -1;
 
+    /// <summary>
+    /// Whether the file is an encrypted XLSX, XLSM, XLTX or XLTM that holds no integrity record, so its content is not
+    /// checked against one; refuse such a file when its content has to be checked. False for a file that is not encrypted,
+    /// for standard encryption, which has no such record, and for CSV text.
+    /// </summary>
+    public bool IntegrityNotChecked { get; private init; }
+
     /// <summary>The number of columns the row last read reaches: its last cell's column plus one.</summary>
     public int ColumnCount => cells.Count == 0 ? 0 : cells[^1].Column + 1;
 
@@ -266,6 +273,8 @@ public sealed class SheetReader : IDisposable
             owned = copy;
         }
 
+        bool notChecked = false;
+
         // A compound file is an encrypted package, read once decrypted, or an XLS workbook, which this reader does not read.
         Span<byte> head = stackalloc byte[8];
         long start = input.Position;
@@ -289,7 +298,7 @@ public sealed class SheetReader : IDisposable
             }
 
             // The package is read from memory: a file or copy opened here is done with, and a caller's stream stays open.
-            byte[] package = Xls.XlsReader.DecryptPackage(file, limits, options?.Password);
+            byte[] package = Xls.XlsReader.DecryptPackage(file, limits, options?.Password, out notChecked);
             owned?.Dispose();
             input = new MemoryStream(package, writable: false);
             owned = input;
@@ -305,7 +314,7 @@ public sealed class SheetReader : IDisposable
             throw new DocumentException("The file is not a valid ZIP package: " + e.Message, e);
         }
 
-        SheetReader reader = new(owned, archive, limits);
+        SheetReader reader = new(owned, archive, limits) { IntegrityNotChecked = notChecked };
         try
         {
             reader.Guard(reader.ReadWorkbook);

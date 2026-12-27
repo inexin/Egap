@@ -23,13 +23,24 @@ internal sealed class XlsbFilter
 
     internal static readonly string[] Groupings = ["year", "month", "day", "hour", "minute", "second"];
 
+    private readonly XElement element;
     private XElement? column;
     private XElement? criteria;
 
-    private XlsbFilter(XElement element) => Element = element;
+    // The date groups of the values being read, which go after the values.
+    private readonly List<XElement> groups = [];
+
+    private XlsbFilter(XElement element) => this.element = element;
 
     /// <summary>The autoFilter element.</summary>
-    public XElement Element { get; }
+    public XElement Element
+    {
+        get
+        {
+            AddGroups();
+            return element;
+        }
+    }
 
     /// <summary>Whether any column has criteria, which hide rows.</summary>
     public bool HasCriteria => Element.Elements(Ns + "filterColumn").Any(c => c.HasElements);
@@ -46,6 +57,12 @@ internal sealed class XlsbFilter
     /// <summary>Reads one record between BrtBeginAFilter and BrtEndAFilter; a record of another kind is left out.</summary>
     public void Read(int type, ref XlsbReader record)
     {
+        // Anything that starts or ends a list of criteria ends the list of values before it.
+        if (type is >= 163 and <= 166 or 172)
+        {
+            AddGroups();
+        }
+
         switch (type)
         {
             case 163: // BrtBeginFilterColumn
@@ -60,7 +77,7 @@ internal sealed class XlsbFilter
                             column.Add(new XAttribute("hiddenButton", "1"));
                         }
 
-                        Element.Add(column);
+                        element.Add(column);
                     }
 
                     criteria = null;
@@ -75,20 +92,8 @@ internal sealed class XlsbFilter
                 column.Add(criteria = new XElement(Ns + "filters", record.UInt32() != 0 ? new XAttribute("blank", "1") : null));
                 break;
             case 167 when criteria?.Name.LocalName == "filters": // BrtFilter
-                {
-                    // The values come before the date groups.
-                    XElement value = new(Ns + "filter", new XAttribute("val", record.WideString()));
-                    if (criteria.Element(Ns + "dateGroupItem") is { } group)
-                    {
-                        group.AddBeforeSelf(value);
-                    }
-                    else
-                    {
-                        criteria.Add(value);
-                    }
-
-                    break;
-                }
+                criteria.Add(new XElement(Ns + "filter", new XAttribute("val", record.WideString())));
+                break;
 
             case 175 when criteria?.Name.LocalName == "filters": // BrtAFilterDateGroupItem
                 DateGroup(ref record);
@@ -194,7 +199,16 @@ internal sealed class XlsbFilter
         }
 
         item.Add(new XAttribute("dateTimeGrouping", Groupings[grouping]));
-        criteria!.Add(item);
+        groups.Add(item);
+    }
+
+    private void AddGroups()
+    {
+        if (groups.Count > 0)
+        {
+            criteria!.Add(groups);
+            groups.Clear();
+        }
     }
 
     private static string Number(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);

@@ -437,10 +437,11 @@ internal sealed class MathLayout
         bool normal = run.Normal;
         string? style = normal ? "p" : run.Style;
         string? script = normal ? null : run.Script;
+        bool aligns = !normal && !run.Literal;
         foreach (Rune rune in run.Text.EnumerateRunes())
         {
             int c = rune.Value;
-            if (c == '&')
+            if (c == '&' && aligns)
             {
                 atoms.Add(new MathBox { Alignment = true });
                 continue;

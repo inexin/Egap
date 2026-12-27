@@ -86,6 +86,9 @@ internal static class SectionPlanner
             double width = run[0].Content.Width, height = run[0].Content.Height;
             Frame body = new(left, width - right);
             SectionPlan? current = null;
+
+            // The page that started the section not yet planned: it may hold nothing that goes into the body.
+            PageDraft? started = null;
             foreach (PageDraft page in run)
             {
                 // A page where the numbering or the running text changes starts a section of its own.
@@ -93,6 +96,7 @@ internal static class SectionPlanner
                 {
                     group++;
                     current = null;
+                    started = page;
                 }
 
                 IReadOnlyList<object> onPage = items(page);
@@ -108,7 +112,7 @@ internal static class SectionPlanner
                         {
                             Group = group,
                             NewPage = current is null,
-                            FirstPage = page,
+                            FirstPage = current is null ? started ?? page : page,
                             Width = width,
                             Height = height,
                             Left = left,
@@ -118,6 +122,7 @@ internal static class SectionPlanner
                             Columns = set,
                         };
                         sections.Add(current);
+                        started = null;
                     }
 
                     current.Items.Add(new PlacedItem(page, item, column ?? body));
@@ -130,7 +135,7 @@ internal static class SectionPlanner
                 {
                     Group = group,
                     NewPage = true,
-                    FirstPage = run[0],
+                    FirstPage = started ?? run[0],
                     Width = width,
                     Height = height,
                     Left = left,

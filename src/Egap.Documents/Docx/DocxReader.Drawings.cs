@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Egami.Pixels;
 
 using Egap.Documents.Charts;
+using Egap.Documents.DrawingML;
 
 namespace Egap.Documents.Docx;
 
@@ -346,7 +347,7 @@ internal sealed partial class DocxReader
             double distance = (DocxUnits.Int((string?)shadow.Attribute("dist")) ?? 0) * DocxUnits.Emu;
             double angle = (DocxUnits.Int((string?)shadow.Attribute("dir")) ?? 0) / 60000.0 * Math.PI / 180;
             XElement? color = shadow.Elements().FirstOrDefault();
-            double opacity = color?.Element(Ns.A + "alpha") is { } alpha && DocxUnits.Int((string?)alpha.Attribute("val")) is int value ? Math.Clamp(value / 100000.0, 0, 1) : 1;
+            double opacity = color?.Element(Ns.A + "alpha") is { } alpha && DrawingNs.Percent((string?)alpha.Attribute("val")) is double value ? Math.Clamp(value / 100000.0, 0, 1) : 1;
             shape.Shadow = new BoxShadow(distance * Math.Cos(angle), distance * Math.Sin(angle), (DocxUnits.Int((string?)shadow.Attribute("blurRad")) ?? 0) * DocxUnits.Emu)
             {
                 Color = DrawingColor(shadow) ?? DocumentColor.FromRgb(new Rgba8(0, 0, 0, 255)),
@@ -374,7 +375,7 @@ internal sealed partial class DocxReader
             return DocumentColor.FromTheme(theme, tint, shade, default);
         }
 
-        static double? Share(XElement? change) => DocxUnits.Int((string?)change?.Attribute("val")) is int value ? value / 100000.0 : null;
+        static double? Share(XElement? change) => DrawingNs.Percent((string?)change?.Attribute("val")) is double value ? value / 100000.0 : null;
 
         static string SchemeName(string? value)
         {
@@ -711,6 +712,6 @@ internal sealed partial class DocxReader
 
     private static double Fraction(XElement rect, string name)
     {
-        return DocxUnits.Int((string?)rect.Attribute(name)) is int value ? Math.Clamp(value / 100000.0, -10, 1) : 0;
+        return DrawingNs.Percent((string?)rect.Attribute(name)) is double value ? Math.Clamp(value / 100000.0, -10, 1) : 0;
     }
 }

@@ -17,6 +17,9 @@ public sealed class ChartData
     /// <summary>How many points drawing and conversion take, whatever the points the file has.</summary>
     internal const int PlottedFreely = 10_000;
 
+    /// <summary>The most category levels drawing and conversion take, from the innermost out.</summary>
+    internal const int MaxPlottedLevels = 64;
+
     /// <summary>Past <see cref="PlottedFreely"/>, how many places each point the file has can account for.</summary>
     private const int PlottedPerPoint = 100;
 
@@ -178,7 +181,7 @@ public sealed class ChartData
     /// <summary><see cref="TextLevels"/> as drawing and conversion take them, all of one length; see <see cref="PlottedNumbers"/>.</summary>
     internal IReadOnlyList<IReadOnlyList<string?>> PlottedTextLevels()
     {
-        (int Index, string Text)[][] levels = [.. Levels().Select(Points)];
+        (int Index, string Text)[][] levels = [.. Levels().Take(MaxPlottedLevels).Select(Points)];
         if (levels.Length == 0)
         {
             return [];

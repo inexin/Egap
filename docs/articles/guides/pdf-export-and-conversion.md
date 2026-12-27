@@ -42,6 +42,9 @@ certificate.SaveAsPdf("certificate.pdf", new PdfExportOptions
 });
 ```
 
+A control in a header, a footer or a table's header row becomes a field on the first page that shows it; later pages show
+its text.
+
 With `FormFields`, HTML form controls and Word content controls become PDF form fields where they were laid out, each
 named by its HTML name or Word tag and starting with its value. A value keeps its line breaks, and text deleted as a
 tracked change is not part of it.

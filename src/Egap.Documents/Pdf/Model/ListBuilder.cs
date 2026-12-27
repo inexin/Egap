@@ -213,8 +213,9 @@ internal sealed partial class ListBuilder(Document document)
     {
         for (int i = 0; marker.Parts is int[] parts && i < parts.Length - 1; i++)
         {
-            if (l.Levels.TryGetValue(i, out Marker above) && above.Style != NumberStyle.Bullet
-                && (l.Last.TryGetValue(i, out int value) ? value : l.List.GetLevel(i).StartAt) != parts[i])
+            // A bulleted level has no number for a clause number to count from.
+            if (l.Levels.TryGetValue(i, out Marker above)
+                && (above.Style == NumberStyle.Bullet || (l.Last.TryGetValue(i, out int value) ? value : l.List.GetLevel(i).StartAt) != parts[i]))
             {
                 return false;
             }

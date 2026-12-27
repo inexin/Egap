@@ -13,6 +13,12 @@ namespace Egap.Pdf.Pages;
 /// </summary>
 internal static class GraphicsStateBalance
 {
+    /// <summary>
+    /// The most of either count. It is far past what any reader nests, and keeps what is written to balance it small, however
+    /// often a page names one stream.
+    /// </summary>
+    private const int Most = 1 << 20;
+
     private static readonly ConditionalWeakTable<PdfStream, Counted> Cache = [];
 
     private static readonly SearchValues<byte> Marks = SearchValues.Create("qQB(%</"u8);
@@ -37,8 +43,8 @@ internal static class GraphicsStateBalance
                 Cache.AddOrUpdate(stream, counted);
             }
 
-            stray += Math.Max(0, counted.Stray - open);
-            open = Math.Max(0, open - counted.Stray) + counted.Open;
+            stray = (int)Math.Min(Most, (long)stray + Math.Max(0, counted.Stray - open));
+            open = (int)Math.Min(Most, (long)Math.Max(0, open - counted.Stray) + counted.Open);
         }
 
         return (stray, open);

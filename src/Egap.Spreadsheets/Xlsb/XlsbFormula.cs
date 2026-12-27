@@ -361,21 +361,32 @@ internal static class XlsbFormula
     /// </summary>
     private static object QuoteSheet(object right)
     {
-        // A plain sheet name and its ! are in the first piece that has any text.
+        // A plain sheet name and its ! are in the first piece that has any text. Only that piece and the pieces over it are
+        // made anew, so that a range of ranges does not copy the text under it again.
+        List<(Pieces Pieces, int At)>? over = null;
         object first = right;
         while (first is Pieces pieces)
         {
-            first = Array.Find(pieces.Items, item => Length(item) > 0)!;
+            int at = Array.FindIndex(pieces.Items, static item => Length(item) > 0);
+            (over ??= []).Add((pieces, at));
+            first = pieces.Items[at];
         }
 
         string lead = (string)first;
-        if (lead.IndexOf('!') is > 0 and var bang && lead[0] is not ('\'' or '[') && SheetNames.IsPlain(lead[..bang]))
+        if (lead.IndexOf('!') is not (> 0 and var bang) || lead[0] is '\'' or '[' || !SheetNames.IsPlain(lead[..bang]))
         {
-            string whole = Text(right);
-            return Join("'", whole[..bang], Join("'", whole[bang..]));
+            return right;
         }
 
-        return right;
+        object quoted = Join("'", lead[..bang], Join("'", lead[bang..]));
+        for (int i = (over?.Count ?? 0) - 1; i >= 0; i--)
+        {
+            object[] items = [.. over![i].Pieces.Items];
+            items[over[i].At] = quoted;
+            quoted = Keep(items);
+        }
+
+        return quoted;
     }
 
     /// <summary>A call of the operands on top of the stack, with the spaces a PtgAttrSpace put before its closing parenthesis, as <c>NOW( )</c>.</summary>

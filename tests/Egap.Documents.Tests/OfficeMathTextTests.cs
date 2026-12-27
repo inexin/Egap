@@ -34,6 +34,10 @@ public sealed class OfficeMathTextTests
         { $"<m:limLow><m:e>{Run("lim", "p")}</m:e><m:lim>{Run("n&#x2192;&#x221E;")}</m:lim></m:limLow>", "lim&#x252C;(n&#x2192;&#x221E;)" },
         { $"<m:m><m:mr><m:e>{Run("1")}</m:e><m:e>{Run("0")}</m:e></m:mr><m:mr><m:e>{Run("0")}</m:e><m:e>{Run("1")}</m:e></m:mr></m:m>", "&#x25A0;(1&amp;0@0&amp;1)" },
         { Run("a-b"), "a&#x2212;b" },
+        // A space ends a script before the letters and digits that follow it.
+        { $"<m:sSup><m:e>{Run("x")}</m:e><m:sup>{Run("2")}</m:sup></m:sSup>{Run("y")}", "x^2 y" },
+        { $"<m:sSub><m:e>{Run("x")}</m:e><m:sub>{Run("i")}</m:sub></m:sSub>{Run("3")}", "x_i 3" },
+        { $"<m:sSup><m:e>{Run("x")}</m:e><m:sup>{Run("2")}</m:sup></m:sSup>{Run("+y")}", "x^2+y" },
     };
 
     [Theory]

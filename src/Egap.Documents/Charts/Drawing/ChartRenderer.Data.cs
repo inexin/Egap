@@ -6,6 +6,12 @@ internal sealed partial class ChartRenderer
     /// <summary>Excel's most series in a chart; drawing takes this many, in the file's order.</summary>
     internal const int MaxDrawnSeries = 255;
 
+    /// <summary>The most trendlines drawn for a series.</summary>
+    internal const int MaxDrawnTrendlines = 16;
+
+    /// <summary>Excel's longest period of a moving average.</summary>
+    private const int MaxPeriod = 255;
+
     /// <summary>Past this many labels on an axis, its room is worked out from the longest of them and an even sample.</summary>
     private const int MeasuredLabels = 2_000;
 
@@ -114,6 +120,7 @@ internal sealed partial class ChartRenderer
         private IReadOnlyList<IReadOnlyList<string?>>? categoryLevels;
         private IReadOnlyList<double?>? sizes;
         private IReadOnlyList<ChartErrorBars>? errorBars;
+        private IReadOnlyList<ChartTrendline>? trendlines;
         private ILookup<int, ChartPoint>? points;
         private bool? numericCategories;
         private (string? Code, bool Read) valueFormat;
@@ -140,7 +147,11 @@ internal sealed partial class ChartRenderer
 
         public string? SizeFormat => Read(ref sizeFormat, () => series.BubbleSizes.FormatCode);
 
-        public IReadOnlyList<ChartErrorBars> ErrorBars => errorBars ??= series.ErrorBars;
+        /// <summary>The series's error bars as Excel draws them: the first along each direction.</summary>
+        public IReadOnlyList<ChartErrorBars> ErrorBars => errorBars ??= [.. series.ErrorBars.DistinctBy(bars => bars.Direction == ChartErrorBarDirection.X)];
+
+        /// <summary>The trendlines that draw: the file's first <see cref="MaxDrawnTrendlines"/>.</summary>
+        public IReadOnlyList<ChartTrendline> Trendlines => trendlines ??= [.. series.Trendlines.Take(MaxDrawnTrendlines)];
 
         /// <summary>What the file says of single points at a position.</summary>
         public IEnumerable<ChartPoint> PointsAt(int index) => (points ??= series.Points.ToLookup(p => p.Index))[index];

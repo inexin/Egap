@@ -107,6 +107,70 @@ public sealed class FormFieldExportTests
         Assert.Equal("new", Assert.IsType<PdfTextField>(Assert.Single(pdf.Form.GetTerminalFields())).Value);
     }
 
+    private static InlineContentControl Plain(Document word, string text)
+    {
+        InlineContentControl control = new(word);
+        control.Properties.Kind = ContentControlKind.PlainText;
+        control.AddRun(text);
+        return control;
+    }
+
+    [Fact]
+    public void AControlInAHeaderKeepsItsTextOnLaterPages()
+    {
+        Document word = new();
+        Section section = word.AddSection();
+        section.HeadersFooters.GetOrAdd(HeaderFooterKind.HeaderPrimary).AddParagraph().Inlines.Add(Plain(word, "Quarterly"));
+        for (int i = 0; i < 100; i++)
+        {
+            section.Body.AddParagraph("filler");
+        }
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        Assert.True(pdf.Pages.Count > 1);
+        Assert.DoesNotContain("Quarterly", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.All(pdf.Pages.Skip(1), p => Assert.Contains("Quarterly", p.ExtractText(), StringComparison.Ordinal));
+        Assert.Single(pdf.Form.GetTerminalFields());
+    }
+
+    [Fact]
+    public void ABlockControlLeavesTheTextBetweenItAndItsFootnote()
+    {
+        Document word = new();
+        Section section = word.AddSection();
+        ContentControl block = new(word);
+        block.Properties.Kind = ContentControlKind.RichText;
+        Paragraph inside = block.AddParagraph("inside");
+        inside.AddFootnote("footnote words");
+        section.Body.Blocks.Add(block);
+        section.Body.AddParagraph("after the control");
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        string text = pdf.Pages[0].ExtractText();
+        Assert.DoesNotContain("inside", text, StringComparison.Ordinal);
+        Assert.Contains("after the control", text, StringComparison.Ordinal);
+        Assert.Contains("footnote words", text, StringComparison.Ordinal);
+        PdfTextField field = Assert.IsType<PdfTextField>(Assert.Single(pdf.Form.GetTerminalFields()));
+        Assert.Equal("inside", field.Value);
+    }
+
+    [Fact]
+    public void ACommentInAControlIsNoPartOfItsValue()
+    {
+        Document word = new();
+        InlineContentControl control = Plain(word, "Acme");
+        Comment comment = new(word, "Reviewer");
+        comment.Story.Blocks.Add(new Paragraph(word) { Inlines = { new Run(word, "Ask first") } });
+        control.Inlines.Add(comment);
+        word.AddSection().Body.AddParagraph().Inlines.Add(control);
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        Assert.Equal("Acme", Assert.IsType<PdfTextField>(Assert.Single(pdf.Form.GetTerminalFields())).Value);
+    }
+
     private static PdfDocument Reopen(PdfDocument pdf)
     {
         using (pdf)

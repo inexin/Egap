@@ -115,7 +115,7 @@ public class PdfContentWalker
         open.Clear();
         walked.Clear();
         repeated = 0;
-        repeating = false;
+        repeating = RepeatsFromStart;
         markedBase = 0;
         savedBase = 0;
         State = initial;
@@ -137,10 +137,16 @@ public class PdfContentWalker
     /// <summary>Whether repeats are counted here; the renderer counts every operator against its own limit instead.</summary>
     private protected virtual bool LimitsRepeats => true;
 
+    /// <summary>Whether the content the walk starts with has been walked before, so all of it counts as repeated.</summary>
+    private protected bool RepeatsFromStart { get; init; }
+
+    /// <summary>The count repeats are added to: the walk's own, unless walks share one.</summary>
+    private protected virtual ref long RepeatCounter => ref repeated;
+
     /// <summary>Counts work done in a form or glyph procedure walked before, and ends the walk past the limit.</summary>
     private void CountRepeated(long amount)
     {
-        if (repeating && (repeated += amount) > MaxRepeatedOperations && LimitsRepeats)
+        if (repeating && (RepeatCounter += amount) > MaxRepeatedOperations && LimitsRepeats)
         {
             throw new PdfLimitException(nameof(MaxRepeatedOperations), $"Forms and glyphs drawn again and again hold more than {MaxRepeatedOperations:N0} operators.");
         }

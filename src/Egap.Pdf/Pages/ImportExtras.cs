@@ -159,7 +159,7 @@ internal static class ImportExtras
         if (fonts.Count > 0)
         {
             Stack<PdfDictionary> pending = new([root]);
-            HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+            HashSet<object> seen = new(ReferenceEqualityComparer.Instance);
             while (pending.TryPop(out PdfDictionary? field))
             {
                 if (!seen.Add(field))
@@ -172,7 +172,7 @@ internal static class ImportExtras
                     field["DA"] = PdfString.FromText(Renamed(own.ToText(), fonts));
                 }
 
-                if (field.Get<PdfArray>("Kids") is PdfArray kids)
+                if (field.Get<PdfArray>("Kids") is PdfArray kids && (kids.Count <= PdfField.LongKidsCount || seen.Add(kids)))
                 {
                     for (int i = 0; i < kids.Count; i++)
                     {

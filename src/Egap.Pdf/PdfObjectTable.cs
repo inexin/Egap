@@ -44,9 +44,19 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
     /// <summary>Grows with every change to an indirect object, so that what was read from the objects can be kept until then.</summary>
     internal long ChangeCount { get; private set; }
 
-    internal void CountChange()
+    /// <summary>
+    /// Grows with the changes that can alter which dictionaries a tree of <c>/Kids</c> holds: arrays, the entries
+    /// <see cref="PdfDictionary"/> names as shaping a tree, and replaced or removed objects.
+    /// </summary>
+    internal long TreeChangeCount { get; private set; }
+
+    internal void CountChange(bool tree = true)
     {
         ChangeCount++;
+        if (tree)
+        {
+            TreeChangeCount++;
+        }
     }
 
     /// <summary>The indirect object an array or dictionary is part of, or null when it is in none.</summary>
@@ -208,6 +218,7 @@ public sealed class PdfObjectTable : IEnumerable<PdfReference>, IObjectResolver
             }
 
             entry.Detach();
+            TreeChangeCount++;
             entry.ChangedAt = ++ChangeCount;
             return true;
         }
@@ -434,11 +445,11 @@ internal sealed class IndirectEntry(PdfObjectTable table, int number, int genera
         Value = null;
     }
 
-    public void MarkChanged()
+    public void MarkChanged(bool tree = true)
     {
         if (Reference.Resolver is PdfObjectTable owner)
         {
-            owner.CountChange();
+            owner.CountChange(tree);
             ChangedAt = owner.ChangeCount;
         }
         if (State == EntryState.Unchanged)
@@ -450,5 +461,10 @@ internal sealed class IndirectEntry(PdfObjectTable table, int number, int genera
     void IObjectOwner.OnChanged()
     {
         MarkChanged();
+    }
+
+    void IObjectOwner.OnValueChanged()
+    {
+        MarkChanged(tree: false);
     }
 }

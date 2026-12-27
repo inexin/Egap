@@ -288,7 +288,7 @@ internal sealed class XlsSheetSettings(Worksheet sheet)
         else
         {
             bool or = (flags & 0x03) == 1;
-            bool Listed(Condition c, int simple) => c.Sign == 2 && (c.Type == 0x0C || (c.Type == 6 && (flags & simple) != 0));
+            bool Listed(Condition c, int simple) => c.Sign == 2 && (c.Type == 0x0C || (c.Type == 6 && c.Text is not null && (flags & simple) != 0));
             if (Listed(first, 0x04) && (second.Type == 0 || (or && Listed(second, 0x08))))
             {
                 XElement filters = new(Ns + "filters", first.Type == 0x0C || second.Type == 0x0C ? new XAttribute("blank", "1") : null);
@@ -377,9 +377,13 @@ internal sealed class XlsSheetSettings(Worksheet sheet)
         else if (type == 0 && (conditions.Count > 0 || groups.Count > 0))
         {
             XElement filters = new(Ns + "filters", conditions.Any(c => c.Type == 0x0C) ? new XAttribute("blank", "1") : null);
-            filters.Add(conditions.Where(c => c.Type is 4 or 6).Select(c => new XElement(Ns + "filter", new XAttribute("val", c.Type == 6 ? c.Text! : XlsxNames.Number(c.Number)))));
+            // A text whose characters the file does not hold is left out.
+            filters.Add(conditions.Where(c => c.Type is 4 or 6 && c.Text is not null).Select(c => new XElement(Ns + "filter", new XAttribute("val", c.Text!))));
             filters.Add(groups);
-            element.Add(filters);
+            if (filters.HasElements || filters.HasAttributes)
+            {
+                element.Add(filters);
+            }
         }
 
         // A filter by colour names a differential format, which is not read from an XLS file.

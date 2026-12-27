@@ -288,4 +288,18 @@ public sealed class StampTests
 
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
+
+    [Fact]
+    public void TheSpacesACultureWritesAreStampedAsSpaces()
+    {
+        System.Globalization.CultureInfo culture = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+        culture.DateTimeFormat.ShortTimePattern = "h\u2009:\u2007mm\u202Ftt";
+        culture.NumberFormat.NumberGroupSeparator = "\u202F";
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+
+        pdf.Stamp(PdfStamp.Text("At {time}, page {page:N0}") with { Culture = culture });
+
+        Assert.Contains("page 1", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
 }

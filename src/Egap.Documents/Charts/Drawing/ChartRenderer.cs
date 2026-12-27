@@ -289,7 +289,7 @@ internal sealed partial class ChartRenderer
     {
         float limit = Math.Max(width * TitleWidthShare, 1);
         int most = Math.Max((int)(height * TitleHeightShare / Math.Max(Measure("0", look).Height, 1)), 1);
-        return CutTo(Wrapped(title, look, limit), most, look, limit);
+        return CutTo(Wrapped(title, look, limit, most), most, look, limit);
     }
 
     private void DrawTitle(ChartBoxes boxes)

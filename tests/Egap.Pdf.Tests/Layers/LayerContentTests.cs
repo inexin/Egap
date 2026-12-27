@@ -170,6 +170,41 @@ public sealed class LayerContentTests
         }
     }
 
+    [Theory]
+    [InlineData("[/Or 6 0 R 7 0 R]")]
+    [InlineData("[/Or 6 0 R 7 0 R 5 0 R]")]
+    public void ASharedExpressionStaysSharedWhenALayerIsRemoved(string bottom)
+    {
+        // Each array lists the one below twice, so written out in full the top one holds 2 to the 16th arrays.
+        const int levels = 16;
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R 6 0 R 7 0 R] /D << /OFF [5 0 R] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << /MC0 8 0 R >> >> >>",
+            Redaction.RedactionRemovalTests.Stream("/OC /MC0 BDC 0 0 10 10 re f EMC /OC /L BDC EMC"),
+            "<< /Type /OCG /Name (A) >>",
+            "<< /Type /OCG /Name (B) >>",
+            "<< /Type /OCG /Name (C) >>",
+            $"<< /Type /OCMD /VE [/And {8 + levels} 0 R [/Not 5 0 R]] >>",
+            bottom,
+        ];
+        for (int level = 1; level < levels; level++)
+        {
+            objects.Add($"[/And {8 + level} 0 R {8 + level} 0 R]");
+        }
+
+        using PdfDocument pdf = Redaction.RedactionRemovalTests.Build([.. objects]);
+
+        Assert.True(pdf.Layers.Remove(pdf.Layers[0], removeContent: true));
+
+        using MemoryStream output = new();
+        pdf.Save(output, new PdfSaveOptions { Compression = PdfCompression.None });
+        Assert.InRange(output.Length, 1, 10_000);
+        using PdfDocument saved = PdfDocument.Open(output.ToArray());
+        Assert.Contains("re", saved.Pages[0].GetContent().Select(o => o.Operator));
+    }
+
     private static PdfStream Form(string content)
     {
         PdfStream form = new(new PdfDictionary

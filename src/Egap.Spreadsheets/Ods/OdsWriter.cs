@@ -129,7 +129,7 @@ internal sealed class OdsWriter
             PrepareSheet(sheet);
         }
 
-        foreach (ExternalBook external in book.ExternalBooks)
+        foreach (ExternalBook external in book.ExternalBooks.Distinct())
         {
             if (external.File is not null)
             {
@@ -735,9 +735,10 @@ internal sealed class OdsWriter
             KeptTables(xml, sheet);
         }
 
+        HashSet<ExternalBook> linked = [];
         for (int i = 0; i < book.ExternalBooks.Count; i++)
         {
-            if (files[(i + 1).ToString(CultureInfo.InvariantCulture)] is { } file)
+            if (files[(i + 1).ToString(CultureInfo.InvariantCulture)] is { } file && linked.Add(book.ExternalBooks[i]))
             {
                 foreach (Worksheet sheet in book.ExternalBooks[i].Sheets)
                 {

@@ -377,6 +377,87 @@ public sealed class RedactionRemovalTests
     }
 
     [Theory]
+    [Trait("Category", "Timing")]
+    [InlineData(1_000_000_000)]
+    [InlineData(20_000_000)]
+    public void RepeatedOverlayTextFarFromThePageEnds(double at)
+    {
+        // Numbers this large leave a row no room for text, or no next row.
+        using PdfDocument pdf = Page("0 0 1 1 re f");
+        PdfRedactAnnotation mark = pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(at, at, at + 1, at + 1)) { OverlayText = "X" });
+        mark.Dictionary["Repeat"] = PdfBoolean.True;
+
+        Ends(() => pdf.ApplyRedactions());
+    }
+
+    [Fact]
+    public void APageWithVeryManyFormsKeepsThemAll()
+    {
+        // More forms than are walked again in one run, each walked once.
+        const int Forms = 20_500;
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << {string.Join(' ', Enumerable.Range(0, Forms).Select(i => $"/F{i} {6 + i} 0 R"))} >> >> >>",
+            Stream(string.Join(' ', Enumerable.Range(0, Forms).Select(i => $"/F{i} Do"))),
+            Helvetica,
+        ];
+        for (int i = 0; i < Forms; i++)
+        {
+            string text = i == Forms - 1 ? "Kept" : "x";
+            objects.Add(Stream($"BT /F1 12 Tf 72 100 Td ({text}) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >>"));
+        }
+
+        using PdfDocument pdf = Build([.. objects]);
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(60, 690, 400, 720)));
+
+        pdf.ApplyRedactions();
+
+        Assert.DoesNotContain(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedContent);
+        Assert.True(Holds(Saved(pdf), "(Kept)"));
+    }
+
+    [Fact]
+    public void APatternCellEmptiedPastTheWalkLimitIsWarnedOf()
+    {
+        // The page reads the pattern, one form uses up exactly what may be read again, and a second form paints the pattern.
+        const int Draws = 20_017;
+        string draws = string.Concat(Enumerable.Range(0, Draws).Select(i => FormattableString.Invariant($"q 1 0 0 1 {i * 0.001} 0 cm /F0 Do Q\n")));
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /F0 5 0 R /F1 6 0 R >> /Pattern << /P0 7 0 R >> >> >>",
+            Stream($"q /Pattern cs /P0 scn 0 0 595 842 re f Q\n{draws}/F1 Do"),
+            Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 595 842]"),
+            Stream("/Pattern cs /P0 scn 0 0 595 842 re f", "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Pattern << /P0 7 0 R >> >>"),
+            Stream("0 0 1 1 re f", "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 595 842] /XStep 595 /YStep 842 /Resources << >>"));
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(60, 690, 400, 720)));
+
+        pdf.ApplyRedactions();
+
+        Assert.Single(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedContent && w.Message.Contains("removed whole", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AFormRemovedPastTheWalkLimitIsWarnedOf()
+    {
+        // One form drawn more often, each time in another place, than it is read again.
+        const int Draws = 20_100;
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /F0 5 0 R >> >> >>",
+            Stream(string.Concat(Enumerable.Range(0, Draws).Select(i => FormattableString.Invariant($"q 1 0 0 1 {i * 0.001} 0 cm /F0 Do Q\n")))),
+            Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 595 842]"));
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(60, 690, 400, 720)));
+
+        pdf.ApplyRedactions();
+
+        Assert.Single(pdf.Warnings, w => w.Code == PdfWarningCode.MalformedContent && w.Message.Contains("removed whole", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("/Helv 1.2.3 Tf")]
     [InlineData("0.5.1 g")]
     [InlineData(". . . rg")]
