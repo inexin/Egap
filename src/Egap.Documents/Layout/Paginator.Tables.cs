@@ -1451,12 +1451,14 @@ internal sealed partial class Paginator
     }
 
     /// <summary>The widest <see cref="NestedWidth(Table)"/> among a cell's blocks and its content controls' blocks.</summary>
-    private static double? NestedWidth(IEnumerable<Block> blocks)
+    private static double? NestedWidth(NodeCollection<Block> blocks)
     {
         double? widest = null;
-        foreach (Block block in blocks)
+
+        // By index: an enumerator for every cell of every table would be an allocation each.
+        for (int i = 0; i < blocks.Count; i++)
         {
-            double? width = block switch
+            double? width = blocks[i] switch
             {
                 Table table => NestedWidth(table),
                 ContentControl group => NestedWidth(group.Blocks),
