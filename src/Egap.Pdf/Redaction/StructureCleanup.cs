@@ -10,6 +10,28 @@ internal static class StructureCleanup
     /// <summary>The entries that say in words what marked content shows.</summary>
     private static readonly string[] Repeats = ["ActualText", "Alt", "E"];
 
+    /// <summary>
+    /// What else holds an element's or a property list's own content: how it is pronounced, and files with it in another
+    /// form, such as the MathML of a formula (PDF 2.0, 14.13).
+    /// </summary>
+    private static readonly string[] Holds = ["Phoneme", "AF", "MCAF"];
+
+    /// <summary>Whether a property list holds its content in words or files.</summary>
+    public static bool HoldsContent(PdfDictionary dictionary)
+    {
+        return RepeatsContent(dictionary) || Holds.Any(key => dictionary.ContainsKey(key));
+    }
+
+    /// <summary>Removes the words and files a property list or element holds of its own content.</summary>
+    public static void StripAll(PdfDictionary dictionary)
+    {
+        Strip(dictionary);
+        foreach (string key in Holds)
+        {
+            dictionary.Remove(key);
+        }
+    }
+
     /// <summary>Whether a property list or element repeats its content in words.</summary>
     public static bool RepeatsContent(PdfDictionary dictionary)
     {
@@ -30,6 +52,14 @@ internal static class StructureCleanup
         }
 
         return any;
+    }
+
+    /// <summary>What became of a reference to an XObject that was replaced.</summary>
+    private enum Led
+    {
+        Nowhere,
+        ToCopy,
+        Removed,
     }
 
     /// <summary>Cleans the elements that the removals named by <paramref name="counters"/> reach.</summary>
@@ -70,8 +100,9 @@ internal static class StructureCleanup
                             affected.Add(element.Dictionary);
                         }
 
+                        // Led to a copy, the element has lost only what the marked content noted above says.
                         if (marked.Stream is PdfStream form && counters.Candidates.Contains(form) && marked.Raw?.Resolve() is PdfDictionary content
-                            && Lead(content, "Stm", form, marked.PageDictionary, element.Dictionary, marked))
+                            && Lead(content, "Stm", form, marked.PageDictionary, element.Dictionary, marked) == Led.Removed)
                         {
                             affected.Add(element.Dictionary);
                         }
@@ -84,7 +115,7 @@ internal static class StructureCleanup
                             affected.Add(element.Dictionary);
                         }
                         else if (reference.Target is PdfStream drawn && counters.Candidates.Contains(drawn) && reference.Raw?.Resolve() is PdfDictionary objr
-                            && Lead(objr, "Obj", drawn, reference.PageDictionary, element.Dictionary, reference))
+                            && Lead(objr, "Obj", drawn, reference.PageDictionary, element.Dictionary, reference) != Led.Nowhere)
                         {
                             affected.Add(element.Dictionary);
                         }
@@ -96,7 +127,7 @@ internal static class StructureCleanup
 
         // Leads the reference under a key from an XObject to the copy its page draws, or, when nothing draws the XObject
         // any more, to a copy drawn elsewhere or nowhere at all.
-        bool Lead(PdfDictionary reference, string key, PdfStream original, PdfDictionary? page, PdfDictionary owner, PdfStructureNode node)
+        Led Lead(PdfDictionary reference, string key, PdfStream original, PdfDictionary? page, PdfDictionary owner, PdfStructureNode node)
         {
             PdfReference? copy = counters.CopyOn(original, page);
             if (copy is null)
@@ -104,7 +135,7 @@ internal static class StructureCleanup
                 used ??= ContentGraph.Used(document);
                 if (used.Contains(original))
                 {
-                    return false;
+                    return Led.Nowhere;
                 }
 
                 copy = counters.CopyOf(original);
@@ -112,17 +143,23 @@ internal static class StructureCleanup
 
             if (copy is null)
             {
-                return tree.RemoveKid(owner, node);
+                return tree.RemoveKid(owner, node) ? Led.Removed : Led.Nowhere;
             }
 
             reference[key] = copy;
             tree.MarkChanged();
-            return true;
+            return Led.ToCopy;
         }
 
         HashSet<PdfDictionary> cleaned = new(ReferenceEqualityComparer.Instance);
         foreach (PdfDictionary start in affected)
         {
+            // What an element holds of itself goes from it alone, not from those around it.
+            foreach (string key in Holds)
+            {
+                start.Remove(key);
+            }
+
             for (PdfDictionary? element = start; element is not null && cleaned.Add(element); element = parents.GetValueOrDefault(element))
             {
                 // An element's title can say what its content said; a property list has none.
