@@ -142,6 +142,9 @@ public sealed class PdfReadingFidelityTests
     [InlineData("Table 2: Sales", false)]
     [InlineData("Table 1 (continued)", true)]
     [InlineData("Table 1: Costs, the rest", true)]
+    [InlineData("Table 2: Control group", false)]
+    [InlineData("Table 2: Contract terms", false)]
+    [InlineData("Table 2 (cont'd)", true)]
     public void ACaptionNamingAnotherTableKeepsItApart(string caption, bool continues)
     {
         const string Grid = "0.5 w 72 {0} 200 20 re 72 {1} 200 20 re S 172 {1} m 172 {2} l S BT /F1 11 Tf 80 {3} Td (Item) Tj 100 0 Td (Price) Tj -100 -20 Td (Paper) Tj 100 0 Td (12) Tj ET ";
@@ -155,6 +158,40 @@ public sealed class PdfReadingFidelityTests
 
         Assert.Single(pages[0].Tables);
         Assert.Equal(continues, Assert.Single(pages[1].Tables).ContinuesPrevious);
+    }
+
+    [Fact]
+    public void ExactModeKeepsVerticalWritingUpright()
+    {
+        using PdfDocument pdf = Vertical("BT /V 20 Tf 100 700 Td <004100420043> Tj ET");
+
+        Document document = PdfToDocument.Convert(pdf, new PdfToDocumentOptions { Mode = PdfToDocumentMode.Exact }, TestContext.Current.CancellationToken);
+
+        Shape[] frames = [.. document.Descendants().OfType<Shape>()];
+        Assert.Equal(3, frames.Length);
+        Assert.All(frames, f => Assert.Equal(0, f.Rotation));
+        Assert.Equal(["A", "B", "C"], frames.Select(f => f.TextBox!.Descendants<Run>().First().Text));
+    }
+
+    [Theory]
+    [InlineData("100 100 m 300 100 l 300 300 l h", true)]
+    [InlineData("100 100 m 300 100 l 300 300 l", true)]
+    [InlineData("100 100 m 300 100 l 300 300 l 100 300 l h", false)]
+    [InlineData("100 100 200 200 re", false)]
+    public void ATriangleIsNoRectangleClip(string outline, bool changed)
+    {
+        using PdfDocument pdf = RawPdf.Page($"q {outline} W n 200 0 0 200 100 100 cm /Im0 Do Q");
+        PdfStream image = new();
+        image.SetDecodedBytes([10, 120, 200], compress: false);
+        image.Dictionary["Type"] = PdfName.Get("XObject");
+        image.Dictionary["Subtype"] = PdfName.Get("Image");
+        image.Dictionary["Width"] = new PdfInteger(1);
+        image.Dictionary["Height"] = new PdfInteger(1);
+        image.Dictionary["ColorSpace"] = PdfName.Get("DeviceRGB");
+        image.Dictionary["BitsPerComponent"] = new PdfInteger(8);
+        pdf.Pages[0].Resources!["XObject"] = new PdfDictionary { ["Im0"] = pdf.Objects.Add(image) };
+
+        Assert.Equal(changed, Assert.Single(PageReader.Read(pdf, 0).Images).Changed);
     }
 
     /// <summary>A page with a two-byte vertical font as <c>/V</c>.</summary>

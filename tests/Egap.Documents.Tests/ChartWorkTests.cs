@@ -291,6 +291,73 @@ public sealed class ChartWorkTests
     }
 
     [Fact]
+    public void ASeriesDrawsOneErrorBarAlongEachDirection()
+    {
+        string bars = string.Concat(Enumerable.Repeat("<c:errBars><c:errValType val=\"fixedVal\"/><c:val val=\"1\"/></c:errBars>", 50));
+        ChartRenderer renderer = Draw(Classic($"<c:lineChart><c:ser>{bars}{Cache(20)}</c:ser><c:axId val=\"1\"/><c:axId val=\"2\"/></c:lineChart>", Axes()));
+        Assert.Equal(20, renderer.DrawnErrorBars.Count);
+    }
+
+    [Fact]
+    public void ASeriesDrawsSoManyTrendlines()
+    {
+        string trends = string.Concat(Enumerable.Repeat("<c:trendline><c:trendlineType val=\"linear\"/></c:trendline>", 100));
+        Chart chart = Classic($"<c:lineChart><c:ser>{trends}{Cache(5)}</c:ser><c:axId val=\"1\"/><c:axId val=\"2\"/></c:lineChart>", Axes());
+        chart.HasLegend = true;
+        Assert.Equal(1 + 16, new ChartRenderer(chart, null).LegendTexts().Count);
+    }
+
+    [Fact]
+    public void ALongSeriesNameIsWrappedOnlyAsFarAsItsLabelsShow()
+    {
+        Chart chart = Made(ChartType.Column, 3, 1);
+        chart.Plots[0].Series[0].Name = new string('n', 4_000);
+        chart.Plots[0].Series[0].DataLabels.ShowSeriesName = true;
+        chart.HasLegend = false;
+        chart.HasTitle = false;
+        ChartRenderer renderer = Draw(chart);
+        Assert.InRange(renderer.Layouts, 1, 2_000);
+        Assert.Equal(3, renderer.DrawnLabels.Count);
+        Assert.All(renderer.DrawnLabels, l => Assert.EndsWith("\u2026", l.Text));
+    }
+
+    [Fact]
+    public void ACategoryAxisTakesSoManyLevels()
+    {
+        string levels = "<c:lvl><c:pt idx=\"0\"><c:v>a</c:v></c:pt></c:lvl>" + string.Concat(Enumerable.Repeat("<c:lvl/>", 500));
+        string categories = $"<c:cat><c:multiLvlStrRef><c:multiLvlStrCache><c:ptCount val=\"3\"/>{levels}</c:multiLvlStrCache></c:multiLvlStrRef></c:cat>";
+        Chart chart = Classic($"<c:barChart><c:ser>{categories}{Cache(3)}</c:ser><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>", Axes());
+        Assert.Equal(64, chart.Plots[0].Series[0].Categories.PlottedTextLevels().Count);
+        Assert.Equal(501, chart.Plots[0].Series[0].Categories.TextLevels.Count);
+        Draw(chart);
+    }
+
+    private static Chart OneLongSeriesAndManyShort(string plot, int places, int others)
+    {
+        string series = string.Concat(Enumerable.Repeat(Blank(1), others));
+        return Classic($"<c:{plot}>{Blank(places)}{series}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:{plot}>", Axes());
+    }
+
+    [Theory]
+    [InlineData("areaChart")]
+    [InlineData("area3DChart")]
+    public void OneLongSeriesDoesNotStretchTheOtherAreas(string plot)
+    {
+        Draw(OneLongSeriesAndManyShort(plot, 5, 3));
+        long Cost(int others)
+        {
+            Chart chart = OneLongSeriesAndManyShort(plot, 10_000, others);
+            chart.HasLegend = false;
+            return Allocated(() => Draw(chart));
+        }
+
+        // What the short series add: nothing near the long one's 10,000 places each.
+        long alone = Cost(0);
+        long bytes = Cost(60) - alone;
+        Assert.True(bytes < 5_000_000, $"{bytes:N0} bytes more than one series");
+    }
+
+    [Fact]
     public void AFormatCodeLongerThanExcelTakesIsGeneral()
     {
         Chart chart = Made(ChartType.Column, 3, 1);

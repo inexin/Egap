@@ -10,8 +10,9 @@ namespace Egap.Documents.Pdf;
 
 /// <summary>
 /// Form controls made PDF form fields on export: each control's laid-out text gives the widget's rectangle (on the page
-/// where the control starts), the text is redacted out of the page content on every page it is on, and a field of the matching
-/// kind is added there with the control's value. Check boxes sharing a radio group become one radio group field.
+/// where the control starts), the text is redacted out of the page content on every page it continues on, and a field of the
+/// matching kind is added there with the control's value. Where a header, footer or repeated table row shows the control again
+/// on a later page, that page keeps its text. Check boxes sharing a radio group become one radio group field.
 /// </summary>
 internal static class FormFieldExport
 {
@@ -154,20 +155,27 @@ internal static class FormFieldExport
     }
 
     /// <summary>
-    /// Where a control is laid out: the widget's place on the first page it is on (<c>Bounds</c>), the rectangles its text is
-    /// taken out of on every page (<c>Text</c>, one a line for a control inside a paragraph, so that the text beside it stays),
-    /// and whether a block control's text runs over more than one line (<c>Wraps</c>). The widget of text that wraps in its
-    /// paragraph goes on the widest line, or, for a value with line breaks, over all its lines.
+    /// Where a control is laid out: the widget's place in the first column it is in (<c>Bounds</c>), the rectangles its text is
+    /// taken out of (<c>Text</c>, one a line for a control inside a paragraph and one a box for a block control, so that the
+    /// text beside and between them stays), and whether a block control's text runs over more than one line (<c>Wraps</c>). The
+    /// widget of text that wraps in its paragraph goes on the widest line, or, for a value with line breaks, over all its lines.
     /// </summary>
     private static (PageLayout Page, LayoutRect Bounds, List<(PageLayout Page, LayoutRect Rect)> Text, bool Wraps)? Place(DocumentLayout layout, Node node, bool broken)
     {
-        List<(PageLayout Page, LayoutRect Bounds)> rects = node is Inline inline
-            ? [.. layout.GetTextRects(inline).Select(r => (r.Page, r.Bounds))]
-            : [.. node.Descendants().Where(n => n is Block).Prepend(node).SelectMany(layout.FindBoxes).Select(b => (b.Page, b.Box.Bounds)).OrderBy(b => b.Page.Index)];
+        // A block control's footnotes, comments and text boxes stand elsewhere on the page and are not its text.
+        List<(PageLayout Page, LayoutBox? Box, LayoutRect Bounds)> rects = node is Inline inline
+            ? [.. layout.GetTextRects(inline).Select(r => (r.Page, (LayoutBox?)null, r.Bounds))]
+            : [.. node.Descendants().Where(n => n is Block && !InOtherStory(n, node)).Prepend(node).SelectMany(layout.FindBoxes)
+                .Select(b => (b.Page, (LayoutBox?)b.Box, b.Box.Bounds)).OrderBy(b => b.Page.Index)];
         rects.RemoveAll(r => !(r.Bounds.Width > 0 && r.Bounds.Height > 0));
         if (rects.Count == 0)
         {
             return null;
+        }
+
+        if (Repeats(node))
+        {
+            rects.RemoveAll(r => r.Page != rects[0].Page);
         }
 
         PageLayout first = rects[0].Page;
@@ -198,9 +206,42 @@ internal static class FormFieldExport
             return (first, Union(on), lines, false);
         }
 
-        List<(PageLayout Page, LayoutRect Rect)> boxes = [.. rects.GroupBy(r => r.Page).Select(g => (g.Key, Union([.. g.Select(r => r.Bounds)])))];
-        bool wraps = boxes.Count > 1 || node.Descendants().OfType<Run>().SelectMany(layout.GetTextRects).Select(r => Math.Round(r.Bounds.Y)).Distinct().Skip(1).Any();
-        return (first, Union(on), boxes, wraps);
+        // The widget keeps to the column, or other area of the page, that the control starts in.
+        LayoutBox? area = first.Boxes.FirstOrDefault(a => a.Descendants().Contains(rects[0].Box));
+        HashSet<LayoutBox> within = new(area?.Descendants() ?? [], ReferenceEqualityComparer.Instance);
+        List<LayoutRect> column = [.. rects.Where(r => r.Page == first && within.Contains(r.Box!)).Select(r => r.Bounds)];
+        List<(PageLayout Page, LayoutRect Rect)> boxes = [.. rects.Select(r => (r.Page, r.Bounds))];
+        bool wraps = column.Count < rects.Count
+            || node.Descendants().OfType<Run>().Where(r => !InOtherStory(r, node)).SelectMany(layout.GetTextRects).Select(r => Math.Round(r.Bounds.Y)).Distinct().Skip(1).Any();
+        return (first, Union(column.Count > 0 ? column : on), boxes, wraps);
+    }
+
+    /// <summary>Whether each page that shows the control shows it whole: it is in a header, a footer or a table's header row.</summary>
+    private static bool Repeats(Node control)
+    {
+        for (Node? n = control; n is not null; n = n.Parent)
+        {
+            if (n is HeaderFooter or Row { Format.IsHeader: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="node"/> is in a note, comment or text box inside <paramref name="control"/>, a text of its own.</summary>
+    private static bool InOtherStory(Node node, Node control)
+    {
+        for (Node? n = node; n is not null && n != control; n = n.Parent)
+        {
+            if (n is NoteStory or CommentStory or TextBoxStory)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static LayoutRect Union(List<LayoutRect> rects)
@@ -227,7 +268,7 @@ internal static class FormFieldExport
         bool joins = false;
         foreach (Node inner in node.Descendants())
         {
-            if (Removed(inner, node))
+            if (Removed(inner, node) || InOtherStory(inner, node))
             {
                 continue;
             }
@@ -273,7 +314,7 @@ internal static class FormFieldExport
 
     private static Run? FirstRun(Node control)
     {
-        return control.Descendants().OfType<Run>().FirstOrDefault(r => !Removed(r, control));
+        return control.Descendants().OfType<Run>().FirstOrDefault(r => !Removed(r, control) && !InOtherStory(r, control));
     }
 
     private static double FontSize(Node node)

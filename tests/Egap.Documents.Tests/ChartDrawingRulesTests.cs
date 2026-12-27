@@ -5,6 +5,7 @@ using Egami.Drawing;
 using Egami.Pixels;
 
 using Egap.Documents.Charts;
+using Egap.Pdf;
 
 namespace Egap.Documents.Tests;
 
@@ -162,6 +163,62 @@ public sealed class ChartDrawingRulesTests
         {
             Assert.Equal(y, fit(x), 4);
         }
+    }
+
+    [Fact]
+    public void ALinearTrendlineFitsTimesASecondApart()
+    {
+        List<(double X, double Y)> data = [.. Enumerable.Range(0, 60).Select(i => (1_700_000_000.0 + i, (double)i))];
+
+        Func<double, double> fit = ChartRenderer.Fit(ChartTrendlineType.Linear, 2, data, null)!;
+
+        foreach ((double x, double y) in data)
+        {
+            Assert.Equal(y, fit(x), 3);
+        }
+    }
+
+    [Fact]
+    public void ABoxChartsMeanLineRunsLeftToRightWhateverTheRowOrder()
+    {
+        static Chart Boxes(string categories, double[] values)
+        {
+            Chart chart = Chart.Create(ChartType.BoxWhisker);
+            string[] first = ["A", "A", "B", "B", "C", "C"];
+            chart.Plots[0].Series.Add([1, 2, 3, 4, 5, 6], first, "One").ShowMeanLine = true;
+            chart.Plots[0].Series.Add(values.Select(v => (double?)v), categories.Select(c => c.ToString()), "Two").ShowMeanLine = true;
+            return chart;
+        }
+
+        using Raster<Rgba8> inOrder = Drawn(Boxes("AABBCC", [1, 2, 8, 9, 3, 4]));
+        using Raster<Rgba8> shuffled = Drawn(Boxes("AACCBB", [1, 2, 3, 4, 8, 9]));
+
+        Assert.True(Same(inOrder, shuffled));
+    }
+
+    [Theory]
+    [InlineData("pie")]
+    [InlineData("bar")]
+    public void TheSliceForTheSecondPlotIsLabelledLikeTheOthers(string type)
+    {
+        Chart chart = Xml("<c:ofPieChart><c:ofPieType val=\"" + type + "\"/><c:varyColors val=\"1\"/>"
+            + Series(0, null, "<c:dLbls><c:numFmt formatCode=\"$#,##0.00\" sourceLinked=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"1\"/></c:dLbls>", 50, 30, 0.1, 0.2)
+            + "<c:splitType val=\"cust\"/><c:custSplit><c:secondPiePt val=\"2\"/><c:secondPiePt val=\"3\"/></c:custSplit></c:ofPieChart>");
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank(new PdfRectangle(0, 0, Width, Height));
+        using (PdfCanvas canvas = new(page))
+        {
+            chart.Draw(canvas, new RectF(0, 0, Width, Height));
+        }
+
+        using MemoryStream saved = new();
+        pdf.Save(saved);
+        using PdfDocument opened = PdfDocument.Open(saved.ToArray());
+        string text = opened.Pages[0].ExtractText();
+
+        Assert.Contains("Other", text, StringComparison.Ordinal);
+        Assert.Contains("$0.30", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("0.3000000", text, StringComparison.Ordinal);
     }
 
     [Theory]

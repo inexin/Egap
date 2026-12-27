@@ -52,6 +52,21 @@ public sealed class PdfAutoTaggerTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
+    public void DeeplyNestedArtifactMarksAreGoneThroughOnce()
+    {
+        const int Deep = 40_000;
+        string content = string.Concat(Enumerable.Repeat("/Artifact BMC ", Deep)) + "0 0 m "
+            + string.Concat(Enumerable.Repeat("EMC ", Deep)) + "BT /F1 11 Tf 72 700 Td (Body text.) Tj ET";
+        using PdfDocument pdf = RawPdf.Page(content);
+
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        PdfAutoTagger.Tag(pdf, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), watch.Elapsed.ToString());
+    }
+
+    [Fact]
     public void MarkedContentLeftFromEarlierTagsDoesNotShareItsIds()
     {
         using PdfDocument pdf = RawPdf.Page(

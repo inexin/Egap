@@ -49,6 +49,81 @@ public sealed class PdfToDocumentCasesTests
     }
 
     [Fact]
+    public void AClauseNumberAfterBulletsStartsAListOfItsOwn()
+    {
+        Document document = new();
+        Section section = document.AddSection();
+        ListBuilder lists = new(document);
+        foreach (string marker in (string[])["\u2022", "\u2022", "1.1"])
+        {
+            Paragraph paragraph = section.Body.AddParagraph("Clause");
+            lists.Add(paragraph, ListBuilder.Parse(marker, true)!.Value, 0, 0, 36);
+        }
+
+        Assert.Equal("1.1", section.Body.Paragraphs.Last().ListLabel!.Text);
+    }
+
+    [Fact]
+    public void NumbersThatStandInARunningHeaderAreNotPageNumbers()
+    {
+        using PdfDocument pdf = Pages(6, (canvas, page) =>
+        {
+            Draw(canvas, "Journal of Testing, Vol. 3, No. 4", 72, 30);
+            BodyText(canvas, page);
+            Draw(canvas, (56 + page).ToString(CultureInfo.InvariantCulture), 290, 800);
+        });
+
+        Section section = Assert.Single(Convert(pdf).Sections);
+
+        Assert.Equal(57, section.PageSetup.PageNumberStart);
+        Assert.Contains("Vol. 3, No. 4", section.HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANewHeaderOnBlankPagesLeavesTheHeaderBeforeIt()
+    {
+        using PdfDocument pdf = Pages(10, (canvas, page) =>
+        {
+            Draw(canvas, page <= 6 ? "Chapter One" : "Notes", 72, 30);
+            if (page <= 6)
+            {
+                BodyText(canvas, page);
+            }
+        });
+
+        Document model = Convert(pdf);
+
+        Assert.True(model.Sections.Count > 1);
+        Assert.Contains("Chapter One", model.Sections[0].HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText(), StringComparison.Ordinal);
+        Assert.Contains("Notes", model.Sections[^1].HeadersFooters[HeaderFooterKind.HeaderPrimary]!.GetText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PagesWithoutAHeaderDoNotShowTheOneBefore()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        for (int page = 0; page < 4; page++)
+        {
+            // The last page is turned and has no header.
+            PdfPage added = pdf.Pages.AddBlank(page < 3 ? new PdfRectangle(0, 0, 595, 842) : new PdfRectangle(0, 0, 842, 595));
+            using PdfCanvas canvas = new(added);
+            if (page < 3)
+            {
+                Draw(canvas, "Annual report", 72, 30);
+            }
+
+            BodyText(canvas, page);
+        }
+
+        Document model = Convert(pdf);
+
+        Assert.True(model.Sections.Count > 1);
+        HeaderFooter? header = model.Sections[^1].HeadersFooters[HeaderFooterKind.HeaderPrimary];
+        Assert.NotNull(header);
+        Assert.Equal(string.Empty, header.GetText().Trim());
+    }
+
+    [Fact]
     public void TextTypedOnThePageIsKept()
     {
         using PdfDocument pdf = Annotated([Line("Signed by the board.", 100)], 0,

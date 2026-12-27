@@ -54,6 +54,29 @@ public sealed class FigureFinderTests
         Assert.Equal(60000, Assert.Single(figures).Paths.Count);
     }
 
+    [Theory]
+    [InlineData(-158)]
+    [InlineData(900)]
+    public void AnImageOffThePageIsNoFigure(int bottom)
+    {
+        // With a line whose box reaches the page's edge from outside it.
+        string text = "BT /F1 10 Tf /Span << /ActualText (ab) >> BDC 72 12 Td (a) Tj 0 -80 Td (b) Tj EMC ET ";
+        using PdfDocument pdf = RawPdf.Page(text + $"q 100 0 0 100 100 {bottom} cm /Im0 Do Q");
+        using PdfDocument source = PdfDocument.Create();
+        PdfStream image = new();
+        image.SetDecodedBytes([10, 120, 200], compress: false);
+        image.Dictionary["Type"] = PdfName.Get("XObject");
+        image.Dictionary["Subtype"] = PdfName.Get("Image");
+        image.Dictionary["Width"] = new PdfInteger(1);
+        image.Dictionary["Height"] = new PdfInteger(1);
+        image.Dictionary["ColorSpace"] = PdfName.Get("DeviceRGB");
+        image.Dictionary["BitsPerComponent"] = new PdfInteger(8);
+        pdf.Pages[0].Resources!["XObject"] = new PdfDictionary { ["Im0"] = pdf.Objects.Add(image) };
+        PageContent content = PageReader.Read(pdf, 0);
+
+        Assert.Empty(FigureFinder.Find(content, content.Glyphs, []));
+    }
+
     [Fact]
     public void AnImageIsAFigureWithItsBytesAndPlacement()
     {

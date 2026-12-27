@@ -65,9 +65,24 @@ internal static class UnicodeMath
 
     private static void Row(StringBuilder text, MathRow row, int depth)
     {
+        bool afterObject = false;
         foreach (MathNode item in row.Items)
         {
+            int start = text.Length;
             Node(text, item, depth);
+            if (text.Length == start)
+            {
+                continue;
+            }
+
+            // A space ends an object's last operand (x^2 y), which would otherwise take in the letters and digits after it.
+            if (afterObject && (char.IsLetterOrDigit(text[start - 1]) || char.IsLowSurrogate(text[start - 1]))
+                && (char.IsLetterOrDigit(text[start]) || char.IsHighSurrogate(text[start])))
+            {
+                text.Insert(start, ' ');
+            }
+
+            afterObject = item is MathObject or MathOther;
         }
     }
 
