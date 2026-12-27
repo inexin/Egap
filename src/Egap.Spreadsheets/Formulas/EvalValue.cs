@@ -127,5 +127,11 @@ internal sealed class EvalArray(int rows, int columns, EvalValue[] items)
 
     public EvalValue[] Items { get; } = items;
 
+    /// <summary>Whether an evaluation counts this array among those it holds now, so it counts it once.</summary>
+    public bool IsHeld { get; set; }
+
+    /// <summary>Whether an evaluation counts this array among those it keeps until it ends.</summary>
+    public bool IsKept { get; set; }
+
     public EvalValue this[int row, int column] => Items[(row * Columns) + column];
 }

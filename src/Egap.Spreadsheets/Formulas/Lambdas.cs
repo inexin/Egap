@@ -159,6 +159,7 @@ internal static class Lambdas
     private static EvalValue AtTheTop(CompiledFormula body, EvalContext context, EvalValue[] locals)
     {
         long calls = context.Total.Calls;
+        int held = context.HeldMark;
         depth = 1;
         try
         {
@@ -177,6 +178,7 @@ internal static class Lambdas
 
         // The calls made before the stack ran out are made again.
         context.Total.Calls = calls;
+        context.Release(held);
         return OnLargeStack(body, context, locals);
     }
 

@@ -426,4 +426,48 @@ public sealed class CalculationLimitTests
         Assert.Equal(Rows, plan.Count);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Planned in {watch.Elapsed}.");
     }
+
+    private static string Times(string term, int count) => string.Join(",", Enumerable.Repeat(term, count));
+
+    [Theory]
+    [InlineData("SUM(" + "SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048))")]
+    [InlineData("LET(f,LAMBDA(me,n,IF(n=0,0,LET(x,SEQUENCE(2048,2048),INDEX(x,1,1)+me(me,n-1)))),f(f,6))")]
+    public void ArraysHeldAtOnceAreLimited(string formula) => Assert.Equal(CellError.Value, Sheet().Evaluate(formula).Error);
+
+    [Theory]
+    [InlineData("SUM(SEQUENCE(2048,2048),SEQUENCE(2048,2048),SEQUENCE(2048,2048))", 1.5d * 4_194_304 * 4_194_305)]
+    [InlineData("LET(x,SEQUENCE(2048,2048),SUM(x,x,x,x,x,x)/SUM(x))", 6d)]
+    [InlineData("SUM(SUM(SEQUENCE(2048,2048)^0),SUM(SEQUENCE(2048,2048)^0),SUM(SEQUENCE(2048,2048)^0))", 3d * 4_194_304)]
+    public void ArraysCountOnceAndOnlyWhileHeld(string formula, double expected) =>
+        Assert.Equal(expected, Sheet().Evaluate(formula).Number);
+
+    [Fact]
+    public void LargeValuesOfNamesAreKeptOnlyUpToTheLimit()
+    {
+        Worksheet sheet = Sheet();
+        sheet.Workbook.Names.Add("nest_0", "1");
+        for (int i = 1; i <= 8; i++)
+        {
+            sheet.Workbook.Names.Add($"nest_{i}", $"nest_{i - 1}+nest_{i - 1}");
+        }
+
+        for (int i = 1; i <= 5; i++)
+        {
+            sheet.Workbook.Names.Add($"big_{i}", "SEQUENCE(2048,2048)");
+        }
+
+        Assert.Equal(CellError.Value, sheet.Evaluate("nest_8+SUM(big_1)+SUM(big_2)+SUM(big_3)+SUM(big_4)+SUM(big_5)").Error);
+    }
+
+    [Fact]
+    public void StackedRangesAreNotReadPastWhatAnArrayMayHold()
+    {
+        Worksheet sheet = Sheet();
+        CellValue result = default;
+
+        long allocated = Allocated(() => result = sheet.Evaluate($"ROWS(HSTACK({Times("A1:A1048576", 20)}))"));
+
+        Assert.Equal(CellError.Value, result.Error);
+        Assert.InRange(allocated, 0, 250_000_000);
+    }
 }
