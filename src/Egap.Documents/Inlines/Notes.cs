@@ -85,7 +85,8 @@ public sealed class Footnote : Inline
         }
 
         string text = first.GetText();
-        int start = text.Length - text.AsSpan().TrimStart().Length;
+        // The mark may begin with space of its own.
+        int start = text.StartsWith(mark, StringComparison.Ordinal) ? 0 : text.Length - text.AsSpan().TrimStart().Length;
         if (!text.AsSpan(start).StartsWith(mark, StringComparison.Ordinal))
         {
             return false;
