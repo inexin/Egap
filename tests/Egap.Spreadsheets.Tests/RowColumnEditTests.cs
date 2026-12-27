@@ -632,4 +632,39 @@ public sealed class RowColumnEditTests
 
         Assert.Equal("Input!A3*2", loaded.Worksheets["Report"]["C3"].Formula);
     }
+
+    [Fact]
+    public void AMovedColorScaleKeepsItsThresholdOnTheCellItNamed()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["B12"].Value = 100;
+        sheet.ConditionalFormats.Add("B1:B10", ConditionalFormatRule.ColorScale(CellColor.FromRgb(255, 0, 0), CellColor.FromRgb(0, 255, 0)));
+        using MemoryStream stream = new();
+        book.Save(stream);
+        using (ZipArchive zip = new(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            string xml;
+            using (StreamReader reader = new(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open()))
+            {
+                xml = reader.ReadToEnd();
+            }
+
+            Assert.Contains("type=\"max\"", xml, StringComparison.Ordinal);
+            zip.GetEntry("xl/worksheets/sheet1.xml")!.Delete();
+            using StreamWriter writer = new(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+            writer.Write(xml.Replace("type=\"max\"", "type=\"formula\" val=\"$B$12\"", StringComparison.Ordinal));
+        }
+
+        stream.Position = 0;
+        Workbook loaded = Workbook.Load(stream);
+
+        loaded.Worksheets[0].Range("B1:B12").MoveTo(loaded.Worksheets[0]["F1"]);
+
+        using MemoryStream saved = new();
+        loaded.Save(saved);
+        using ZipArchive written = new(saved, ZipArchiveMode.Read);
+        using StreamReader part = new(written.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        Assert.Contains("val=\"$F$12\"", part.ReadToEnd(), StringComparison.Ordinal);
+    }
 }

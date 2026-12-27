@@ -624,6 +624,12 @@ public sealed partial class Worksheet
                     copied.FormulaList.Add(Carried(formula, anchor, ranges[0].First, move, moving)!);
                 }
 
+                if (moving)
+                {
+                    // The formulas among its thresholds keep to what they named too.
+                    copied.RewriteThresholds(text => Carried(text, anchor, ranges[0].First, move, moving)!);
+                }
+
                 copy.Rules.Add(copied);
             }
 
