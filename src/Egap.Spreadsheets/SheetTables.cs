@@ -84,7 +84,8 @@ public sealed class SheetTableColumn
     /// <summary>What the totals row shows for the column.</summary>
     /// <remarks>
     /// Where the totals row's cell holds something, saving sets this, <see cref="TotalsRowLabel"/> and
-    /// <see cref="TotalsRowFormula"/> to agree with it.
+    /// <see cref="TotalsRowFormula"/> to agree with it. Saving writes a custom column's formula into its totals cell when the
+    /// cell is empty; after the cell that held it was cleared, the column has no function.
     /// </remarks>
     public TableTotalsFunction TotalsRowFunction { get; set; }
 
@@ -92,7 +93,18 @@ public sealed class SheetTableColumn
     public string? TotalsRowLabel { get; set; }
 
     /// <summary>The totals row's formula for <see cref="TableTotalsFunction.Custom"/>, without the leading <c>=</c>.</summary>
-    public string? TotalsRowFormula { get; set; }
+    public string? TotalsRowFormula
+    {
+        get;
+        set
+        {
+            TotalsFormulaInCell &= value == field;
+            field = value;
+        }
+    }
+
+    /// <summary>Whether the totals cell has held <see cref="TotalsRowFormula"/>, so that an empty cell now was cleared.</summary>
+    internal bool TotalsFormulaInCell { get; set; }
 
     /// <summary>The formula every data cell of the column holds, if the column is calculated; null otherwise.</summary>
     public string? CalculatedFormula { get; set; }
@@ -244,6 +256,11 @@ public sealed class SheetTable
 
             if (value.Kind == CellValueKind.Empty)
             {
+                if (column.TotalsRowFunction == TableTotalsFunction.Custom)
+                {
+                    FillTotalsFormula(column, Worksheet[row, at]);
+                }
+
                 continue;
             }
 
@@ -273,6 +290,25 @@ public sealed class SheetTable
         }
     }
 
+    /// <summary>
+    /// A custom column's empty totals cell takes the column's formula, as Excel does not open a table whose cell lacks it. A
+    /// cell that held the formula and was cleared, or a formula that cannot be read, leaves the column with no function.
+    /// </summary>
+    private void FillTotalsFormula(SheetTableColumn column, Cell cell)
+    {
+        string text = column.TotalsRowFormula is { } formula ? ConditionalFormatRule.Stored(formula) : "";
+        if (!column.TotalsFormulaInCell && text.Length is > 0 and <= 8192 && FormulaParser.TryParse(text, r1c1: false, cell.Address) is not null)
+        {
+            cell.Formula = text;
+            SyncTotalsFormula(column, cell);
+        }
+        else
+        {
+            column.TotalsRowFunction = TableTotalsFunction.None;
+            column.TotalsRowFormula = null;
+        }
+    }
+
     /// <summary>A built-in function stands for its SUBTOTAL over the column's data; any other formula is a custom one.</summary>
     private void SyncTotalsFormula(SheetTableColumn column, Cell cell)
     {
@@ -282,6 +318,7 @@ public sealed class SheetTable
             : BuiltInTotal(formula, cell.Address, column.Name);
         column.TotalsRowFunction = function;
         column.TotalsRowFormula = function == TableTotalsFunction.Custom ? formula : null;
+        column.TotalsFormulaInCell = function == TableTotalsFunction.Custom;
     }
 
     private TableTotalsFunction BuiltInTotal(string formula, CellAddress cell, string column)

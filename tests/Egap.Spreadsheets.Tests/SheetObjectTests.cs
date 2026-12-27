@@ -57,6 +57,31 @@ public sealed class SheetObjectTests
     }
 
     [Fact]
+    public void ACustomTotalsFormulaFillsItsEmptyCellAndLeavesWithIt()
+    {
+        Workbook book = Workbook.Create();
+        Worksheet sheet = book.Worksheets[0];
+        sheet["A1"].Value = "Qty";
+        sheet["A2"].Value = 2;
+        SheetTable table = sheet.Tables.Add("A1:A3", "Fruit");
+        table.ShowTotalsRow = true;
+        table.Columns[0].TotalsRowFunction = TableTotalsFunction.Custom;
+        table.Columns[0].TotalsRowFormula = "=SUM(Fruit[Qty])*2";
+
+        (Workbook loaded, _) = XlsxSeed.RoundTrip(book);
+        Worksheet read = loaded.Worksheets[0];
+        Assert.Equal("SUM(Fruit[Qty])*2", read["A3"].Formula);
+        Assert.Equal("SUM(Fruit[Qty])*2", read.Tables["Fruit"].Columns[0].TotalsRowFormula);
+
+        read["A3"].Value = CellValue.Empty;
+        (Workbook cleared, _) = XlsxSeed.RoundTrip(loaded);
+
+        SheetTableColumn column = cleared.Worksheets[0].Tables["Fruit"].Columns[0];
+        Assert.Null(cleared.Worksheets[0]["A3"].Formula);
+        Assert.Equal((TableTotalsFunction.None, null), (column.TotalsRowFunction, column.TotalsRowFormula));
+    }
+
+    [Fact]
     public void HyperlinkTextXmlCannotHoldIsEscaped()
     {
         Workbook book = Workbook.Create();

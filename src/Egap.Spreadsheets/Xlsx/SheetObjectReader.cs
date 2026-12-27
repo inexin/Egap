@@ -354,6 +354,7 @@ internal static class SheetObjectReader
                 TotalsRowFunction = TotalsFunction((string?)column.Attribute("totalsRowFunction")),
                 TotalsRowLabel = Decoded(column.Attribute("totalsRowLabel")),
                 TotalsRowFormula = (string?)column.Element(ns + "totalsRowFormula"),
+                TotalsFormulaInCell = column.Element(ns + "totalsRowFormula") is not null,
                 CalculatedFormula = (string?)column.Element(ns + "calculatedColumnFormula"),
                 Source = column,
             });
