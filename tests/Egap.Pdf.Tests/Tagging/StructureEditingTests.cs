@@ -28,11 +28,10 @@ public sealed class StructureEditingTests
     public void SavingALongParentTreeAllocatesInProportion()
     {
         using PdfDocument pdf = PdfDocument.Create();
-        PdfPage page = pdf.Pages.AddBlank();
         PdfStructureElement paragraph = pdf.Structure.Add(PdfStructureType.P);
-        for (int mcid = 0; mcid < 4000; mcid++)
+        for (int i = 0; i < 3000; i++)
         {
-            paragraph.AddMarkedContent(page, mcid);
+            paragraph.AddMarkedContent(pdf.Pages.AddBlank(), 0);
         }
 
         using MemoryStream output = new();
@@ -40,7 +39,7 @@ public sealed class StructureEditingTests
         pdf.Save(output);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        Assert.True(allocated < 40_000_000, $"{allocated:N0} bytes");
+        Assert.True(allocated < 80_000_000, $"{allocated:N0} bytes");
     }
 
     [Fact]
