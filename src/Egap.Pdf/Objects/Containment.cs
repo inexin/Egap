@@ -11,6 +11,9 @@ internal interface IContainer
 internal interface IObjectOwner
 {
     void OnChanged();
+
+    /// <summary>A change that cannot alter which dictionaries a tree of <c>/Kids</c> holds.</summary>
+    void OnValueChanged() => OnChanged();
 }
 
 /// <summary>The one-place rule for containers (design Q3) and change tracking (hub Q3).</summary>
@@ -75,7 +78,7 @@ internal static class Containment
     }
 
     /// <summary>Tells the owning indirect object, if any, that something in its tree changed.</summary>
-    public static void Changed(IContainer container)
+    public static void Changed(IContainer container, bool tree = true)
     {
         object? at = container;
         while (at is IContainer c)
@@ -83,6 +86,13 @@ internal static class Containment
             at = c.Parent;
         }
 
-        (at as IObjectOwner)?.OnChanged();
+        if (tree)
+        {
+            (at as IObjectOwner)?.OnChanged();
+        }
+        else
+        {
+            (at as IObjectOwner)?.OnValueChanged();
+        }
     }
 }

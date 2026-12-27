@@ -738,7 +738,7 @@ internal sealed class PdfXRules
         Egap.Pdf.Annotations.Flattener.Flatten(page, [.. page.Annotations.Where(a => chosen.Contains(a.Dictionary))], PdfFlattenFilter.Print);
         if (widgets.Count > 0 && document.Catalog.Get<PdfDictionary>("AcroForm") is PdfDictionary form && form.Get<PdfArray>("Fields") is PdfArray fields)
         {
-            Prune(fields, widgets, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance), 0);
+            Prune(fields, widgets, new HashSet<object>(ReferenceEqualityComparer.Instance), 0);
             if (fields.Count == 0)
             {
                 document.Catalog.Remove("AcroForm");
@@ -747,7 +747,7 @@ internal sealed class PdfXRules
     }
 
     /// <summary>Takes the removed widgets out of the field tree, and each field that has no kid left.</summary>
-    private static void Prune(PdfArray fields, HashSet<PdfDictionary> removed, HashSet<PdfDictionary> seen, int depth)
+    private static void Prune(PdfArray fields, HashSet<PdfDictionary> removed, HashSet<object> seen, int depth)
     {
         for (int i = fields.Count - 1; i >= 0; i--)
         {
@@ -762,7 +762,12 @@ internal sealed class PdfXRules
             }
             else if (depth < PdfForm.MaxDepth && seen.Add(field) && field.Get<PdfArray>("Kids") is { Count: > 0 } kids)
             {
-                Prune(kids, removed, seen, depth + 1);
+                // A long array that several fields share is pruned once.
+                if (kids.Count <= PdfField.LongKidsCount || seen.Add(kids))
+                {
+                    Prune(kids, removed, seen, depth + 1);
+                }
+
                 if (kids.Count == 0)
                 {
                     fields.RemoveAt(i);
@@ -807,6 +812,7 @@ internal sealed class PdfXRules
 
         Stack<PdfDictionary> pending = new(Enumerable.Range(0, fields.Count).Select(fields.Get<PdfDictionary>).OfType<PdfDictionary>());
         HashSet<PdfDictionary> seen = new(ReferenceEqualityComparer.Instance);
+        HashSet<PdfArray>? followed = null;
         while (pending.TryPop(out PdfDictionary? field))
         {
             if (!seen.Add(field))
@@ -816,6 +822,11 @@ internal sealed class PdfXRules
 
             EventActions(field, "a form field", null);
             PdfArray? kids = field.Get<PdfArray>("Kids");
+            if (kids?.Count > PdfField.LongKidsCount && !(followed ??= new(ReferenceEqualityComparer.Instance)).Add(kids))
+            {
+                continue;
+            }
+
             for (int k = 0; k < kids?.Count; k++)
             {
                 if (kids.Get(k) is PdfDictionary kid)

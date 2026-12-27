@@ -55,7 +55,18 @@ internal static class ImageRedactor
             return null;
         }
 
-        return image.IsStencilMask ? Stencil(image, raster, cover) : Pixels(document, image, raster, cover, fills);
+        PdfStream redacted = image.IsStencilMask ? Stencil(image, raster, cover) : Pixels(document, image, raster, cover, fills);
+
+        // The copy stays on the image's layer and keeps its rendering intent.
+        foreach (string key in (string[])["OC", "Intent"])
+        {
+            if (image.Stream?.Dictionary[key] is PdfObject kept)
+            {
+                redacted.Dictionary[key] = kept is PdfDictionary direct ? direct.Clone() : kept;
+            }
+        }
+
+        return redacted;
     }
 
     /// <summary>

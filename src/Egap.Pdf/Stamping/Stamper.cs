@@ -315,9 +315,13 @@ internal static partial class Stamper
         });
     }
 
-    /// <summary>The text's WinAnsi codes, or an error naming the characters it has none for.</summary>
+    /// <summary>
+    /// The text's WinAnsi codes, or an error naming the characters it has none for. The spaces cultures write in numbers and
+    /// times that WinAnsi lacks become ones it has: narrow no-break and figure spaces no-break spaces, thin spaces spaces.
+    /// </summary>
     private static byte[] Encode(string text)
     {
+        text = text.Replace('\u202F', '\u00A0').Replace('\u2007', '\u00A0').Replace('\u2009', ' ');
         if (WinAnsiEncoding.TryEncode(text) is byte[] codes)
         {
             return codes;

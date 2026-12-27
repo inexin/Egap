@@ -109,6 +109,29 @@ public sealed class StructureEditingTests
         Assert.Equal("nb", Assert.Single(target.Structure.Root!.Elements).Language);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheCataloguesLanguageComesWithImportedPages(bool merged)
+    {
+        using PdfDocument source = PdfDocument.Create();
+        PdfPage page = Page(source, "/P <</MCID 0>> BDC EMC");
+        source.Catalog["Lang"] = PdfString.FromText("de-DE");
+        source.Structure.Add(PdfStructureType.Document).Add(PdfStructureType.P).AddMarkedContent(page, 0);
+        using PdfDocument target = PdfDocument.Create();
+        target.Catalog["Lang"] = PdfString.FromText("en-US");
+        Page(target, "");
+        if (merged)
+        {
+            target.Structure.Add(PdfStructureType.Document);
+        }
+
+        target.Pages.Import(source, [0]);
+
+        PdfStructureElement came = merged ? Assert.Single(target.Structure.Root!.Elements) : target.Structure.Root!;
+        Assert.Equal("de-DE", came.Language);
+    }
+
     /// <summary>A page with a header cell of id h1 and a data cell that names it, and a note on a second page.</summary>
     private static PdfDocument Table()
     {
@@ -145,6 +168,30 @@ public sealed class StructureEditingTests
         Assert.Equal(ids, elements.Where(e => e.Type.Name == "TD").Select(e => ((PdfString)e.Attributes[0].Get<PdfArray>("Headers")![0]).ToText()));
         PdfDictionary tree = saved.Catalog.Get<PdfDictionary>("StructTreeRoot")!.Get<PdfDictionary>("IDTree")!;
         Assert.Equal(4, tree.Get<PdfArray>("Names")!.Count);
+    }
+
+    [Fact]
+    public void ManyElementsOfOneIdAreRenamedWithoutTryingEachNumberAgain()
+    {
+        const int count = 3000;
+        using PdfDocument source = PdfDocument.Create();
+        PdfPage page = Page(source, "/P <</MCID 0>> BDC EMC");
+        PdfStructureElement document = source.Structure.Add(PdfStructureType.Document);
+        for (int i = 0; i < count; i++)
+        {
+            PdfStructureElement element = document.Add(PdfStructureType.P);
+            element.Dictionary["ID"] = PdfString.FromText("a");
+            element.AddMarkedContent(page, 0);
+        }
+
+        using PdfDocument target = PdfDocument.Create();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        target.Pages.Import(source, [0]);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Trying every number from 2 for each element takes 4.5 million look-ups.
+        Assert.True(allocated < 100_000_000, $"{allocated:N0} bytes were allocated.");
+        Assert.Equal(count, target.Structure.Descendants().Select(e => e.Dictionary.GetText("ID")).OfType<string>().Distinct().Count());
     }
 
     [Fact]

@@ -63,6 +63,42 @@ public sealed class FormDataLimitTests
     }
 
     [Fact]
+    public void ANameThatManyRepliesPointToIsOneString()
+    {
+        string shared = $"5 0 obj\n<< /NM ({new string('n', 100_000)}) >>\nendobj\n";
+        string annots = string.Concat(Enumerable.Repeat("<< /Subtype /Text /Page 0 /Rect [0 0 9 9] /IRT 5 0 R >>", 200));
+        byte[] file = Encoding.Latin1.GetBytes(Fdf($"/Annots [ {annots} ]", shared));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        PdfFormData read = PdfFormData.Read(file);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(200, read.Comments.Count);
+        Assert.True(allocated < 10_000_000, $"{allocated:N0} bytes were allocated.");
+    }
+
+    [Fact]
+    public void ExportingRepliesToOneCommentLeftOutReadsItsNameOnce()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank();
+        PdfDictionary target = new() { ["NM"] = PdfString.FromText(new string('n', 100_000)) };
+        PdfReference reference = pdf.Objects.Add(target);
+        for (int i = 0; i < 200; i++)
+        {
+            PdfTextAnnotation reply = page.Annotations.Add(new PdfTextAnnotation(new PdfRectangle(10, 10, 30, 30), "reply"));
+            reply.Dictionary["IRT"] = reference;
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        PdfFormData data = pdf.ExportComments();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(200, data.Comments.Count);
+        Assert.True(allocated < 10_000_000, $"{allocated:N0} bytes were allocated.");
+    }
+
+    [Fact]
     public void XmlFormDataNestedTooDeeplyIsRefused()
     {
         string deep = string.Concat(Enumerable.Repeat("<b>", 1100)) + string.Concat(Enumerable.Repeat("</b>", 1100));

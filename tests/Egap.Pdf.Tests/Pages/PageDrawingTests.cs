@@ -139,4 +139,23 @@ public sealed class PageDrawingTests
             Seen.Add(State.Matrix);
         }
     }
+
+    [Theory]
+    [InlineData("Q\n")]
+    [InlineData("q\n")]
+    public void BalancingAStreamThePageNamesOftenStaysSmall(string operation)
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        PdfPage page = pdf.Pages.AddBlank();
+        PdfStream stream = new();
+        stream.SetDecodedBytes(System.Text.Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat(operation, 100_000))), compress: true);
+        PdfReference reference = pdf.Objects.Add(stream);
+        page.Dictionary["Contents"] = new PdfArray(Enumerable.Repeat<PdfObject>(reference, 100));
+
+        page.AddContent("0 0 5 5 re f"u8);
+
+        PdfArray contents = page.Dictionary.Get<PdfArray>("Contents")!;
+        long added = contents.Get<PdfStream>(0)!.GetDecodedBytes().Length + contents.Get<PdfStream>(contents.Count - 1)!.GetDecodedBytes().Length;
+        Assert.InRange(added, 1, 3 << 20);
+    }
 }

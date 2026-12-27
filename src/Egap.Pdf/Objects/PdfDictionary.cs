@@ -79,7 +79,7 @@ public sealed class PdfDictionary : PdfObject, IContainer, IEnumerable<KeyValueP
         }
 
         entries[key] = value;
-        Containment.Changed(this);
+        Containment.Changed(this, ShapesTree(key));
     }
 
     /// <summary>Adds an entry; throws if the key is already there. With the indexer, this allows collection initializers.</summary>
@@ -105,8 +105,14 @@ public sealed class PdfDictionary : PdfObject, IContainer, IEnumerable<KeyValueP
         }
 
         Containment.Release(old);
-        Containment.Changed(this);
+        Containment.Changed(this, ShapesTree(key));
         return true;
+    }
+
+    /// <summary>The entries that say what a node of a field tree is and what is below it.</summary>
+    private static bool ShapesTree(PdfName key)
+    {
+        return key.Value is "Kids" or "T" or "Subtype" or "Rect";
     }
 
     /// <summary>Whether the dictionary has the key.</summary>

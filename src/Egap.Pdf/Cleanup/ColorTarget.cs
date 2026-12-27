@@ -239,7 +239,16 @@ internal sealed class IccTarget : ColorTarget
         {
             if (!transforms.TryGetValue(source, out ColorTransform? transform))
             {
-                transform = ColorTransform.Create(source, target, transformOptions);
+                try
+                {
+                    transform = ColorTransform.Create(source, target, transformOptions);
+                }
+                catch (Egami.UnsupportedFormatException) when (transformOptions.BlackPointCompensation)
+                {
+                    // Compensation reads a profile both ways, which one that only converts from itself cannot.
+                    transform = ColorTransform.Create(source, target, new ColorTransformOptions { Intent = transformOptions.Intent });
+                }
+
                 transforms[source] = transform;
             }
 

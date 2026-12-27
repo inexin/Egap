@@ -41,7 +41,8 @@ internal static class FdfFormat
 
             if (fdf.Get<PdfArray>("Fields") is PdfArray fields)
             {
-                ReadFields(fields, "", data, 0, new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance), new Dictionary<PdfObject, string>(ReferenceEqualityComparer.Instance));
+                ReadFields(fields, "", data, 0, new HashSet<PdfObject>(ReferenceEqualityComparer.Instance), new Dictionary<PdfObject, string>(ReferenceEqualityComparer.Instance),
+                    new Dictionary<PdfArray, List<string>>(ReferenceEqualityComparer.Instance));
             }
 
             if (fdf.Get<PdfArray>("Annots") is PdfArray annots)
@@ -237,7 +238,7 @@ internal static class FdfFormat
                 }
                 else
                 {
-                    to.InReplyToName = target.GetText("NM");
+                    to.InReplyToName = target.Get<PdfString>("NM") is PdfString own ? Text(own) : null;
                 }
             }
 
@@ -324,11 +325,17 @@ internal static class FdfFormat
         return xref.Trailer.Get<PdfDictionary>("Root")?.Get<PdfDictionary>("FDF");
     }
 
-    private static void ReadFields(PdfArray fields, string prefix, PdfFormData data, int depth, HashSet<PdfDictionary> seen, Dictionary<PdfObject, string> texts)
+    private static void ReadFields(PdfArray fields, string prefix, PdfFormData data, int depth, HashSet<PdfObject> seen, Dictionary<PdfObject, string> texts, Dictionary<PdfArray, List<string>> lists)
     {
         if (depth >= PdfFormData.MaxDepth)
         {
             data.Warn(PdfWarningCode.FormDataIgnored, $"FDF fields nested deeper than {PdfFormData.MaxDepth} levels were not read.");
+            return;
+        }
+
+        // A list that many fields share as their kids holds nothing new once it has been read through.
+        if (seen.Contains(fields))
+        {
             return;
         }
 
@@ -347,20 +354,22 @@ internal static class FdfFormat
                 continue;
             }
 
-            if (name.Length > 0 && Value(field, texts, out bool isName) is { } values && !data.Add(new PdfFormValue(name, values) { IsName = isName }))
+            if (name.Length > 0 && Value(field, texts, lists, out bool isName) is { } values && !data.Add(new PdfFormValue(name, values) { IsName = isName }))
             {
                 return;
             }
 
             if (field.Get<PdfArray>("Kids") is PdfArray kids)
             {
-                ReadFields(kids, name, data, depth + 1, seen, texts);
+                ReadFields(kids, name, data, depth + 1, seen, texts, lists);
             }
         }
+
+        seen.Add(fields);
     }
 
     /// <summary>A field's values: <c>/V</c> as a string, name, text stream or array of them, else <c>/RV</c> as plain text.</summary>
-    private static List<string>? Value(PdfDictionary field, Dictionary<PdfObject, string> texts, out bool isName)
+    private static List<string>? Value(PdfDictionary field, Dictionary<PdfObject, string> texts, Dictionary<PdfArray, List<string>> lists, out bool isName)
     {
         // A string or stream that several entries can name, as an indirect object, is turned into text once.
         string Cached(PdfObject? stored, PdfObject value, Func<PdfObject, string> read)
@@ -389,6 +398,13 @@ internal static class FdfFormat
             case PdfStream stream:
                 return [Cached(field["V"], stream, v => PdfTextField.Text(v)!)];
             case PdfArray array:
+                // An array that many fields can name, as an indirect object, is read once.
+                bool shared = field["V"] is PdfReference;
+                if (shared && lists.TryGetValue(array, out List<string>? read))
+                {
+                    return [.. read];
+                }
+
                 List<string> values = [];
                 for (int i = 0; i < array.Count; i++)
                 {
@@ -401,6 +417,11 @@ internal static class FdfFormat
                             values.Add(item.Value);
                             break;
                     }
+                }
+
+                if (shared)
+                {
+                    lists[array] = [.. values];
                 }
 
                 return values;

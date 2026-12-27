@@ -357,8 +357,10 @@ public sealed partial class PdfDocument : IDisposable
     /// removed for real, not hidden, and the annotations are deleted. Afterwards every save rewrites the file whole with unused
     /// objects dropped, so nothing redacted survives in an earlier revision; that also breaks any signature. To sign the result,
     /// save it and open the saved file.
-    /// The words that repeat removed content (<c>/ActualText</c>, <c>/Alt</c>, <c>/E</c>), a covered form field's value and each
-    /// redacted page's thumbnail and private application data go too. A covered form that cannot be read is removed whole.
+    /// The words that repeat removed content (<c>/ActualText</c>, <c>/Alt</c>, <c>/E</c>, and structure elements' <c>/T</c>
+    /// titles), a covered form field's value and each redacted page's thumbnail and private application data go too. A
+    /// covered form that cannot be read is removed whole. So is a form, or a tiling pattern's cell, drawn again and again
+    /// past the limit on reading it again, which a <see cref="PdfWarningCode.MalformedContent"/> warning says.
     /// The editable copy of the document that a hybrid PDF from Egap.Documents carries is removed from the file; other
     /// attachments stay. A PDF/A-4f document left without an attachment then claims PDF/A-4.
     /// </summary>
