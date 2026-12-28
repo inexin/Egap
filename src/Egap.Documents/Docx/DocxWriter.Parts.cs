@@ -58,6 +58,7 @@ internal sealed partial class DocxWriter
         name = PartFor(type, name);
         string previous = currentPart;
         currentPart = name;
+        inNotes = true;
         XElement root = original?.LoadXml().Root is { } originalRoot ? new XElement(originalRoot.Name, originalRoot.Attributes()) : NewRoot(endnote ? "endnotes" : "footnotes");
         List<XElement> special = [.. data?.SpecialNotes.Where(n => n.Name.LocalName == element) ?? []];
         if (special.Count == 0 && original is null)
@@ -77,10 +78,16 @@ internal sealed partial class DocxWriter
             XElement e = Kept(note.Story)?.Original is { } keptNote ? new XElement(keptNote.Name, keptNote.Attributes()) : new XElement(Ns.W + element);
             e.SetAttributeValue(Ns.W + "id", noteIds[note]);
             List<XElement> blocks = WriteStory(note.Story.Blocks);
-            // A note with a mark of its own has no automatic number to show: its text holds the mark.
-            if (note.CustomMark is not { Length: > 0 })
+            // A note with a mark of its own has no automatic number to show: its text holds the mark, or it is written there.
+            string markStyle = endnote ? "EndnoteReference" : "FootnoteReference";
+            if (note.CustomMark is not { Length: > 0 } mark)
             {
-                EnsureMarker(blocks, endnote ? "endnoteRef" : "footnoteRef", endnote ? "EndnoteReference" : "FootnoteReference");
+                EnsureMarker(blocks, endnote ? "endnoteRef" : "footnoteRef", markStyle);
+            }
+            else if (note.Story.Paragraphs.FirstOrDefault() is { } first && !note.TextHoldsMark(first))
+            {
+                AddFirstRun(blocks, new XElement(Ns.W + "r", new XElement(Ns.W + "rPr", DocxPropertyWriter.Val("rStyle", markStyle)),
+                    new XElement(Ns.W + "t", mark)));
             }
 
             e.Add(blocks);
@@ -88,6 +95,7 @@ internal sealed partial class DocxWriter
         }
 
         currentPart = previous;
+        inNotes = false;
         FinishPart(name, root);
         package.AddXmlPart(name, WordType + (endnote ? "endnotes+xml" : "footnotes+xml"), Xml(root));
         writtenParts.Add(name);
@@ -115,13 +123,20 @@ internal sealed partial class DocxWriter
     /// <summary>The first paragraph of a note or comment starts with its reference mark, which the reader dropped.</summary>
     private static void EnsureMarker(List<XElement> blocks, string marker, string style)
     {
+        if (blocks.Find(b => b.Name == Ns.W + "p")?.Descendants(Ns.W + marker).Any() == false)
+        {
+            AddFirstRun(blocks, new XElement(Ns.W + "r", new XElement(Ns.W + "rPr", DocxPropertyWriter.Val("rStyle", style)), new XElement(Ns.W + marker)));
+        }
+    }
+
+    private static void AddFirstRun(List<XElement> blocks, XElement run)
+    {
         XElement? first = blocks.Find(b => b.Name == Ns.W + "p");
-        if (first is null || first.Descendants(Ns.W + marker).Any())
+        if (first is null)
         {
             return;
         }
 
-        XElement run = new(Ns.W + "r", new XElement(Ns.W + "rPr", DocxPropertyWriter.Val("rStyle", style)), new XElement(Ns.W + marker));
         if (first.Element(Ns.W + "pPr") is { } pPr)
         {
             pPr.AddAfterSelf(run);
@@ -177,6 +192,7 @@ internal sealed partial class DocxWriter
         name = PartFor(OpcRelationshipTypes.Comments, name);
         string previous = currentPart;
         currentPart = name;
+        inNotes = true;
         XElement root = original?.LoadXml().Root is { } originalRoot ? new XElement(originalRoot.Name, originalRoot.Attributes()) : NewRoot("comments");
         List<(int Index, XElement Element)> written = [];
         Dictionary<Comment, string> paraIds = [];
@@ -213,6 +229,7 @@ internal sealed partial class DocxWriter
         written.AddRange(data?.Unreferenced.Where(n => n.Name.LocalName == "comment").Select(n => (PositionOf(n), new XElement(n))) ?? []);
         root.Add(written.Select((w, i) => (w, i)).OrderBy(x => x.w.Index).ThenBy(x => x.i).Select(x => x.w.Element));
         currentPart = previous;
+        inNotes = false;
         FinishPart(name, root);
         package.AddXmlPart(name, WordType + "comments+xml", Xml(root));
         writtenParts.Add(name);

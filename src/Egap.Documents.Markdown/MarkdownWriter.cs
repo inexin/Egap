@@ -459,6 +459,17 @@ internal sealed class MarkdownWriter
                         text.Append(run.Text);
                         break;
                     case Run:
+                    case Picture or Shape:
+                        break;
+                    case Comment:
+                        warnings.Add(ConversionWarningKind.CommentsDropped, "comments");
+                        break;
+                    case Footnote note:
+                        if (codes == 0)
+                        {
+                            text.Append(note.Mark);
+                        }
+
                         break;
                     default:
                         if (codes == 0)
@@ -932,15 +943,25 @@ internal sealed class MarkdownWriter
         Paragraph[] nested = [.. block.Descendants<Paragraph>()];
         return nested.Length == 0
             ? block.GetText().Replace(ControlChar.ParagraphBreak, ' ')
-            : string.Join(' ', nested.Where(n => !IsRemoved(n, block) && !IsGone(n)).Select(ShownText));
+            : string.Join(' ', nested.Where(n => !IsLeftOut(n, block) && !IsGone(n)).Select(ShownText));
     }
 
-    /// <summary>Whether a paragraph inside <paramref name="outer"/> is in a table row deleted as a tracked change.</summary>
-    private bool IsRemoved(Paragraph paragraph, Block outer)
+    /// <summary>
+    /// Whether a paragraph inside <paramref name="outer"/> is not part of its text: a comment's or a note's, a text box's when
+    /// text boxes are omitted, or in a table row or a text box deleted as a tracked change.
+    /// </summary>
+    private bool IsLeftOut(Paragraph paragraph, Block outer)
     {
-        for (Node? node = paragraph.Parent; AcceptsChanges && node is not null && node != outer.Parent; node = node.Parent)
+        for (Node? node = paragraph.Parent; node is not null && node != outer.Parent; node = node.Parent)
         {
-            if (node is Row { Revision.Removes: true })
+            if (node is Comment)
+            {
+                warnings.Add(ConversionWarningKind.CommentsDropped, "comments");
+                return true;
+            }
+
+            if (node is Footnote || (node is Shape && options.TextBoxes == MarkdownTextBoxes.Omit)
+                || (AcceptsChanges && node is Row { Revision.Removes: true } or Inline { Revision.Removes: true }))
             {
                 return true;
             }

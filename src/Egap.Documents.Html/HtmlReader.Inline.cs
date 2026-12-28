@@ -840,8 +840,9 @@ internal sealed partial class HtmlReader
         }
         else if (style.Length("width", available) is { } width)
         {
-            // A table wider than the page is fitted to it, as print shrinks a page to fit. A cell grows to fit a table in it,
-            // as it does a picture, so in a cell the limit is the outer table's width.
+            // A table wider than the page is fitted to it, as print shrinks a page to fit. A cell grows to fit a table in it
+            // where the outer table has room, so in a cell the limit here is the outer table's width; the layout holds the
+            // table to its cell where there is no such room.
             format.Width = TableWidth.Points(Math.Clamp(width, 0, Math.Max(1, flow.Room - frame.Left - frame.Right)));
         }
 

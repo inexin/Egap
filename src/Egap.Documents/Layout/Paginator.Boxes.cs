@@ -279,7 +279,7 @@ internal sealed partial class Paginator
                 }
 
             case Table nested:
-                return (36, nested.Grid?.Sum() ?? 144);
+                return (36, nested.Grid?.Sum() ?? Math.Max(36, NestedWidth(nested) ?? 144));
 
             case ContentControl { Box: { } box } group:
                 {

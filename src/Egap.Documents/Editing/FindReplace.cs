@@ -163,16 +163,30 @@ internal static class FindReplace
         Story? story = paragraph.OwnerStory;
         FieldStates? states = story is not null && States.TryGetValue(story, out FieldStates? cached) && cached.Version == story.Version ? cached : null;
 
+        // Replacing text adds and removes no field character, so what was found about the story's fields stays true, unless
+        // the caller's replacement function changes the story itself.
+        long version = story?.Version ?? 0;
+        long expected = version;
+        bool own = story is not null;
+
         // From the last match back, so earlier offsets stay right while later text changes.
         for (int i = matches.Count - 1; i >= 0; i--)
         {
             Match match = matches[i];
-            Apply(paragraph, pieces, match.Index, match.Length, replacement(match));
+            string with = replacement(match);
+            own = own && story!.Version == expected;
+            Apply(paragraph, pieces, match.Index, match.Length, with);
+            expected = story?.Version ?? 0;
         }
 
-        if (states is not null)
+        if (own)
         {
-            states.Version = story!.Version;
+            if (states is not null)
+            {
+                states.Version = story!.Version;
+            }
+
+            Field.KeepEnds(story!, version);
         }
 
         return matches.Count;
@@ -193,8 +207,8 @@ internal static class FindReplace
 
             if (inline is FieldStart or FieldSeparator or FieldEnd)
             {
-                // A start without an end is no field: what follows it is text.
-                if (inline is not FieldStart start || paragraph.OwnerStory is not { } story || Field.StartsWithEnds(story).Contains(start))
+                // A start without a separator or an end is no field: what follows it is text.
+                if (inline is not FieldStart start || paragraph.OwnerStory is not { } story || Field.BeginsCode(story, start))
                 {
                     open = Step(open, inline);
                 }
@@ -250,12 +264,11 @@ internal static class FindReplace
             Dictionary<Paragraph, Open> starts = [];
             long version = story.Version;
             Open? open = null;
-            HashSet<FieldStart>? ended = null;
             foreach (Node node in story.Descendants())
             {
                 if (node is FieldStart or FieldSeparator or FieldEnd)
                 {
-                    if (node.OwnerStory == story && (node is not FieldStart start || (ended ??= Field.StartsWithEnds(story)).Contains(start)))
+                    if (node.OwnerStory == story && (node is not FieldStart start || Field.BeginsCode(story, start)))
                     {
                         open = Step(open, node);
                     }

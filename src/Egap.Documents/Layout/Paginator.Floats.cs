@@ -196,7 +196,7 @@ internal sealed partial class Paginator
         }
 
         List<PlacedFloat> stories = [.. page.Floats.Take(page.StoryFloats).Where(f => f.Wraps)];
-        if (Available(stories, y, height, left, width, Math.Min(width, 36), []) is not double under || under < ColumnBottom)
+        if (!Covered(stories, y, ColumnBottom, height, left, width))
         {
             return false;
         }
@@ -205,7 +205,7 @@ internal sealed partial class Paginator
         for (int before = 0; before < column; before++)
         {
             ColumnGeometry other = page.Columns[before];
-            if (Available(stories, page.ColumnTop(before), height, other.X, other.Width, Math.Min(other.Width, 36), []) is not double free || free < page.ColumnBottom(before))
+            if (!Covered(stories, page.ColumnTop(before), page.ColumnBottom(before), height, other.X, other.Width))
             {
                 return false;
             }
@@ -223,6 +223,25 @@ internal sealed partial class Paginator
         overStories = true;
         page.OverStories = true;
         return true;
+    }
+
+    /// <summary>
+    /// Whether floats, one below another, leave no room for a line of <paramref name="height"/> from <paramref name="top"/>
+    /// down to <paramref name="bottom"/>.
+    /// </summary>
+    private bool Covered(List<PlacedFloat> floats, double top, double bottom, double height, double left, double width)
+    {
+        while (Available(floats, top, height, left, width, Math.Min(width, 36), []) is double under && under > top)
+        {
+            if (under >= bottom)
+            {
+                return true;
+            }
+
+            top = under;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -283,7 +283,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
         // An IF field that tests merged values is left as text; one that also reads the page stays a field, for each page.
         HashSet<FieldStart>? flattened = null;
 
-        // The merged fields written straight in the code of an IF that stays a field, and that IF: their values are operands.
+        // The fields in the code of an IF that stays a field, and the nearest such IF: their values are operands.
         Dictionary<FieldStart, FieldStart>? operands = null;
 
         // The barcodes in the code of an IF that is left as text: one the IF chooses takes the IF's place.
@@ -316,11 +316,12 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
                     foreach (FieldStart nested in field.CodeNodes.OfType<FieldStart>())
                     {
                         FieldKind? inner = nested.GetField()?.Kind;
-                        if (paged && inner == FieldKind.MergeField)
+                        if (paged && inner is FieldKind.MergeField or FieldKind.MergeBarcode or FieldKind.If)
                         {
                             (operands ??= [])[nested] = field.Start;
                         }
-                        else if (!paged && inner == FieldKind.MergeBarcode && barcodes?.Contains(nested) != true)
+
+                        if (!paged && inner == FieldKind.MergeBarcode && barcodes?.Contains(nested) != true)
                         {
                             (barcodes ??= []).Add(nested);
                         }
@@ -378,7 +379,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             }
         }
 
-        merged |= FillBarcodes(roots, record);
+        merged |= FillBarcodes(roots, record, inCondition, ref held);
         if (!merged)
         {
             return;
@@ -533,7 +534,7 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
     /// Makes each MERGEBARCODE field (<c>MERGEBARCODE Name TYPE [switches]</c>) the DISPLAYBARCODE field of its value, with
     /// the same type and switches, as Word's merge leaves it; a field without a value goes, with a warning.
     /// </summary>
-    private bool FillBarcodes(List<Node> roots, IMergeData record)
+    private bool FillBarcodes(List<Node> roots, IMergeData record, HashSet<FieldStart>? inCondition, ref List<FieldStart>? held)
     {
         bool merged = false;
         foreach (Field field in roots.SelectMany(r => r.Descendants<FieldStart>()).Select(s => s.GetField()).OfType<Field>().Where(f => f.Kind == FieldKind.MergeBarcode).Reverse().ToList())
@@ -554,7 +555,17 @@ internal sealed class MailMerger(Document document, MailMergeOptions options)
             if (!MergeData.TryGetPath(record, name, out object? value) || Text(value) is not { Length: > 0 } data)
             {
                 warnings.Add(ConversionWarningKind.MergeFieldsRemoved, $"Merge barcode {name} has no value in the data");
-                Replace(current, "");
+                if (inCondition?.Contains(current.Start) == true)
+                {
+                    // An IF reads it as an empty operand before it goes.
+                    FieldUpdater.SetResult(current, "");
+                    (held ??= []).Add(current.Start);
+                }
+                else
+                {
+                    Replace(current, "");
+                }
+
                 continue;
             }
 

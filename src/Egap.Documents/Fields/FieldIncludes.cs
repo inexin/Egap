@@ -86,7 +86,7 @@ public static class FieldIncludes
     }
 
     /// <summary>The full path <paramref name="path"/> names under <paramref name="root"/>, or null when it is refused.</summary>
-    internal static string? PathUnder(string root, string path)
+    internal static string? PathUnder(string root, string path, Func<string, string>? fullPath = null)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Contains("://", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal)
             || path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
@@ -103,10 +103,10 @@ public static class FieldIncludes
             path = path.Replace('\\', System.IO.Path.DirectorySeparatorChar);
         }
 
-        string full;
+        string? full;
         try
         {
-            full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, path));
+            full = Pdf.PdfConvert.FullPathIn(root, path, fullPath);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
@@ -114,7 +114,7 @@ public static class FieldIncludes
         }
 
         StringComparison comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!full.StartsWith(root + System.IO.Path.DirectorySeparatorChar, comparison) || !DocumentExtensions.Contains(System.IO.Path.GetExtension(full)))
+        if (full is null || !full.StartsWith(root + System.IO.Path.DirectorySeparatorChar, comparison) || !DocumentExtensions.Contains(System.IO.Path.GetExtension(full)))
         {
             return null;
         }

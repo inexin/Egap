@@ -228,6 +228,45 @@ public class DocxWriterTests
         Assert.Equal(("*", RevisionKind.Deletion), (read.CustomMark, read.Revision?.Kind));
     }
 
+    [Theory]
+    [InlineData("*", "Text", "*Text")]
+    [InlineData("1", "1984 edition", "11984 edition")]
+    [InlineData("a", "as above", "aas above")]
+    [InlineData("*", "* Starred", "* Starred")]
+    public void ANoteWithACustomMarkHoldsItOnceInDocxAndRtf(string mark, string text, string written)
+    {
+        Document document = new();
+        Footnote note = document.AddSection().Body.AddParagraph("Text").AddFootnote(text);
+        note.CustomMark = mark;
+
+        Footnote docx = DocxFormat.Load(new MemoryStream(Save(document))).Descendants<Footnote>().Single();
+        using MemoryStream rtf = new();
+        RtfFormat.Save(document, rtf);
+        rtf.Position = 0;
+        Footnote read = RtfFormat.Load(rtf).Descendants<Footnote>().Single();
+
+        Assert.Equal(written, docx.Story.Paragraphs.First().GetText());
+        Assert.Equal(written, read.Story.Paragraphs.First().GetText());
+    }
+
+    // The note's text does not hold its mark, with the run written for it carrying the language; the note holds nothing;
+    // the mark begins with a space of its own.
+    [Theory]
+    [InlineData(@"{\rtf1\ansi\deflang1033\pard Text{\super *}{\footnote\pard Note.\par}\par}")]
+    [InlineData(@"{\rtf1\ansi\deflang1033\pard Text{\super *}{\footnote\pard\par}\par}")]
+    [InlineData(@"{\rtf1\ansi\pard Text{\super  *}{\footnote\pard{\super  *} Note.\par}\par}")]
+    public void RtfWithACustomNoteMarkIsTheSameWhenReadAndWrittenAgain(string rtf)
+    {
+        byte[] source = System.Text.Encoding.Latin1.GetBytes(rtf);
+
+        using MemoryStream first = new();
+        RtfFormat.Save(RtfFormat.Load(new MemoryStream(source)), first);
+        using MemoryStream second = new();
+        RtfFormat.Save(RtfFormat.Load(new MemoryStream(first.ToArray())), second);
+
+        Assert.Equal(System.Text.Encoding.Latin1.GetString(first.ToArray()), System.Text.Encoding.Latin1.GetString(second.ToArray()));
+    }
+
     [Fact]
     public void AMovedHyperlinkKeepsItsMoveRange()
     {

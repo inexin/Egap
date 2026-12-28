@@ -75,6 +75,57 @@ public class HtmlReaderTests
         Assert.Equal(TableWidth.Points(420), inner.Format.Width);
     }
 
+    [Theory]
+    [InlineData(400, 200)]
+    [InlineData(400, 400)]
+    [InlineData(560, 20)]
+    public void TablesInNeighbouringCellsStayInTheirColumns(int left, int right)
+    {
+        Document document = HtmlFormat.Parse(
+            $"<table width=600><tr><td><table width={left}><tr><td>Left</td></tr></table></td><td><table width={right}><tr><td>Right</td></tr></table></td></tr></table>");
+
+        DocumentLayout layout = document.Layout(new LayoutOptions { Fonts = new FontSettings { UseSystemFonts = false } });
+
+        List<Table> inner = [.. document.Descendants().OfType<Table>().Where(t => t.Parent is Cell)];
+        LayoutRect first = layout.FindBoxes(inner[0]).Single().Box.Bounds;
+        LayoutRect second = layout.FindBoxes(inner[1]).Single().Box.Bounds;
+        Assert.True(first.X + first.Width <= second.X + 0.5, $"{first} runs into {second}");
+        LayoutRect outer = layout.FindBoxes(document.Descendants().OfType<Table>().Single(t => t.Parent is not Cell)).Single().Box.Bounds;
+        Assert.True(second.Right <= outer.Right + 0.5, $"{second} runs out of {outer}");
+    }
+
+    [Fact]
+    public void ATableInACellWithRoomForItKeepsItsWidthOnThePage()
+    {
+        Document document = HtmlFormat.Parse(
+            "<table width=600><tr><td width=20></td><td><table width=560><tr><td>Text</td></tr></table></td><td width=20></td></tr></table>");
+
+        DocumentLayout layout = document.Layout(new LayoutOptions { Fonts = new FontSettings { UseSystemFonts = false } });
+
+        Table inner = Assert.Single(document.Descendants().OfType<Table>(), t => t.Parent is Cell);
+        Assert.InRange(layout.FindBoxes(inner).Single().Box.Bounds.Width, 415, 421);
+    }
+
+    [Fact]
+    public void ARightToLeftTableIsLaidFromTheRight()
+    {
+        Document document = HtmlFormat.Parse(
+            "<table dir=rtl style='width:200px; margin-right:40px'><tr><td style='border-right:3px solid; padding-right:20px'>1</td><td>2</td></tr></table>");
+
+        DocumentLayout layout = document.Layout(new LayoutOptions { Fonts = new FontSettings { UseSystemFonts = false } });
+
+        Table table = Assert.Single(document.Descendants().OfType<Table>());
+        CellBox first = (CellBox)layout.FindBoxes(table.Rows[0].Cells[0]).Single().Box;
+        CellBox second = (CellBox)layout.FindBoxes(table.Rows[0].Cells[1]).Single().Box;
+        PageSetup page = document.Sections[0].PageSetup;
+        Assert.True(first.Bounds.X > second.Bounds.X, $"{first.Bounds} is not right of {second.Bounds}");
+        Assert.NotNull(first.Borders.Right);
+        Assert.Null(first.Borders.Left);
+        double bodyRight = (page.PageWidth ?? 612) - (page.MarginRight ?? 72);
+        Assert.InRange(bodyRight - first.Bounds.Right, 29, 39);
+        Assert.True(first.Bounds.Right - first.Children[0].Bounds.Right >= 15, $"the padding is on the right: {first.Children[0].Bounds} in {first.Bounds}");
+    }
+
     [Fact]
     public void BlocksInlinesAndPageSetup()
     {

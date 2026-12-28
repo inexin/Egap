@@ -1510,7 +1510,9 @@ internal sealed partial class DocxReader
                 lastParagraph.Inlines.AddTrusted(mark);
                 if (DocxExtension.Of(mark).Original?.Annotation<HoistedMark>() is { } hoisted)
                 {
-                    hoisted.Home = DocxExtension.Of(lastParagraph).Original;
+                    // A paragraph read from an imported part has no element of this document: it is told by one made for it.
+                    DocxExtension taker = DocxExtension.Of(lastParagraph);
+                    hoisted.Home = taker.Original ?? (XElement)(taker.Snapshot ??= new XElement("home"));
                 }
             }
         }

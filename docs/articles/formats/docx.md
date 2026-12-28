@@ -259,6 +259,8 @@ section, are numbered that way; numbering that starts again on each page runs on
 
 A document read from another format saves as DOCX with what Word can hold. Some things the model has Word does not:
 
+- Word has no floating drawings, shapes or text boxes in footnotes, endnotes and comments. A floating picture there is
+  saved in the line, a text box as its text, and another shape as a simple rectangle, rounded rectangle or oval.
 - Word has no word spacing or overline; it keeps the OpenType features it knows (ligatures, number forms and spacing,
   stylistic sets, contextual alternates). See [Text options](../guides/flow-documents.md#text-options).
 - Paging settings on groups of blocks, clamped lines and balanced columns are not saved; the content is. See

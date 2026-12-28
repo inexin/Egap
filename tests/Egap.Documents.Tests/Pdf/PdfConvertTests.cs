@@ -280,4 +280,33 @@ public sealed class PdfConvertTests : IDisposable
     {
         Assert.Null(PdfConvert.ReadInside(folder, path));
     }
+
+    [Theory]
+    [InlineData(@"\\server.invalid\share\a~1.png")]
+    [InlineData("//server.invalid/share/a~1.png")]
+    [InlineData(@"\/server.invalid\share\a~1.png")]
+    [InlineData(@"/\server.invalid\share\a~1.png")]
+    public void ALinkToAnotherShareIsRefusedAsWritten(string path)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has shares.");
+        List<string> asked = [];
+        string Ask(string joined)
+        {
+            asked.Add(joined);
+            return joined;
+        }
+
+        Assert.Null(PdfConvert.FullPathIn(folder, path, Ask));
+        Assert.Null(FieldIncludes.PathUnder(Path.TrimEndingDirectorySeparator(folder), path, Ask));
+        Assert.Empty(asked);
+    }
+
+    [Fact]
+    public void ALinkInsideTheFoldersOwnShareIsFollowed()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has shares.");
+
+        Assert.Equal(@"\\server.invalid\share\docs\a.png", PdfConvert.FullPathIn(@"\\server.invalid\share\docs", "a.png", joined => joined));
+        Assert.Equal(@"//server.invalid/share/docs/a.png", PdfConvert.FullPathIn(@"\\server.invalid\share\docs", "//server.invalid/share/docs/a.png", joined => joined));
+    }
 }

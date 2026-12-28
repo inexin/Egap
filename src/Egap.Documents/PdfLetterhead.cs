@@ -147,6 +147,7 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
         {
             if (Inherited(section, others) is not null)
             {
+                KeepForLater(section, first);
                 Own(section, first, others);
             }
 
@@ -165,7 +166,8 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
 
     /// <summary>
     /// Gives the first later section that shows the story of <paramref name="kind"/> as <paramref name="section"/> has it now a
-    /// copy of its own, so that rewriting the story here leaves that section's first page as it was.
+    /// copy of its own, empty where there is none yet, so that rewriting the story here leaves that section's first page as it
+    /// was.
     /// </summary>
     private static void KeepForLater(Section section, HeaderFooterKind kind)
     {
@@ -180,11 +182,17 @@ public sealed record PdfLetterhead(ImageData FirstPage, ImageData? OtherPages = 
 
             if (later.PageSetup.DifferentFirstPage == true)
             {
-                List<Block> held = [.. Inherited(section, kind)!.Blocks];
+                HeaderFooter? shown = Inherited(section, kind);
+                List<Block> held = shown is null ? [] : [.. shown.Blocks];
                 HeaderFooter copy = later.HeadersFooters.GetOrAdd(kind);
                 foreach (Block block in held)
                 {
                     copy.Blocks.Add((Block)block.Clone());
+                }
+
+                if (shown is null)
+                {
+                    Thin(copy.AddParagraph());
                 }
 
                 return;

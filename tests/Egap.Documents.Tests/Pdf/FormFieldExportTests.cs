@@ -135,6 +135,22 @@ public sealed class FormFieldExportTests
     }
 
     [Fact]
+    public void AControlInARepeatedFooterRowKeepsItsTextOnLaterPages()
+    {
+        Document word = new();
+        Table table = word.AddSection().Body.AddTable(120, 1);
+        table.Rows[^1].Format.IsFooter = true;
+        table.Rows[^1].Cells[0].Paragraphs.Single().Inlines.Add(Plain(word, "Quarterly"));
+
+        using PdfDocument pdf = Reopen(word.ToPdf(WithFields));
+
+        Assert.True(pdf.Pages.Count > 1);
+        Assert.DoesNotContain("Quarterly", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+        Assert.All(pdf.Pages.Skip(1), p => Assert.Contains("Quarterly", p.ExtractText(), StringComparison.Ordinal));
+        Assert.Single(pdf.Form.GetTerminalFields());
+    }
+
+    [Fact]
     public void ABlockControlLeavesTheTextBetweenItAndItsFootnote()
     {
         Document word = new();

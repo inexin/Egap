@@ -255,6 +255,9 @@ internal sealed partial class DocxWriter
             case Picture picture:
                 target.Add(RunWith(kept, WritePicture(picture, kept)));
                 break;
+            case Shape shape when inNotes && !(kept?.Original is not null && string.Equals(kept.PartName, currentPart, StringComparison.OrdinalIgnoreCase)):
+                WriteShapeInNote(shape, kept, target);
+                break;
             case Shape shape:
                 target.Add(RunWith(kept, WriteShape(shape, kept)));
                 break;
@@ -262,6 +265,43 @@ internal sealed partial class DocxWriter
                 WriteIsland(island, kept, target, deleted);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A shape in a footnote, endnote or comment, where Word takes no DrawingML shape and no text box and fails on the file:
+    /// a text box's text goes in the line, its paragraphs apart by line breaks, and another shape is drawn in VML.
+    /// </summary>
+    private void WriteShapeInNote(Shape shape, DocxExtension? kept, XElement target)
+    {
+        if (shape.TextBox is { } box)
+        {
+            List<bool>? outer = openFields;
+            openFields = null;
+            bool first = true;
+            foreach (Paragraph paragraph in box.Descendants<Paragraph>().Where(p => p.OwnerStory == box))
+            {
+                if (!first)
+                {
+                    target.Add(new XElement(Ns.W + "r", new XElement(Ns.W + "br")));
+                }
+
+                first = false;
+                WriteInlines(paragraph.Inlines, target);
+            }
+
+            openFields = outer;
+            return;
+        }
+
+        static string Points(double value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "pt";
+        XElement drawn = new(
+            Ns.V + (shape.Kind switch { ShapeKind.Ellipse => "oval", ShapeKind.RoundedRectangle => "roundrect", _ => "rect" }),
+            new XAttribute("style", "width:" + Points(shape.Width) + ";height:" + Points(shape.Height)),
+            shape.Fill is { } fill ? new XAttribute("fillcolor", "#" + DocxPropertyWriter.Hex(fill.Resolve(document.Theme, default))) : new XAttribute("filled", "f"),
+            shape.Outline is { Style: not BorderStyle.None } outline
+                ? new object[] { new XAttribute("strokecolor", "#" + DocxPropertyWriter.Hex(outline.Color.Resolve(document.Theme, default))), new XAttribute("strokeweight", Points(outline.Width)) }
+                : new XAttribute("stroked", "f"));
+        target.Add(RunWith(kept, new XElement(Ns.W + "pict", drawn)));
     }
 
     /// <summary>A w:r holding <paramref name="content"/> with the run properties the reader kept for it.</summary>
@@ -1022,8 +1062,11 @@ internal sealed partial class DocxWriter
         }
     }
 
+    /// <summary>Whether the part being written is the footnotes, the endnotes or the comments.</summary>
+    private bool inNotes;
+
     /// <summary>The wp:inline or wp:anchor frame around a drawing's graphic.</summary>
-    private static XElement Frame(FloatingPlacement? floating, long cx, long cy, int id, string name, string? title, string? description, XElement graphic)
+    private XElement Frame(FloatingPlacement? floating, long cx, long cy, int id, string name, string? title, string? description, XElement graphic)
     {
         XElement docPr = new(Ns.Wp + "docPr", new XAttribute("id", id), new XAttribute("name", name));
         if (description is not null)
@@ -1037,7 +1080,9 @@ internal sealed partial class DocxWriter
         }
 
         XElement extent = new(Ns.Wp + "extent", new XAttribute("cx", cx), new XAttribute("cy", cy));
-        if (floating is null)
+
+        // Word allows no floating drawing in a footnote, endnote or comment, and hangs on one: there it is written in the line.
+        if (floating is null || inNotes)
         {
             return new XElement(Ns.Wp + "inline", new XAttribute("distT", 0), new XAttribute("distB", 0), new XAttribute("distL", 0), new XAttribute("distR", 0),
                 extent, docPr, new XElement(Ns.Wp + "cNvGraphicFramePr"), graphic);

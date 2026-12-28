@@ -73,6 +73,45 @@ public sealed class Footnote : Inline
 
     internal override int ChildCount => 1;
 
+    /// <summary>
+    /// Whether <paramref name="first"/>, the note's first paragraph, starts with the note's custom mark, as a mark and not as
+    /// the first letters or digits of its text: a note whose text holds the mark shows no other.
+    /// </summary>
+    internal bool TextHoldsMark(Paragraph first)
+    {
+        if (CustomMark is not { Length: > 0 } mark)
+        {
+            return false;
+        }
+
+        string text = first.GetText();
+        // The mark may begin with space of its own.
+        int start = text.StartsWith(mark, StringComparison.Ordinal) ? 0 : text.Length - text.AsSpan().TrimStart().Length;
+        if (!text.AsSpan(start).StartsWith(mark, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        int after = start + mark.Length;
+        if (after >= text.Length || !char.IsLetterOrDigit(text[after]) || !char.IsLetterOrDigit(mark[^1]))
+        {
+            return true;
+        }
+
+        // The mark in a run of its own.
+        int end = 0;
+        foreach (Run run in first.Descendants<Run>())
+        {
+            end += run.Text.Length;
+            if (end >= after)
+            {
+                return end == after;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Adds a paragraph to the note's text.</summary>
     public Paragraph AddParagraph(string? text = null)
     {

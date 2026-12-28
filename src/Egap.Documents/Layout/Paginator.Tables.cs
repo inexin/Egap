@@ -292,6 +292,14 @@ internal sealed partial class Paginator
         CellFormat? first = table.Rows.Count > 0 && table.Rows[0].Cells.Count > 0 ? table.Rows[0].Cells[0].GetEffectiveFormat() : null;
         left += LegacyShift(table, format, first);
 
+        // A right-to-left table has its columns from the right, and its left and right formats are those of its start and end:
+        // a table in the flow is mirrored in the room it has, a floating one in its own place.
+        bool mirrored = format.Bidi == true;
+        if (mirrored && format.Position is null)
+        {
+            left = x + x + available - left - width;
+        }
+
         List<RowPlan> rows = [];
         for (int r = 0; r < table.Rows.Count; r++)
         {
@@ -332,15 +340,22 @@ internal sealed partial class Paginator
                     cellFormat.BorderBottom ?? (r == table.Rows.Count - 1 ? format.BorderBottom : format.BorderInsideHorizontal),
                     cellFormat.BorderRight ?? (lastColumn ? format.BorderRight : format.BorderInsideVertical));
                 Shading? shading = cellFormat.Shading ?? format.Shading;
+                double start = cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin;
+                double end = cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin;
+                if (mirrored)
+                {
+                    (start, end) = (end, start);
+                    borders = borders with { Left = borders.Right, Right = borders.Left };
+                }
+
                 cells.Add(new CellPlan
                 {
                     Cell = cell,
                     Format = cellFormat,
                     Column = column,
-                    X = cx,
+                    X = mirrored ? left + left + width - cx - cellWidth : cx,
                     Width = cellWidth,
-                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, cellFormat.MarginLeft ?? format.CellMarginLeft ?? DefaultCellMargin,
-                        cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, cellFormat.MarginRight ?? format.CellMarginRight ?? DefaultCellMargin),
+                    Margins = (cellFormat.MarginTop ?? format.CellMarginTop ?? 0, start, cellFormat.MarginBottom ?? format.CellMarginBottom ?? 0, end),
                     Borders = borders,
                     Fill = shading is { } s && s.Fill.Kind != DocumentColorKind.Auto ? s.Fill.Resolve(document.Theme, default) : null,
                 });
@@ -679,7 +694,13 @@ internal sealed partial class Paginator
                     continue;
                 }
 
+                // A row of exact height keeps it: what does not fit is clipped.
                 int last = merge.Row + cell.RowSpan - 1;
+                if (plan.Rows[last].Row.Format.HeightRule == RowHeightRule.Exactly)
+                {
+                    continue;
+                }
+
                 double available = needed;
                 for (int i = r + 1; i <= last; i++)
                 {
@@ -804,6 +825,7 @@ internal sealed partial class Paginator
         Cursor[] cursors = new Cursor[row.Cells.Count];
         double room = row.Above + BelowRoom(plan.Rows, row);
         bool unfinished = false;
+        List<Merge>? ended = null;
         double used = 0;
         int index = -1;
         for (int i = 0; i < row.Cells.Count; i++)
@@ -847,7 +869,8 @@ internal sealed partial class Paginator
                 cellHeight = 0;
                 for (int r = index; r < spanEnd; r++)
                 {
-                    double rowHigh = plan.Rows[r].Height + (merges?.ExtraOf(r) ?? 0);
+                    // This row takes what it is given: the part of it that is here, where it breaks or goes on.
+                    double rowHigh = r == index ? height : plan.Rows[r].Height + (merges?.ExtraOf(r) ?? 0);
                     if (r > index && merges is not null && (resume is null || goingOn) && top + cellHeight + rowHigh > merges.Foot + 0.01)
                     {
                         cut = true;
@@ -878,6 +901,10 @@ internal sealed partial class Paginator
                 {
                     merges!.Next.Add(new Merge(first, cell.Column, goesOn));
                     unfinished = true;
+                }
+                else
+                {
+                    (ended ??= []).Add(new Merge(first, cell.Column, Cursor.End));
                 }
 
                 // Kept in the row's own cursors too, which tell whether a part got anywhere.
@@ -918,13 +945,20 @@ internal sealed partial class Paginator
         if (merges is not null)
         {
             merges.Carried = null;
+
+            // A merged cell that has no more text keeps its box beside what is left of the row.
+            if (unfinished && ended is not null)
+            {
+                merges.Next.AddRange(ended);
+            }
         }
 
         next = unfinished ? cursors : null;
         double rowHeight = resume is null ? height : Math.Min(height, used);
         if (resume is not null)
         {
-            cells = [.. cells.Select(c => (LayoutBox)new CellBox(((CellBox)c).Cell, c.Bounds with { Height = rowHeight }, c.Children, ((CellBox)c).Borders, ((CellBox)c).Fill) { Clips = ((CellBox)c).Clips })];
+            // A merged cell still reaches down over the rows below this one.
+            cells = [.. cells.Select(c => (LayoutBox)new CellBox(((CellBox)c).Cell, c.Bounds with { Height = c.Bounds.Height - height + rowHeight }, c.Children, ((CellBox)c).Borders, ((CellBox)c).Fill) { Clips = ((CellBox)c).Clips })];
         }
 
         return new RowBox(row.Row, new LayoutRect(plan.Left, top, plan.Width, rowHeight), cells, repeated);
@@ -1255,6 +1289,12 @@ internal sealed partial class Paginator
             { Unit: WidthUnit.Percent, Value: > 0 } percent => PercentBase(table, format, available) * percent.Value / 100,
             _ => null,
         };
+        if (preferred > available && NestedWidth(table) is not null)
+        {
+            // A table in a cell takes no more than the cell has, so it never runs over the next column.
+            preferred = Math.Max(1, available - Math.Max(0, format.Indent ?? 0));
+        }
+
         if (table.Grid is { Count: > 0 } grid && grid.Sum() > 0)
         {
             if (format.Layout != TableLayoutKind.Fixed
@@ -1291,6 +1331,7 @@ internal sealed partial class Paginator
     {
         double[] min = new double[columns];
         double[] max = new double[columns];
+        double[]? tables = null;
         List<(int Column, int Span, double Min, double Max)> spanning = [];
         foreach (Row row in table.Rows)
         {
@@ -1308,6 +1349,12 @@ internal sealed partial class Paginator
 
                 if (span == 1 && column < columns)
                 {
+                    if (NestedWidth(cell.Blocks) is { } nested)
+                    {
+                        tables ??= new double[columns];
+                        tables[column] = Math.Max(tables[column], nested + margins);
+                    }
+
                     min[column] = Math.Max(min[column], cellMin + margins);
                     max[column] = Math.Max(max[column], cellMax + margins);
                 }
@@ -1333,6 +1380,16 @@ internal sealed partial class Paginator
             {
                 min[i] += Math.Max(0, cellMin - haveMin) / span;
                 max[i] += Math.Max(0, cellMax - haveMax) / span;
+            }
+        }
+
+        // A table of a width of its own in a cell keeps it where the columns have room for that, the others' text wrapping.
+        if (tables is not null && min.Zip(tables, Math.Max).Sum() <= width + 0.01)
+        {
+            for (int i = 0; i < columns; i++)
+            {
+                min[i] = Math.Max(min[i], tables[i]);
+                max[i] = Math.Max(max[i], min[i]);
             }
         }
 
@@ -1373,6 +1430,48 @@ internal sealed partial class Paginator
 
     /// <summary>A cell's narrowest and widest content widths.</summary>
     private (double Min, double Max) Intrinsic(Cell cell) => IntrinsicOf(cell.Blocks);
+
+    /// <summary>
+    /// The width in points that a table in a cell asks for, where it has no grid to say how wide it is; null otherwise.
+    /// </summary>
+    private static double? NestedWidth(Table table)
+    {
+        if (table.Grid is { Count: > 0 } || table.GetEffectiveFormat().Width is not { Unit: WidthUnit.Points, Value: > 0 } width)
+        {
+            return null;
+        }
+
+        Node? parent = table.Parent;
+        while (parent is ContentControl)
+        {
+            parent = parent.Parent;
+        }
+
+        return parent is Cell ? width.Value : null;
+    }
+
+    /// <summary>The widest <see cref="NestedWidth(Table)"/> among a cell's blocks and its content controls' blocks.</summary>
+    private static double? NestedWidth(NodeCollection<Block> blocks)
+    {
+        double? widest = null;
+
+        // By index: an enumerator for every cell of every table would be an allocation each.
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            double? width = blocks[i] switch
+            {
+                Table table => NestedWidth(table),
+                ContentControl group => NestedWidth(group.Blocks),
+                _ => null,
+            };
+            if (width > (widest ?? 0))
+            {
+                widest = width;
+            }
+        }
+
+        return widest;
+    }
 }
 
 /// <summary>A cell's four borders as the layout resolved them; null where there is none.</summary>

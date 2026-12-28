@@ -99,6 +99,25 @@ public sealed class PdfToDocumentCasesTests
     }
 
     [Fact]
+    public void ASectionThatOpensOnABlankPageNumbersFromItsFirstPageOfText()
+    {
+        using PdfDocument pdf = Pages(10, (canvas, page) =>
+        {
+            Draw(canvas, "Annual report", 72, 30);
+            Draw(canvas, page <= 4 ? new string('i', page) : (page - 4).ToString(CultureInfo.InvariantCulture), 290, 800);
+            if (page != 5)
+            {
+                BodyText(canvas, page);
+            }
+        });
+
+        Document model = Convert(pdf);
+
+        Assert.Equal(2, model.Sections.Count);
+        Assert.Equal(2, model.Sections[1].PageSetup.PageNumberStart);
+    }
+
+    [Fact]
     public void PagesWithoutAHeaderDoNotShowTheOneBefore()
     {
         using PdfDocument pdf = PdfDocument.Create();

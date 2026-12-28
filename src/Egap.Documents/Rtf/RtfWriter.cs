@@ -146,7 +146,9 @@ internal sealed partial class RtfWriter
             switch (flat[i])
             {
                 case Paragraph paragraph:
-                    WriteParagraph(paragraph, 0, isLast ? last ?? (HasContent(paragraph) ? null : "par") : "par");
+                    // A note's own mark, written where the text does not hold it, is content too.
+                    bool content = noteMarkPending is { CustomMark.Length: > 0 } || HasContent(paragraph);
+                    WriteParagraph(paragraph, 0, isLast ? last ?? (content ? null : "par") : "par");
                     break;
                 case Table table:
                     WriteTable(table, 1);
@@ -261,14 +263,26 @@ internal sealed partial class RtfWriter
         currentLevel = level;
         paragraphSerial++;
         ParagraphProperties(paragraph, level);
-        if (noteMarkPending)
+        if (noteMarkPending is { } note)
         {
-            // A note's text starts with its number, which the note's reference gives it.
-            noteMarkPending = false;
-            Open();
-            Word("super");
-            Word("chftn");
-            Close();
+            // A note's text starts with its number, which the note's reference gives it, or with its own mark, which is
+            // written where the text does not hold it.
+            noteMarkPending = null;
+            if (note.CustomMark is not { Length: > 0 } mark)
+            {
+                Open();
+                Word("super");
+                Word("chftn");
+                Close();
+            }
+            else if (!note.TextHoldsMark(paragraph))
+            {
+                // In the order a run's own words come in, so that it is the same once read back.
+                Open();
+                RunWords(Effective(given.Run(paragraph.Style, null), new RunFormat { VerticalPosition = VerticalTextPosition.Superscript }), null);
+                Text(mark);
+                Close();
+            }
         }
 
         WriteInlines(paragraph);
