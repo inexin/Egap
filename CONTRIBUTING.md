@@ -65,3 +65,8 @@ Fuzzing: see [tests/Egap.Pdf.Fuzz/README.md](tests/Egap.Pdf.Fuzz/README.md).
 - Changes to hot code (parsing, filters, rendering) need benchmark results. They must not be slower or allocate more than
   `main`.
 - New test files must have a clear license.
+
+## Releases
+
+Only maintainers tag releases. All Egap packages share one version and release together; the checklist is in
+[RELEASING.md](RELEASING.md). Pull requests do not change the version.
