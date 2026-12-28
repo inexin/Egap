@@ -66,6 +66,11 @@ Fuzzing: see [tests/Egap.Pdf.Fuzz/README.md](tests/Egap.Pdf.Fuzz/README.md).
   `main`.
 - New test files must have a clear license.
 
+Claude reviews each pull request that is ready, and again after each push. It reads every changed line for bugs and posts what holds
+up on a second look as comments on the code; fix a comment or answer it, and the next run resolves it. The "Claude review" check
+fails only when the review did not get through the whole change: run the job again. Its instructions are in `.github/claude-review`
+and come from `main`, so a change to them works from the next pull request on.
+
 ## Releases
 
 Only maintainers tag releases. All Egap packages share one version and release together; the checklist is in
