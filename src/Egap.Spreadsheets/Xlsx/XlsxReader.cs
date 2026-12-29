@@ -233,7 +233,8 @@ internal static class XlsxReader
                     XElement si = (XElement)XNode.ReadFrom(reader);
                     StrictNamespaces.CheckDepth(si, package.Limits.MaxDepth);
                     XNamespace ns = si.Name.Namespace;
-                    if (!si.HasAttributes && si.Elements().Count() == 1 && si.Element(ns + "t") is { } plain)
+                    if (!si.HasAttributes && si.Element(ns + "t") is { } plain
+                        && ((si.FirstNode == plain && plain.NextNode is null) || si.Elements().Count() == 1))
                     {
                         table.AddRead(XlsxNames.Decode(plain.Value), null);
                     }

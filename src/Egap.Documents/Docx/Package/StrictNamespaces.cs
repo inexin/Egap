@@ -53,7 +53,8 @@ internal static class StrictNamespaces
                     throw new DocumentLimitException($"XML elements nest more than {limit} deep.");
                 }
 
-                if (element.FirstNode is { } first)
+                // A text-only element can hold a string. Reading FirstNode would expand it to an XText.
+                if (element.HasElements && element.FirstNode is { } first)
                 {
                     node = first;
                     depth++;

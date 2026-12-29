@@ -46,7 +46,8 @@ public sealed class HtmlLoadOptions
 
     /// <summary>
     /// The limits kept on untrusted pages: the largest page (<see cref="DocumentLimits.MaxPartSize"/>) and how deep elements
-    /// are read as structure (<see cref="DocumentLimits.MaxDepth"/>; deeper content is kept as plain text).
+    /// are read as structure (<see cref="DocumentLimits.MaxDepth"/>). Content deeper than the element limit or 32 nested
+    /// tables is kept as plain text.
     /// </summary>
     public DocumentLimits Limits { get; init; } = new();
 
