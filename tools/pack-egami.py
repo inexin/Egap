@@ -2,10 +2,11 @@
 
 Usage: python tools/pack-egami.py [--egami ../Egami] [--commit HEAD] [--feed ../egami-feed] [--update] [--projects Egami.Svg ...]
 
-The commit is exported with git archive, so uncommitted changes in the Egami checkout never reach a package. Each package
-keeps its project's version with the commit as a prerelease suffix (1.0.0-local.g74c5d73), so a build always names the exact
-Egami it was made against. --update writes the versions into Directory.Packages.props. Egap normally builds against Egami
-from nuget.org; this is for trying an unreleased Egami commit. Restore with the feed added:
+The revision is resolved once and that commit is exported with git archive, so uncommitted changes in the Egami checkout
+never reach a package. Each package keeps its project's version with the commit as a prerelease suffix
+(1.0.0-local.g74c5d73), so a build always names the exact Egami it was made against. --projects takes project names from the
+exported src directory. Use an Egami revision you trust. --update writes the versions into Directory.Packages.props.
+Egap normally builds against Egami from nuget.org. To try an unreleased Egami commit, restore with the local feed added.
 dotnet build -p:RestoreAdditionalProjectSources=../egami-feed
 """
 
@@ -19,7 +20,15 @@ import tarfile
 import tempfile
 
 PROJECTS = ["Egami", "Egami.Fonts", "Egami.Fonts.Substitutes", "Egami.Drawing", "Egami.Metafiles", "Egami.Css", "Egami.Svg", "Egami.Formats.Extended"]
+PROJECT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def project_file(source, project):
+    csproj = (source / project / f"{project}.csproj").resolve()
+    if not csproj.is_relative_to(source) or not csproj.is_file():
+        sys.exit(f"Project {project!r} must be a .csproj under the exported src directory.")
+    return csproj
 
 
 def main():
@@ -31,20 +40,42 @@ def main():
     parser.add_argument("--projects", nargs="+", default=PROJECTS, help="other Egami projects, such as Egami.Svg for egap-compare")
     args = parser.parse_args()
 
-    egami = pathlib.Path(args.egami)
-    sha = subprocess.check_output(["git", "-C", str(egami), "rev-parse", "--short=7", args.commit], text=True).strip()
+    for project in args.projects:
+        if not PROJECT_NAME.fullmatch(project):
+            parser.error(f"invalid project name {project!r}. Use a name such as Egami.Cli.Host.")
+
+    egami = pathlib.Path(args.egami).resolve()
+    git = ["git", "-C", str(egami)]
+    try:
+        commit = subprocess.check_output(
+            [*git, "rev-parse", "--verify", "--end-of-options", args.commit + "^{commit}"], text=True,
+        ).strip()
+    except subprocess.CalledProcessError:
+        parser.error("--commit must name a commit in the Egami checkout")
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
+        sys.exit("Git did not return a full commit ID.")
+
+    sha = subprocess.check_output(
+        [*git, "rev-parse", "--verify", "--short=7", "--end-of-options", commit], text=True,
+    ).strip()
+    if len(sha) < 7 or not commit.startswith(sha):
+        sys.exit("Git did not return an abbreviation of the resolved commit ID.")
+
     suffix = f"local.g{sha}"
     feed = pathlib.Path(args.feed).resolve()
-    feed.mkdir(parents=True, exist_ok=True)
 
     paths = ["src", "Directory.Build.props", "Directory.Packages.props", "global.json", ".editorconfig"]
-    archive = subprocess.check_output(["git", "-C", str(egami), "archive", "--format=tar", args.commit, *paths])
+    archive = subprocess.check_output([*git, "archive", "--format=tar", commit, "--", *paths])
     versions = {}
     with tempfile.TemporaryDirectory() as temp:
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(temp, filter="data")
-        for project in args.projects:
-            csproj = pathlib.Path(temp, "src", project, f"{project}.csproj")
+        source = pathlib.Path(temp).resolve() / "src"
+        if source.resolve() != source:
+            sys.exit("The exported src directory must be a directory within the archive.")
+        projects = {project: project_file(source, project) for project in args.projects}
+        feed.mkdir(parents=True, exist_ok=True)
+        for project, csproj in projects.items():
             match = re.search(r"<Version>([^<]+)</Version>", csproj.read_text(encoding="utf-8"))
             version = match.group(1) if match else "1.0.0"
             if version == "$(EgamiVersion)":
