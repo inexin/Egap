@@ -670,9 +670,9 @@ internal sealed class PackagePart(string name, string contentType, byte[] data)
 /// </summary>
 internal sealed class XmlPart
 {
-    private readonly Dictionary<string, string> strict;
+    private readonly Dictionary<string, string>? strict;
 
-    private XmlPart(PackagePart part, XDocument document, Dictionary<string, string> strict, bool changed)
+    private XmlPart(PackagePart part, XDocument document, Dictionary<string, string>? strict, bool changed)
     {
         Part = part;
         Document = document;
@@ -690,13 +690,14 @@ internal sealed class XmlPart
     public bool Changed { get; private set; }
 
     /// <summary>Whether the part was written in ISO/IEC 29500 Strict namespaces.</summary>
-    public bool IsStrict => strict.Count > 0;
+    public bool IsStrict => strict is { Count: > 0 };
 
     /// <summary>Marks the part as changed, so a save writes it from its XML.</summary>
     public void MarkChanged() => Changed = true;
 
     /// <summary>A part made in code, written in the Strict namespaces given (none for transitional).</summary>
-    public static XmlPart Create(PackagePart part, XDocument document, IReadOnlyDictionary<string, string> strict) => new(part, document, new Dictionary<string, string>(strict), true);
+    public static XmlPart Create(PackagePart part, XDocument document, IReadOnlyDictionary<string, string> strict) =>
+        new(part, document, strict.Count == 0 ? null : new Dictionary<string, string>(strict), true);
 
     /// <exception cref="DocumentException">The part is not well-formed XML or has a DTD.</exception>
     public static XmlPart Load(PackagePart part, PptxPackage package)
@@ -718,20 +719,27 @@ internal sealed class XmlPart
         }
 
         // The transitional name of each Strict namespace the part uses, to map them back on a save.
-        Dictionary<string, string> strict = new(StringComparer.Ordinal);
+        Dictionary<string, string>? strict = null;
         foreach (XElement element in document.Root.DescendantsAndSelf())
         {
             Note(element.Name.NamespaceName);
-            foreach (XAttribute attribute in element.Attributes())
+            for (XAttribute? attribute = element.FirstAttribute; attribute is not null; attribute = attribute.NextAttribute)
             {
                 Note(attribute.IsNamespaceDeclaration ? attribute.Value : attribute.Name.NamespaceName);
             }
         }
 
-        StrictNamespaces.ToTransitional(document, package.Limits.MaxDepth);
-        foreach ((string transitional, string ns) in strict)
+        if (strict is null)
         {
-            package.StrictNames.TryAdd(transitional, ns);
+            StrictNamespaces.CheckDepth(document.Root, package.Limits.MaxDepth);
+        }
+        else
+        {
+            StrictNamespaces.ToTransitional(document, package.Limits.MaxDepth);
+            foreach ((string transitional, string ns) in strict)
+            {
+                package.StrictNames.TryAdd(transitional, ns);
+            }
         }
 
         return new XmlPart(part, document, strict, false);
@@ -741,7 +749,7 @@ internal sealed class XmlPart
             string transitional = StrictNamespaces.ToTransitional(ns);
             if (transitional != ns)
             {
-                strict.TryAdd(transitional, ns);
+                (strict ??= new(StringComparer.Ordinal)).TryAdd(transitional, ns);
             }
         }
     }
@@ -749,7 +757,7 @@ internal sealed class XmlPart
     /// <summary>The XML as a part's bytes, in Strict namespaces where the part had them.</summary>
     public byte[] Serialize()
     {
-        if (!IsStrict)
+        if (strict is null)
         {
             return OpcPackageWriter.Serialize(new XDocument(Document));
         }

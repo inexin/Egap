@@ -49,7 +49,7 @@ Document page = HtmlFormat.Load("invoice.html", new HtmlLoadOptions
 | `Media` | `"print"` | The media the style sheets apply for: `"print"` or `"screen"` |
 | `UserStyleSheets` | None | Style sheets applied as the user's, after the default one and before the page's own |
 | `Kashida` | `KashidaLevel.None` | How far `text-align: justify` paragraphs stretch Arabic lines with tatweels; CSS has no kashida value and browsers justify at spaces, so none by default |
-| `Limits` | `DocumentLimits` defaults | The largest page and how deep elements are read as structure (see [Limits](index.md#limits)) |
+| `Limits` | `DocumentLimits` defaults | The largest page and how deep elements are read as structure (see [Limits](index.md#limits)). Content beyond 32 nested tables is kept as plain text. |
 
 `PdfConvert.FromFile` reads an HTML file's images and style sheets from the file's own folder, or from
 `PdfConvertOptions.BaseDirectory` when set, and never from the network.

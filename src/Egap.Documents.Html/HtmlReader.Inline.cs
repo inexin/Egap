@@ -783,7 +783,33 @@ internal sealed partial class HtmlReader
 
     // ---- Tables -------------------------------------------------------------------------------------------------------
 
+    // Each nested table adds several frames to cell layout. The HTML element limit alone allows too many table levels.
+    private const int MaxTableDepth = 32;
+    private int tableDepth;
+
     private void BuildTable(HtmlElement element, HtmlStyle style, Flow flow, Frame frame)
+    {
+        if (tableDepth >= MaxTableDepth)
+        {
+            Close(flow);
+            Warn(ConversionWarningKind.LayoutApproximated, "Tables nested deeper than the limit, read as plain text");
+            AddText(string.Concat(element.Descendants().OfType<HtmlText>().Select(t => t.Data)), style, flow, frame);
+            Close(flow);
+            return;
+        }
+
+        tableDepth++;
+        try
+        {
+            BuildTableWithinLimit(element, style, flow, frame);
+        }
+        finally
+        {
+            tableDepth--;
+        }
+    }
+
+    private void BuildTableWithinLimit(HtmlElement element, HtmlStyle style, Flow flow, Frame frame)
     {
         Close(flow);
         HtmlElement[] children = [.. element.Children.OfType<HtmlElement>()];
