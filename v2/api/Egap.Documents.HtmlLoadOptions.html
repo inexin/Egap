@@ -252,11 +252,12 @@ has no kashida value and browsers justify at spaces, so the default, <a class="x
 
   <h3 id="Egap_Documents_HtmlLoadOptions_Limits" data-uid="Egap.Documents.HtmlLoadOptions.Limits">
   Limits
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L51"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Documents.Html/HtmlFormat.cs/#L52"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The limits kept on untrusted pages: the largest page (<a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxPartSize">MaxPartSize</a>) and how deep elements
-are read as structure (<a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxDepth">MaxDepth</a>; deeper content is kept as plain text).</p>
+are read as structure (<a class="xref" href="Egap.Documents.DocumentLimits.html#Egap_Documents_DocumentLimits_MaxDepth">MaxDepth</a>). Content deeper than the element limit or 32 nested
+tables is kept as plain text.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
