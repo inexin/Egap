@@ -1,3 +1,1 @@
 #nullable enable
-Egap.Spreadsheets.SheetReader.IntegrityNotChecked.get -> bool
-Egap.Spreadsheets.Workbook.IntegrityNotChecked.get -> bool
