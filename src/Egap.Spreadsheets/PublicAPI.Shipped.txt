@@ -1422,3 +1422,5 @@ static Egap.Spreadsheets.Workbook.LoadCsv(System.IO.Stream! stream, Egap.Spreads
 ~override Egap.Spreadsheets.RangeAddress.Equals(object obj) -> bool
 ~override Egap.Spreadsheets.SortField.Equals(object obj) -> bool
 ~override Egap.Spreadsheets.SortField.ToString() -> string
+Egap.Spreadsheets.SheetReader.IntegrityNotChecked.get -> bool
+Egap.Spreadsheets.Workbook.IntegrityNotChecked.get -> bool
