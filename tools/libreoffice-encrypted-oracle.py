@@ -1,7 +1,7 @@
 """Makes an XLS workbook encrypted with the Office 97/2000 compatible RC4 encryption, which Excel no longer writes, with
 LibreOffice Calc.
 
-Run it with LibreOffice's own Python, which has the uno module, as one plain command:
+Run it with LibreOffice's own Python, which has the uno module. Use an output folder inside the Egap checkout.
 
   "C:/Program Files/LibreOffice/program/python.exe" tools/libreoffice-encrypted-oracle.py <folder>
 
@@ -20,6 +20,8 @@ import uuid
 import uno
 from com.sun.star.beans import PropertyValue
 
+from tool_paths import checkout_path, output_path
+
 PASSWORD = 'Egap p\u00e4ssword 1'
 
 
@@ -31,11 +33,14 @@ def prop(name, value):
 
 
 def main():
-    folder = os.path.abspath(sys.argv[1])
+    folder = checkout_path(sys.argv[1])
+    workbook = output_path(folder, 'rc4.xls')
+    metadata = output_path(folder, 'rc4.txt')
+    profile_dir = output_path(folder, '.lo-profile')
     os.makedirs(folder, exist_ok=True)
     soffice = os.path.join(os.path.dirname(sys.executable), 'soffice.exe')
     pipe = 'egap' + uuid.uuid4().hex
-    profile = uno.systemPathToFileUrl(os.path.join(folder, '.lo-profile'))
+    profile = uno.systemPathToFileUrl(str(profile_dir))
     office = subprocess.Popen([soffice, '--headless', '--invisible', '--norestore', '-env:UserInstallation=' + profile,
                                f'--accept=pipe,name={pipe};urp;'])
     local = uno.getComponentContext()
@@ -78,13 +83,13 @@ def main():
         for r in range(2, 401):
             second.getCellByPosition(0, r - 1).setString(f'Row {r} of filler text')
             second.getCellByPosition(1, r - 1).setValue(r * 1.5)
-        target = uno.systemPathToFileUrl(os.path.join(folder, 'rc4.xls'))
+        target = uno.systemPathToFileUrl(str(workbook))
         doc.storeToURL(target, (prop('FilterName', 'MS Excel 97'), prop('Password', PASSWORD), prop('Overwrite', True)))
         doc.close(True)
         version = context.ServiceManager.createInstanceWithContext('com.sun.star.configuration.ConfigurationProvider', context) \
             .createInstanceWithArguments('com.sun.star.configuration.ConfigurationAccess',
                                          (prop('nodepath', '/org.openoffice.Setup/Product'),)).getByName('ooSetupVersionAboutBox')
-        with open(os.path.join(folder, 'rc4.txt'), 'w', encoding='utf-8') as f:
+        with metadata.open('w', encoding='utf-8') as f:
             f.write(f'# LibreOffice {version}; rc4.xls, password: Egap p\\u00e4ssword 1\n')
     finally:
         try:

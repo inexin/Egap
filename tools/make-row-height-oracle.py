@@ -5,12 +5,14 @@ so a 15 point row is taller on paper in one font than in another. The workbooks 
 sets its normal font and nothing else that could change it (no theme, no font scheme). Rows 1 to 3 set no height and
 print the font's default height; rows 4 on set the heights in HEIGHTS.
 
-Run it as:
+Use an output folder inside the Egap checkout.
+
   python tools/make-row-height-oracle.py <folder>
 """
-import pathlib
 import sys
 import zipfile
+
+from tool_paths import checkout_path, output_path
 
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -70,11 +72,11 @@ def part(font, family, size):
 
 
 def main():
-    folder = pathlib.Path(sys.argv[1])
+    folder = checkout_path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
     for font, (family, sizes) in FONTS.items():
         for size in sizes:
-            with zipfile.ZipFile(folder / f'{font}-{size}.xlsx', 'w', zipfile.ZIP_DEFLATED) as package:
+            with zipfile.ZipFile(output_path(folder, f'{font}-{size}.xlsx'), 'w', zipfile.ZIP_DEFLATED) as package:
                 for name, text in part(font, family, size).items():
                     package.writestr(name, text)
 

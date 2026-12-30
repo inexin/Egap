@@ -9,12 +9,14 @@ tab-separated file in the Excel script's form: a header naming the LibreOffice v
 With --compare it also lists the cases where LibreOffice and Excel's file disagree, which says where Excel's choices are
 its own rather than the function's definition.
 
-Usage:
+Keep the input and output files inside the Egap checkout. Use LibreOffice from PATH or its standard Windows installation.
+
   python tools/libreoffice-function-oracle.py <cases.txt> <out.tsv> [--excel functions.excel.tsv] [--soffice path]
 """
 
 import argparse
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -23,6 +25,8 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape
 import xml.etree.ElementTree as ET
+
+from tool_paths import checkout_path, output_path
 
 MAIN = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 
@@ -155,10 +159,24 @@ def read_results(path, count):
     return results
 
 
+def libreoffice(requested):
+    """Select an installed executable. A command-line path can only select a known installation."""
+    executable = shutil.which('soffice.exe' if os.name == 'nt' else 'soffice')
+    installed = [Path(executable).resolve()] if executable else []
+    if os.name == 'nt':
+        standard = Path(r'C:\Program Files\LibreOffice\program\soffice.exe')
+        if standard.is_file():
+            installed.append(standard.resolve())
+    for program in installed:
+        if requested is None or Path(requested).resolve() == program:
+            return program
+    sys.exit('Use LibreOffice from PATH or the standard Windows installation.')
+
+
 def soffice_version(soffice):
     # On Windows soffice.exe prints nothing; soffice.com beside it is the console form.
-    console = os.path.splitext(soffice)[0] + '.com'
-    if os.path.exists(console):
+    console = soffice.with_suffix('.com')
+    if os.name == 'nt' and console.is_file():
         soffice = console
     try:
         out = subprocess.run([soffice, '--version'], capture_output=True, text=True, timeout=120).stdout.strip()
@@ -176,11 +194,18 @@ def main():
     parser.add_argument('cases')
     parser.add_argument('output')
     parser.add_argument('--excel', help="Excel's results, to list where the two disagree")
-    parser.add_argument('--soffice', default=shutil.which('soffice') or r'C:\Program Files\LibreOffice\program\soffice.exe')
+    parser.add_argument('--soffice', help='select LibreOffice from PATH or the standard Windows installation')
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
-    inputs, formulas = read_cases(args.cases)
+    cases = checkout_path(args.cases)
+    excel_file = checkout_path(args.excel) if args.excel else None
+    output = Path(args.output)
+    output = output_path(checkout_path(output.parent), output.name)
+    if output.suffix.lower() != '.tsv' or output in (cases, excel_file):
+        parser.error('output must be a separate .tsv file')
+    soffice = libreoffice(args.soffice)
+    inputs, formulas = read_cases(cases)
     with tempfile.TemporaryDirectory() as work:
         source = os.path.join(work, 'cases.xlsx')
         outdir = os.path.join(work, 'out')
@@ -188,20 +213,20 @@ def main():
         write_workbook(source, inputs, formulas)
         # A profile of its own, so a LibreOffice the user has open is left alone.
         profile = 'file:///' + os.path.join(work, 'profile').replace('\\', '/')
-        subprocess.run([args.soffice, f'-env:UserInstallation={profile}', '--headless', '--calc', '--convert-to',
+        subprocess.run([soffice, f'-env:UserInstallation={profile}', '--headless', '--calc', '--convert-to',
                         'xlsx:Calc MS Excel 2007 XML', '--outdir', outdir, source],
                        check=True, capture_output=True, timeout=600)
         results = read_results(os.path.join(outdir, 'cases.xlsx'), len(formulas))
 
-    version = soffice_version(args.soffice)
-    with open(args.output, 'w', encoding='utf-8', newline='\n') as f:
+    version = soffice_version(soffice)
+    with output.open('w', encoding='utf-8', newline='\n') as f:
         f.write(f'# {version}, written by tools/libreoffice-function-oracle.py\n')
         for i, (formula, (kind, value)) in enumerate(zip(formulas, results)):
             f.write(f'{i}\t{kind}\t{escape_text(value)}\t{formula}\n')
 
-    if args.excel:
+    if excel_file:
         excel = {}
-        with open(args.excel, encoding='utf-8') as f:
+        with excel_file.open(encoding='utf-8') as f:
             for line in f:
                 if line.startswith('#'):
                     continue
