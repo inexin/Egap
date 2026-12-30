@@ -15,6 +15,7 @@ Build first (or pass --build). Usage, from the repo root:
 Tests marked [Trait("Category", "Timing")] assert a wall-clock time limit (hang guards: a hostile input finishes within some
 seconds), so they fail on a busy machine. They are left out unless you pass --timing; CI and the release workflow leave them out.
 
+Keep the solution and results inside the Egap checkout. Relative paths start at the caller's working directory.
 Results go to TestResults/run-tests/<project>.xml (xUnit v3 XML). Projects whose name contains AotSmoke or Fuzz are not
 test projects and are left out.
 """
@@ -29,7 +30,8 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from tool_paths import ROOT, checkout_path, output_path
+
 CI = os.environ.get("GITHUB_ACTIONS") == "true"
 CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 print_lock = threading.Lock()
@@ -46,7 +48,7 @@ def test_projects(solution):
     """The xUnit test projects in the solution, as (name, csproj path, assembly name)."""
     projects = []
     for node in ET.parse(solution).getroot().iter("Project"):
-        path = os.path.join(os.path.dirname(solution), node.get("Path").replace("\\", "/"))
+        path = checkout_path(solution.parent / node.get("Path").replace("\\", "/"))
         name = os.path.splitext(os.path.basename(path))[0]
         if "AotSmoke" in name or "Fuzz" in name:
             continue
@@ -62,8 +64,8 @@ def test_projects(solution):
 def assemblies(project, configuration):
     """The built test assemblies of a project (one per target framework)."""
     name, path, assembly = project
-    pattern = os.path.join(os.path.dirname(path), "bin", configuration, "*", assembly + ".dll")
-    return [(name if i == 0 else f"{name} ({os.path.basename(os.path.dirname(dll))})", dll)
+    pattern = os.path.join(glob.escape(str(path.parent)), "bin", configuration, "*", glob.escape(assembly) + ".dll")
+    return [(name if i == 0 else f"{name} ({os.path.basename(os.path.dirname(dll))})", checkout_path(dll))
             for i, dll in enumerate(sorted(glob.glob(pattern)))]
 
 
@@ -85,7 +87,7 @@ def read_results(path):
 
 
 def run(name, dll, results_dir, runner_args, allow_empty):
-    xml_path = os.path.join(results_dir, re.sub(r"[^\w.-]", "_", name) + ".xml")
+    xml_path = output_path(results_dir, re.sub(r"[^\w.-]", "_", name) + ".xml")
     if os.path.exists(xml_path):
         os.remove(xml_path)
     command = ["dotnet", "exec", dll, "-noLogo", "-noColor", "-result-xml", xml_path, *runner_args]
@@ -147,13 +149,18 @@ def main():
     if not args.timing:
         runner_args = ["-trait-", "Category=Timing", *runner_args]
 
-    solution = os.path.abspath(args.solution) if args.solution else find_solution()
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", args.configuration):
+        parser.error("--configuration must be a single build configuration name")
+    solution = checkout_path(args.solution or find_solution())
+    if solution.suffix.lower() != ".slnx":
+        parser.error("--solution must be a .slnx file")
+    results_dir = checkout_path(args.results)
+    projects = test_projects(solution)
     if args.build:
         build = subprocess.run(["dotnet", "build", solution, "-c", args.configuration])
         if build.returncode != 0:
             return build.returncode
 
-    projects = test_projects(solution)
     unknown = set(args.project) - {p[0] for p in projects}
     if unknown:
         sys.exit(f"run-tests: not a test project in {os.path.basename(solution)}: {', '.join(sorted(unknown))}")
@@ -172,12 +179,12 @@ def main():
               f"{os.path.basename(solution)} -c {args.configuration} first, or pass --build.", flush=True)
         return 1
 
-    os.makedirs(args.results, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
     work.sort(key=lambda w: -os.path.getsize(w[1]))  # the biggest assemblies usually run longest; start them first
     print(f"run-tests: {len(work)} test assemblies, {args.jobs} at a time, {args.configuration}", flush=True)
     start = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
-        results = list(pool.map(lambda w: run(w[0], w[1], args.results, runner_args, args.allow_empty), work))
+        results = list(pool.map(lambda w: run(w[0], w[1], results_dir, runner_args, args.allow_empty), work))
 
     totals = {key: sum((r["counts"] or {}).get(key, 0) for r in results) for key in ("total", "failed", "skipped")}
     failed = [r for r in results if r["problems"]]

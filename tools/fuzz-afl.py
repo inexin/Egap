@@ -41,19 +41,21 @@ TIMEOUTS = {"epub": 20000, "mhtml": 20000, "eml": 20000, "msg": 20000, "tnef": 2
 
 SCRIPT = """
 set -e
-mkdir -p /build/tests
-cp -r /src/src /build/
-cp -r /src/tests/{harness} /build/tests/
-mkdir -p /build/tests/Egap.Pdf.Fuzz && cp /src/tests/Egap.Pdf.Fuzz/Mutator.cs /build/tests/Egap.Pdf.Fuzz/
+cd "$(mktemp -d)"
+export DOTNET_CLI_HOME="$PWD" NUGET_PACKAGES="$PWD/packages" NUGET_HTTP_CACHE_PATH="$PWD/nuget-cache"
+mkdir -p build/tests
+cp -r /src/src build/
+cp -r /src/tests/{harness} build/tests/
+mkdir -p build/tests/Egap.Pdf.Fuzz && cp /src/tests/Egap.Pdf.Fuzz/Mutator.cs build/tests/Egap.Pdf.Fuzz/
 # The presentations harness also compiles the .ppt writers of its tests.
-mkdir -p /build/tests/Egap.Presentations.Tests && cp /src/tests/Egap.Presentations.Tests/Ppt{{Builder,Encryptor}}.cs /build/tests/Egap.Presentations.Tests/
-cp /src/Directory.Build.props /src/Directory.Packages.props /src/global.json /src/nuget.config /build/
-cp /src/.editorconfig /build/ 2>/dev/null || true
-find /build -type d \\( -name bin -o -name obj \\) -prune -exec rm -rf {{}} +
-dotnet publish /build/tests/{harness} -c Release -o /out -p:TreatWarningsAsErrors=false > /tmp/publish.log
+mkdir -p build/tests/Egap.Presentations.Tests && cp /src/tests/Egap.Presentations.Tests/Ppt{{Builder,Encryptor}}.cs build/tests/Egap.Presentations.Tests/
+cp /src/Directory.Build.props /src/Directory.Packages.props /src/global.json /src/nuget.config build/
+cp /src/.editorconfig build/ 2>/dev/null || true
+find build -type d \\( -name bin -o -name obj \\) -prune -exec rm -rf {{}} +
+dotnet publish build/tests/{harness} -c Release -o "$PWD/out" -p:TreatWarningsAsErrors=false > /tmp/publish.log
 {instrument}
-mkdir -p /seeds && cp {seeds} /seeds/
-afl-fuzz -V {seconds} -i /seeds -o /findings/{target} {role} -t {timeout} -m none -- /out/{harness} {target}
+mkdir -p seeds && cp {seeds} seeds/
+afl-fuzz -V {seconds} -i "$PWD/seeds" -o /findings/{target} {role} -t {timeout} -m none -- "$PWD/out/{harness}" {target}
 """
 
 
@@ -63,6 +65,10 @@ def main():
     repo = os.getcwd()
     findings = os.path.join(repo, ".cache", "afl")
     os.makedirs(findings, exist_ok=True)
+    # Linux bind mounts keep the host's ownership. Docker Desktop maps the mount for the image's app user.
+    user = []
+    if sys.platform == "linux" and os.getuid() != 0:
+        user = ["--user", f"{os.getuid()}:{os.getgid()}"]
     for spec in targets:
         target, _, count = spec.partition(":")
         instances = int(count or 1)
@@ -71,10 +77,10 @@ def main():
             role = "" if instances == 1 else "-M main" if i == 0 else f"-S secondary{i}"
             subprocess.run(["docker", "rm", "-f", name], capture_output=True)
             harness = "Egap.Documents.Fuzz" if target in DOCUMENTS else "Egap.Presentations.Fuzz" if target in PRESENTATIONS else "Egap.Pdf.Fuzz"
-            instrument = "\n".join(f"sharpfuzz /out/{library}.dll" for library in LIBRARIES.get(target, [harness[:-5]]))
+            instrument = "\n".join(f"sharpfuzz out/{library}.dll" for library in LIBRARIES.get(target, [harness[:-5]]))
             script = SCRIPT.format(harness=harness, instrument=instrument, seeds=" ".join("/src/" + pattern for pattern in SEEDS[target].split()), seconds=int(hours * 3600), target=target, role=role, timeout=TIMEOUTS.get(target, 5000))
             # AFL_AUTORESUME carries on from an earlier run's queue in the same findings directory.
-            subprocess.run(["docker", "run", "-d", "--name", name, "-e", "AFL_AUTORESUME=1", "-v", f"{repo}:/src:ro", "-v", f"{findings}:/findings",
+            subprocess.run(["docker", "run", "-d", *user, "--name", name, "-e", "AFL_AUTORESUME=1", "-v", f"{repo}:/src:ro", "-v", f"{findings}:/findings",
                             "egap-fuzz", "bash", "-c", script], check=True)
             print(f"Started {name} for {hours} h.")
 

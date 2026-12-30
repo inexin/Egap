@@ -50,6 +50,8 @@ Daytime runs are 10 minutes per target; long runs only when the maintainer asks.
 
 The Dockerfile here has the .NET SDK, AFL++ and SharpFuzz. `tools/fuzz-afl.py` starts one container per target instance;
 each copies the sources, publishes and instruments the harness and fuzzes for the given hours, with findings in `.cache/afl`.
+The image runs as a non-root user. On Linux the launcher uses your user and group IDs when you run it as a non-root user.
+Keep the findings directory writable by that user when resuming earlier runs.
 
 ```sh
 docker build -t egap-fuzz -f tests/Egap.Pdf.Fuzz/Dockerfile tests/Egap.Pdf.Fuzz
