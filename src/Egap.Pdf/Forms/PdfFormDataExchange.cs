@@ -14,7 +14,8 @@ public sealed partial class PdfForm
     /// group takes one of its on states, or an export value from its <c>/Opt</c>; a list box that allows several takes several
     /// values, or one value with a line per option as tab-delimited text holds them. A value a field cannot take, such as an
     /// option a combo box does not have or text over its maximum length, is left out and listed in
-    /// <see cref="PdfFormImportResult.Rejected"/>.
+    /// <see cref="PdfFormImportResult.Rejected"/>. So is a value for a field that shares its widgets with others already
+    /// filled, once one import has redrawn about 100,000 shared widgets again.
     /// </remarks>
     public PdfFormImportResult ImportData(PdfFormData data, PdfFormImportOptions? options = null)
     {
