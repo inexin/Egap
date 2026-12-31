@@ -59,6 +59,21 @@ public sealed class CryptFilterTests
         Assert.Equal(Secret, Attachment(pdf, "a.bin").Stream!.GetDecodedBytes());
     }
 
+    [Fact]
+    public void AFileSpecificationThatNamesAnUnreadableObjectDoesNotStopOtherStreamsBeingRead()
+    {
+        byte[] file = Aes256File(dictionary =>
+        {
+            dictionary["StmF"] = PdfName.Get("Identity");
+            dictionary["StrF"] = PdfName.Get("Identity");
+            dictionary["EFF"] = PdfName.Get("StdCF");
+        }, "", "StdCF", new string('[', 40) + new string(']', 40), "<< /Type /Filespec /EF << /F 7 0 R >> >>");
+
+        using PdfDocument pdf = PdfDocument.Open(file, new PdfReadOptions { Password = Password, MaxNestingDepth = 20 });
+
+        Assert.Equal(Secret, Attachment(pdf, "a.bin").Stream!.GetDecodedBytes());
+    }
+
     [Theory]
     [InlineData(PdfSaveMode.Incremental)]
     [InlineData(PdfSaveMode.Rewrite)]
@@ -161,7 +176,7 @@ public sealed class CryptFilterTests
     }
 
     /// <summary>A one-page file with an attachment, <c>a.bin</c>, in an AES-256 encryption changed by <paramref name="change"/>.</summary>
-    private static byte[] Aes256File(Action<PdfDictionary> change, string streamEntries, string cryptFilter, string extra = "null")
+    private static byte[] Aes256File(Action<PdfDictionary> change, string streamEntries, string cryptFilter, string extra = "null", string another = "null")
     {
         (StandardSecurityHandler _, PdfDictionary dictionary) = StandardSecurityHandler.CreateAes256(Password, "owner", PdfPermissions.All, new WarningLog(strict: false));
         change(dictionary);
@@ -177,8 +192,9 @@ public sealed class CryptFilterTests
             .Object(4, "<< /Type /Filespec /EF << /F 5 0 R >> >>")
             .Stream(5, streamEntries, handler.EncryptStream(data, 5, 0, cryptFilter, deterministic: true))
             .Object(6, Encoding.Latin1.GetString(encryption.WrittenSpan))
-            .Object(7, extra);
-        long xref = file.XrefTable($"/Root 1 0 R /Encrypt 6 0 R /Size 8 /ID [<{Convert.ToHexString(Id)}> <{Convert.ToHexString(Id)}>]");
+            .Object(7, extra)
+            .Object(8, another);
+        long xref = file.XrefTable($"/Root 1 0 R /Encrypt 6 0 R /Size 9 /ID [<{Convert.ToHexString(Id)}> <{Convert.ToHexString(Id)}>]");
         return file.StartXref(xref).ToArray();
     }
 

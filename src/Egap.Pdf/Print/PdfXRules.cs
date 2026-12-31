@@ -27,7 +27,10 @@ internal sealed class PdfXRules
 
     /// <summary>The content streams found with them.</summary>
     private List<PdfStream>? drawn;
+    private const long MaxRewalked = 1_000_000;
+
     private ActionChains? chains;
+    private long rewalked;
     private readonly List<PdfAIssue> issues = [];
 
     private bool groupsRemoved;
@@ -927,7 +930,17 @@ internal sealed class PdfXRules
         if (first.Get("Next")?.Resolve() is PdfObject next && (chains ??= new()).Reaches(next, Forbidden))
         {
             reported.Add((holder, key));
-            Issue("Actions", $"{what} after another action; the actions chained to the first are removed", () => first.Remove("Next"), page);
+            Issue("Actions", $"{what} after another action; the actions chained to the first are removed", () =>
+            {
+                first.Remove("Next");
+
+                // What was walked may have led through there, so it is walked again, unless that has been done so often that
+                // holders go on being judged by the chains as they were.
+                if (chains is { } known && (rewalked += known.Count) <= MaxRewalked)
+                {
+                    chains = null;
+                }
+            }, page);
         }
     }
 
@@ -942,6 +955,9 @@ internal sealed class PdfXRules
 
         /// <summary>By action or array: those whose next it is.</summary>
         private readonly Dictionary<PdfObject, List<PdfObject>> before = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The actions and arrays walked.</summary>
+        public int Count => walked.Count;
 
         public bool Reaches(PdfObject start, Func<PdfDictionary, bool> forbidden)
         {

@@ -78,24 +78,22 @@ public sealed class PdfStream : PdfObject, IContainer
     }
 
     /// <summary>
-    /// <see cref="GetDecodedBytes()"/>, adding to <paramref name="produced"/> the bytes of the result, or when a filter fails
-    /// those the filters before it produced.
+    /// <see cref="GetDecodedBytes()"/>, adding to <paramref name="produced"/> the bytes its filters produced, all of them
+    /// together and also when one fails; without a filter, those of the result.
     /// </summary>
     internal byte[] DecodeCounting(ref long produced)
     {
         byte[] encoded = data.Read();
         (PdfReadOptions options, WarningLog log, int? number) = Origin ?? (PdfReadOptions.Default, new WarningLog(strict: false), null);
         DecodeContext context = new(options, log, encoded.Length, number);
+        byte[]? decoded = null;
         try
         {
-            byte[] decoded = FilterChain.Decode(Dictionary, encoded, context).Data;
-            produced += decoded.Length;
-            return decoded;
+            return decoded = FilterChain.Decode(Dictionary, encoded, context).Data;
         }
-        catch (PdfException)
+        finally
         {
-            produced += context.Produced;
-            throw;
+            produced += context.Produced > 0 ? context.Produced : decoded?.Length ?? 0;
         }
     }
 

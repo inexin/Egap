@@ -98,4 +98,23 @@ public sealed class PdfXActionTests
         pdf.Catalog["Outlines"] = pdf.Objects.Add(new PdfDictionary { ["First"] = next! });
         return pdf;
     }
+
+    [Fact]
+    public void AChainThatNoLongerLeadsToAScriptIsKept()
+    {
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        PdfDictionary script = new() { ["S"] = PdfName.Get("JavaScript"), ["JS"] = PdfString.FromText("app.alert(1)") };
+        PdfDictionary first = new() { ["S"] = PdfName.Get("GoTo"), ["Next"] = pdf.Objects.Add(script) };
+        PdfReference shared = pdf.Objects.Add(first);
+        PdfDictionary second = new() { ["S"] = PdfName.Get("GoTo"), ["Next"] = shared };
+        PdfReference tail = pdf.Objects.Add(new PdfDictionary { ["Title"] = PdfString.FromText("Second"), ["A"] = pdf.Objects.Add(second) });
+        PdfReference head = pdf.Objects.Add(new PdfDictionary { ["Title"] = PdfString.FromText("First"), ["A"] = shared, ["Next"] = tail });
+        pdf.Catalog["Outlines"] = pdf.Objects.Add(new PdfDictionary { ["First"] = head });
+
+        PdfXConverter.Convert(pdf, PdfXConformance.PdfX4, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(first.ContainsKey("Next"));
+        Assert.True(second.ContainsKey("Next"));
+    }
 }

@@ -79,7 +79,7 @@ internal static class StructureCleanup
     public static void Apply(PdfDocument document, RedactionCounters counters)
     {
         PdfStructureTree tree = document.Structure;
-        if (!tree.Exists || (counters.Tags.Count == 0 && counters.Removed.Count == 0 && counters.Candidates.Count == 0))
+        if (!tree.Exists || (counters.Tags.Count == 0 && counters.Removed.Count == 0 && counters.Candidates.Count == 0 && counters.Changed.Count == 0))
         {
             return;
         }
@@ -124,6 +124,10 @@ internal static class StructureCleanup
                     case PdfObjectReference reference:
                         PdfDictionary? target = reference.Target is PdfStream stream ? stream.Dictionary : reference.Target as PdfDictionary;
                         if (target is not null && counters.Removed.Contains(target) && tree.RemoveKid(element.Dictionary, reference))
+                        {
+                            affected.Add(element.Dictionary);
+                        }
+                        else if (target is not null && counters.Changed.Contains(target))
                         {
                             affected.Add(element.Dictionary);
                         }

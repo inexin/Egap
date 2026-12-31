@@ -41,7 +41,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// </summary>
     public PdfContent? Redact(PdfContent content, PdfDictionary? resources, PdfGraphicsState state, PdfDictionary owner, int depth)
     {
-        Recorder recorder = new(areas, options, visible) { Edit = Edit, VisibleBox = Visible };
+        // Only in a page's own content can a fill be told to show; in forms and patterns it never counts as shown.
+        Recorder recorder = new(areas, options, visible) { Edit = Edit, VisibleBox = depth == 0 ? Visible : null };
         PdfMatrix initial = state.Matrix;
         recorder.Walk(content, resources, state, document.Options);
 
@@ -257,10 +258,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             }
 
             PdfMatrix placed = (PdfMatrix.FromArray(group.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * set.matrix;
-            PdfRectangle? outer = Visible;
-            Visible = null;
             FormResult redacted = RedactForm(new FormHit(group, PdfName.Get("G"), new PdfGraphicsState(placed)), resources, depth);
-            Visible = outer;
             if (redacted.Copy is null && !redacted.Removed)
             {
                 continue;
@@ -653,7 +651,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         PdfGraphicsState state = form.State;
         PdfDictionary? own = form.Form.Dictionary.Get<PdfDictionary>("Resources");
         FormKey key = new(form.Form, own is null ? resources : null, state.Matrix, state.Font, state.FontSize, state.CharacterSpacing, state.WordSpacing,
-            state.HorizontalScaling, state.Leading, state.TextRise, state.LineWidth, state.FillColor.Family, state.FillColor.Pattern, ClipBounds(state), Visible);
+            state.HorizontalScaling, state.Leading, state.TextRise, state.LineWidth, state.FillColor.Family, state.FillColor.Pattern, ClipBounds(state));
         if (done.TryGetValue(key, out FormResult? known))
         {
             return known;
@@ -754,15 +752,16 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
             // What one area reaches through several paints, such as thin strips, counts as one region.
             IEnumerable<PdfRectangle> regions = uses.GroupBy(u => u.Area, u => u.Region).Select(g => inverse.Transform(g.Aggregate(Union)));
-            // A cell that also shows whole, away from the areas, holds no picture the page does not show anyway; redacting its
-            // pixels would take them from every tile.
-            bool shown = options.Images == PdfRedactImages.Pixels && options.Paths == PdfRedactPaths.Covered && ShowsAWholeTile(pattern, box.Normalize(), matrix, uses);
-            if (shown)
+            // A cell that is one picture and also shows whole, away from the areas, holds nothing the page does not show anyway;
+            // redacting its pixels would take them from every tile.
+            if (options.Images == PdfRedactImages.Pixels && options.Paths == PdfRedactPaths.Covered && ShowsAWholeTile(pattern, box.Normalize(), matrix, uses)
+                && IsOnePicture(pattern, box.Normalize(), resources))
             {
                 painted.UnionWith(uses.Select(u => u.Operation));
+                continue;
             }
 
-            if (RedactPattern(pattern, CellAreas(pattern, box.Normalize(), regions), resources, depth, shown) is not PdfStream copy)
+            if (RedactPattern(pattern, CellAreas(pattern, box.Normalize(), regions), resources, depth) is not PdfStream copy)
             {
                 continue;
             }
@@ -865,13 +864,58 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         return false;
     }
 
+    /// <summary>
+    /// Whether a pattern's cell places one opaque picture inside its box and does nothing else, with tiles that do not
+    /// overlap: then every tile shows the picture as it is.
+    /// </summary>
+    private bool IsOnePicture(PdfStream pattern, PdfRectangle box, PdfDictionary resources)
+    {
+        const double Slack = 0.001;
+        if (Math.Abs(pattern.Dictionary.GetNumber("XStep") ?? 0) < box.Width - Slack || Math.Abs(pattern.Dictionary.GetNumber("YStep") ?? 0) < box.Height - Slack
+            || pattern.UndecodedFilter is not null)
+        {
+            return false;
+        }
+
+        PdfContent content;
+        try
+        {
+            content = counters.Content(pattern);
+        }
+        catch (PdfException)
+        {
+            return false;
+        }
+
+        // cm and Do, in a q and Q of their own or not.
+        int first = content.Count == 4 && content[0].Operator == "q" && content[3].Operator == "Q" ? 1 : 0;
+        if (content.Count != 2 + (2 * first) || content[first] is not { Operator: "cm", Operands.Count: 6 } place
+            || content[first + 1] is not { Operator: "Do" } draw || draw.GetName(0) is not PdfName name
+            || PdfMatrix.FromArray(new PdfArray(place.Operands)) is not PdfMatrix matrix || !matrix.TryInvert(out _))
+        {
+            return false;
+        }
+
+        PdfRectangle placed = matrix.Transform(new PdfRectangle(0, 0, 1, 1));
+        PdfDictionary? image = (pattern.Dictionary.Get<PdfDictionary>("Resources") ?? resources).Get<PdfDictionary>("XObject")?.Get<PdfStream>(name)?.Dictionary;
+        return image?.GetName("Subtype")?.Value == "Image"
+            && placed.Left >= box.Left - Slack && placed.Bottom >= box.Bottom - Slack && placed.Right <= box.Right + Slack && placed.Top <= box.Top + Slack
+            && !image.ContainsKey("OC") && !image.ContainsKey("SMask") && !image.ContainsKey("Mask") && !image.ContainsKey("SMaskInData") && !image.ContainsKey("ImageMask")
+            && (image.Get<PdfObject>("ColorSpace") switch
+            {
+                PdfName space => space.Value is "DeviceGray" or "DeviceRGB" or "DeviceCMYK",
+                PdfArray space => space.Count > 0 && space.Get<PdfName>(0)?.Value == "ICCBased",
+                _ => false,
+            });
+    }
+
     /// <summary>Whether a matrix keeps rectangles along the axes, so their bounds are the rectangles themselves.</summary>
     private static bool IsUpright(PdfMatrix matrix)
     {
         return (matrix.B == 0 && matrix.C == 0) || (matrix.A == 0 && matrix.D == 0);
     }
 
-    /// <summary>The rectangle a path is, when it is one rectangle along the axes once mapped; else null.</summary>
+    /// <summary>The rectangle a path is, when it is one rectangle along the axes, with an area, once mapped; else null.</summary>
     private static PdfRectangle? AsRectangle(PdfPath path, PdfMatrix matrix)
     {
         IReadOnlyList<PdfPathSegment> segments = path.Segments;
@@ -880,19 +924,14 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             return null;
         }
 
-        PdfPoint last = matrix.Transform(segments[3].Point);
-        for (int i = 0; i < 4; i++)
-        {
-            PdfPoint next = matrix.Transform(segments[i].Point);
-            if (Math.Abs(next.X - last.X) > 0.001 && Math.Abs(next.Y - last.Y) > 0.001)
-            {
-                return null;
-            }
+        PdfPoint a = matrix.Transform(segments[0].Point), b = matrix.Transform(segments[1].Point);
+        PdfPoint c = matrix.Transform(segments[2].Point), d = matrix.Transform(segments[3].Point);
+        static bool Same(double x, double y) => Math.Abs(x - y) <= 0.001;
 
-            last = next;
-        }
-
-        return path.GetBounds(matrix);
+        // Sides along the axes turn about, and opposite corners are apart both ways.
+        bool across = Same(a.Y, b.Y) && Same(b.X, c.X) && Same(c.Y, d.Y) && Same(d.X, a.X);
+        bool up = Same(a.X, b.X) && Same(b.Y, c.Y) && Same(c.X, d.X) && Same(d.Y, a.Y);
+        return (across || up) && !Same(a.X, c.X) && !Same(a.Y, c.Y) ? path.GetBounds(matrix) : null;
     }
 
     /// <summary>
@@ -900,7 +939,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// (unreadable, nested too deep or past the run's budget) is left empty. Paths stay: they hold no text or pixels, and a
     /// pattern repeats them far from the areas.
     /// </summary>
-    private PdfStream? RedactPattern(PdfStream pattern, List<PdfRectangle> cell, PdfDictionary resources, int depth, bool keepImages)
+    private PdfStream? RedactPattern(PdfStream pattern, List<PdfRectangle> cell, PdfDictionary resources, int depth)
     {
         if (cell.Count == 0 || open.Contains(pattern))
         {
@@ -935,7 +974,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             open.Add(pattern);
             try
             {
-                PdfRedactionOptions within = options with { Paths = PdfRedactPaths.None, Images = keepImages ? PdfRedactImages.None : options.Images };
+                PdfRedactionOptions within = options with { Paths = PdfRedactPaths.None };
                 ContentRedactor inside = new(document, cell, [.. cell.Select(_ => (PdfRgbColor?)null)], within, counters);
                 inside.open.UnionWith(open);
                 redacted = inside.Redact(content, cellResources, new PdfGraphicsState(PdfMatrix.Identity), pattern.Dictionary, depth + 1);
@@ -1020,7 +1059,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     /// <summary>A form and what its redaction depends on: where it is drawn and the state it inherits.</summary>
     private sealed record FormKey(PdfStream Form, PdfDictionary? Resources, PdfMatrix Matrix, PdfDictionary? Font, double FontSize,
         double CharacterSpacing, double WordSpacing, double Scaling, double Leading, double Rise, double LineWidth, string Fill, PdfName? Pattern,
-        PdfRectangle? Clip, PdfRectangle? Visible);
+        PdfRectangle? Clip);
 
     /// <summary>What a form's use becomes: itself, a redacted copy, or nothing.</summary>
     private sealed record FormResult(PdfReference? Copy, bool Removed)
@@ -1125,6 +1164,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             }
 
             index++;
+            textClips |= operation.Operator == "Tr" && operation.Operands.Any(o => o is PdfInteger { Value: >= 4 } or PdfReal { Value: >= 4 });
             if (operation.Operator == "gs" && operation.GetName(0) is PdfName named
                 && Resources?.Get<PdfDictionary>("ExtGState")?.Get<PdfDictionary>(named)?.Get<PdfDictionary>("SMask") is PdfDictionary set)
             {
@@ -1280,16 +1320,29 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             }
         }
 
-        /// <summary>The part of a filled rectangle that the clips and the box around the content leave, or null when not known.</summary>
+        /// <summary>The most clips and marked sequences a fill is looked at through before it no longer counts as shown.</summary>
+        private const int MaxSeenThrough = 8;
+
+        /// <summary>Whether text has been set to clip, which the clips of the graphics state do not hold.</summary>
+        private bool textClips;
+
+        /// <summary>
+        /// The part of a filled rectangle that can be told to show: opaque, with nothing that may hide it, inside the clips and
+        /// the box around the content; else null.
+        /// </summary>
         private PdfRectangle? Seen(PdfPath path)
         {
-            if (VisibleBox is not PdfRectangle seen || AsRectangle(path, State.Matrix) is not PdfRectangle filled)
+            PdfGraphicsState state = State;
+            if (VisibleBox is not PdfRectangle seen || textClips || state.SoftMask is not null || state.FillAlpha < 1
+                || state.BlendMode.Value is not ("Normal" or "Compatible") || state.Clips.Count > MaxSeenThrough
+                || MarkedContent.Count > MaxSeenThrough || MarkedContent.Any(m => m.Tag.Value == "OC")
+                || AsRectangle(path, state.Matrix) is not PdfRectangle filled)
             {
                 return null;
             }
 
             seen = seen.Intersect(filled);
-            foreach (PdfClipPath clip in State.Clips)
+            foreach (PdfClipPath clip in state.Clips)
             {
                 if (AsRectangle(clip.Path, clip.Matrix) is not PdfRectangle left)
                 {
@@ -1299,7 +1352,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 seen = seen.Intersect(left);
             }
 
-            return seen;
+            return seen.IsEmpty ? null : seen;
         }
 
         private void NotePattern(PdfName? pattern, PdfRectangle bounds, PdfRectangle? shown = null, bool unclipped = false)
@@ -1375,15 +1428,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                     if (Edit is null)
                     {
                         PdfRectangle drawn = State.Matrix.Transform(box);
-                        if (State.FillColor.Pattern is not null && MayPaintWithColourAround(form, stroking: false))
-                        {
-                            NotePattern(State.FillColor.Pattern, drawn, unclipped: true);
-                        }
-
-                        if (State.StrokeColor.Pattern is not null && MayPaintWithColourAround(form, stroking: true))
-                        {
-                            NotePattern(State.StrokeColor.Pattern, drawn, unclipped: true);
-                        }
+                        NotePattern(State.FillColor.Pattern, drawn, unclipped: true);
+                        NotePattern(State.StrokeColor.Pattern, drawn, unclipped: true);
                     }
                 }
             }
@@ -1393,46 +1439,6 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         protected override bool OnBeginType3Glyph(PdfGlyph glyph, PdfStream procedure)
         {
-            return false;
-        }
-
-        /// <summary>
-        /// Whether a form may paint before it sets its own filling or stroking colour, or draw something that may; also
-        /// when its content cannot be read.
-        /// </summary>
-        private static bool MayPaintWithColourAround(PdfStream form, bool stroking)
-        {
-            PdfContent content;
-            try
-            {
-                content = PdfContent.Read(form);
-            }
-            catch (PdfException)
-            {
-                return true;
-            }
-
-            bool own = false;
-            Stack<bool> saved = new();
-            foreach (PdfOperation operation in content)
-            {
-                switch (operation.Operator)
-                {
-                    case "q":
-                        saved.Push(own);
-                        break;
-                    case "Q":
-                        own = saved.TryPop(out bool before) && before;
-                        break;
-                    case "g" or "rg" or "k" or "cs" when !stroking:
-                    case "G" or "RG" or "K" or "CS" when stroking:
-                        own = true;
-                        break;
-                    case "f" or "F" or "f*" or "S" or "s" or "B" or "B*" or "b" or "b*" or "Tj" or "TJ" or "'" or "\"" or "Do" or "BI" when !own:
-                        return true;
-                }
-            }
-
             return false;
         }
 
@@ -1593,6 +1599,9 @@ internal sealed class RedactionCounters
         contents[stream] = again ? content : null;
         return content;
     }
+
+    /// <summary>The forms and annotations that stay but lost something of what they show, for the structure tree.</summary>
+    public HashSet<PdfDictionary> Changed { get; } = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>What the content streams of the run name, each read once.</summary>
     public ContentGraph.NameCache Names { get; } = new();

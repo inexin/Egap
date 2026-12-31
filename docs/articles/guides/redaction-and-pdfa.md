@@ -17,8 +17,9 @@ is left in older revisions. What goes with them:
   Other attachments stay. A PDF/A-4f file left without an attachment then claims PDF/A-4.
 
 A covered form or tiling pattern's cell that cannot be read is removed or emptied, as a covered image that cannot be decoded
-is. So is one over a read limit, and a form or cell drawn again and again past the limit on reading it again; the
-document's warnings then say so. The images of a tiling pattern stay when a whole tile of it shows away from every area.
+is, and so is one over a read limit. A form or cell drawn again and again past the limit on reading it again goes too, and
+the document's warnings then say so. The image of a tiling pattern stays only in a plain case: the cell is that one opaque
+picture and nothing else, the page's own content fills a rectangle with it, and a whole tile shows away from every area.
 
 ```csharp
 using Egap.Pdf;
