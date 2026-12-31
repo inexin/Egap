@@ -16,8 +16,9 @@ is left in older revisions. What goes with them:
 - the editable copy of the document that a [hybrid PDF](pdf-export-and-conversion.md) from Egap.Documents carries.
   Other attachments stay. A PDF/A-4f file left without an attachment then claims PDF/A-4.
 
-A covered form that cannot be read is removed whole, as a covered image that cannot be decoded is. So is a form, or a
-tiling pattern's cell, drawn again and again past the limit on reading it again; the document's warnings then say so.
+A covered form or tiling pattern's cell that cannot be read is removed or emptied, as a covered image that cannot be decoded
+is. So is one over a read limit, and a form or cell drawn again and again past the limit on reading it again; the
+document's warnings then say so. The images of a tiling pattern stay when a whole tile of it shows away from every area.
 
 ```csharp
 using Egap.Pdf;
