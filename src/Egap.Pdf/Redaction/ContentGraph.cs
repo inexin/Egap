@@ -28,7 +28,6 @@ internal static class ContentGraph
         HashSet<PdfDictionary> seenResources = new(ReferenceEqualityComparer.Instance);
         HashSet<PdfStream> seenStreams = new(ReferenceEqualityComparer.Instance);
         HashSet<(PdfDictionary, string)> seenEntries = [];
-        HashSet<(PdfObject, PdfDictionary?, Listed)> seenAppearances = [];
         Stack<PdfDictionary> pending = new();
 
         // The values of a dictionary of resources or glyph procedures, once however many share it.
@@ -75,7 +74,7 @@ internal static class ContentGraph
         foreach (PdfPage page in document.Pages)
         {
             Queue(page.Resources);
-            foreach (PdfStream appearance in Appearances(page, seenAppearances))
+            foreach (PdfStream appearance in Appearances(page))
             {
                 Add(appearance, page.Resources);
             }
@@ -167,7 +166,7 @@ internal static class ContentGraph
     {
         private readonly HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<PdfStream> appearances = new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<(PdfObject, PdfDictionary?, Listed)> looked = [];
+        private readonly HashSet<(PdfDictionary, PdfDictionary?, bool States)> looked = [];
         private readonly Walk walk;
 
         public Drawn(NameCache cache)
@@ -194,7 +193,6 @@ internal static class ContentGraph
     {
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         Walk walk = new(used, new NameCache());
-        HashSet<(PdfObject, PdfDictionary?, Listed)> seenAppearances = [];
         foreach (PdfPage page in document.Pages)
         {
             try
@@ -206,7 +204,7 @@ internal static class ContentGraph
                 UseAll(page.Resources, used);
             }
 
-            foreach (PdfStream appearance in Appearances(page, seenAppearances))
+            foreach (PdfStream appearance in Appearances(page))
             {
                 // Shown, so it is used: what else names it keeps it.
                 used.Add(appearance);
@@ -307,23 +305,10 @@ internal static class ContentGraph
         return copy;
     }
 
-    /// <summary>What a list of appearances has been read as; one object can be read as more than one.</summary>
-    public enum Listed
+    /// <summary>The appearance streams of the page's annotations: normal, rollover and down, every state.</summary>
+    public static IEnumerable<PdfStream> Appearances(PdfPage page)
     {
-        Annotations,
-        Appearance,
-        States,
-    }
-
-    /// <summary>
-    /// The appearance streams of the page's annotations: normal, rollover and down, every state. An array or dictionary
-    /// that several pages or annotations share is listed once for the resources they are read with;
-    /// <paramref name="looked"/> keeps those listed.
-    /// </summary>
-    public static IEnumerable<PdfStream> Appearances(PdfPage page, HashSet<(PdfObject, PdfDictionary?, Listed)> looked)
-    {
-        PdfDictionary? resources = page.Resources;
-        if (page.Dictionary.Get<PdfArray>("Annots") is not PdfArray annotations || !looked.Add((annotations, resources, Listed.Annotations)))
+        if (page.Dictionary.Get<PdfArray>("Annots") is not PdfArray annotations)
         {
             yield break;
         }
@@ -332,7 +317,7 @@ internal static class ContentGraph
         {
             if (annotations.Get(i) is PdfDictionary annotation)
             {
-                foreach (PdfStream stream in Appearances(annotation, resources, looked))
+                foreach (PdfStream stream in Appearances(annotation, null, null))
                 {
                     yield return stream;
                 }
@@ -340,9 +325,14 @@ internal static class ContentGraph
         }
     }
 
-    private static IEnumerable<PdfStream> Appearances(PdfDictionary annotation, PdfDictionary? resources, HashSet<(PdfObject, PdfDictionary?, Listed)> looked)
+    /// <summary>
+    /// The appearance streams of one annotation. With <paramref name="looked"/>, a dictionary that several annotations share
+    /// is listed once for the resources it is read with.
+    /// </summary>
+    private static IEnumerable<PdfStream> Appearances(
+        PdfDictionary annotation, PdfDictionary? resources, HashSet<(PdfDictionary, PdfDictionary?, bool States)>? looked)
     {
-        if (annotation.Get<PdfDictionary>("AP") is not PdfDictionary appearance || !looked.Add((appearance, resources, Listed.Appearance)))
+        if (annotation.Get<PdfDictionary>("AP") is not PdfDictionary appearance || looked?.Add((appearance, resources, false)) == false)
         {
             yield break;
         }
@@ -354,7 +344,7 @@ internal static class ContentGraph
                 case PdfStream stream:
                     yield return stream;
                     break;
-                case PdfDictionary states when looked.Add((states, resources, Listed.States)):
+                case PdfDictionary states when looked?.Add((states, resources, true)) != false:
                     foreach ((PdfName _, PdfObject state) in states.Entries)
                     {
                         if (state.Resolve() is PdfStream one)
