@@ -27,14 +27,14 @@ internal static class ContentGraph
         List<PdfDictionary> resources = [];
         HashSet<PdfDictionary> seenResources = new(ReferenceEqualityComparer.Instance);
         HashSet<PdfStream> seenStreams = new(ReferenceEqualityComparer.Instance);
-        HashSet<PdfDictionary> seenEntries = new(ReferenceEqualityComparer.Instance);
+        HashSet<(PdfDictionary, string)> seenEntries = [];
         HashSet<(PdfDictionary, PdfDictionary?)> seenAppearances = [];
         Stack<PdfDictionary> pending = new();
 
         // The values of a dictionary of resources or glyph procedures, once however many share it.
         IEnumerable<PdfObject> Once(PdfDictionary dictionary, string key)
         {
-            return dictionary.Get<PdfDictionary>(key) is PdfDictionary entries && seenEntries.Add(entries) ? entries.Entries.Select(e => e.Value.Resolve()) : [];
+            return dictionary.Get<PdfDictionary>(key) is PdfDictionary entries && seenEntries.Add((entries, key)) ? entries.Entries.Select(e => e.Value.Resolve()) : [];
         }
 
         void Font(PdfDictionary font, PdfDictionary inherited)
@@ -233,12 +233,12 @@ internal static class ContentGraph
             return;
         }
 
-        HashSet<PdfDictionary> swept = new(ReferenceEqualityComparer.Instance);
+        HashSet<(PdfDictionary, string)> swept = [];
         foreach (PdfDictionary resources in All(document).Resources)
         {
             foreach (string category in Categories)
             {
-                if (resources.Get<PdfDictionary>(category) is not PdfDictionary entries || !swept.Add(entries))
+                if (resources.Get<PdfDictionary>(category) is not PdfDictionary entries || !swept.Add((entries, category)))
                 {
                     continue;
                 }
@@ -497,12 +497,22 @@ internal static class ContentGraph
                 case PdfStream stream when category == "Pattern" || (category == "XObject" && stream.Dictionary.GetName("Subtype")?.Value == "Form"):
                     Queue(stream, resources);
                     break;
-                case PdfDictionary font when category == "Font" && font.GetName("Subtype")?.Value == "Type3" && followed.Add((font, resources)):
-                    foreach (PdfObject procedure in Values(font, "CharProcs"))
+                case PdfDictionary font when category == "Font" && font.GetName("Subtype")?.Value == "Type3":
+                    // Glyph procedures that several fonts share are followed once for the resources they are read with.
+                    PdfDictionary? glyphResources = font.Get<PdfDictionary>("Resources") ?? resources;
+                    if (seen.Count >= MaxUses)
                     {
-                        if (procedure is PdfStream glyph)
+                        UseWhole(glyphResources);
+                        complete = false;
+                    }
+                    else if (font.Get<PdfDictionary>("CharProcs") is PdfDictionary procedures && followed.Add((procedures, glyphResources)))
+                    {
+                        foreach (PdfObject procedure in procedures.Entries.Select(e => e.Value.Resolve()))
                         {
-                            Queue(glyph, font.Get<PdfDictionary>("Resources") ?? resources);
+                            if (procedure is PdfStream glyph)
+                            {
+                                Queue(glyph, glyphResources);
+                            }
                         }
                     }
 

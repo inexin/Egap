@@ -53,9 +53,9 @@ internal static class StructureCleanup
     public static PdfDictionary Without(PdfDictionary properties)
     {
         PdfDictionary kept = [];
-        foreach ((PdfName key, PdfObject value) in properties.Entries.Take(32))
+        foreach ((PdfName key, PdfObject value) in properties.Entries.Take(16))
         {
-            if (key.Value.Length <= 127 && (IsShort(value) || (value is PdfArray { Count: <= 16 } items && items.All(IsShort))))
+            if (key.Value.Length <= 127 && (IsShort(value) || (value is PdfArray { Count: <= 4 } items && items.All(IsShort))))
             {
                 kept[key] = value;
             }

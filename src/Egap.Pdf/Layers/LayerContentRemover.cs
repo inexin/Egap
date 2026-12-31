@@ -109,6 +109,9 @@ internal static class LayerContentRemover
         // By what is used: the streams, fonts, graphics states, appearance dictionaries and annotations that use it.
         Dictionary<PdfObject, List<PdfObject>> users = new(ReferenceEqualityComparer.Instance);
         HashSet<PdfDictionary> linked = new(ReferenceEqualityComparer.Instance);
+
+        // Graphics state lists apart, so that one dictionary given as both lists is read as both.
+        HashSet<PdfDictionary> linkedStates = new(ReferenceEqualityComparer.Instance);
         LinkResources();
         LinkAppearances();
 
@@ -187,7 +190,7 @@ internal static class LayerContentRemover
                     }
                 }
 
-                if (resources.Get<PdfDictionary>("ExtGState") is PdfDictionary states && linked.Add(states))
+                if (resources.Get<PdfDictionary>("ExtGState") is PdfDictionary states && linkedStates.Add(states))
                 {
                     foreach ((PdfName _, PdfObject value) in states.Entries)
                     {
