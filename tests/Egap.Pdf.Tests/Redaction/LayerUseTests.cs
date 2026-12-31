@@ -35,6 +35,27 @@ public sealed class LayerUseTests
         Assert.False(Holds(saved, "Spoken words"));
     }
 
+    [Theory]
+    [InlineData("<< /N 6 0 R >>")]
+    [InlineData("<< /N << /On 6 0 R >> >>")]
+    public void AnElementThatNamesAnAnnotationWhoseAppearanceLostContentNoLongerSaysIt(string appearance)
+    {
+        using PdfDocument pdf = Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            $"<< /Type /Annot /Subtype /Stamp /Rect [0 0 9 9] /AP {appearance} >>",
+            "<< /Type /OCG /Name (L) >>",
+            Stream(Layered + " 0 0 2 2 re f", Form),
+            "<< >>",
+            "<< /Type /StructTreeRoot /K 9 0 R >>",
+            "<< /Type /StructElem /S /Figure /P 8 0 R /Alt (Spoken words) /K << /Type /OBJR /Obj 4 0 R /Pg 3 0 R >> >>");
+
+        pdf.Layers[0].RemoveContent();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "Spoken words"));
+    }
+
     [Fact]
     public void WordsAroundAFormThatDrawsOneThatLostContentGo()
     {
