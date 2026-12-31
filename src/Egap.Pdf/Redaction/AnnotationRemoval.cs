@@ -24,11 +24,8 @@ internal static class AnnotationRemoval
         {
             counters.Removed.Add(gone.Dictionary);
 
-            // The structure tree can name an appearance stream, or what one draws; they go with the annotation.
-            if (page.Document.Structure.Exists)
-            {
-                (counters.Appearances ??= new ContentGraph.Drawn(counters.Names)).Add(gone.Dictionary, page.Resources);
-            }
+            // What the appearance draws goes with the annotation, unless something else draws it.
+            (counters.Appearances ??= new ContentGraph.Drawn(counters.Names)).Add(gone.Dictionary, page.Resources);
 
             if (gone is PdfWidgetAnnotation)
             {

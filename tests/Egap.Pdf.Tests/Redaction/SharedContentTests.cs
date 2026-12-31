@@ -150,4 +150,26 @@ public sealed class SharedContentTests
         Assert.Empty(pdf.Pages[0].Annotations);
         Assert.True(allocated < 90_000_000, $"{allocated} bytes allocated");
     }
+
+    [Theory]
+    [InlineData("/XObject << /I 6 0 R >>", "/I Do")]
+    [InlineData("/Pattern << /I 6 0 R >>", "/Pattern cs /I scn 0 0 9 9 re f")]
+    public void WhatARemovedAnnotationsAppearanceDrewGoesWithoutTagsToo(string resources, string drawing)
+    {
+        string drawn = resources.StartsWith("/XObject", StringComparison.Ordinal)
+            ? Image("abcdefghijklmnop")
+            : Stream("BT (abcdefghijklmnop) Tj ET", "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9");
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 300] >>",
+            $"<< /Type /Page /Parent 2 0 R /Annots [4 0 R] /Resources << {resources} >> >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [10 10 90 30] /AP << /N 5 0 R >> >>",
+            Stream(drawing, $"/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << {resources} >>"),
+            drawn);
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(0, 0, 100, 40)));
+
+        pdf.ApplyRedactions();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "abcdefghijklmnop"));
+    }
 }
