@@ -160,7 +160,7 @@ public sealed class LayerUseTests
         pdf.ApplyRedactions();
 
         using PdfDocument saved = Saved(pdf);
-        Assert.DoesNotContain("Spoken", Encoding.Latin1.GetString(saved.Pages[0].GetContent().ToBytes()), StringComparison.Ordinal);
+        Assert.False(Holds(saved, "Spoken words"));
     }
 
     [Fact]
@@ -178,7 +178,9 @@ public sealed class LayerUseTests
 
         pdf.Layers[0].RemoveContent();
 
-        Assert.True(pdf.Pages[0].GetContent().ToBytes().Length < 20_000);
+        byte[] written = pdf.Pages[0].GetContent().ToBytes();
+        Assert.True(written.Length < 20_000);
+        Assert.DoesNotContain("/P BDC", Encoding.Latin1.GetString(written), StringComparison.Ordinal);
     }
 
     [Theory]

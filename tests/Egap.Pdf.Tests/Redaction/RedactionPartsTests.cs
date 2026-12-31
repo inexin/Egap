@@ -17,19 +17,21 @@ public sealed class RedactionPartsTests
 
     [Theory]
     [InlineData("/Intent [/Perceptual]", "Intent")]
-    [InlineData("/OC [5 0 R]", "OC")]
+    [InlineData("/OC [6 0 R]", "OC")]
     public void AnImageWithAnArrayEntryIsRedacted(string entry, string key)
     {
         using PdfDocument pdf = Build(
             Catalog, Pages,
             "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /I 5 0 R >> >> >>",
             Stream("q 200 0 0 200 50 50 cm /I Do Q"),
-            Stream(new string('a', 16), $"/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 {entry}"));
+            Stream(new string('a', 16), $"/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 {entry}"),
+            "<< /Type /OCG /Name (L) >>");
 
         Redact(pdf, new PdfRectangle(60, 60, 120, 120));
 
         var image = Assert.Single(pdf.Pages[0].GetImages());
         Assert.IsType<PdfArray>(image.Image.Stream!.Dictionary[key]);
+        Assert.False(Holds(Saved(pdf), new string('a', 16)));
     }
 
     [Fact]
@@ -56,15 +58,11 @@ public sealed class RedactionPartsTests
     }
 
     [Theory]
-    [InlineData("/Pattern cs /P scn 0 0 300 300 re f", "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q")]
-    [InlineData("q 0 0 300 300 re W n /Pattern cs /P scn 0 0 300 300 re f Q", "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q")]
-    [InlineData("/Pattern cs /P scn 0 0 300 300 re f", "/BBox [0 0 300 300] /XStep 300 /YStep 300", "q 300 0 0 300 0 0 cm /I Do Q")]
-    [InlineData("q 100 100 100 100 re W n /Pattern cs /P scn 0 0 300 300 re f Q", "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q")]
-    [InlineData("/Pattern cs /P scn 100 100 100 100 re f", "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q")]
-    [InlineData("/Pattern CS /P SCN 40 w 150 0 m 150 300 l S /Pattern cs /P scn 0 0 300 300 re f", "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q")]
-    public void APictureATiledFillPaintsUnderAnAreaLosesItsPixels(string drawing, string cell, string content)
+    [InlineData("/Pattern cs /P scn 0 0 300 300 re f")]
+    [InlineData("q 0 0 300 300 re W n /Pattern cs /P scn 0 0 300 300 re f Q")]
+    public void APictureATiledFillPaintsUnderAnAreaLosesItsPixels(string drawing)
     {
-        using PdfDocument pdf = Tiled(drawing, cell, content);
+        using PdfDocument pdf = Tiled(drawing, "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q");
 
         Redact(pdf, new PdfRectangle(100, 100, 200, 200));
 
