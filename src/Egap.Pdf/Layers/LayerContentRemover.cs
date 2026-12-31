@@ -367,8 +367,8 @@ internal static class LayerContentRemover
 
     /// <summary>
     /// The operations that draw or select what lost something, and those that paint while a pattern, soft mask or font that
-    /// did is selected. What is selected stays so until the <c>Q</c> of its <c>q</c>: another colour or font does not count
-    /// as taking its place. <paramref name="inherited"/> says the content starts with such a selection; a form drawn under
+    /// did is selected, until its <c>Q</c> or until another colour, font or soft mask takes its place. An operator that does
+    /// not say what takes the place, as with operands of the wrong kind, takes none. <paramref name="inherited"/> says the content starts with such a selection; a form drawn under
     /// one is handed to <paramref name="under"/>.
     /// </summary>
     private static List<int> Uses(PdfContent content, PdfDictionary resources, HashSet<PdfObject> affected, bool inherited, Action<PdfStream> under)
@@ -391,17 +391,31 @@ internal static class LayerContentRemover
                     set = saved.Pop();
                     break;
                 case "scn":
-                    set.Fill |= selects;
+                    set.Fill = target is null ? set.Fill : selects;
                     break;
                 case "SCN":
-                    set.Stroke |= selects;
+                    set.Stroke = target is null ? set.Stroke : selects;
                     break;
-                case "gs" when selects && target is PdfDictionary state:
-                    set.Mask |= SoftMask(state) is PdfStream mask && affected.Contains(mask);
-                    set.Font |= ChosenFont(state) is PdfDictionary font && affected.Contains(font);
+                case "cs" or "g" or "rg" or "k" when SetsColour(op):
+                    set.Fill = false;
                     break;
-                case "Tf":
-                    set.Font |= selects;
+                case "CS" or "G" or "RG" or "K" when SetsColour(op):
+                    set.Stroke = false;
+                    break;
+                case "gs" when target is PdfDictionary state:
+                    if (state.ContainsKey("SMask"))
+                    {
+                        set.Mask = SoftMask(state) is PdfStream mask && affected.Contains(mask);
+                    }
+
+                    if (ChosenFont(state) is PdfDictionary font)
+                    {
+                        set.Font = affected.Contains(font);
+                    }
+
+                    break;
+                case "Tf" when target is not null && op.GetNumber(1) is not null:
+                    set.Font = selects;
                     break;
             }
 
@@ -428,6 +442,24 @@ internal static class LayerContentRemover
         }
 
         return uses;
+    }
+
+    /// <summary>Whether a colour operator has the operands to set a colour.</summary>
+    private static bool SetsColour(PdfOperation op)
+    {
+        int count = op.Operator switch
+        {
+            "g" or "G" => 1,
+            "rg" or "RG" => 3,
+            "k" or "K" => 4,
+            _ => 0,
+        };
+        if (count == 0)
+        {
+            return op.GetName(0) is not null;
+        }
+
+        return op.Operands.Count == count && Enumerable.Range(0, count).All(i => op.GetNumber(i) is not null);
     }
 
     /// <summary>Takes the group's content out of one content stream; returns how many sequences and draws went.</summary>

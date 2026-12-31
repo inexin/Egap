@@ -407,4 +407,31 @@ public sealed class LayerUseTests
         Assert.True(removed > 0);
         Assert.True(allocated < 400_000_000, $"{allocated} bytes allocated");
     }
+
+    [Theory]
+    [InlineData("BT /T 9 Tf (a) Tj /F 9 Tf ET /X Do", true)]
+    [InlineData("q /G gs BT (a) Tj ET /H gs /X Do Q", true)]
+    [InlineData("/Pattern cs /P scn 0 0 1 1 re f 0 g /X Do", true)]
+    [InlineData("BT /T 9 Tf (a) Tj ET /X Do", false)]
+    [InlineData("BT /T 9 Tf (a) Tj /F Tf ET /X Do", false)]
+    [InlineData("/Pattern cs /P scn 0 0 1 1 re f g /X Do", false)]
+    public void WhatTakesThePlaceOfAChangedSelectionEndsIt(string content, bool kept)
+    {
+        using PdfDocument pdf = Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /X 9 0 R >> /Pattern << /P 11 0 R >> " +
+                "/Font << /T 6 0 R /F 10 0 R >> /ExtGState << /G << /Font [6 0 R 9] >> /H << /Font [10 0 R 9] >> >> >> >>",
+            Stream(content),
+            "<< /Type /OCG /Name (L) >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 9 9] /FontMatrix [0.1 0 0 0.1 0 0] /FirstChar 97 /LastChar 97 /Widths [9] /Encoding << /Differences [97 /a] >> /CharProcs << /a 7 0 R >> /Resources << /Properties << /L 5 0 R >> >> >>",
+            Stream("9 0 d0 " + Layered),
+            "<< /Type /StructTreeRoot >>",
+            Stream("/Span <</ActualText (Spoken words)>> BDC 0 0 1 1 re f EMC", "/Type /XObject /Subtype /Form /BBox [0 0 9 9]"),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            Stream(Layered, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources << /Properties << /L 5 0 R >> >>"));
+
+        pdf.Layers[0].RemoveContent();
+
+        Assert.Equal(kept, Holds(Saved(pdf), "Spoken words"));
+    }
 }
