@@ -76,7 +76,7 @@ internal static class ImageRedactor
     {
         if (width > 0 && height > 0 && (long)width * height * 4 > document.Options.MaxDecodedStreamBytes)
         {
-            throw new PdfException($"The {width} by {height} image is too large to redact pixel by pixel.");
+            throw new PdfLimitException(nameof(PdfReadOptions.MaxDecodedStreamBytes), $"The {width} by {height} image is too large to redact pixel by pixel.");
         }
     }
 
