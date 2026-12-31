@@ -545,4 +545,44 @@ public sealed class PptDetailTests
 
         Assert.Equal(expected, Color(shape.Descendants(A + "ln").Single()));
     }
+
+    [Theory]
+    [InlineData(false, true, "Egap", "lt1")]
+    [InlineData(true, false, "Egap", "lt1")]
+    public void ASavedThemeAndColourMapAreUsedTogetherOrNotAtAll(bool themeReads, bool mapReads, string name, string background)
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = [.. SavedTheme(themeReads), .. SavedMap(mapReads ? "dk2" : null)];
+
+        Presentation deck = Load(builder);
+
+        Assert.Equal(name, (string?)deck.Package.Xml(deck.Package.GetPart("/ppt/theme/theme1.xml")!).Root!.Attribute("name"));
+        Assert.Equal(background, (string?)deck.Package.Xml(deck.Package.GetPart("/ppt/slideMasters/slideMaster1.xml")!).Root!.Element(P + "clrMap")!.Attribute("bg1"));
+    }
+
+    [Fact]
+    public void ASlidesOwnSavedColourMapOverridesItsMasters()
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = [.. SavedTheme(true), .. SavedMap("lt1")];
+        builder.Records = ([], SavedMap("dk2"));
+
+        Presentation deck = Load(builder);
+
+        XElement slide = deck.Package.Xml(deck.Package.GetPart("/ppt/slides/slide1.xml")!).Root!;
+        Assert.Equal("dk2", (string?)slide.Element(P + "clrMapOvr")!.Element(A + "overrideClrMapping")?.Attribute("bg1"));
+    }
+
+    private static byte[] SavedTheme(bool reads)
+    {
+        string theme = $"<a:theme {Namespaces} name=\"Saved\"><a:themeElements><a:clrScheme name=\"Saved\"><a:dk1><a:srgbClr val=\"FFFF00\"/></a:dk1></a:clrScheme></a:themeElements></a:theme>";
+        string relationship = "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme1.xml\"/>";
+        return Record(0x040E, RoundTrip($"<a:themeManager xmlns:a=\"{A.NamespaceName}\"/>", reads ? relationship : "", ("drs/theme1.xml", Encoding.UTF8.GetBytes(theme))));
+    }
+
+    private static byte[] SavedMap(string? background)
+    {
+        string map = $"<a:clrMap xmlns:a=\"{A.NamespaceName}\" bg1=\"{background}\" tx1=\"lt1\" bg2=\"dk1\" tx2=\"lt2\" accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>";
+        return Record(0x040F, Encoding.UTF8.GetBytes(background is null ? "<broken" : map));
+    }
 }
