@@ -392,6 +392,12 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
         /// <summary>The collectors of the patterns count what they walk again together.</summary>
         private protected override ref long RepeatCounter => ref ofPattern ? ref walks.Repeated : ref base.RepeatCounter;
 
+        // A form that several patterns draw is walked again for each of them, so their walks share which were walked.
+        private protected override bool FirstWalk(PdfStream stream)
+        {
+            return ofPattern ? (walks.Forms ??= new(ReferenceEqualityComparer.Instance)).Add(stream) : base.FirstWalk(stream);
+        }
+
         public List<PdfPlacedImage> Images { get; } = [];
 
         /// <summary>The space patterns are painted in until a form opens its own: the matrix the walk starts from (8.7.2).</summary>
@@ -451,7 +457,10 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             }
 
             PdfMatrix space = spaces.Count > 0 ? spaces.Peek() : PdfMatrix.Identity;
-            if (walks.Painted.Contains((pattern, space)))
+            // A pattern without resources of its own takes those around it, and may draw something else with others.
+            PdfDictionary? own = pattern.Dictionary.Get<PdfDictionary>("Resources");
+            (PdfStream, PdfMatrix, PdfDictionary?) use = (pattern, space, own is null ? Resources : null);
+            if (walks.Painted.Contains(use))
             {
                 return;
             }
@@ -477,7 +486,7 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
                 return;
             }
 
-            walks.Painted.Add((pattern, space));
+            walks.Painted.Add(use);
             PdfMatrix matrix = (PdfMatrix.FromArray(pattern.Dictionary.Get<PdfArray>("Matrix")) ?? PdfMatrix.Identity) * space;
             walks.Chain.Add(pattern);
             try
@@ -485,7 +494,7 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
                 ImageCollector inner = new(document, walks, ofPattern: true) { RepeatsFromStart = repeat };
                 inner.SharedContent = SharedContent;
                 inner.StartIn(matrix);
-                inner.Walk(ContentOf(pattern), pattern.Dictionary.Get<PdfDictionary>("Resources") ?? Resources, matrix, document.Options);
+                inner.Walk(ContentOf(pattern), own ?? Resources, matrix, document.Options);
                 Images.AddRange(inner.Images);
             }
             catch (PdfLimitException e) when (e.Limit == nameof(MaxRepeatedOperations))
@@ -508,7 +517,10 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
         {
             public HashSet<PdfStream> Chain { get; } = new(ReferenceEqualityComparer.Instance);
 
-            public HashSet<(PdfStream, PdfMatrix)> Painted { get; } = new(new PatternUseComparer());
+            public HashSet<(PdfStream, PdfMatrix, PdfDictionary?)> Painted { get; } = new(new PatternUseComparer());
+
+            /// <summary>The forms the patterns' walks have gone into.</summary>
+            public HashSet<PdfStream>? Forms { get; set; }
 
             // The patterns walked, in whichever space: most content has one, which needs no set.
             private PdfStream? first;
@@ -543,16 +555,16 @@ public sealed partial class PdfPage : IEquatable<PdfPage>
             }
         }
 
-        private sealed class PatternUseComparer : IEqualityComparer<(PdfStream Pattern, PdfMatrix Space)>
+        private sealed class PatternUseComparer : IEqualityComparer<(PdfStream Pattern, PdfMatrix Space, PdfDictionary? Resources)>
         {
-            public bool Equals((PdfStream Pattern, PdfMatrix Space) x, (PdfStream Pattern, PdfMatrix Space) y)
+            public bool Equals((PdfStream Pattern, PdfMatrix Space, PdfDictionary? Resources) x, (PdfStream Pattern, PdfMatrix Space, PdfDictionary? Resources) y)
             {
-                return ReferenceEquals(x.Pattern, y.Pattern) && x.Space == y.Space;
+                return ReferenceEquals(x.Pattern, y.Pattern) && x.Space == y.Space && ReferenceEquals(x.Resources, y.Resources);
             }
 
-            public int GetHashCode((PdfStream Pattern, PdfMatrix Space) obj)
+            public int GetHashCode((PdfStream Pattern, PdfMatrix Space, PdfDictionary? Resources) obj)
             {
-                return HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Pattern), obj.Space);
+                return HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Pattern), obj.Space, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Resources));
             }
         }
     }

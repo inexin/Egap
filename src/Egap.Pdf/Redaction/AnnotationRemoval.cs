@@ -23,6 +23,16 @@ internal static class AnnotationRemoval
         foreach (PdfAnnotation gone in before.Where(a => !left.Contains(a.Dictionary)))
         {
             counters.Removed.Add(gone.Dictionary);
+
+            // The structure tree can name an appearance stream; it goes with the annotation unless something else draws it.
+            if (page.Document.Structure.Exists && gone.Dictionary.Get<PdfDictionary>("AP") is PdfDictionary appearance)
+            {
+                foreach ((PdfName _, PdfObject value) in appearance.Entries)
+                {
+                    IEnumerable<PdfObject> states = value.Resolve() is PdfDictionary several ? several.Entries.Select(e => e.Value) : [value];
+                    counters.Candidates.UnionWith(states.Select(s => s.Resolve()).OfType<PdfStream>());
+                }
+            }
             if (gone is PdfWidgetAnnotation)
             {
                 Detach(page.Document, gone.Dictionary, gone.Reference, counters.Fields ??= new Forms.WidgetFields(page.Document));

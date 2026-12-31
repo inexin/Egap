@@ -44,7 +44,13 @@ public abstract class PdfRevocationSource
     }
 
     /// <summary>Revocation data for one certificate: the raw OCSP response or CRL, and what it says; null when there is none.</summary>
-    internal abstract Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken);
+    internal Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken)
+    {
+        return GetAsync(certificate, issuer, DateTimeOffset.UtcNow, cancellationToken);
+    }
+
+    /// <summary>As above, for a certificate that has to have been good at <paramref name="time"/>.</summary>
+    internal abstract Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, DateTimeOffset time, CancellationToken cancellationToken);
 
     /// <summary>Every candidate that answers for the certificate, OCSP responses before CRLs.</summary>
     internal static IEnumerable<RevocationData> Answers(IEnumerable<ReadOnlyMemory<byte>> ocsps, IEnumerable<ReadOnlyMemory<byte>> crls, X509Certificate2 certificate, X509Certificate2 issuer)
@@ -120,7 +126,7 @@ public abstract class PdfRevocationSource
 
     private sealed class OfflineSource(List<ReadOnlyMemory<byte>> ocsps, List<ReadOnlyMemory<byte>> crls) : PdfRevocationSource
     {
-        internal override Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken)
+        internal override Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, DateTimeOffset time, CancellationToken cancellationToken)
         {
             // The time the answer is needed for is not known here, so an unknown status gives way to any that knows.
             List<RevocationData> answers = [.. Answers(ocsps, crls, certificate, issuer)];
@@ -131,7 +137,7 @@ public abstract class PdfRevocationSource
 
     private sealed class OnlineSource(HttpClient http) : PdfRevocationSource
     {
-        internal override async Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, CancellationToken cancellationToken)
+        internal override async Task<RevocationData?> GetAsync(X509Certificate2 certificate, X509Certificate2 issuer, DateTimeOffset time, CancellationToken cancellationToken)
         {
             // Answers that do not settle it, an unknown or out of date one, in case no other source does better.
             List<RevocationData> others = [];
@@ -154,7 +160,7 @@ public abstract class PdfRevocationSource
                         if (Ocsp.Read(bytes, certificate, issuer, out X509Certificate2? responder) is { } answer)
                         {
                             RevocationData data = new(bytes, null, answer, responder);
-                            if (Settles(answer))
+                            if (Settles(answer, time))
                             {
                                 return data;
                             }
@@ -182,7 +188,7 @@ public abstract class PdfRevocationSource
                     if (Crl.Read(bytes, certificate, issuer) is { } answer)
                     {
                         RevocationData data = new(null, bytes, answer, issuer);
-                        if (Settles(answer))
+                        if (Settles(answer, time))
                         {
                             return data;
                         }
@@ -195,12 +201,12 @@ public abstract class PdfRevocationSource
                 }
             }
 
-            return Best(others, DateTimeOffset.UtcNow);
+            return Best(others, time);
         }
 
-        private static bool Settles(RevocationAnswer answer)
+        private static bool Settles(RevocationAnswer answer, DateTimeOffset time)
         {
-            return answer.Status == RevocationStatus.Revoked || (answer.Status == RevocationStatus.Good && Covers(answer, DateTimeOffset.UtcNow));
+            return answer.Status == RevocationStatus.Revoked || (answer.Status == RevocationStatus.Good && Covers(answer, time));
         }
 
         /// <summary>A request that failed or ran out of time, not one the caller canceled.</summary>

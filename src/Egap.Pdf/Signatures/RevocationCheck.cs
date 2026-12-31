@@ -82,7 +82,7 @@ internal static class RevocationCheck
             {
                 try
                 {
-                    if (source.GetAsync(certificate, issuer, CancellationToken.None).GetAwaiter().GetResult() is { } asked)
+                    if (source.GetAsync(certificate, issuer, time, CancellationToken.None).GetAwaiter().GetResult() is { } asked)
                     {
                         data = PdfRevocationSource.Best(data is null ? [asked] : [data, asked], time);
                     }

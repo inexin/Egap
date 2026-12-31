@@ -694,21 +694,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
             counters.Walked(form.Form, content.Count);
             PdfDictionary formResources = own?.Clone() ?? resources;
-            PdfRectangle? outer = Visible;
-
-            // A form shows only what lies inside its box.
-            Visible = outer is PdfRectangle around && PdfRectangle.FromArray(form.Form.Dictionary.Get<PdfArray>("BBox")) is PdfRectangle own2 && IsUpright(state.Matrix)
-                ? around.Intersect(state.Matrix.Transform(own2.Normalize()))
-                : null;
-            PdfContent? redacted;
-            try
-            {
-                redacted = Redact(content, formResources, state, form.Form.Dictionary, depth + 1);
-            }
-            finally
-            {
-                Visible = outer;
-            }
+            PdfContent? redacted = Redact(content, formResources, state, form.Form.Dictionary, depth + 1);
 
             if (redacted is null)
             {
@@ -1389,8 +1375,15 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                     if (Edit is null)
                     {
                         PdfRectangle drawn = State.Matrix.Transform(box);
-                        NotePattern(State.FillColor.Pattern, drawn, unclipped: true);
-                        NotePattern(State.StrokeColor.Pattern, drawn, unclipped: true);
+                        if (State.FillColor.Pattern is not null && MayPaintWithColourAround(form, stroking: false))
+                        {
+                            NotePattern(State.FillColor.Pattern, drawn, unclipped: true);
+                        }
+
+                        if (State.StrokeColor.Pattern is not null && MayPaintWithColourAround(form, stroking: true))
+                        {
+                            NotePattern(State.StrokeColor.Pattern, drawn, unclipped: true);
+                        }
                     }
                 }
             }
@@ -1400,6 +1393,46 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         protected override bool OnBeginType3Glyph(PdfGlyph glyph, PdfStream procedure)
         {
+            return false;
+        }
+
+        /// <summary>
+        /// Whether a form may paint before it sets its own filling or stroking colour, or draw something that may; also
+        /// when its content cannot be read.
+        /// </summary>
+        private static bool MayPaintWithColourAround(PdfStream form, bool stroking)
+        {
+            PdfContent content;
+            try
+            {
+                content = PdfContent.Read(form);
+            }
+            catch (PdfException)
+            {
+                return true;
+            }
+
+            bool own = false;
+            Stack<bool> saved = new();
+            foreach (PdfOperation operation in content)
+            {
+                switch (operation.Operator)
+                {
+                    case "q":
+                        saved.Push(own);
+                        break;
+                    case "Q":
+                        own = saved.TryPop(out bool before) && before;
+                        break;
+                    case "g" or "rg" or "k" or "cs" when !stroking:
+                    case "G" or "RG" or "K" or "CS" when stroking:
+                        own = true;
+                        break;
+                    case "f" or "F" or "f*" or "S" or "s" or "B" or "B*" or "b" or "b*" or "Tj" or "TJ" or "'" or "\"" or "Do" or "BI" when !own:
+                        return true;
+                }
+            }
+
             return false;
         }
 

@@ -50,7 +50,16 @@ internal sealed class ListedFiles(PdfObjectTable objects)
         Stack<PdfObject> pending = [];
         foreach (PdfReference reference in objects.ToArray())
         {
-            pending.Push(objects[reference]);
+            try
+            {
+                pending.Push(objects[reference]);
+            }
+            catch (PdfException)
+            {
+                // An object that cannot be read, past a limit too, lists nothing for any other stream.
+                continue;
+            }
+
             while (pending.TryPop(out PdfObject? value))
             {
                 switch (value)
