@@ -317,12 +317,18 @@ internal static class ContentGraph
         {
             if (annotations.Get(i) is PdfDictionary annotation)
             {
-                foreach (PdfStream stream in Appearances(annotation, null, null))
+                foreach (PdfStream stream in Appearances(annotation))
                 {
                     yield return stream;
                 }
             }
         }
+    }
+
+    /// <summary>The appearance streams of one annotation: normal, rollover and down, every state.</summary>
+    public static IEnumerable<PdfStream> Appearances(PdfDictionary annotation)
+    {
+        return Appearances(annotation, null, null);
     }
 
     /// <summary>

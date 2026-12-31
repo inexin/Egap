@@ -100,7 +100,7 @@ internal static class LayerContentRemover
 
     /// <summary>
     /// The marked content around what draws a form that lost content no longer repeats it, on every page and in every
-    /// content stream, and the structure tree is told which forms changed.
+    /// content stream, and the structure tree is told which forms and annotations changed.
     /// </summary>
     private static void UntagDraws(PdfDocument document, List<ContentGraph.Nested> streams, HashSet<PdfStream> lost, RedactionCounters counters)
     {
@@ -166,6 +166,22 @@ internal static class LayerContentRemover
         }
 
         counters.Changed.UnionWith(affected.Select(s => s.Dictionary));
+
+        // An element can name an annotation for what its appearance showed. An array that pages share is read once.
+        HashSet<PdfArray> listed = new(ReferenceEqualityComparer.Instance);
+        foreach (PdfPage page in document.Pages)
+        {
+            if (page.Dictionary.Get<PdfArray>("Annots") is PdfArray annotations && listed.Add(annotations))
+            {
+                for (int i = 0; i < annotations.Count; i++)
+                {
+                    if (annotations.Get(i) is PdfDictionary annotation && ContentGraph.Appearances(annotation).Any(affected.Contains))
+                    {
+                        counters.Changed.Add(annotation);
+                    }
+                }
+            }
+        }
 
         // Notes and strips the sequences around the draws of what lost something; true when the content was rewritten.
         bool Untag(PdfContent content, PdfDictionary resources, PdfDictionary owner)
