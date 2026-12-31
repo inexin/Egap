@@ -45,6 +45,33 @@ internal static class StructureCleanup
         }
     }
 
+    /// <summary>
+    /// The property list to write in content in place of one that holds its content: its marked content identifier and its
+    /// short direct entries, without the words and files. Only so much is kept, as a list that many sequences name is
+    /// written out at each.
+    /// </summary>
+    public static PdfDictionary Without(PdfDictionary properties)
+    {
+        PdfDictionary kept = [];
+        foreach ((PdfName key, PdfObject value) in properties.Entries.Take(32))
+        {
+            if (key.Value.Length <= 127 && (IsShort(value) || (value is PdfArray { Count: <= 16 } items && items.All(IsShort))))
+            {
+                kept[key] = value;
+            }
+        }
+
+        if (properties.Get("MCID")?.Resolve() is PdfInteger mcid)
+        {
+            kept["MCID"] = mcid;
+        }
+
+        StripAll(kept);
+        return kept;
+
+        static bool IsShort(PdfObject value) => value is PdfInteger or PdfReal or PdfBoolean or PdfName { Value.Length: <= 127 } or PdfString { Bytes.Length: <= 127 };
+    }
+
     /// <summary>Whether a property list or element repeats its content in words.</summary>
     public static bool RepeatsContent(PdfDictionary dictionary)
     {
@@ -78,6 +105,9 @@ internal static class StructureCleanup
     /// <summary>Cleans the elements that the removals named by <paramref name="counters"/> reach.</summary>
     public static void Apply(PdfDocument document, RedactionCounters counters)
     {
+        // What the removed annotations' appearances drew goes with them, unless something else draws it.
+        counters.Candidates.UnionWith(counters.Appearances?.XObjects ?? []);
+
         PdfStructureTree tree = document.Structure;
         if (!tree.Exists || (counters.Tags.Count == 0 && counters.Removed.Count == 0 && counters.Candidates.Count == 0 && counters.Changed.Count == 0))
         {
@@ -127,14 +157,15 @@ internal static class StructureCleanup
                         {
                             affected.Add(element.Dictionary);
                         }
-                        else if (target is not null && counters.Changed.Contains(target))
+                        else
                         {
-                            affected.Add(element.Dictionary);
-                        }
-                        else if (reference.Target is PdfStream drawn && counters.Candidates.Contains(drawn) && reference.Raw?.Resolve() is PdfDictionary objr
-                            && Lead(objr, "Obj", drawn, reference.PageDictionary, element.Dictionary, reference) != Led.Nowhere)
-                        {
-                            affected.Add(element.Dictionary);
+                            // A form nothing draws any more goes, whether or not it also lost content of its own.
+                            bool led = reference.Target is PdfStream drawn && counters.Candidates.Contains(drawn) && reference.Raw?.Resolve() is PdfDictionary objr
+                                && Lead(objr, "Obj", drawn, reference.PageDictionary, element.Dictionary, reference) != Led.Nowhere;
+                            if (led || (target is not null && counters.Changed.Contains(target)))
+                            {
+                                affected.Add(element.Dictionary);
+                            }
                         }
 
                         break;

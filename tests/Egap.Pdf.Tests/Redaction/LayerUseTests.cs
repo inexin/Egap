@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 using static Egap.Pdf.Tests.Redaction.RedactionRemovalTests;
@@ -101,5 +102,177 @@ public sealed class LayerUseTests
 
         // Listed again for every form, the shared resources alone take over 100 MB.
         Assert.True(allocated < 60_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    public void AFormNothingDrawsAnyMoreGoesThoughAnElementNamesIt()
+    {
+        using PdfDocument pdf = Build(
+            Catalog, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 300 300] /Resources << /XObject << /F 6 0 R >> /Properties << /L 5 0 R >> >> >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>",
+            Stream("/OC /L BDC /F Do EMC"),
+            "<< /Type /OCG /Name (L) >>",
+            Stream(Layered + " BT (hidden words) Tj ET", Form),
+            "<< >>",
+            "<< /Type /StructTreeRoot /K 9 0 R >>",
+            "<< /Type /StructElem /S /Figure /P 8 0 R /Alt (Spoken words) /K << /Type /OBJR /Obj 6 0 R /Pg 3 0 R >> >>");
+
+        pdf.Layers[0].RemoveContent();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "hidden words"));
+        Assert.False(Holds(saved, "Spoken words"));
+    }
+
+    [Theory]
+    [InlineData("/Span /P BDC /OC /L BDC 0 0 1 1 re f EMC EMC")]
+    [InlineData("/OC /L BDC /Span /P BDC 1 0 0 rg 0 0 1 1 re f EMC EMC")]
+    public void APropertyListThatNamesAnObjectLosesItsWords(string content)
+    {
+        using PdfDocument pdf = Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << /L 5 0 R /P 6 0 R >> >> >>",
+            Stream(content),
+            "<< /Type /OCG /Name (L) >>",
+            "<< /ActualText (Spoken words) /MCID 0 /Lang (nb) /Extra 7 0 R >>",
+            "<< >>",
+            "<< /Type /StructTreeRoot >>");
+
+        pdf.Layers[0].RemoveContent();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "Spoken words 0 0"));
+        Assert.Contains("/MCID 0", Encoding.Latin1.GetString(saved.Pages[0].GetContent().ToBytes()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWidgetsPropertyListThatNamesAnObjectIsRedacted()
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>", Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << /P 5 0 R >> >> >>",
+            Stream("/Span /P BDC 0 0 9 9 re f EMC"),
+            "<< /ActualText (Spoken words) /Extra 6 0 R >>",
+            "<< >>");
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(0, 0, 20, 20)));
+
+        pdf.ApplyRedactions();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.DoesNotContain("Spoken", Encoding.Latin1.GetString(saved.Pages[0].GetContent().ToBytes()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALongPropertyListIsNotWrittenOutAtEveryUse()
+    {
+        string content = string.Concat(Enumerable.Repeat("/Span /P BDC /OC /L BDC 0 0 1 1 re f EMC EMC ", 50));
+        using PdfDocument pdf = Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << /L 5 0 R /P 6 0 R >> >> >>",
+            Stream(content),
+            "<< /Type /OCG /Name (L) >>",
+            $"<< /ActualText (Spoken words) /Long ({new string('a', 10_000)}) >>",
+            "<< /Type /StructTreeRoot >>",
+            "<< >>");
+
+        pdf.Layers[0].RemoveContent();
+
+        Assert.True(pdf.Pages[0].GetContent().ToBytes().Length < 20_000);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/Font << /T 9 0 R >>")]
+    public void AFontAGraphicsStateSelectsLosesItsLayerAndTheWordsAroundItsText(string fonts)
+    {
+        // The second page's resources name the font, when any do.
+        using PdfDocument pdf = Build(
+            Catalog, "<< /Type /Pages /Kids [3 0 R 11 0 R] /Count 2 /MediaBox [0 0 300 300] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /ExtGState << /G << /Font [9 0 R 12] >> >> >> >>",
+            Stream("/G gs BT /Span <</ActualText (Spoken words)>> BDC (a) Tj EMC ET"),
+            "<< /Type /OCG /Name (L) >>",
+            "<< >>", "<< >>",
+            "<< /Type /StructTreeRoot >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 9 9] /FontMatrix [0.1 0 0 0.1 0 0] /FirstChar 97 /LastChar 97 /Widths [9] /Encoding << /Differences [97 /a] >> /CharProcs << /a 10 0 R >> /Resources << /Properties << /L 5 0 R >> >> >>",
+            Stream("9 0 d0 /OC /L BDC BT (hidden words) Tj ET EMC"),
+            $"<< /Type /Page /Parent 2 0 R /Resources << {fonts} >> >>");
+
+        pdf.Layers[0].RemoveContent();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "hidden words"));
+        Assert.False(Holds(saved, "Spoken words"));
+    }
+
+    [Theory]
+    [InlineData("/Pattern cs /P scn /F Do", "")]
+    [InlineData("q /Masked gs /F Do Q", "")]
+    [InlineData("/Pattern cs /P scn /G Do", "/Resources << /XObject << /F 7 0 R >> >>")]
+    public void AFormThatPaintsWithWhatItsCallerChangedLosesItsWords(string content, string between)
+    {
+        using PdfDocument pdf = Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Pattern << /P 6 0 R >> /ExtGState << /Masked << /SMask << /S /Alpha /G 10 0 R >> >> >> /XObject << /F 7 0 R /G 9 0 R >> >> >>",
+            Stream(content),
+            "<< /Type /OCG /Name (L) >>",
+            Stream(Layered, "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources << /Properties << /L 5 0 R >> >>"),
+            Stream("/P <</MCID 0 /ActualText (Spoken words)>> BDC 0 0 9 9 re f EMC", "/Type /XObject /Subtype /Form /BBox [0 0 9 9]"),
+            "<< /Type /StructTreeRoot /K 11 0 R >>",
+            Stream("/F Do", $"/Type /XObject /Subtype /Form /BBox [0 0 9 9] {between}"),
+            Stream(Layered, Form),
+            "<< /Type /StructElem /S /P /P 8 0 R /Alt (Element words) /K << /Type /MCR /Stm 7 0 R /Pg 3 0 R /MCID 0 >> >>");
+
+        pdf.Layers[0].RemoveContent();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "Spoken words"));
+        Assert.False(Holds(saved, "Element words"));
+    }
+
+    [Fact]
+    public void FormsThatShareAnXObjectListAreLinkedOnce()
+    {
+        const int forms = 1500;
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R] /D << >> >> >>", Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << /L 5 0 R >> /XObject 6 0 R >> >>",
+            Stream("/F0 Do"),
+            "<< /Type /OCG /Name (L) >>",
+            "<< " + string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} {7 + i} 0 R ")) + ">>",
+            Stream(Layered, "/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject 6 0 R >>"),
+        ];
+        objects.AddRange(Enumerable.Range(1, forms - 1).Select(_ => Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject 6 0 R >>")));
+        using PdfDocument pdf = Build([.. objects]);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        pdf.Layers[0].RemoveContent();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 60_000_000, $"{allocated} bytes allocated");
+    }
+
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void AFontsGlyphsAreNotLookedThroughAtEveryGraphicsState()
+    {
+        const int glyphs = 10_000;
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R] /D << >> >> >>", Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /ExtGState << /G << /Font [6 0 R 12] >> >> /XObject << /F 7 0 R >> >> >>",
+            Stream("/F Do " + string.Concat(Enumerable.Repeat("/G gs ", 20_000))),
+            "<< /Type /OCG /Name (L) >>",
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 9 9] /FontMatrix [0.1 0 0 0.1 0 0] /CharProcs << "
+                + string.Concat(Enumerable.Range(0, glyphs).Select(i => $"/g{i} {8 + i} 0 R ")) + ">> >>",
+            Stream(Layered, Form),
+        ];
+        objects.AddRange(Enumerable.Range(0, glyphs).Select(_ => Stream("9 0 d0")));
+        using PdfDocument pdf = Build([.. objects]);
+
+        Stopwatch clock = Stopwatch.StartNew();
+        pdf.Layers[0].RemoveContent();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"{clock.Elapsed}");
     }
 }

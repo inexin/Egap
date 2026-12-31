@@ -936,7 +936,7 @@ internal sealed class PdfXRules
 
                 // What was walked may have led through there, so it is walked again, unless that has been done so often that
                 // holders go on being judged by the chains as they were.
-                if (chains is { } known && (rewalked += known.Count) <= MaxRewalked)
+                if (chains is { } known && (rewalked += known.Looked) <= MaxRewalked)
                 {
                     chains = null;
                 }
@@ -956,8 +956,8 @@ internal sealed class PdfXRules
         /// <summary>By action or array: those whose next it is.</summary>
         private readonly Dictionary<PdfObject, List<PdfObject>> before = new(ReferenceEqualityComparer.Instance);
 
-        /// <summary>The actions and arrays walked.</summary>
-        public int Count => walked.Count;
+        /// <summary>The actions and arrays walked, and the entries of them looked at.</summary>
+        public int Looked { get; private set; }
 
         public bool Reaches(PdfObject start, Func<PdfDictionary, bool> forbidden)
         {
@@ -992,6 +992,7 @@ internal sealed class PdfXRules
 
         private void Follow(PdfObject from, PdfObject? value, Stack<PdfObject> pending)
         {
+            Looked++;
             if (value?.Resolve() is not PdfObject to || to is not (PdfDictionary or PdfArray))
             {
                 return;

@@ -27,7 +27,31 @@ internal static class ContentGraph
         List<PdfDictionary> resources = [];
         HashSet<PdfDictionary> seenResources = new(ReferenceEqualityComparer.Instance);
         HashSet<PdfStream> seenStreams = new(ReferenceEqualityComparer.Instance);
+        HashSet<PdfDictionary> seenEntries = new(ReferenceEqualityComparer.Instance);
+        HashSet<(PdfDictionary, PdfDictionary?)> seenAppearances = [];
         Stack<PdfDictionary> pending = new();
+
+        // The values of a dictionary of resources or glyph procedures, once however many share it.
+        IEnumerable<PdfObject> Once(PdfDictionary dictionary, string key)
+        {
+            return dictionary.Get<PdfDictionary>(key) is PdfDictionary entries && seenEntries.Add(entries) ? entries.Entries.Select(e => e.Value.Resolve()) : [];
+        }
+
+        void Font(PdfDictionary font, PdfDictionary inherited)
+        {
+            if (font.GetName("Subtype")?.Value == "Type3")
+            {
+                PdfDictionary? own = font.Get<PdfDictionary>("Resources");
+                Queue(own);
+                foreach (PdfObject procedure in Once(font, "CharProcs"))
+                {
+                    if (procedure is PdfStream glyph)
+                    {
+                        Add(glyph, own ?? inherited);
+                    }
+                }
+            }
+        }
 
         void Queue(PdfDictionary? dictionary)
         {
@@ -51,7 +75,7 @@ internal static class ContentGraph
         foreach (PdfPage page in document.Pages)
         {
             Queue(page.Resources);
-            foreach (PdfStream appearance in Appearances(page))
+            foreach (PdfStream appearance in Appearances(page, seenAppearances))
             {
                 Add(appearance, page.Resources);
             }
@@ -66,7 +90,7 @@ internal static class ContentGraph
 
         while (pending.TryPop(out PdfDictionary? current))
         {
-            foreach (PdfObject value in Values(current, "XObject"))
+            foreach (PdfObject value in Once(current, "XObject"))
             {
                 if (value is PdfStream form && form.Dictionary.GetName("Subtype")?.Value == "Form")
                 {
@@ -74,7 +98,7 @@ internal static class ContentGraph
                 }
             }
 
-            foreach (PdfObject value in Values(current, "Pattern"))
+            foreach (PdfObject value in Once(current, "Pattern"))
             {
                 if (value is PdfStream pattern)
                 {
@@ -82,27 +106,30 @@ internal static class ContentGraph
                 }
             }
 
-            foreach (PdfObject value in Values(current, "Font"))
+            foreach (PdfObject value in Once(current, "Font"))
             {
-                if (value is PdfDictionary font && font.GetName("Subtype")?.Value == "Type3")
+                if (value is PdfDictionary font)
                 {
-                    PdfDictionary? own = font.Get<PdfDictionary>("Resources");
-                    Queue(own);
-                    foreach (PdfObject procedure in Values(font, "CharProcs"))
-                    {
-                        if (procedure is PdfStream glyph)
-                        {
-                            Add(glyph, own ?? current);
-                        }
-                    }
+                    Font(font, current);
                 }
             }
 
-            foreach (PdfObject value in Values(current, "ExtGState"))
+            foreach (PdfObject value in Once(current, "ExtGState"))
             {
-                if (value is PdfDictionary state && state.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G") is PdfStream mask)
+                if (value is not PdfDictionary state)
+                {
+                    continue;
+                }
+
+                if (state.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G") is PdfStream mask)
                 {
                     Add(mask, current);
+                }
+
+                // A graphics state can set a font that no font resources name.
+                if (state.Get<PdfArray>("Font") is { Count: > 0 } chosen && chosen.Get(0) is PdfDictionary set)
+                {
+                    Font(set, current);
                 }
             }
         }
@@ -133,10 +160,33 @@ internal static class ContentGraph
         return new Walk(used, cache ?? new NameCache()).Run(content, resources);
     }
 
-    /// <summary>Adds to <paramref name="used"/> every resource a content stream and what it draws name.</summary>
-    public static void Use(PdfStream stream, PdfDictionary? inherited, HashSet<PdfObject> used, NameCache cache)
+    /// <summary>
+    /// What the appearances of a number of annotations draw: one walk for them all, so that what they share is read once.
+    /// </summary>
+    public sealed class Drawn
     {
-        new Walk(used, cache).Run(stream, inherited);
+        private readonly HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<PdfStream> appearances = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<(PdfDictionary, PdfDictionary?)> looked = [];
+        private readonly Walk walk;
+
+        public Drawn(NameCache cache)
+        {
+            walk = new Walk(used, cache);
+        }
+
+        /// <summary>The appearance streams added, and the XObjects they draw.</summary>
+        public IEnumerable<PdfObject> XObjects =>
+            appearances.Concat(used.OfType<PdfStream>().Where(s => s.Dictionary.GetName("Subtype")?.Value is "Form" or "Image"));
+
+        public void Add(PdfDictionary annotation, PdfDictionary? inherited)
+        {
+            foreach (PdfStream appearance in Appearances(annotation, inherited, looked))
+            {
+                appearances.Add(appearance);
+                walk.Run(appearance, inherited);
+            }
+        }
     }
 
     /// <summary>Every resource any page's content or annotation appearance in the document uses.</summary>
@@ -144,6 +194,7 @@ internal static class ContentGraph
     {
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         Walk walk = new(used, new NameCache());
+        HashSet<(PdfDictionary, PdfDictionary?)> seenAppearances = [];
         foreach (PdfPage page in document.Pages)
         {
             try
@@ -155,7 +206,7 @@ internal static class ContentGraph
                 UseAll(page.Resources, used);
             }
 
-            foreach (PdfStream appearance in Appearances(page))
+            foreach (PdfStream appearance in Appearances(page, seenAppearances))
             {
                 walk.Run(appearance, page.Resources);
             }
@@ -182,11 +233,12 @@ internal static class ContentGraph
             return;
         }
 
+        HashSet<PdfDictionary> swept = new(ReferenceEqualityComparer.Instance);
         foreach (PdfDictionary resources in All(document).Resources)
         {
             foreach (string category in Categories)
             {
-                if (resources.Get<PdfDictionary>(category) is not PdfDictionary entries)
+                if (resources.Get<PdfDictionary>(category) is not PdfDictionary entries || !swept.Add(entries))
                 {
                     continue;
                 }
@@ -253,39 +305,54 @@ internal static class ContentGraph
         return copy;
     }
 
-    /// <summary>The appearance streams of the page's annotations: normal, rollover and down, every state.</summary>
-    public static IEnumerable<PdfStream> Appearances(PdfPage page)
+    /// <summary>
+    /// The appearance streams of the page's annotations: normal, rollover and down, every state. A dictionary that several
+    /// annotations share is listed once for the resources they are read with; <paramref name="looked"/> keeps those listed.
+    /// </summary>
+    public static IEnumerable<PdfStream> Appearances(PdfPage page, HashSet<(PdfDictionary, PdfDictionary?)> looked)
     {
         if (page.Dictionary.Get<PdfArray>("Annots") is not PdfArray annotations)
         {
             yield break;
         }
 
+        PdfDictionary? resources = page.Resources;
         for (int i = 0; i < annotations.Count; i++)
         {
-            if ((annotations.Get(i) as PdfDictionary)?.Get<PdfDictionary>("AP") is not PdfDictionary appearance)
+            if (annotations.Get(i) is PdfDictionary annotation)
             {
-                continue;
-            }
-
-            foreach ((PdfName _, PdfObject value) in appearance.Entries)
-            {
-                switch (value.Resolve())
+                foreach (PdfStream stream in Appearances(annotation, resources, looked))
                 {
-                    case PdfStream stream:
-                        yield return stream;
-                        break;
-                    case PdfDictionary states:
-                        foreach ((PdfName _, PdfObject state) in states.Entries)
-                        {
-                            if (state.Resolve() is PdfStream one)
-                            {
-                                yield return one;
-                            }
-                        }
-
-                        break;
+                    yield return stream;
                 }
+            }
+        }
+    }
+
+    private static IEnumerable<PdfStream> Appearances(PdfDictionary annotation, PdfDictionary? resources, HashSet<(PdfDictionary, PdfDictionary?)> looked)
+    {
+        if (annotation.Get<PdfDictionary>("AP") is not PdfDictionary appearance || !looked.Add((appearance, resources)))
+        {
+            yield break;
+        }
+
+        foreach ((PdfName _, PdfObject value) in appearance.Entries)
+        {
+            switch (value.Resolve())
+            {
+                case PdfStream stream:
+                    yield return stream;
+                    break;
+                case PdfDictionary states when looked.Add((states, resources)):
+                    foreach ((PdfName _, PdfObject state) in states.Entries)
+                    {
+                        if (state.Resolve() is PdfStream one)
+                        {
+                            yield return one;
+                        }
+                    }
+
+                    break;
             }
         }
     }
@@ -310,6 +377,8 @@ internal static class ContentGraph
     private sealed class Walk(HashSet<PdfObject> used, NameCache cache)
     {
         private readonly HashSet<(PdfStream, PdfDictionary?)> seen = [];
+        private readonly HashSet<(PdfDictionary, PdfDictionary?)> followed = [];
+        private readonly HashSet<PdfDictionary> usedWhole = new(ReferenceEqualityComparer.Instance);
         private readonly Stack<(PdfStream Stream, PdfDictionary? Resources)> pending = new();
         private bool complete = true;
 
@@ -339,7 +408,7 @@ internal static class ContentGraph
                 if (Names(next.Stream) is not { } names)
                 {
                     // What cannot be read may use anything it can name.
-                    UseAll(next.Resources, used);
+                    UseWhole(next.Resources);
                     complete = false;
                     continue;
                 }
@@ -399,12 +468,20 @@ internal static class ContentGraph
 
             if (seen.Count > MaxUses)
             {
-                UseAll(resources, used);
+                UseWhole(resources);
                 complete = false;
                 return;
             }
 
             pending.Push((stream, resources));
+        }
+
+        private void UseWhole(PdfDictionary? resources)
+        {
+            if (resources is not null && usedWhole.Add(resources))
+            {
+                UseAll(resources, used);
+            }
         }
 
         private void Read(string category, PdfName name, PdfDictionary? resources)
@@ -420,7 +497,7 @@ internal static class ContentGraph
                 case PdfStream stream when category == "Pattern" || (category == "XObject" && stream.Dictionary.GetName("Subtype")?.Value == "Form"):
                     Queue(stream, resources);
                     break;
-                case PdfDictionary font when category == "Font" && font.GetName("Subtype")?.Value == "Type3":
+                case PdfDictionary font when category == "Font" && font.GetName("Subtype")?.Value == "Type3" && followed.Add((font, resources)):
                     foreach (PdfObject procedure in Values(font, "CharProcs"))
                     {
                         if (procedure is PdfStream glyph)
