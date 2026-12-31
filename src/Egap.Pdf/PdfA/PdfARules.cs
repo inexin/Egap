@@ -627,13 +627,20 @@ internal sealed partial class PdfARules
                     }
 
                     // Text that cannot be drawn leaves the appearance the widget has.
-                    if (field is PdfTextField or PdfChoiceField)
+                    try
                     {
-                        Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: false, own);
+                        if (field is PdfTextField or PdfChoiceField)
+                        {
+                            Egap.Pdf.Forms.FieldAppearance.Redraw(field, onlyMissing: false, own);
+                        }
+                        else
+                        {
+                            field.UpdateWidgets(own);
+                        }
                     }
-                    else
+                    catch (PdfException e) when (e is not PdfLimitException)
                     {
-                        field.UpdateWidgets(own);
+                        document.Log.Add(PdfWarningCode.AppearanceNotDrawn, $"Field {field.FullName}'s appearance was not drawn: {e.Message}");
                     }
                 }
 
