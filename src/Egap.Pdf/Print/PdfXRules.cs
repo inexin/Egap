@@ -24,6 +24,9 @@ internal sealed class PdfXRules
 
     /// <summary>The resource dictionaries of the file, as the font rules found them.</summary>
     private List<PdfDictionary> walked = [];
+
+    /// <summary>The content streams found with them.</summary>
+    private List<PdfStream>? drawn;
     private ActionChains? chains;
     private readonly List<PdfAIssue> issues = [];
 
@@ -442,6 +445,7 @@ internal sealed class PdfXRules
     {
         (List<PdfDictionary> resources, List<PdfStream> forms) = ResourceWalker.Walk(document);
         walked = resources;
+        drawn = forms;
         Dictionary<PdfDictionary, HashSet<int>> used = TextUse.Scan(document, forms);
         PdfAConvertOptions fonts = new() { UseSystemFonts = options.UseSystemFonts, AllowFontSubstitution = options.AllowFontSubstitution };
         foreach (PdfDictionary font in ResourceWalker.Fonts(resources))
@@ -677,7 +681,7 @@ internal sealed class PdfXRules
         }
 
         // Forms no /XObject entry names: annotation appearances and soft mask groups.
-        foreach (PdfStream form in ResourceWalker.Walk(document).Forms)
+        foreach (PdfStream form in drawn ?? ResourceWalker.Walk(document).Forms)
         {
             if (seen.Add(form))
             {
