@@ -57,7 +57,8 @@ internal static class StructureCleanup
         {
             if (key.Value.Length <= 127 && (IsShort(value) || (value is PdfArray { Count: <= 4 } items && items.All(IsShort))))
             {
-                kept[key] = value;
+                // A copy, as an array sits in one dictionary only.
+                kept[key] = value is PdfArray array ? new PdfArray(array) : value;
             }
         }
 

@@ -108,10 +108,9 @@ internal static class LayerContentRemover
     {
         // By what is used: the streams, fonts, graphics states, appearance dictionaries and annotations that use it.
         Dictionary<PdfObject, List<PdfObject>> users = new(ReferenceEqualityComparer.Instance);
-        HashSet<PdfDictionary> linked = new(ReferenceEqualityComparer.Instance);
 
-        // Graphics state lists apart, so that one dictionary given as both lists is read as both.
-        HashSet<PdfDictionary> linkedStates = new(ReferenceEqualityComparer.Instance);
+        // What has been read, by what it was read as: one object can be given as more than one.
+        HashSet<(PdfObject, string)> linked = [];
         LinkResources();
         LinkAppearances();
 
@@ -182,7 +181,7 @@ internal static class LayerContentRemover
         {
             foreach (PdfDictionary resources in dictionaries)
             {
-                if (resources.Get<PdfDictionary>("Font") is PdfDictionary fonts && linked.Add(fonts))
+                if (resources.Get<PdfDictionary>("Font") is PdfDictionary fonts && linked.Add((fonts, "fonts")))
                 {
                     foreach ((PdfName _, PdfObject value) in fonts.Entries)
                     {
@@ -190,11 +189,11 @@ internal static class LayerContentRemover
                     }
                 }
 
-                if (resources.Get<PdfDictionary>("ExtGState") is PdfDictionary states && linkedStates.Add(states))
+                if (resources.Get<PdfDictionary>("ExtGState") is PdfDictionary states && linked.Add((states, "graphics states")))
                 {
                     foreach ((PdfName _, PdfObject value) in states.Entries)
                     {
-                        if (value.Resolve() is PdfDictionary state && linked.Add(state))
+                        if (value.Resolve() is PdfDictionary state && linked.Add((state, "graphics state")))
                         {
                             Link(SoftMask(state), state);
                             PdfDictionary? font = ChosenFont(state);
@@ -208,13 +207,13 @@ internal static class LayerContentRemover
 
         void LinkFont(PdfDictionary? font)
         {
-            if (font?.GetName("Subtype")?.Value != "Type3" || !linked.Add(font) || font.Get<PdfDictionary>("CharProcs") is not PdfDictionary procedures)
+            if (font?.GetName("Subtype")?.Value != "Type3" || !linked.Add((font, "font")) || font.Get<PdfDictionary>("CharProcs") is not PdfDictionary procedures)
             {
                 return;
             }
 
             Link(procedures, font);
-            if (linked.Add(procedures))
+            if (linked.Add((procedures, "procedures")))
             {
                 foreach ((PdfName _, PdfObject value) in procedures.Entries)
                 {
@@ -223,41 +222,53 @@ internal static class LayerContentRemover
             }
         }
 
-        // An element can name an annotation by what its appearance showed.
+        // An element can name an annotation by what its appearance showed. An array that pages share is read once.
         void LinkAppearances()
         {
-            foreach (PdfAnnotation annotation in document.Pages.SelectMany(p => p.Annotations))
+            foreach (PdfPage page in document.Pages)
             {
-                if (annotation.Dictionary.Get<PdfDictionary>("AP") is not PdfDictionary appearance)
+                if (page.Dictionary.Get<PdfArray>("Annots") is not PdfArray annotations || !linked.Add((annotations, "annotations")))
                 {
                     continue;
                 }
 
-                Link(appearance, annotation.Dictionary);
-                if (!linked.Add(appearance))
+                for (int i = 0; i < annotations.Count; i++)
                 {
-                    continue;
-                }
-
-                foreach ((PdfName _, PdfObject value) in appearance.Entries)
-                {
-                    switch (value.Resolve())
+                    if (annotations.Get(i) is PdfDictionary annotation && linked.Add((annotation, "annotation"))
+                        && annotation.Get<PdfDictionary>("AP") is PdfDictionary appearance)
                     {
-                        case PdfStream stream:
-                            Link(stream, appearance);
-                            break;
-                        case PdfDictionary states:
-                            Link(states, appearance);
-                            if (linked.Add(states))
-                            {
-                                foreach ((PdfName _, PdfObject state) in states.Entries)
-                                {
-                                    Link(state.Resolve() as PdfStream, states);
-                                }
-                            }
-
-                            break;
+                        Link(appearance, annotation);
+                        LinkAppearance(appearance);
                     }
+                }
+            }
+        }
+
+        void LinkAppearance(PdfDictionary appearance)
+        {
+            if (!linked.Add((appearance, "appearance")))
+            {
+                return;
+            }
+
+            foreach ((PdfName _, PdfObject value) in appearance.Entries)
+            {
+                switch (value.Resolve())
+                {
+                    case PdfStream stream:
+                        Link(stream, appearance);
+                        break;
+                    case PdfDictionary states:
+                        Link(states, appearance);
+                        if (linked.Add((states, "states")))
+                        {
+                            foreach ((PdfName _, PdfObject state) in states.Entries)
+                            {
+                                Link(state.Resolve() as PdfStream, states);
+                            }
+                        }
+
+                        break;
                 }
             }
         }

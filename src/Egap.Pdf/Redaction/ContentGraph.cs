@@ -28,7 +28,7 @@ internal static class ContentGraph
         HashSet<PdfDictionary> seenResources = new(ReferenceEqualityComparer.Instance);
         HashSet<PdfStream> seenStreams = new(ReferenceEqualityComparer.Instance);
         HashSet<(PdfDictionary, string)> seenEntries = [];
-        HashSet<(PdfDictionary, PdfDictionary?)> seenAppearances = [];
+        HashSet<(PdfObject, PdfDictionary?, Listed)> seenAppearances = [];
         Stack<PdfDictionary> pending = new();
 
         // The values of a dictionary of resources or glyph procedures, once however many share it.
@@ -167,7 +167,7 @@ internal static class ContentGraph
     {
         private readonly HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<PdfStream> appearances = new(ReferenceEqualityComparer.Instance);
-        private readonly HashSet<(PdfDictionary, PdfDictionary?)> looked = [];
+        private readonly HashSet<(PdfObject, PdfDictionary?, Listed)> looked = [];
         private readonly Walk walk;
 
         public Drawn(NameCache cache)
@@ -194,7 +194,7 @@ internal static class ContentGraph
     {
         HashSet<PdfObject> used = new(ReferenceEqualityComparer.Instance);
         Walk walk = new(used, new NameCache());
-        HashSet<(PdfDictionary, PdfDictionary?)> seenAppearances = [];
+        HashSet<(PdfObject, PdfDictionary?, Listed)> seenAppearances = [];
         foreach (PdfPage page in document.Pages)
         {
             try
@@ -208,6 +208,8 @@ internal static class ContentGraph
 
             foreach (PdfStream appearance in Appearances(page, seenAppearances))
             {
+                // Shown, so it is used: what else names it keeps it.
+                used.Add(appearance);
                 walk.Run(appearance, page.Resources);
             }
         }
@@ -305,18 +307,27 @@ internal static class ContentGraph
         return copy;
     }
 
-    /// <summary>
-    /// The appearance streams of the page's annotations: normal, rollover and down, every state. A dictionary that several
-    /// annotations share is listed once for the resources they are read with; <paramref name="looked"/> keeps those listed.
-    /// </summary>
-    public static IEnumerable<PdfStream> Appearances(PdfPage page, HashSet<(PdfDictionary, PdfDictionary?)> looked)
+    /// <summary>What a list of appearances has been read as; one object can be read as more than one.</summary>
+    public enum Listed
     {
-        if (page.Dictionary.Get<PdfArray>("Annots") is not PdfArray annotations)
+        Annotations,
+        Appearance,
+        States,
+    }
+
+    /// <summary>
+    /// The appearance streams of the page's annotations: normal, rollover and down, every state. An array or dictionary
+    /// that several pages or annotations share is listed once for the resources they are read with;
+    /// <paramref name="looked"/> keeps those listed.
+    /// </summary>
+    public static IEnumerable<PdfStream> Appearances(PdfPage page, HashSet<(PdfObject, PdfDictionary?, Listed)> looked)
+    {
+        PdfDictionary? resources = page.Resources;
+        if (page.Dictionary.Get<PdfArray>("Annots") is not PdfArray annotations || !looked.Add((annotations, resources, Listed.Annotations)))
         {
             yield break;
         }
 
-        PdfDictionary? resources = page.Resources;
         for (int i = 0; i < annotations.Count; i++)
         {
             if (annotations.Get(i) is PdfDictionary annotation)
@@ -329,9 +340,9 @@ internal static class ContentGraph
         }
     }
 
-    private static IEnumerable<PdfStream> Appearances(PdfDictionary annotation, PdfDictionary? resources, HashSet<(PdfDictionary, PdfDictionary?)> looked)
+    private static IEnumerable<PdfStream> Appearances(PdfDictionary annotation, PdfDictionary? resources, HashSet<(PdfObject, PdfDictionary?, Listed)> looked)
     {
-        if (annotation.Get<PdfDictionary>("AP") is not PdfDictionary appearance || !looked.Add((appearance, resources)))
+        if (annotation.Get<PdfDictionary>("AP") is not PdfDictionary appearance || !looked.Add((appearance, resources, Listed.Appearance)))
         {
             yield break;
         }
@@ -343,7 +354,7 @@ internal static class ContentGraph
                 case PdfStream stream:
                     yield return stream;
                     break;
-                case PdfDictionary states when looked.Add((states, resources)):
+                case PdfDictionary states when looked.Add((states, resources, Listed.States)):
                     foreach ((PdfName _, PdfObject state) in states.Entries)
                     {
                         if (state.Resolve() is PdfStream one)
@@ -484,6 +495,35 @@ internal static class ContentGraph
             }
         }
 
+        /// <summary>
+        /// Queues the glyph procedures of a Type 3 font; those that several fonts share, once for the resources they are
+        /// read with.
+        /// </summary>
+        private void Follow(PdfDictionary font, PdfDictionary? resources)
+        {
+            if (font.GetName("Subtype")?.Value != "Type3")
+            {
+                return;
+            }
+
+            PdfDictionary? glyphResources = font.Get<PdfDictionary>("Resources") ?? resources;
+            if (seen.Count >= MaxUses)
+            {
+                UseWhole(glyphResources);
+                complete = false;
+            }
+            else if (font.Get<PdfDictionary>("CharProcs") is PdfDictionary procedures && followed.Add((procedures, glyphResources)))
+            {
+                foreach (PdfObject procedure in procedures.Entries.Select(e => e.Value.Resolve()))
+                {
+                    if (procedure is PdfStream glyph)
+                    {
+                        Queue(glyph, glyphResources);
+                    }
+                }
+            }
+        }
+
         private void Read(string category, PdfName name, PdfDictionary? resources)
         {
             if (resources?.Get<PdfDictionary>(category)?.Get(name)?.Resolve() is not PdfObject target)
@@ -497,25 +537,8 @@ internal static class ContentGraph
                 case PdfStream stream when category == "Pattern" || (category == "XObject" && stream.Dictionary.GetName("Subtype")?.Value == "Form"):
                     Queue(stream, resources);
                     break;
-                case PdfDictionary font when category == "Font" && font.GetName("Subtype")?.Value == "Type3":
-                    // Glyph procedures that several fonts share are followed once for the resources they are read with.
-                    PdfDictionary? glyphResources = font.Get<PdfDictionary>("Resources") ?? resources;
-                    if (seen.Count >= MaxUses)
-                    {
-                        UseWhole(glyphResources);
-                        complete = false;
-                    }
-                    else if (font.Get<PdfDictionary>("CharProcs") is PdfDictionary procedures && followed.Add((procedures, glyphResources)))
-                    {
-                        foreach (PdfObject procedure in procedures.Entries.Select(e => e.Value.Resolve()))
-                        {
-                            if (procedure is PdfStream glyph)
-                            {
-                                Queue(glyph, glyphResources);
-                            }
-                        }
-                    }
-
+                case PdfDictionary font when category == "Font":
+                    Follow(font, resources);
                     break;
                 case PdfDictionary state when category == "ExtGState":
                     if (state.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G") is PdfStream mask)
@@ -523,9 +546,10 @@ internal static class ContentGraph
                         Queue(mask, resources);
                     }
 
-                    if (state.Get<PdfArray>("Font") is { Count: > 0 } set)
+                    if (state.Get<PdfArray>("Font") is { Count: > 0 } set && set.Get(0) is PdfDictionary chosen)
                     {
-                        used.Add(set.Get(0));
+                        used.Add(chosen);
+                        Follow(chosen, resources);
                     }
 
                     break;
