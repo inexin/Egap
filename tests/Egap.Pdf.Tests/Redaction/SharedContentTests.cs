@@ -125,4 +125,48 @@ public sealed class SharedContentTests
 
         Assert.Contains(pdf.Warnings, w => w.Message.StartsWith("Patterns painted again and again", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void AFontTheFormsDefaultResourcesShareStays()
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 8 0 R /AcroForm << /Fields [4 0 R 5 0 R] /DR << /Font 9 0 R >> >> >>", Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 5 0 R] >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (gone) /Rect [100 100 200 120] /DA (/Other 9 Tf) /AP << /N 6 0 R >> >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (kept) /Rect [10 10 90 30] /DA (/Other 9 Tf) /AP << /N 10 0 R >> >>",
+            Stream("BT /Other 9 Tf (a) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font 9 0 R >>"),
+            Helvetica,
+            "<< /Type /StructTreeRoot >>",
+            "<< /Other 7 0 R >>",
+            Stream("", "/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /Font 9 0 R >>"));
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(90, 90, 250, 125)));
+
+        pdf.ApplyRedactions();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.True(saved.Form.Dictionary!.Get<PdfDictionary>("DR")!.Get<PdfDictionary>("Font")!.ContainsKey("Other"));
+    }
+
+    [Fact]
+    public void AnAppearanceManyRemovedAnnotationsShareIsWalkedOnce()
+    {
+        const int annotations = 400, forms = 5000;
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R >>", Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [" + string.Concat(Enumerable.Range(0, annotations).Select(i => $"{6 + i} 0 R ")) + "] >>",
+            Stream(string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} Do ")), "/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << "
+                + string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} {6 + annotations + i} 0 R ")) + ">> >>"),
+            "<< /Type /StructTreeRoot >>",
+        ];
+        objects.AddRange(Enumerable.Range(0, annotations).Select(_ => "<< /Type /Annot /Subtype /Stamp /Rect [0 0 9 9] /AP << /N 4 0 R >> >>"));
+        objects.AddRange(Enumerable.Range(0, forms).Select(_ => Stream("", "/Type /XObject /Subtype /Form /BBox [0 0 9 9]")));
+        using PdfDocument pdf = Build([.. objects]);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        pdf.Sanitize();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 90_000_000, $"{allocated} bytes allocated");
+    }
 }

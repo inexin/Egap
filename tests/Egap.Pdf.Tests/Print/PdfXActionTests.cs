@@ -119,4 +119,40 @@ public sealed class PdfXActionTests
         Assert.False(first.ContainsKey("Next"));
         Assert.True(second.ContainsKey("Next"));
     }
+
+    [Fact]
+    public void ALongArrayManyActionsShareCountsAgainstTheLimitOnWalkingAgain()
+    {
+        const int many = 2000;
+        using PdfDocument pdf = PdfDocument.Create();
+        pdf.Pages.AddBlank();
+        PdfReference script = pdf.Objects.Add(new PdfDictionary { ["S"] = PdfName.Get("JavaScript"), ["JS"] = PdfString.FromText("app.alert(1)") });
+        PdfReference plain = pdf.Objects.Add(new PdfDictionary { ["S"] = PdfName.Get("GoTo") });
+        PdfArray shared = [script];
+        for (int i = 0; i < 5000; i++)
+        {
+            shared.Add(plain);
+        }
+
+        PdfReference array = pdf.Objects.Add(shared);
+        PdfReference? next = null;
+        for (int i = 0; i < many; i++)
+        {
+            PdfDictionary item = new() { ["Title"] = PdfString.FromText("Item"), ["A"] = pdf.Objects.Add(new PdfDictionary { ["S"] = PdfName.Get("GoTo"), ["Next"] = array }) };
+            if (next is not null)
+            {
+                item["Next"] = next;
+            }
+
+            next = pdf.Objects.Add(item);
+        }
+
+        pdf.Catalog["Outlines"] = pdf.Objects.Add(new PdfDictionary { ["First"] = next! });
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        PdfXConverter.Convert(pdf, PdfXConformance.PdfX4, cancellationToken: TestContext.Current.CancellationToken);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 80_000_000, $"{allocated} bytes allocated");
+    }
 }

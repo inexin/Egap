@@ -24,17 +24,10 @@ internal static class AnnotationRemoval
         {
             counters.Removed.Add(gone.Dictionary);
 
-            // The structure tree can name an appearance stream, or what one draws; they go with the annotation unless
-            // something else draws them.
+            // The structure tree can name an appearance stream, or what one draws; they go with the annotation.
             if (page.Document.Structure.Exists)
             {
-                HashSet<PdfObject> appearances = new(ReferenceEqualityComparer.Instance);
-                AddAppearances(gone.Dictionary, appearances);
-                counters.Candidates.UnionWith(appearances);
-                foreach (PdfStream appearance in appearances.OfType<PdfStream>())
-                {
-                    ContentGraph.Use(appearance, page.Resources, counters.Candidates, counters.Names);
-                }
+                (counters.Appearances ??= new ContentGraph.Drawn(counters.Names)).Add(gone.Dictionary, page.Resources);
             }
 
             if (gone is PdfWidgetAnnotation)
@@ -191,16 +184,6 @@ internal static class AnnotationRemoval
             {
                 array.RemoveAt(i);
             }
-        }
-    }
-
-    /// <summary>Adds the annotation's appearance streams: normal, rollover and down, every state.</summary>
-    public static void AddAppearances(PdfDictionary annotation, HashSet<PdfObject> streams)
-    {
-        foreach ((PdfName _, PdfObject value) in annotation.Get<PdfDictionary>("AP")?.Entries ?? [])
-        {
-            IEnumerable<PdfObject> states = value.Resolve() is PdfDictionary several ? several.Entries.Select(e => e.Value) : [value];
-            streams.UnionWith(states.Select(s => s.Resolve()).OfType<PdfStream>());
         }
     }
 }

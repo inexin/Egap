@@ -418,9 +418,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
             if (StructureCleanup.HoldsContent(properties) && sequences.TryGetValue(sequence, out int at))
             {
-                PdfDictionary stripped = properties.Clone();
-                StructureCleanup.StripAll(stripped);
-                result[at] = new PdfOperation("BDC", begin.Operands[0], stripped);
+                result[at] = new PdfOperation("BDC", begin.Operands[0], StructureCleanup.Without(properties));
             }
         }
     }
@@ -1426,6 +1424,9 @@ internal sealed class RedactionCounters
         contents[stream] = again ? content : null;
         return content;
     }
+
+    /// <summary>What the appearances of removed annotations draw, walked once over the run.</summary>
+    public ContentGraph.Drawn? Appearances { get; set; }
 
     /// <summary>The forms and annotations that stay but lost something of what they show, for the structure tree.</summary>
     public HashSet<PdfDictionary> Changed { get; } = new(ReferenceEqualityComparer.Instance);
