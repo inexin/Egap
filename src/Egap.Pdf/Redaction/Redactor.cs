@@ -139,6 +139,11 @@ internal static class Redactor
         ContentGraph.Sweep(document, counters.Candidates);
 
         // Said last: a strict document throws here, with the redaction done.
+        if (counters.PastReadLimit)
+        {
+            document.Log.Add(PdfWarningCode.MalformedContent, "Content over a read limit could not be redacted and was removed or emptied whole.");
+        }
+
         if (counters.PastBudget)
         {
             document.Log.Add(PdfWarningCode.MalformedContent, "Forms or pattern cells drawn again and again were removed whole past the limit of what redaction reads again.");

@@ -191,9 +191,10 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 {
                     redactedImage = options.Images == PdfRedactImages.Pixels ? ImageRedactor.Redact(document, image.Image, image.Matrix, areas, fills) : null;
                 }
-                catch (PdfException)
+                catch (PdfException e)
                 {
                     // A covered image that cannot be decoded cannot have its pixels redacted, so it goes whole.
+                    counters.PastReadLimit |= e is PdfLimitException;
                     counters.Images++;
                     changed.Add(i);
                     continue;
@@ -653,6 +654,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
         if (depth >= document.Options.MaxNestingDepth)
         {
+            counters.PastReadLimit = true;
             return Unreadable();
         }
 
@@ -679,8 +681,9 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
 
                 content = counters.Content(form.Form);
             }
-            catch (PdfException)
+            catch (PdfException e)
             {
+                counters.PastReadLimit |= e is PdfLimitException;
                 return done[key] = Unreadable();
             }
 
@@ -821,6 +824,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
         PdfDictionary? own = pattern.Dictionary.Get<PdfDictionary>("Resources");
         PdfDictionary cellResources = own?.Clone() ?? resources;
         PdfContent? content = null, redacted = null;
+        counters.PastReadLimit |= depth >= document.Options.MaxNestingDepth;
         bool readable = depth < document.Options.MaxNestingDepth && pattern.UndecodedFilter is null;
         if (readable && !counters.MayWalk(pattern))
         {
@@ -834,8 +838,9 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
             {
                 content = counters.Content(pattern);
             }
-            catch (PdfException)
+            catch (PdfException e)
             {
+                counters.PastReadLimit |= e is PdfLimitException;
                 readable = false;
             }
         }
@@ -1408,6 +1413,9 @@ internal sealed class RedactionCounters
 
     /// <summary>Whether a form was removed, or a pattern cell emptied, because it may not be walked again.</summary>
     public bool PastBudget { get; set; }
+
+    /// <summary>Whether something was removed or emptied because reading it passes a read limit.</summary>
+    public bool PastReadLimit { get; set; }
 
     private readonly Dictionary<PdfStream, PdfContent?> contents = new(ReferenceEqualityComparer.Instance);
 

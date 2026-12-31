@@ -17,8 +17,9 @@ is left in older revisions. What goes with them:
   Other attachments stay. A PDF/A-4f file left without an attachment then claims PDF/A-4.
 
 A covered form or tiling pattern's cell that cannot be read is removed or emptied, as a covered image that cannot be decoded
-is, and so is one over a read limit. A form or cell drawn again and again past the limit on reading it again goes too, and
-the document's warnings then say so. A tiling pattern repeats its cell, so what an area covers in an image there is gone
+is, and so is one over a read limit. A form or cell drawn again and again past the limit on reading it again goes too. The
+document's warnings say so when a read limit is why something went: raise the limit and redact the original again to keep
+the rest of it. A tiling pattern repeats its cell, so what an area covers in an image there is gone
 from every tile that paint shows.
 
 ```csharp

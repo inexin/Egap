@@ -83,6 +83,7 @@ public sealed class RedactionPartsTests
 
         using PdfDocument saved = Saved(pdf);
         Assert.False(Holds(saved, "cell words"));
+        Assert.Single(pdf.Warnings, w => w.Message.Contains("read limit", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -98,6 +99,49 @@ public sealed class RedactionPartsTests
 
         using PdfDocument saved = Saved(pdf);
         Assert.False(Holds(saved, "pixels  "));
+        Assert.Single(pdf.Warnings, w => w.Message.Contains("read limit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FormsNestedPastTheLimitAreRemovedWithAWarning()
+    {
+        List<string> objects =
+        [
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /F 5 0 R >> >> >>",
+            Stream("/F Do"),
+        ];
+        for (int i = 5; i < 9; i++)
+        {
+            objects.Add(Stream("/F Do", $"/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << /XObject << /F {i + 1} 0 R >> >>"));
+        }
+
+        objects.Add(Stream("% deep words", "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << >>"));
+        using PdfDocument built = Build([.. objects]);
+        using MemoryStream file = new();
+        built.Save(file);
+        using PdfDocument pdf = PdfDocument.Open(file.ToArray(), new PdfReadOptions { MaxNestingDepth = 3 });
+
+        Redact(pdf, new PdfRectangle(10, 10, 50, 50));
+
+        Assert.False(Holds(Saved(pdf), "deep words"));
+        Assert.Single(pdf.Warnings, w => w.Message.Contains("read limit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ACoveredFormPastAReadLimitIsRemovedWithAWarning()
+    {
+        using PdfDocument pdf = Limited(Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /F 5 0 R >> >> >>",
+            Stream("/F Do"),
+            Hex("% form words " + new string(' ', 5000), "/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Resources << >>")));
+
+        Redact(pdf, new PdfRectangle(10, 10, 50, 50));
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "form words"));
+        Assert.Single(pdf.Warnings, w => w.Message.Contains("read limit", StringComparison.Ordinal));
     }
 
     [Fact]
