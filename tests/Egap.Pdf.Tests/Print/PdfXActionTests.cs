@@ -63,11 +63,20 @@ public sealed class PdfXActionTests
         PdfDictionary other = new() { ["S"] = PdfName.Get("GoTo"), ["Next"] = head["Next"] };
         pdf.Catalog["OpenAction"] = pdf.Objects.Add(other);
 
-        Assert.Equal(6, PdfXConverter.Check(pdf, PdfXConformance.PdfX4, TestContext.Current.CancellationToken).Issues.Count(i => i.Clause == "Actions"));
+        // A holder looked at later, whose chain joins the one already walked a step before it.
+        PdfDictionary step = new() { ["S"] = PdfName.Get("GoTo"), ["Next"] = head["Next"] };
+        PdfDictionary late = new() { ["S"] = PdfName.Get("GoTo"), ["Next"] = pdf.Objects.Add(step) };
+        pdf.Pages[0].Dictionary["Annots"] = new PdfArray
+        {
+            new PdfDictionary { ["Type"] = PdfName.Get("Annot"), ["Subtype"] = PdfName.Get("Link"), ["Rect"] = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(9), new PdfInteger(9) }, ["A"] = late },
+        };
+
+        Assert.Equal(7, PdfXConverter.Check(pdf, PdfXConformance.PdfX4, TestContext.Current.CancellationToken).Issues.Count(i => i.Clause == "Actions"));
         PdfXConverter.Convert(pdf, PdfXConformance.PdfX4, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(head.ContainsKey("Next"));
         Assert.False(other.ContainsKey("Next"));
+        Assert.False(late.ContainsKey("Next"));
     }
 
     /// <summary>A document whose bookmarks all run one chain of actions as long as they are many, ending in the last kind.</summary>
