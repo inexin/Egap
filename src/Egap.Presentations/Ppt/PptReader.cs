@@ -847,7 +847,8 @@ internal sealed class PptReader
         }
 
         string[] slots = ["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
-        if (!slots.All(s => map.Root.Attribute(s) is not null)
+        string[] colors = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+        if (!slots.All(s => map.Root.Attribute(s) is { } attribute && colors.Contains(attribute.Value))
             || slots.All(s => map.Root.Attribute(s)!.Value == (master.ColorMap?.Attribute(s)?.Value ?? DefaultColor(s))))
         {
             return null;

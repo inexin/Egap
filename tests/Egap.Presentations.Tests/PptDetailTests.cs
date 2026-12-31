@@ -561,6 +561,19 @@ public sealed class PptDetailTests
     }
 
     [Fact]
+    public void ASlidesOwnColourMapThatNamesNoSchemeColourIsNotUsed()
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = [.. SavedTheme(true), .. SavedMap("lt1")];
+        builder.Records = ([], SavedMap("zzz"));
+
+        Presentation deck = Load(builder);
+
+        XElement slide = deck.Package.Xml(deck.Package.GetPart("/ppt/slides/slide1.xml")!).Root!;
+        Assert.NotNull(slide.Element(P + "clrMapOvr")!.Element(A + "masterClrMapping"));
+    }
+
+    [Fact]
     public void ASlidesOwnSavedColourMapOverridesItsMasters()
     {
         PptBuilder builder = OneSlide();
