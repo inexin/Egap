@@ -24,6 +24,7 @@ internal sealed class PdfXRules
 
     /// <summary>The resource dictionaries of the file, as the font rules found them.</summary>
     private List<PdfDictionary> walked = [];
+    private ActionChains? chains;
     private readonly List<PdfAIssue> issues = [];
 
     private bool groupsRemoved;
@@ -638,7 +639,7 @@ internal sealed class PdfXRules
 
     /// <summary>
     /// Every XObject of the file's resources: those the pages' own reach with the page that first does, then those of patterns,
-    /// appearances and Type 3 fonts, without one.
+    /// appearances and Type 3 fonts, the appearances and soft mask groups themselves included, without one.
     /// </summary>
     private IEnumerable<(PdfStream XObject, int? Page)> Forms()
     {
@@ -672,6 +673,15 @@ internal sealed class PdfXRules
                 {
                     yield return (xobject, null);
                 }
+            }
+        }
+
+        // Forms no /XObject entry names: annotation appearances and soft mask groups.
+        foreach (PdfStream form in ResourceWalker.Walk(document).Forms)
+        {
+            if (seen.Add(form))
+            {
+                yield return (form, null);
             }
         }
     }
@@ -910,29 +920,89 @@ internal sealed class PdfXRules
             return;
         }
 
-        Stack<PdfObject?> pending = new([first.Get("Next")]);
-        HashSet<PdfObject> seen = new(ReferenceEqualityComparer.Instance) { first };
-        while (pending.TryPop(out PdfObject? next))
+        if (first.Get("Next")?.Resolve() is PdfObject next && (chains ??= new()).Reaches(next, Forbidden))
         {
-            switch (next?.Resolve())
+            reported.Add((holder, key));
+            Issue("Actions", $"{what} after another action; the actions chained to the first are removed", () => first.Remove("Next"), page);
+        }
+    }
+
+    /// <summary>
+    /// The actions and /Next arrays chained to the actions looked at so far, each walked once however many holders share it,
+    /// with those that reach a forbidden action.
+    /// </summary>
+    private sealed class ActionChains
+    {
+        private readonly HashSet<PdfObject> walked = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<PdfObject> reaching = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>By action or array: those whose next it is.</summary>
+        private readonly Dictionary<PdfObject, List<PdfObject>> before = new(ReferenceEqualityComparer.Instance);
+
+        public bool Reaches(PdfObject start, Func<PdfDictionary, bool> forbidden)
+        {
+            Stack<PdfObject> pending = new([start]);
+            while (pending.TryPop(out PdfObject? node))
             {
-                case PdfArray several when seen.Add(several):
+                if (!walked.Add(node))
+                {
+                    continue;
+                }
+
+                if (node is PdfArray several)
+                {
                     for (int i = 0; i < several.Count; i++)
                     {
-                        pending.Push(several[i]);
+                        Follow(node, several[i], pending);
                     }
-
-                    break;
-                case PdfDictionary action when seen.Add(action):
-                    if (Forbidden(action))
+                }
+                else if (node is PdfDictionary action)
+                {
+                    if (forbidden(action))
                     {
-                        reported.Add((holder, key));
-                        Issue("Actions", $"{what} after another action; the actions chained to the first are removed", () => first.Remove("Next"), page);
-                        return;
+                        Mark(node);
                     }
 
-                    pending.Push(action.Get("Next"));
-                    break;
+                    Follow(node, action.Get("Next"), pending);
+                }
+            }
+
+            return reaching.Contains(start);
+        }
+
+        private void Follow(PdfObject from, PdfObject? value, Stack<PdfObject> pending)
+        {
+            if (value?.Resolve() is not PdfObject to || to is not (PdfDictionary or PdfArray))
+            {
+                return;
+            }
+
+            if (!before.TryGetValue(to, out List<PdfObject>? list))
+            {
+                before[to] = list = [];
+            }
+
+            list.Add(from);
+            if (reaching.Contains(to))
+            {
+                Mark(from);
+            }
+
+            pending.Push(to);
+        }
+
+        private void Mark(PdfObject node)
+        {
+            Stack<PdfObject> pending = new([node]);
+            while (pending.TryPop(out PdfObject? next))
+            {
+                if (reaching.Add(next) && before.TryGetValue(next, out List<PdfObject>? list))
+                {
+                    foreach (PdfObject earlier in list)
+                    {
+                        pending.Push(earlier);
+                    }
+                }
             }
         }
     }
