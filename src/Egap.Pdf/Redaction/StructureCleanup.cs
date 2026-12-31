@@ -107,7 +107,7 @@ internal static class StructureCleanup
     public static void Apply(PdfDocument document, RedactionCounters counters)
     {
         // What the removed annotations' appearances drew goes with them, unless something else draws it.
-        counters.Candidates.UnionWith(counters.Appearances?.XObjects ?? []);
+        counters.Candidates.UnionWith(counters.Appearances?.Streams ?? []);
 
         PdfStructureTree tree = document.Structure;
         if (!tree.Exists || (counters.Tags.Count == 0 && counters.Removed.Count == 0 && counters.Candidates.Count == 0 && counters.Changed.Count == 0))

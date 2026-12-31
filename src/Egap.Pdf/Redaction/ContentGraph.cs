@@ -174,9 +174,9 @@ internal static class ContentGraph
             walk = new Walk(used, cache);
         }
 
-        /// <summary>The appearance streams added, and the XObjects they draw.</summary>
-        public IEnumerable<PdfObject> XObjects =>
-            appearances.Concat(used.OfType<PdfStream>().Where(s => s.Dictionary.GetName("Subtype")?.Value is "Form" or "Image"));
+        /// <summary>The appearance streams added, and the XObjects and tiling patterns they draw.</summary>
+        public IEnumerable<PdfObject> Streams => appearances.Concat(used.OfType<PdfStream>()
+            .Where(s => s.Dictionary.GetName("Subtype")?.Value is "Form" or "Image" || s.Dictionary.ContainsKey("PatternType")));
 
         public void Add(PdfDictionary annotation, PdfDictionary? inherited)
         {
