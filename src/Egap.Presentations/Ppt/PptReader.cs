@@ -776,7 +776,17 @@ internal sealed class PptReader
 
         master.ThemeName = Package.UniqueName("/ppt/theme/theme", ".xml");
         XDocument? theme = null;
-        if (container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && RoundTrip(themeAtom.Bytes) is { } trip && trip.Root.Name == A + "theme")
+
+        // The saved theme and colour map go together: a map that cannot be read leaves both out.
+        XElement? savedMap = null;
+        bool brokenMap = false;
+        if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom)
+        {
+            savedMap = RoundTrip(mapAtom.Bytes) is { } map && map.Root.Name == A + "clrMap" ? map.Root : null;
+            brokenMap = savedMap is null;
+        }
+
+        if (!brokenMap && container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && RoundTrip(themeAtom.Bytes) is { } trip && trip.Root.Name == A + "theme")
         {
             // Its pictures (of fills) come along; a theme that needs what the atom does not hold gives way to the scheme's.
             XElement copy = new(trip.Root);
@@ -786,13 +796,15 @@ internal sealed class PptReader
             }
         }
 
+        if (theme is not null)
+        {
+            master.SavedTheme = true;
+            master.ColorMap = savedMap;
+        }
+
+        // The scheme's theme is mapped already, so no saved map goes with it.
         theme ??= SchemeTheme(master.Scheme);
         Package.AddXmlPart(master.ThemeName, DefaultTemplate.ThemeContentType, theme);
-
-        if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom && RoundTrip(mapAtom.Bytes) is { } map && map.Root.Name == A + "clrMap")
-        {
-            master.ColorMap = map.Root;
-        }
 
         if (container.Child(PptTypes.RoundTripOArtTextStyles12Atom) is { IsEmpty: false } stylesAtom && RoundTrip(stylesAtom.Bytes) is { } styles && styles.Root.Name == P + "txStyles")
         {
@@ -823,6 +835,31 @@ internal sealed class PptReader
         }
 
         return master;
+    }
+
+    /// <summary>A slide's own saved colour map, where its master has the saved theme it maps; else null.</summary>
+    private XElement? OwnColorMap(PptRecord container, MasterInfo master)
+    {
+        if (!master.SavedTheme || container.Child(PptTypes.RoundTripColorMapping12Atom) is not { IsEmpty: false } atom
+            || RoundTrip(atom.Bytes) is not { } map || map.Root.Name != A + "clrMap")
+        {
+            return null;
+        }
+
+        string[] slots = ["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+        if (!slots.All(s => map.Root.Attribute(s) is not null)
+            || slots.All(s => map.Root.Attribute(s)!.Value == (master.ColorMap?.Attribute(s)?.Value ?? DefaultColor(s))))
+        {
+            return null;
+        }
+
+        return new XElement(A + "overrideClrMapping", slots.Select(s => new XAttribute(s, map.Root.Attribute(s)!.Value)));
+
+        // Where the standard map, written when a master has no saved one, takes each slot.
+        static string DefaultColor(string slot)
+        {
+            return slot switch { "bg1" => "lt1", "tx1" => "dk1", "bg2" => "lt2", "tx2" => "dk2", _ => slot };
+        }
     }
 
     private string LayoutName() => Package.UniqueName("/ppt/slideLayouts/slideLayout", ".xml");
@@ -1042,7 +1079,7 @@ internal sealed class PptReader
 
         OtherText(tree, master, scheme);
         XElement spTree = SpTree(tree);
-        slide.Add(new XElement(P + "cSld", background, spTree), new XElement(P + "clrMapOvr", new XElement(A + "masterClrMapping")));
+        slide.Add(new XElement(P + "cSld", background, spTree), new XElement(P + "clrMapOvr", OwnColorMap(container, master) ?? new XElement(A + "masterClrMapping")));
         PptRecord settings = container.Child(PptTypes.HeadersFooters) is { IsEmpty: false } mine ? mine : documentHeaders;
         if (!settings.IsEmpty)
         {
@@ -1538,6 +1575,9 @@ internal sealed class PptReader
         public string ThemeName { get; set; } = "";
 
         public XElement? ColorMap { get; set; }
+
+        /// <summary>Whether the theme is the one a newer PowerPoint saved.</summary>
+        public bool SavedTheme { get; set; }
 
         public PptRoundTrip? TextStyles { get; set; }
 
