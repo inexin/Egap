@@ -60,7 +60,7 @@ internal static class LayerContentRemover
 
         // The streams that lost something themselves; what draws them loses it too.
         HashSet<PdfStream> lost = new(ReferenceEqualityComparer.Instance);
-        (List<ContentGraph.Nested> streams, List<PdfDictionary> dictionaries) = ContentGraph.All(document);
+        List<ContentGraph.Nested> streams = ContentGraph.All(document).Streams;
         foreach ((PdfStream stream, PdfDictionary? resources) in streams)
         {
             PdfContent content;
@@ -84,7 +84,7 @@ internal static class LayerContentRemover
 
         if (lost.Count > 0)
         {
-            UntagUses(document, streams, dictionaries, lost, counters);
+            UntagDraws(document, streams, lost, counters);
         }
 
         visibility.DropFromMemberships();
@@ -99,21 +99,13 @@ internal static class LayerContentRemover
     }
 
     /// <summary>
-    /// The marked content around what draws or paints with something that lost content no longer repeats it, on every page
-    /// and in every content stream, and the structure tree is told what else changed. What draws or selects what is noted
-    /// once for each link and followed once, whatever shares it.
+    /// The marked content around what draws a form that lost content no longer repeats it, on every page and in every
+    /// content stream, and the structure tree is told which forms changed.
     /// </summary>
-    private static void UntagUses(
-        PdfDocument document, List<ContentGraph.Nested> streams, List<PdfDictionary> dictionaries, HashSet<PdfStream> lost, RedactionCounters counters)
+    private static void UntagDraws(PdfDocument document, List<ContentGraph.Nested> streams, HashSet<PdfStream> lost, RedactionCounters counters)
     {
-        // By what is used: the streams, fonts, graphics states, appearance dictionaries and annotations that use it.
-        Dictionary<PdfObject, List<PdfObject>> users = new(ReferenceEqualityComparer.Instance);
-
-        // What has been read, by what it was read as: one object can be given as more than one.
-        HashSet<(PdfObject, string)> linked = [];
-        LinkResources();
-        LinkAppearances();
-
+        // By form: the streams that draw it, each noted once.
+        Dictionary<PdfStream, List<PdfStream>> drawers = new(ReferenceEqualityComparer.Instance);
         Dictionary<PdfStream, PdfDictionary> lookedUp = new(ReferenceEqualityComparer.Instance);
         foreach ((PdfStream stream, PdfDictionary? resources) in streams)
         {
@@ -123,207 +115,76 @@ internal static class LayerContentRemover
             }
 
             lookedUp[stream] = resources;
-            HashSet<(string, PdfName)> named = [];
+            HashSet<PdfStream> drawn = new(ReferenceEqualityComparer.Instance);
             foreach (PdfOperation op in content)
             {
-                (string? category, PdfName? name) = Selects(op);
-                if (category is not null && name is not null && named.Add((category, name)))
+                if (Drawn(op, resources) is PdfStream form && drawn.Add(form))
                 {
-                    Link(Target(resources, category, name), stream);
+                    if (!drawers.TryGetValue(form, out List<PdfStream>? list))
+                    {
+                        drawers[form] = list = [];
+                    }
+
+                    list.Add(stream);
                 }
             }
         }
 
-        // Everything that lost something, itself or through what it uses.
-        HashSet<PdfObject> affected = new(lost, ReferenceEqualityComparer.Instance);
-        Queue<PdfObject> pending = new(lost);
-        while (pending.TryDequeue(out PdfObject? next))
+        // Everything that lost something, itself or through a form it draws.
+        HashSet<PdfStream> affected = new(lost, ReferenceEqualityComparer.Instance);
+        Queue<PdfStream> pending = new(lost);
+        while (pending.TryDequeue(out PdfStream? next))
         {
-            foreach (PdfObject user in users.GetValueOrDefault(next) ?? [])
+            foreach (PdfStream drawer in drawers.GetValueOrDefault(next) ?? [])
             {
-                if (affected.Add(user))
+                if (affected.Add(drawer))
                 {
-                    pending.Enqueue(user);
+                    pending.Enqueue(drawer);
                 }
             }
         }
 
-        // Forms drawn while something that changed is selected paint with it, though nothing of theirs names it.
-        Dictionary<PdfStream, Selection> painted = new(ReferenceEqualityComparer.Instance);
-        Queue<PdfStream> under = new();
         foreach (PdfPage page in document.Pages)
         {
             if (page.Resources is PdfDictionary resources)
             {
                 PdfContent content = page.GetContent();
-                if (Untag(content, resources, page.Dictionary, default).Rewritten)
+                if (Untag(content, resources, page.Dictionary))
                 {
                     page.SetContent(content);
                 }
             }
         }
 
-        foreach (PdfStream stream in affected.OfType<PdfStream>())
+        foreach (PdfStream stream in affected)
         {
-            Rewrite(stream, default);
-        }
-
-        while (under.TryDequeue(out PdfStream? form))
-        {
-            Rewrite(form, painted[form]);
-        }
-
-        counters.Changed.UnionWith(lost.Select(s => s.Dictionary));
-        counters.Changed.UnionWith(affected.OfType<PdfDictionary>());
-
-        // Lists what the fonts, graphics states and lists of glyph procedures in the resources lead to, each once.
-        void LinkResources()
-        {
-            foreach (PdfDictionary resources in dictionaries)
-            {
-                if (resources.Get<PdfDictionary>("Font") is PdfDictionary fonts && linked.Add((fonts, "fonts")))
-                {
-                    foreach ((PdfName _, PdfObject value) in fonts.Entries)
-                    {
-                        LinkFont(value.Resolve() as PdfDictionary);
-                    }
-                }
-
-                if (resources.Get<PdfDictionary>("ExtGState") is PdfDictionary states && linked.Add((states, "graphics states")))
-                {
-                    foreach ((PdfName _, PdfObject value) in states.Entries)
-                    {
-                        if (value.Resolve() is PdfDictionary state && linked.Add((state, "graphics state")))
-                        {
-                            Link(SoftMask(state), state);
-                            PdfDictionary? font = ChosenFont(state);
-                            Link(font, state);
-                            LinkFont(font);
-                        }
-                    }
-                }
-            }
-        }
-
-        void LinkFont(PdfDictionary? font)
-        {
-            if (font?.GetName("Subtype")?.Value != "Type3" || !linked.Add((font, "font")) || font.Get<PdfDictionary>("CharProcs") is not PdfDictionary procedures)
-            {
-                return;
-            }
-
-            Link(procedures, font);
-            if (linked.Add((procedures, "procedures")))
-            {
-                foreach ((PdfName _, PdfObject value) in procedures.Entries)
-                {
-                    Link(value.Resolve() as PdfStream, procedures);
-                }
-            }
-        }
-
-        // An element can name an annotation by what its appearance showed. An array that pages share is read once.
-        void LinkAppearances()
-        {
-            foreach (PdfPage page in document.Pages)
-            {
-                if (page.Dictionary.Get<PdfArray>("Annots") is not PdfArray annotations || !linked.Add((annotations, "annotations")))
-                {
-                    continue;
-                }
-
-                for (int i = 0; i < annotations.Count; i++)
-                {
-                    if (annotations.Get(i) is PdfDictionary annotation && linked.Add((annotation, "annotation"))
-                        && annotation.Get<PdfDictionary>("AP") is PdfDictionary appearance)
-                    {
-                        Link(appearance, annotation);
-                        LinkAppearance(appearance);
-                    }
-                }
-            }
-        }
-
-        void LinkAppearance(PdfDictionary appearance)
-        {
-            if (!linked.Add((appearance, "appearance")))
-            {
-                return;
-            }
-
-            foreach ((PdfName _, PdfObject value) in appearance.Entries)
-            {
-                switch (value.Resolve())
-                {
-                    case PdfStream stream:
-                        Link(stream, appearance);
-                        break;
-                    case PdfDictionary states:
-                        Link(states, appearance);
-                        if (linked.Add((states, "states")))
-                        {
-                            foreach ((PdfName _, PdfObject state) in states.Entries)
-                            {
-                                Link(state.Resolve() as PdfStream, states);
-                            }
-                        }
-
-                        break;
-                }
-            }
-        }
-
-        void Link(PdfObject? used, PdfObject user)
-        {
-            if (used is null)
-            {
-                return;
-            }
-
-            if (!users.TryGetValue(used, out List<PdfObject>? list))
-            {
-                users[used] = list = [];
-            }
-
-            list.Add(user);
-        }
-
-        void Rewrite(PdfStream stream, Selection inherited)
-        {
-            if (!lookedUp.TryGetValue(stream, out PdfDictionary? resources) || Read(stream) is not PdfContent content)
-            {
-                return;
-            }
-
-            (bool any, bool rewritten) = Untag(content, resources, stream.Dictionary, inherited);
-            if (any)
-            {
-                counters.Changed.Add(stream.Dictionary);
-            }
-
-            if (rewritten)
+            if (lookedUp.TryGetValue(stream, out PdfDictionary? resources) && Read(stream) is PdfContent content
+                && Untag(content, resources, stream.Dictionary))
             {
                 stream.SetDecodedBytes(content.ToBytes(), compress: stream.Filters.Count > 0 || stream.EncodedLength == 0);
             }
         }
 
-        // Notes and strips the sequences around the uses of what lost something.
-        (bool Any, bool Rewritten) Untag(PdfContent content, PdfDictionary resources, PdfDictionary owner, Selection inherited)
+        counters.Changed.UnionWith(affected.Select(s => s.Dictionary));
+
+        // Notes and strips the sequences around the draws of what lost something; true when the content was rewritten.
+        bool Untag(PdfContent content, PdfDictionary resources, PdfDictionary owner)
         {
-            List<(int Start, int End, bool Closed)> at = [.. Uses(content, resources, affected, inherited, Under).Select(i => (i, i, false))];
-            return at.Count == 0 ? (false, false) : (true, NoteTags(content, resources, at, owner, counters.Tags));
+            List<(int Start, int End, bool Closed)> at = [];
+            for (int i = 0; i < content.Count; i++)
+            {
+                if (Drawn(content[i], resources) is PdfStream form && affected.Contains(form))
+                {
+                    at.Add((i, i, false));
+                }
+            }
+
+            return at.Count > 0 && NoteTags(content, resources, at, owner, counters.Tags);
         }
 
-        // A form is read again only when it is drawn under more than before, so a few times at most.
-        void Under(PdfStream form, Selection with)
+        static PdfStream? Drawn(PdfOperation op, PdfDictionary resources)
         {
-            Selection before = painted.GetValueOrDefault(form);
-            Selection after = new(before.Fill || with.Fill, before.Stroke || with.Stroke, before.Mask || with.Mask, before.Font || with.Font);
-            if (after != before)
-            {
-                painted[form] = after;
-                under.Enqueue(form);
-            }
+            return op.Operator == "Do" && op.GetName(0) is PdfName name ? resources.Get<PdfDictionary>("XObject")?.Get<PdfStream>(name) : null;
         }
 
         static PdfContent? Read(PdfStream stream)
@@ -337,136 +198,6 @@ internal static class LayerContentRemover
                 return null;
             }
         }
-    }
-
-    /// <summary>The category and name of the resource an operation draws or selects, or neither.</summary>
-    private static (string? Category, PdfName? Name) Selects(PdfOperation op)
-    {
-        return op.Operator switch
-        {
-            "Do" => ("XObject", op.GetName(0)),
-            "SCN" or "scn" => ("Pattern", op.Operands.Count > 0 ? op.Operands[^1] as PdfName : null),
-            "gs" => ("ExtGState", op.GetName(0)),
-            "Tf" => ("Font", op.GetName(0)),
-            _ => (null, null),
-        };
-    }
-
-    /// <summary>The form, pattern, font or graphics state a name stands for.</summary>
-    private static PdfObject? Target(PdfDictionary resources, string category, PdfName name)
-    {
-        PdfDictionary? entries = resources.Get<PdfDictionary>(category);
-        return category is "XObject" or "Pattern" ? entries?.Get<PdfStream>(name) : entries?.Get<PdfDictionary>(name);
-    }
-
-    private static PdfStream? SoftMask(PdfDictionary state)
-    {
-        return state.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G");
-    }
-
-    private static PdfDictionary? ChosenFont(PdfDictionary state)
-    {
-        return state.Get<PdfArray>("Font") is { Count: > 0 } chosen ? chosen.Get(0) as PdfDictionary : null;
-    }
-
-    /// <summary>
-    /// The operations that draw or select what lost something, and those that paint while a pattern, soft mask or font that
-    /// did is selected, until its <c>Q</c> or until another colour, font or soft mask takes its place. An operator that does
-    /// not say what takes the place, as with operands of the wrong kind, takes none. <paramref name="inherited"/> says the content starts with such a selection; a form drawn under
-    /// one is handed to <paramref name="under"/>.
-    /// </summary>
-    private static List<int> Uses(PdfContent content, PdfDictionary resources, HashSet<PdfObject> affected, Selection inherited, Action<PdfStream, Selection> under)
-    {
-        List<int> uses = [];
-        Selection set = inherited;
-        Stack<Selection> saved = new();
-        for (int i = 0; i < content.Count; i++)
-        {
-            PdfOperation op = content[i];
-            (string? category, PdfName? name) = Selects(op);
-            PdfObject? target = category is null || name is null ? null : Target(resources, category, name);
-            bool selects = target is not null && affected.Contains(target);
-            switch (op.Operator)
-            {
-                case "q":
-                    saved.Push(set);
-                    break;
-                case "Q" when saved.Count > 0:
-                    set = saved.Pop();
-                    break;
-                case "scn":
-                    set = set with { Fill = target is null ? set.Fill : selects };
-                    break;
-                case "SCN":
-                    set = set with { Stroke = target is null ? set.Stroke : selects };
-                    break;
-                case "cs" or "g" or "rg" or "k" when SetsColour(op):
-                    set = set with { Fill = false };
-                    break;
-                case "CS" or "G" or "RG" or "K" when SetsColour(op):
-                    set = set with { Stroke = false };
-                    break;
-                case "gs" when target is PdfDictionary state:
-                    if (state.ContainsKey("SMask"))
-                    {
-                        set = set with { Mask = SoftMask(state) is PdfStream mask && affected.Contains(mask) };
-                    }
-
-                    if (ChosenFont(state) is PdfDictionary font)
-                    {
-                        set = set with { Font = affected.Contains(font) };
-                    }
-
-                    break;
-                case "Tf" when target is not null && op.GetNumber(1) is not null:
-                    set = set with { Font = selects };
-                    break;
-            }
-
-            bool selected = set.Fill || set.Stroke || set.Mask || set.Font;
-            bool paints = op.Operator switch
-            {
-                "f" or "F" or "f*" or "sh" or "BI" => set.Fill || set.Mask,
-                "S" or "s" => set.Stroke || set.Mask,
-                "B" or "B*" or "b" or "b*" => set.Fill || set.Stroke || set.Mask,
-
-                // A form drawn here paints with what is selected out here.
-                "Tj" or "TJ" or "'" or "\"" or "Do" => selected,
-                _ => false,
-            };
-            if (selected && op.Operator == "Do" && target is PdfStream drawn && drawn.Dictionary.GetName("Subtype")?.Value == "Form")
-            {
-                under(drawn, set);
-            }
-
-            if (selects || paints)
-            {
-                uses.Add(i);
-            }
-        }
-
-        return uses;
-    }
-
-    /// <summary>Which of what is selected has lost something.</summary>
-    private readonly record struct Selection(bool Fill, bool Stroke, bool Mask, bool Font);
-
-    /// <summary>Whether a colour operator has the operands to set a colour.</summary>
-    private static bool SetsColour(PdfOperation op)
-    {
-        int count = op.Operator switch
-        {
-            "g" or "G" => 1,
-            "rg" or "RG" => 3,
-            "k" or "K" => 4,
-            _ => 0,
-        };
-        if (count == 0)
-        {
-            return op.GetName(0) is not null;
-        }
-
-        return op.Operands.Count == count && Enumerable.Range(0, count).All(i => op.GetNumber(i) is not null);
     }
 
     /// <summary>Takes the group's content out of one content stream; returns how many sequences and draws went.</summary>
@@ -613,7 +344,8 @@ internal static class LayerContentRemover
     /// </summary>
     private static PdfOperation? Unrepeated(PdfOperation begin, PdfDictionary? resources)
     {
-        if (begin.Operator != "BDC" || begin.Operands.Count < 2 || begin.GetName(0)?.Value == "OC")
+        // The name after OC stands for the layer itself, which stays as it is written.
+        if (begin.Operator != "BDC" || begin.Operands.Count < 2 || (begin.GetName(0)?.Value == "OC" && begin.Operands[1] is PdfName))
         {
             return null;
         }
