@@ -103,6 +103,21 @@ public sealed class RedactionPartsTests
     }
 
     [Fact]
+    public void ACoveredImageTooLargeToRedactIsRemovedWithAWarning()
+    {
+        using PdfDocument pdf = Limited(Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /I 5 0 R >> >> >>",
+            Stream("q 200 0 0 200 50 50 cm /I Do Q"),
+            Stream("large pixels", "/Type /XObject /Subtype /Image /Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8")));
+
+        Redact(pdf, new PdfRectangle(60, 60, 120, 120));
+
+        Assert.False(Holds(Saved(pdf), "large pixels"));
+        Assert.Single(pdf.Warnings, w => w.Message.Contains("read limit", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void FormsNestedPastTheLimitAreRemovedWithAWarning()
     {
         List<string> objects =
