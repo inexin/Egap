@@ -62,7 +62,7 @@ internal static class ImageRedactor
         {
             if (image.Stream?.Dictionary[key] is PdfObject kept)
             {
-                redacted.Dictionary[key] = kept is PdfDictionary direct ? direct.Clone() : kept;
+                redacted.Dictionary[key] = kept switch { PdfDictionary direct => direct.Clone(), PdfArray direct => direct.Clone(), _ => kept };
             }
         }
 

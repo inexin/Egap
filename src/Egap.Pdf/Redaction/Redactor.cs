@@ -45,7 +45,7 @@ internal static class Redactor
             counters.Page = page.Dictionary;
             if (areas.Count > 0)
             {
-                Redact(document, page, new ContentRedactor(document, areas, [.. marked.Select(m => m.Fill)], options, counters), used, counters.Names);
+                Redact(document, page, new ContentRedactor(document, areas, [.. marked.Select(m => m.Fill)], options, counters) { Visible = page.CropBox }, used, counters.Names);
 
                 // Annotations under an area go with what they cover.
                 foreach (PdfAnnotation annotation in page.Annotations.Where(a => a is not PdfRedactAnnotation && areas.Any(area => ContentRedactor.Overlaps(area, a.Rectangle))).ToList())
@@ -68,6 +68,9 @@ internal static class Redactor
             if (options.RasterizeDpi is double dpi)
             {
                 Rasterize(page, dpi);
+
+                // Every page redacted is rasterized, so none of the copies noted is drawn any more.
+                counters.ForgetCopies();
             }
 
             Prune(page, used, counters);
