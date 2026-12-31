@@ -9,13 +9,15 @@ internal readonly record struct StoredObject(int ObjectNumber, PdfObject Value);
 internal static class ObjectStreamReader
 {
     /// <summary>The objects by index; an index whose entry is malformed holds <see langword="null"/>.</summary>
-    public static StoredObject?[] Read(PdfStream stream, int streamNumber, PdfReadOptions options, WarningLog log, IObjectResolver resolver) =>
-        Read(stream, streamNumber, options, log, resolver, out _);
-
-    /// <summary>As the other overload; <paramref name="decoded"/> says how many bytes the stream decoded to.</summary>
-    public static StoredObject?[] Read(PdfStream stream, int streamNumber, PdfReadOptions options, WarningLog log, IObjectResolver resolver, out int decoded)
+    public static StoredObject?[] Read(PdfStream stream, int streamNumber, PdfReadOptions options, WarningLog log, IObjectResolver resolver)
     {
-        decoded = 0;
+        long decoded = 0;
+        return Read(stream, streamNumber, options, log, resolver, ref decoded);
+    }
+
+    /// <summary>As the other overload; adds to <paramref name="decoded"/> the bytes the stream's filters produced, also when one of them fails.</summary>
+    public static StoredObject?[] Read(PdfStream stream, int streamNumber, PdfReadOptions options, WarningLog log, IObjectResolver resolver, ref long decoded)
+    {
         PdfDictionary dictionary = stream.Dictionary;
         long count = dictionary.GetInt("N") ?? -1;
         long first = dictionary.GetInt("First") ?? -1;
@@ -30,8 +32,7 @@ internal static class ObjectStreamReader
             throw new PdfLimitException(nameof(PdfReadOptions.MaxObjects), $"An object stream claims more than {options.MaxObjects} objects.");
         }
 
-        byte[] data = stream.GetDecodedBytes();
-        decoded = data.Length;
+        byte[] data = stream.DecodeCounting(ref decoded);
         if (first > data.Length)
         {
             log.Add(PdfWarningCode.MalformedObjectStream, "The object stream's /First is past the end of its data.", null, streamNumber);

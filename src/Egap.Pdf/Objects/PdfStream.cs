@@ -78,6 +78,28 @@ public sealed class PdfStream : PdfObject, IContainer
     }
 
     /// <summary>
+    /// <see cref="GetDecodedBytes()"/>, adding to <paramref name="produced"/> the bytes of the result, or when a filter fails
+    /// those the filters before it produced.
+    /// </summary>
+    internal byte[] DecodeCounting(ref long produced)
+    {
+        byte[] encoded = data.Read();
+        (PdfReadOptions options, WarningLog log, int? number) = Origin ?? (PdfReadOptions.Default, new WarningLog(strict: false), null);
+        DecodeContext context = new(options, log, encoded.Length, number);
+        try
+        {
+            byte[] decoded = FilterChain.Decode(Dictionary, encoded, context).Data;
+            produced += decoded.Length;
+            return decoded;
+        }
+        catch (PdfException)
+        {
+            produced += context.Produced;
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Replaces the data with <paramref name="decoded"/>, compressed with Flate unless <paramref name="compress"/> is
     /// <see langword="false"/>. <c>/Filter</c> and <c>/DecodeParms</c> are set to match.
     /// </summary>

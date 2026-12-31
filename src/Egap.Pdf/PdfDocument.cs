@@ -24,7 +24,7 @@ public sealed partial class PdfDocument : IDisposable
 {
     private readonly PdfSource source;
     private readonly WarningLog log;
-    private readonly TrailerOwner trailerOwner = new();
+    private readonly TrailerOwner trailerOwner;
     private global::Egap.Pdf.Security.StandardSecurityHandler? security;
     private PdfPageCollection? pages;
 
@@ -82,6 +82,7 @@ public sealed partial class PdfDocument : IDisposable
         baseLength = this.source.Length;
         previousSection = xref.Sections.Count > 0 ? (xref.Sections[0].Offset, xref.Sections[0].IsStream) : (0, false);
         Trailer = xref.Trailer;
+        trailerOwner = new TrailerOwner(this);
         Containment.Bind(Trailer, trailerOwner);
         if (Trailer.Get("Root") is not PdfDictionary)
         {
@@ -1458,13 +1459,21 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>Tracks changes to the trailer, which is not an indirect object.</summary>
-    private sealed class TrailerOwner : IObjectOwner
+    private sealed class TrailerOwner(PdfDocument document) : IObjectOwner
     {
         public bool Changed { get; private set; }
 
         public void OnChanged()
         {
             Changed = true;
+            // A catalog written in the trailer can hold trees of /Kids, so what was read from them is read again.
+            document.Objects?.CountChange();
+        }
+
+        public void OnValueChanged()
+        {
+            Changed = true;
+            document.Objects?.CountChange(tree: false);
         }
 
         public void Reset()

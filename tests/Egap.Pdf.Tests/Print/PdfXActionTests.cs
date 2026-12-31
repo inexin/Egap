@@ -24,6 +24,7 @@ public sealed class PdfXActionTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
+    [Trait("Category", "Timing")]
     public void ANextArrayThatHoldsItselfEnds(int times)
     {
         using PdfDocument pdf = PdfDocument.Create();

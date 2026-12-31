@@ -500,4 +500,17 @@ public sealed class ValidationDataTests
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
         }
     }
+
+    [Fact]
+    public async Task AListThatCoversTheTimeAskedAboutSettlesIt()
+    {
+        using Pki pki = new(ocsp: "http://ca.test/ocsp");
+        byte[] unknown = pki.OcspUnknown(Now);
+        byte[] crl = pki.Crl(Now.AddDays(-20), Now.AddDays(-10), revoked: false);
+        using HttpClient http = new(new ByPath(path => path == "/ocsp" ? unknown : crl));
+
+        RevocationData? data = await PdfRevocationSource.Online(http).GetAsync(pki.Leaf, pki.Root, Now.AddDays(-15), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RevocationStatus.Good, data!.Answer.Status);
+    }
 }

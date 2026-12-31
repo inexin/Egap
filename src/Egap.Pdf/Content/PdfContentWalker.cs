@@ -141,6 +141,9 @@ public class PdfContentWalker
     /// <summary>Whether the content the walk starts with has been walked before, so all of it counts as repeated.</summary>
     private protected bool RepeatsFromStart { get; init; }
 
+    /// <summary>Notes a form or glyph procedure walked; false when it was walked before, by this walk or one it shares that with.</summary>
+    private protected virtual bool FirstWalk(PdfStream stream) => walked.Add(stream);
+
     /// <summary>The count repeats are added to: the walk's own, unless walks share one.</summary>
     private protected virtual ref long RepeatCounter => ref repeated;
 
@@ -731,7 +734,7 @@ public class PdfContentWalker
             }
 
             PdfContent content = Read(stream);
-            repeating |= !walked.Add(stream);
+            repeating |= !FirstWalk(stream);
             resourceStack.Add(resources);
             try
             {

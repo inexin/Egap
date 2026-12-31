@@ -172,12 +172,12 @@ internal static class XrefRebuilder
                     Security.ObjectDecryption.Decrypt(stream, streamNumber, generation, security);
                 }
 
-                stored = ObjectStreamReader.Read(stream, streamNumber, options, quiet, new ForwardingResolver(), out int decoded);
-                total += decoded;
+                stored = ObjectStreamReader.Read(stream, streamNumber, options, quiet, new ForwardingResolver(), ref total);
             }
             catch (PdfException e) when (e is not PdfLimitException)
             {
-                continue;
+                // What it decoded to before it failed counts too.
+                stored = [];
             }
 
             if (total > limit)

@@ -18,6 +18,7 @@ public sealed partial class PdfForm
     /// </remarks>
     public PdfFormImportResult ImportData(PdfFormData data, PdfFormImportOptions? options = null)
     {
+        const int MaxWidgetsDrawnAgain = 100_000;
         ArgumentNullException.ThrowIfNull(data);
         options ??= new PdfFormImportOptions();
         if (options.Record < 0 || options.Record >= data.Records.Count)
@@ -35,6 +36,9 @@ public sealed partial class PdfForm
         List<string> unknown = [];
         List<string> readOnly = [];
         List<string> rejected = [];
+        // Fields that share one long /Kids array each draw all its widgets when set; only so many are drawn again.
+        HashSet<PdfArray>? drawn = null;
+        long again = 0;
         using IDisposable xfa = PdfXfa.Batch(document);
         foreach (PdfFormValue value in data.Records[options.Record])
         {
@@ -53,7 +57,11 @@ public sealed partial class PdfForm
                 }
             }
 
-            if (Set(field, value))
+            if (field.LongKids is PdfArray kids && !(drawn ??= new(ReferenceEqualityComparer.Instance)).Add(kids) && (again += kids.Count) > MaxWidgetsDrawnAgain)
+            {
+                rejected.Add(value.Name);
+            }
+            else if (Set(field, value))
             {
                 filled.Add(value.Name);
             }

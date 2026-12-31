@@ -76,6 +76,7 @@ internal static class FilterChain
             };
 
             decoded += data.Length;
+            context.Produced = decoded;
             if (decoded / 2 > context.Options.MaxDecodedStreamBytes)
             {
                 throw new PdfLimitException(nameof(PdfReadOptions.MaxDecodedStreamBytes), $"The stream's filters together decode to more than twice {context.Options.MaxDecodedStreamBytes} bytes.") { ObjectNumber = context.ObjectNumber };

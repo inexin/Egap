@@ -9,6 +9,9 @@ namespace Egap.Pdf.Filters;
 /// <param name="ObjectNumber">The stream's object number, recorded with warnings.</param>
 internal sealed record DecodeContext(PdfReadOptions Options, WarningLog Log, long EncodedLength, int? ObjectNumber)
 {
+    /// <summary>The bytes the filters run so far have produced together.</summary>
+    public long Produced { get; set; }
+
     public void Warn(PdfWarningCode code, string message)
     {
         Log.Add(code, message, null, ObjectNumber);

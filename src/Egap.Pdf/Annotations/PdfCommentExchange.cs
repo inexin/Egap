@@ -170,6 +170,9 @@ public sealed partial class PdfDocument
         Dictionary<PdfDictionary, PdfFormComment> comments = new(ReferenceEqualityComparer.Instance);
         List<(PdfMarkupAnnotation From, PdfFormComment To)> replies = [];
         long budget = Forms.CommentCopy.MaxExportedObjects;
+
+        // FDF and XFDF write the name of the comment replied to with every reply.
+        long replyNames = 64 << 20;
         int tooLarge = 0;
         foreach (int index in indexes)
         {
@@ -182,12 +185,14 @@ public sealed partial class PdfDocument
                     continue;
                 }
 
-                if (Forms.CommentCopy.Copy(markup.Dictionary, ref budget) is not PdfMarkupAnnotation copy)
+                long name = markup.Dictionary.Get<PdfDictionary>("IRT")?.Get<PdfString>("NM")?.Bytes.Length ?? 0;
+                if (name > replyNames || Forms.CommentCopy.Copy(markup.Dictionary, ref budget) is not PdfMarkupAnnotation copy)
                 {
                     tooLarge++;
                     continue;
                 }
 
+                replyNames -= name;
                 PdfFormComment comment = new(index, copy);
                 if (markup.Popup is PdfPopupAnnotation popup && !popup.Rectangle.IsEmpty)
                 {
