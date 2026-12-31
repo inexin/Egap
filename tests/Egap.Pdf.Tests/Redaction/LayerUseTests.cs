@@ -97,10 +97,11 @@ public sealed class LayerUseTests
         using PdfDocument pdf = Build([.. objects]);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        pdf.Layers[0].RemoveContent();
+        int removed = pdf.Layers[0].RemoveContent();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         // Listed again for every form, the shared resources alone take over 100 MB.
+        Assert.True(removed > 0);
         Assert.True(allocated < 60_000_000, $"{allocated} bytes allocated");
     }
 
@@ -141,7 +142,7 @@ public sealed class LayerUseTests
         pdf.Layers[0].RemoveContent();
 
         using PdfDocument saved = Saved(pdf);
-        Assert.False(Holds(saved, "Spoken words 0 0"));
+        Assert.False(Holds(saved, "Spoken words"));
         Assert.Contains("/MCID 0", Encoding.Latin1.GetString(saved.Pages[0].GetContent().ToBytes()), StringComparison.Ordinal);
     }
 
@@ -240,15 +241,16 @@ public sealed class LayerUseTests
             Stream("/F0 Do"),
             "<< /Type /OCG /Name (L) >>",
             "<< " + string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} {7 + i} 0 R ")) + ">>",
-            Stream(Layered, "/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject 6 0 R >>"),
+            Stream(Layered, "/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject 6 0 R /Properties << /L 5 0 R >> >>"),
         ];
         objects.AddRange(Enumerable.Range(1, forms - 1).Select(_ => Stream("0 0 1 1 re f", "/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject 6 0 R >>")));
         using PdfDocument pdf = Build([.. objects]);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        pdf.Layers[0].RemoveContent();
+        int removed = pdf.Layers[0].RemoveContent();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
+        Assert.True(removed > 0);
         Assert.True(allocated < 60_000_000, $"{allocated} bytes allocated");
     }
 
@@ -271,8 +273,136 @@ public sealed class LayerUseTests
         using PdfDocument pdf = Build([.. objects]);
 
         Stopwatch clock = Stopwatch.StartNew();
+        int removed = pdf.Layers[0].RemoveContent();
+
+        Assert.True(removed > 0);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"{clock.Elapsed}");
+    }
+
+    [Theory]
+    [InlineData("/Span /P BDC /OC /L BDC 0 0 1 1 re f EMC EMC")]
+    [InlineData("/Span <</ActualText (Spoken words) /BBox [0 0 9 9]>> BDC /OC /L BDC 0 0 1 1 re f EMC EMC")]
+    public void APropertyListWithAShortArrayLosesItsWords(string content)
+    {
+        using PdfDocument pdf = Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << /L 5 0 R /P 6 0 R >> >> >>",
+            Stream(content),
+            "<< /Type /OCG /Name (L) >>",
+            "<< /ActualText (Spoken words) /BBox [0 0 9 9] >>",
+            "<< >>",
+            "<< /Type /StructTreeRoot >>");
+
         pdf.Layers[0].RemoveContent();
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"{clock.Elapsed}");
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "Spoken words"));
+        Assert.Contains("/BBox", Encoding.Latin1.GetString(saved.Pages[0].GetContent().ToBytes()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/Span /P BDC 0 0 9 9 re f EMC", "/Properties << /P 5 0 R >>")]
+    [InlineData("/Span <</ActualText (Spoken words) /BBox [0 0 9 9]>> BDC 0 0 9 9 re f EMC", "")]
+    public void APropertyListWithAShortArrayIsRedacted(string content, string resources)
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>", Pages,
+            $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << {resources} >> >>",
+            Stream(content),
+            "<< /ActualText (Spoken words) /BBox [0 0 9 9] >>");
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(0, 0, 20, 20)));
+
+        pdf.ApplyRedactions();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "Spoken words"));
+    }
+
+    [Fact]
+    public void ADictionaryThatListsStatesAndIsAlsoAnAppearanceIsReadAsBoth()
+    {
+        using PdfDocument pdf = Build(
+            Catalog, Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 6 0 R] >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [0 0 9 9] /AP << /N 7 0 R >> >>",
+            "<< /Type /OCG /Name (L) >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [20 20 29 29] /AP 7 0 R >>",
+            "<< /N << /On 9 0 R >> >>",
+            "<< /Type /StructTreeRoot /K 10 0 R >>",
+            Stream("/OC /L BDC BT (hidden words) Tj ET EMC", Form),
+            "<< /Type /StructElem /S /Figure /P 8 0 R /Alt (Spoken words) /K << /Type /OBJR /Obj 6 0 R /Pg 3 0 R >> >>");
+
+        pdf.Layers[0].RemoveContent();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "hidden words"));
+        Assert.False(Holds(saved, "Spoken words"));
+    }
+
+    [Fact]
+    public void AGlyphOfAFontAGraphicsStateSetsKeepsItsPicture()
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 /MediaBox [0 0 300 300] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /I 9 0 R >> >> >>",
+            Stream("q 9 0 0 9 0 0 cm /I Do Q"),
+            "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /ExtGState << /G << /Font [7 0 R 12] >> >> >> >>",
+            Stream("/G gs BT (a) Tj ET"),
+            "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 9 9] /FontMatrix [0.1 0 0 0.1 0 0] /FirstChar 97 /LastChar 97 /Widths [9] /Encoding << /Differences [97 /a] >> /CharProcs << /a 8 0 R >> /Resources << /XObject << /I 9 0 R >> >> >>",
+            Stream("9 0 d0 /I Do"),
+            Image("abcdefghijklmnop"));
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(0, 0, 20, 20)));
+
+        pdf.ApplyRedactions(new PdfRedactionOptions { Images = PdfRedactImages.Remove });
+
+        using PdfDocument saved = Saved(pdf);
+        PdfDictionary font = saved.Pages[1].Resources!.Get<PdfDictionary>("ExtGState")!.Get<PdfDictionary>("G")!.Get<PdfArray>("Font")!.Get<PdfDictionary>(0)!;
+        Assert.NotNull(font.Get<PdfDictionary>("Resources")!.Get<PdfDictionary>("XObject")!.Get<PdfStream>("I"));
+    }
+
+    [Theory]
+    [InlineData("<< /Type /MCR /Stm 6 0 R /Pg 3 0 R /MCID 0 >>")]
+    [InlineData("<< /Type /OBJR /Obj 6 0 R /Pg 3 0 R >>")]
+    public void AnAppearanceAnotherAnnotationStillShowsKeepsItsTags(string reference)
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 7 0 R >>", Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R 5 0 R] >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [100 100 200 120] /AP << /N 6 0 R >> >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [10 10 90 30] /AP << /N 6 0 R >> >>",
+            Stream("0 0 9 9 re f", "/Type /XObject /Subtype /Form /BBox [0 0 100 20]"),
+            "<< /Type /StructTreeRoot /K 8 0 R >>",
+            $"<< /Type /StructElem /S /Figure /P 7 0 R /Alt (Spoken words) /K {reference} >>");
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(90, 90, 250, 125)));
+
+        pdf.ApplyRedactions();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.True(Holds(saved, "Spoken words"));
+        Assert.True(saved.Structure.Children[0].Dictionary.ContainsKey("K"));
+    }
+
+    [Fact]
+    public void PagesThatShareTheirAnnotationsLinkEachOnce()
+    {
+        const int pages = 1000, annotations = 1000;
+        List<string> objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [3 0 R] /D << >> >> >>",
+            "<< /Type /Pages /Kids [" + string.Concat(Enumerable.Range(0, pages).Select(i => $"{6 + i} 0 R ")) + $"] /Count {pages} /MediaBox [0 0 300 300] >>",
+            "<< /Type /OCG /Name (L) >>",
+            "[" + string.Concat(Enumerable.Range(0, annotations).Select(i => $"{6 + pages + i} 0 R ")) + "]",
+            Stream(Layered, Form.Replace("/L 5 0 R", "/L 3 0 R")),
+        ];
+        objects.AddRange(Enumerable.Range(0, pages).Select(_ => "<< /Type /Page /Parent 2 0 R /Annots 4 0 R >>"));
+        objects.AddRange(Enumerable.Range(0, annotations).Select(_ => "<< /Type /Annot /Subtype /Stamp /Rect [0 0 9 9] /AP << /N 5 0 R >> >>"));
+        using PdfDocument pdf = Build([.. objects]);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int removed = pdf.Layers[0].RemoveContent();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(removed > 0);
+        Assert.True(allocated < 1_000_000_000, $"{allocated} bytes allocated");
     }
 }
