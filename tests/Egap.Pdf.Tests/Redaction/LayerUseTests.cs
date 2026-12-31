@@ -403,6 +403,6 @@ public sealed class LayerUseTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.True(removed > 0);
-        Assert.True(allocated < 1_000_000_000, $"{allocated} bytes allocated");
+        Assert.True(allocated < 400_000_000, $"{allocated} bytes allocated");
     }
 }
