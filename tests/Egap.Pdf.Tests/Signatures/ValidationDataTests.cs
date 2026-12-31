@@ -513,4 +513,16 @@ public sealed class ValidationDataTests
 
         Assert.Equal(RevocationStatus.Good, data!.Answer.Status);
     }
+
+    [Fact]
+    public async Task AListThatCoversTheTimeAskedAboutIsChosenOfflineToo()
+    {
+        using Pki pki = new();
+        byte[] covering = pki.Crl(Now.AddDays(-20), Now.AddDays(5), revoked: false);
+        byte[] shortLived = pki.Crl(Now.AddDays(-18), Now.AddDays(-16), revoked: false);
+
+        RevocationData? data = await PdfRevocationSource.Offline(crls: [covering, shortLived]).GetAsync(pki.Leaf, pki.Root, Now.AddDays(-15), TestContext.Current.CancellationToken);
+
+        Assert.True(data!.Answer.NextUpdate > Now);
+    }
 }

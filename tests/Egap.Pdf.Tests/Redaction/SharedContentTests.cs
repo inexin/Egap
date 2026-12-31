@@ -16,9 +16,9 @@ public sealed class SharedContentTests
     private const string Tiling = "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 300 300] /XStep 300 /YStep 300";
 
     [Theory]
-    [InlineData("0 g 0 0 10 10 re f", true)]
-    [InlineData("q 0 g Q 0 0 10 10 re f", false)]
-    public void AFormUnderAnAreaTakesFromThePatternOnlyWhatItMayPaintWithIt(string form, bool stays)
+    [InlineData("g 0 0 10 10 re f")]
+    [InlineData("q 0 g Q 0 0 10 10 re f")]
+    public void AFormUnderAnAreaTakesFromThePatternSetAroundIt(string form)
     {
         using PdfDocument pdf = Build(
             Catalog, Pages,
@@ -32,7 +32,27 @@ public sealed class SharedContentTests
         pdf.ApplyRedactions();
 
         using PdfDocument saved = Saved(pdf);
-        Assert.Equal(stays, Holds(saved, "Cell words"));
+        Assert.False(Holds(saved, "Cell words"));
+    }
+
+    [Fact]
+    public void WhatARemovedAnnotationsAppearanceDrawsGoesWithItsTags()
+    {
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 7 0 R >>", Pages,
+            "<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [100 100 200 120] /AP << /N 5 0 R >> >>",
+            Stream("/F Do", "/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources << /XObject << /F 6 0 R >> >>"),
+            Stream("% inner words", "/Type /XObject /Subtype /Form /BBox [0 0 100 20]"),
+            "<< /Type /StructTreeRoot /K 8 0 R >>",
+            "<< /Type /StructElem /S /P /P 7 0 R /ActualText (Spoken words) /K << /Type /MCR /Stm 6 0 R /Pg 3 0 R /MCID 0 >> >>");
+        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(90, 90, 250, 125)));
+
+        pdf.ApplyRedactions();
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "inner words"));
+        Assert.False(Holds(saved, "Spoken words"));
     }
 
     [Fact]

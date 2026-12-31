@@ -93,13 +93,38 @@ internal sealed class ListedFiles(PdfObjectTable objects)
         }
     }
 
+    private static PdfObject? Entry(PdfDictionary dictionary, string key)
+    {
+        try
+        {
+            return dictionary.Get(key);
+        }
+        catch (PdfException)
+        {
+            return null;
+        }
+    }
+
+    private static PdfObject? Target(PdfObject value)
+    {
+        try
+        {
+            return value.Resolve();
+        }
+        catch (PdfException)
+        {
+            return null;
+        }
+    }
+
     private static void Add(PdfDictionary specification, HashSet<PdfStream> found)
     {
-        if (specification.Get("EF") is PdfDictionary embedded)
+        // Each entry is read on its own, so one that cannot be read does not stop the rest.
+        if (Entry(specification, "EF") is PdfDictionary embedded)
         {
             foreach ((_, PdfObject file) in embedded.Entries)
             {
-                if (file.Resolve() is PdfStream stream)
+                if (Target(file) is PdfStream stream)
                 {
                     found.Add(stream);
                 }
@@ -107,15 +132,15 @@ internal sealed class ListedFiles(PdfObjectTable objects)
         }
 
         // Related files (7.11.4.2): for each key of /EF, pairs of a name and its stream.
-        if (specification.Get("RF") is PdfDictionary related)
+        if (Entry(specification, "RF") is PdfDictionary related)
         {
             foreach ((_, PdfObject list) in related.Entries)
             {
-                if (list.Resolve() is PdfArray pairs)
+                if (Target(list) is PdfArray pairs)
                 {
                     for (int i = 1; i < pairs.Count; i += 2)
                     {
-                        if (pairs[i].Resolve() is PdfStream stream)
+                        if (Target(pairs[i]) is PdfStream stream)
                         {
                             found.Add(stream);
                         }

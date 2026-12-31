@@ -88,6 +88,42 @@ public sealed class RedactionPartsTests
         Assert.False(Holds(saved, "abcdefghijklmnop"));
     }
 
+    [Theory]
+    [InlineData("q 0 0 50 50 re W n 200 200 50 50 re W n /Pattern cs /P scn 0 0 300 300 re f Q")]
+    [InlineData("q 0 0 m 300 0 l 300 300 l 300 0 l h W n /Pattern cs /P scn 0 0 300 300 re f Q")]
+    [InlineData("q /Clear gs /Pattern cs /P scn 0 0 300 300 re f Q")]
+    [InlineData("q /Blend gs /Pattern cs /P scn 0 0 300 300 re f Q")]
+    [InlineData("q /Masked gs /Pattern cs /P scn 0 0 300 300 re f Q")]
+    [InlineData("q BT /F1 1 Tf 7 Tr 0 0 Td (x) Tj ET /Pattern cs /P scn 0 0 300 300 re f Q")]
+    [InlineData("/OC /Layer BDC /Pattern cs /P scn 0 0 300 300 re f EMC")]
+    [InlineData("q 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n /Pattern cs /P scn 0 0 300 300 re f Q")]
+    [InlineData("/F Do")]
+    public void APictureThatMayNotShowLosesItsPixels(string drawing)
+    {
+        using PdfDocument pdf = Tiled(drawing, "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q");
+
+        Redact(pdf, new PdfRectangle(100, 100, 200, 200));
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "abcdefghijklmnop"));
+    }
+
+    [Theory]
+    [InlineData("/BBox [0 0 10 10] /XStep 10 /YStep 10", "/Clear gs q 10 0 0 10 0 0 cm /I Do Q", "")]
+    [InlineData("/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 20 0 0 20 0 0 cm /I Do Q", "")]
+    [InlineData("/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q 1 g 0 0 10 10 re f", "")]
+    [InlineData("/BBox [0 0 10 10] /XStep 5 /YStep 5", "q 10 0 0 10 0 0 cm /I Do Q", "")]
+    [InlineData("/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q", "/SMask 8 0 R")]
+    public void APictureInACellThatDoesMoreLosesItsPixels(string cell, string content, string image)
+    {
+        using PdfDocument pdf = Tiled("/Pattern cs /P scn 0 0 300 300 re f", cell, content, image);
+
+        Redact(pdf, new PdfRectangle(100, 100, 200, 200));
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "abcdefghijklmnop"));
+    }
+
     [Fact]
     public void ACoveredPatternCellPastAReadLimitIsEmptied()
     {
@@ -135,14 +171,21 @@ public sealed class RedactionPartsTests
         Assert.False(Holds(saved, "Strip words"));
     }
 
-    private static PdfDocument Tiled(string drawing, string cell, string content)
+    /// <summary>A page that draws with a pattern of one picture, and has what a fill may be hidden by.</summary>
+    private static PdfDocument Tiled(string drawing, string cell, string content, string image = "")
     {
+        const string clear = "/ExtGState << /Clear << /ca 0 >> /Blend << /BM /Multiply >> /Masked << /SMask << /S /Luminosity /G 7 0 R >> >> >>";
         return Build(
             Catalog, Pages,
-            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Pattern << /P 5 0 R >> >> >>",
+            $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Pattern << /P 5 0 R >> /XObject << /F 9 0 R >> {clear} /Font << /F1 10 0 R >> /Properties << /Layer 11 0 R >> >> >>",
             Stream(drawing),
-            Stream(content, $"{Tiling} {cell} /Resources << /XObject << /I 6 0 R >> >>"),
-            Image("abcdefghijklmnop"));
+            Stream(content, $"{Tiling} {cell} /Resources << /XObject << /I 6 0 R >> {clear} >>"),
+            Stream("abcdefghijklmnop", $"/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceGray /BitsPerComponent 8 {image}"),
+            Stream("", "/Type /XObject /Subtype /Form /BBox [0 0 300 300] /Group << /S /Transparency /CS /DeviceGray >>"),
+            Image("ABCDEFGHIJKLMNOP"),
+            Stream("/Pattern cs /P scn 0 0 300 300 re f", "/Type /XObject /Subtype /Form /BBox [0 0 300 300] /Resources << /Pattern << /P 5 0 R >> >>"),
+            Helvetica,
+            "<< /Type /OCG /Name (Layer) >>");
     }
 
     private static string Hex(string content, string entries)

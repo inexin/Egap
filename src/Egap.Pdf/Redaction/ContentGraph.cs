@@ -133,6 +133,12 @@ internal static class ContentGraph
         return new Walk(used, cache ?? new NameCache()).Run(content, resources);
     }
 
+    /// <summary>Adds to <paramref name="used"/> every resource a content stream and what it draws name.</summary>
+    public static void Use(PdfStream stream, PdfDictionary? inherited, HashSet<PdfObject> used, NameCache cache)
+    {
+        new Walk(used, cache).Run(stream, inherited);
+    }
+
     /// <summary>Every resource any page's content or annotation appearance in the document uses.</summary>
     public static HashSet<PdfObject> Used(PdfDocument document)
     {
