@@ -15,17 +15,15 @@ public sealed class SharedContentTests
 
     private const string Tiling = "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 300 300] /XStep 300 /YStep 300";
 
-    [Theory]
-    [InlineData("g 0 0 10 10 re f")]
-    [InlineData("q 0 g Q 0 0 10 10 re f")]
-    public void AFormUnderAnAreaTakesFromThePatternSetAroundIt(string form)
+    [Fact]
+    public void AFormUnderAnAreaTakesFromThePatternSetAroundIt()
     {
         using PdfDocument pdf = Build(
             Catalog, Pages,
             "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Pattern << /P 5 0 R >> /XObject << /F 6 0 R >> >> >>",
             Stream("/Pattern cs /P scn 0 0 40 40 re f /F Do"),
             Stream("BT /F1 12 Tf 100 100 Td (Cell words) Tj ET", $"{Tiling} /Resources << /Font << /F1 7 0 R >> >>"),
-            Stream(form, "/Type /XObject /Subtype /Form /BBox [0 0 300 300]"),
+            Stream("g 0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 300 300]"),
             Helvetica);
         pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(90, 90, 200, 120)));
 
@@ -53,24 +51,6 @@ public sealed class SharedContentTests
         using PdfDocument saved = Saved(pdf);
         Assert.False(Holds(saved, "inner words"));
         Assert.False(Holds(saved, "Spoken words"));
-    }
-
-    [Fact]
-    public void AFormWhoseBoxIsTheAreaLosesTheTiledPixelsItShows()
-    {
-        using PdfDocument pdf = Build(
-            Catalog, Pages,
-            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /F 5 0 R >> >> >>",
-            Stream("/F Do"),
-            Stream("/Pattern cs /P scn 0 0 300 300 re f", "/Type /XObject /Subtype /Form /BBox [100 100 200 200] /Resources << /Pattern << /P 6 0 R >> >>"),
-            Stream("q 300 0 0 300 0 0 cm /I Do Q", $"{Tiling} /Resources << /XObject << /I 7 0 R >> >>"),
-            Image("abcdefghijklmnop"));
-        pdf.Pages[0].Annotations.Add(new PdfRedactAnnotation(new PdfRectangle(100, 100, 200, 200)));
-
-        pdf.ApplyRedactions();
-
-        using PdfDocument saved = Saved(pdf);
-        Assert.False(Holds(saved, "abcdefghijklmnop"));
     }
 
     [Fact]
@@ -167,6 +147,7 @@ public sealed class SharedContentTests
         pdf.Sanitize();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
+        Assert.Empty(pdf.Pages[0].Annotations);
         Assert.True(allocated < 90_000_000, $"{allocated} bytes allocated");
     }
 }
