@@ -547,17 +547,46 @@ public sealed class PptDetailTests
     }
 
     [Theory]
-    [InlineData(false, true, "Egap", "lt1")]
-    [InlineData(true, false, "Egap", "lt1")]
-    public void ASavedThemeAndColourMapAreUsedTogetherOrNotAtAll(bool themeReads, bool mapReads, string name, string background)
+    [InlineData(false, "dk2", "Egap")]
+    [InlineData(true, null, "Saved")]
+    [InlineData(true, "zzz", "Saved")]
+    public void ASavedColourMapIsWrittenOnlyWithItsThemeAndWhenItIsSound(bool themeReads, string? map, string name)
     {
         PptBuilder builder = OneSlide();
-        builder.MasterRecords = [.. SavedTheme(themeReads), .. SavedMap(mapReads ? "dk2" : null)];
+        builder.MasterRecords = [.. SavedTheme(themeReads), .. SavedMap(map)];
 
         Presentation deck = Load(builder);
 
         Assert.Equal(name, (string?)deck.Package.Xml(deck.Package.GetPart("/ppt/theme/theme1.xml")!).Root!.Attribute("name"));
-        Assert.Equal(background, (string?)deck.Package.Xml(deck.Package.GetPart("/ppt/slideMasters/slideMaster1.xml")!).Root!.Element(P + "clrMap")!.Attribute("bg1"));
+        Assert.Equal("lt1", (string?)deck.Package.Xml(deck.Package.GetPart("/ppt/slideMasters/slideMaster1.xml")!).Root!.Element(P + "clrMap")!.Attribute("bg1"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("zzz")]
+    public void ASlidesColourMapIsNotUsedBesideAMastersThatIsNotSound(string? masters)
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = [.. SavedTheme(true), .. SavedMap(masters)];
+        builder.Records = ([], SavedMap("dk2"));
+
+        Presentation deck = Load(builder);
+
+        XElement slide = deck.Package.Xml(deck.Package.GetPart("/ppt/slides/slide1.xml")!).Root!;
+        Assert.NotNull(slide.Element(P + "clrMapOvr")!.Element(A + "masterClrMapping"));
+    }
+
+    [Fact]
+    public void ASlidesColourMapIsNotUsedWhenTheSlideHasAThemeOfItsOwn()
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = [.. SavedTheme(true), .. SavedMap("lt1")];
+        builder.Records = ([], [.. SavedTheme(true), .. SavedMap("dk2")]);
+
+        Presentation deck = Load(builder);
+
+        XElement slide = deck.Package.Xml(deck.Package.GetPart("/ppt/slides/slide1.xml")!).Root!;
+        Assert.NotNull(slide.Element(P + "clrMapOvr")!.Element(A + "masterClrMapping"));
     }
 
     [Fact]

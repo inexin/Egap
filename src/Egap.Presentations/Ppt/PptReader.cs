@@ -26,6 +26,10 @@ internal sealed class PptReader
     private const string Ct = DefaultTemplate.Ct;
     private const double EmuPerMaster = 914400.0 / 576;
 
+    /// <summary>The slots of a colour map, and the colours of a scheme they can name.</summary>
+    private static readonly string[] ColorSlots = ["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+    private static readonly string[] SchemeColors = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+
     private readonly PptFile file;
     private readonly List<string> fonts = [];
     private readonly Dictionary<object, string?> media = [];
@@ -777,16 +781,15 @@ internal sealed class PptReader
         master.ThemeName = Package.UniqueName("/ppt/theme/theme", ".xml");
         XDocument? theme = null;
 
-        // The saved theme and colour map go together: a map that cannot be read leaves both out.
         XElement? savedMap = null;
-        bool brokenMap = false;
+        bool damagedMap = false;
         if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom)
         {
-            savedMap = RoundTrip(mapAtom.Bytes) is { } map && map.Root.Name == A + "clrMap" ? map.Root : null;
-            brokenMap = savedMap is null;
+            savedMap = SavedColorMap(mapAtom);
+            damagedMap = savedMap is null;
         }
 
-        if (!brokenMap && container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && RoundTrip(themeAtom.Bytes) is { } trip && trip.Root.Name == A + "theme")
+        if (container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && RoundTrip(themeAtom.Bytes) is { } trip && trip.Root.Name == A + "theme")
         {
             // Its pictures (of fills) come along; a theme that needs what the atom does not hold gives way to the scheme's.
             XElement copy = new(trip.Root);
@@ -798,7 +801,7 @@ internal sealed class PptReader
 
         if (theme is not null)
         {
-            master.SavedTheme = true;
+            master.SlidesMapColors = !damagedMap;
             master.ColorMap = savedMap;
         }
 
@@ -837,30 +840,34 @@ internal sealed class PptReader
         return master;
     }
 
-    /// <summary>A slide's own saved colour map, where its master has the saved theme it maps; else null.</summary>
+    /// <summary>
+    /// A slide's own saved colour map, where it differs from its master's and maps the master's saved theme; else null.
+    /// </summary>
     private XElement? OwnColorMap(PptRecord container, MasterInfo master)
     {
-        if (!master.SavedTheme || container.Child(PptTypes.RoundTripColorMapping12Atom) is not { IsEmpty: false } atom
-            || RoundTrip(atom.Bytes) is not { } map || map.Root.Name != A + "clrMap")
+        if (!master.SlidesMapColors || !container.Child(PptTypes.RoundTripTheme12Atom).IsEmpty
+            || container.Child(PptTypes.RoundTripColorMapping12Atom) is not { IsEmpty: false } atom || SavedColorMap(atom) is not { } map
+            || ColorSlots.All(s => map.Attribute(s)!.Value == (master.ColorMap?.Attribute(s)?.Value ?? DefaultColor(s))))
         {
             return null;
         }
 
-        string[] slots = ["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
-        string[] colors = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
-        if (!slots.All(s => map.Root.Attribute(s) is { } attribute && colors.Contains(attribute.Value))
-            || slots.All(s => map.Root.Attribute(s)!.Value == (master.ColorMap?.Attribute(s)?.Value ?? DefaultColor(s))))
-        {
-            return null;
-        }
-
-        return new XElement(A + "overrideClrMapping", slots.Select(s => new XAttribute(s, map.Root.Attribute(s)!.Value)));
+        return new XElement(A + "overrideClrMapping", ColorSlots.Select(s => new XAttribute(s, map.Attribute(s)!.Value)));
 
         // Where the standard map, written when a master has no saved one, takes each slot.
         static string DefaultColor(string slot)
         {
             return slot switch { "bg1" => "lt1", "tx1" => "dk1", "bg2" => "lt2", "tx2" => "dk2", _ => slot };
         }
+    }
+
+    /// <summary>A saved colour map that names a scheme colour for every slot; else null.</summary>
+    private XElement? SavedColorMap(PptRecord atom)
+    {
+        return RoundTrip(atom.Bytes) is { } map && map.Root.Name == A + "clrMap"
+            && ColorSlots.All(s => map.Root.Attribute(s) is { } named && SchemeColors.Contains(named.Value))
+            ? map.Root
+            : null;
     }
 
     private string LayoutName() => Package.UniqueName("/ppt/slideLayouts/slideLayout", ".xml");
@@ -1577,8 +1584,8 @@ internal sealed class PptReader
 
         public XElement? ColorMap { get; set; }
 
-        /// <summary>Whether the theme is the one a newer PowerPoint saved.</summary>
-        public bool SavedTheme { get; set; }
+        /// <summary>Whether a slide's own colour map can be used: the theme is the saved one, and the master's map is sound.</summary>
+        public bool SlidesMapColors { get; set; }
 
         public PptRoundTrip? TextStyles { get; set; }
 
