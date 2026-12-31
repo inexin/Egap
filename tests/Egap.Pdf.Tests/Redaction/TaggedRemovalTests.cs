@@ -35,6 +35,31 @@ public sealed class TaggedRemovalTests
         Assert.True(Holds(saved, "Still here"));
     }
 
+    [Theory]
+    [InlineData("/Span << /MCID 0 /ActualText (Layer words) >> BDC /OC /L BDC 0 0 1 1 re f EMC EMC", "")]
+    [InlineData("/Span << /MCID 0 /ActualText (Layer words) >> BDC /F Do EMC", "/OC /L BDC 0 0 1 1 re f EMC")]
+    [InlineData("/Span << /MCID 0 /ActualText (Layer words) >> BDC /G Do EMC", "/OC /L BDC 0 0 1 1 re f EMC")]
+    public void WordsAroundContentOfARemovedLayerGo(string drawing, string form)
+    {
+        // /F is the form with the layer's content, /G a form that draws it.
+        using PdfDocument pdf = Build(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /OCProperties << /OCGs [5 0 R] /D << >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Properties << /L 5 0 R >> /XObject << /F 7 0 R /G 9 0 R >> >> >>",
+            Stream(drawing),
+            "<< /Type /OCG /Name (A) >>",
+            "<< /Type /StructTreeRoot /K 8 0 R >>",
+            Stream(form, "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Properties << /L 5 0 R >> >>"),
+            "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 /ActualText (Element words) >>",
+            Stream("/F Do", "/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /XObject << /F 7 0 R >> >>"));
+
+        Assert.Equal(1, pdf.Layers[0].RemoveContent());
+
+        using PdfDocument saved = Saved(pdf);
+        Assert.False(Holds(saved, "Layer words"));
+        Assert.False(Holds(saved, "Element words"));
+    }
+
     [Fact]
     public void AFormThatTagsNameIsLedToItsRedactedCopy()
     {

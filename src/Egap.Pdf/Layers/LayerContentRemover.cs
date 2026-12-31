@@ -58,7 +58,10 @@ internal static class LayerContentRemover
             }
         }
 
-        foreach ((PdfStream stream, PdfDictionary? resources) in ContentGraph.All(document).Streams)
+        // The streams that lost something themselves; what draws them loses it too.
+        HashSet<PdfStream> lost = new(ReferenceEqualityComparer.Instance);
+        List<ContentGraph.Nested> streams = ContentGraph.All(document).Streams;
+        foreach ((PdfStream stream, PdfDictionary? resources) in streams)
         {
             PdfContent content;
             try
@@ -75,7 +78,13 @@ internal static class LayerContentRemover
             {
                 stream.SetDecodedBytes(content.ToBytes(), compress: stream.Filters.Count > 0 || stream.EncodedLength == 0);
                 removed += count;
+                lost.Add(stream);
             }
+        }
+
+        if (lost.Count > 0)
+        {
+            UntagUses(document, streams, lost, counters.Tags);
         }
 
         visibility.DropFromMemberships();
@@ -87,6 +96,160 @@ internal static class LayerContentRemover
         }
 
         return removed;
+    }
+
+    /// <summary>
+    /// The marked content around a use of a form, pattern or soft mask that lost something no longer repeats it, on every page
+    /// and in every content stream. Only content whose resources lead to such a stream is read.
+    /// </summary>
+    private static void UntagUses(PdfDocument document, List<ContentGraph.Nested> streams, HashSet<PdfStream> lost, HashSet<(PdfDictionary, int)> tags)
+    {
+        // By stream: those whose resources name it, so each is read only when one it names may have lost something.
+        Dictionary<PdfStream, List<ContentGraph.Nested>> users = new(ReferenceEqualityComparer.Instance);
+        foreach (ContentGraph.Nested nested in streams)
+        {
+            foreach (PdfStream named in Drawable(nested.Resources))
+            {
+                if (!users.TryGetValue(named, out List<ContentGraph.Nested>? list))
+                {
+                    users[named] = list = [];
+                }
+
+                list.Add(nested);
+            }
+        }
+
+        // What each stream that may draw a changed one actually uses, read once.
+        Dictionary<PdfStream, (PdfContent Content, List<(int Index, PdfStream Used)> Uses)?> read = new(ReferenceEqualityComparer.Instance);
+        Dictionary<PdfStream, List<PdfStream>> drawnBy = new(ReferenceEqualityComparer.Instance);
+        Queue<PdfStream> pending = new(lost);
+        HashSet<PdfStream> met = new(lost, ReferenceEqualityComparer.Instance);
+        while (pending.TryDequeue(out PdfStream? next))
+        {
+            foreach ((PdfStream stream, PdfDictionary? resources) in users.GetValueOrDefault(next) ?? [])
+            {
+                if (read.ContainsKey(stream))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    PdfContent content = PdfContent.Read(stream);
+                    read[stream] = (content, Uses(content, resources));
+                }
+                catch (PdfException)
+                {
+                    read[stream] = null;
+                    continue;
+                }
+
+                foreach ((int _, PdfStream used) in read[stream]!.Value.Uses)
+                {
+                    if (!drawnBy.TryGetValue(used, out List<PdfStream>? list))
+                    {
+                        drawnBy[used] = list = [];
+                    }
+
+                    list.Add(stream);
+                }
+
+                // It may lose something through what it draws, so what names it is looked at as well.
+                if (met.Add(stream))
+                {
+                    pending.Enqueue(stream);
+                }
+            }
+        }
+
+        Queue<PdfStream> changed = new(lost);
+        while (changed.TryDequeue(out PdfStream? next))
+        {
+            foreach (PdfStream user in drawnBy.GetValueOrDefault(next) ?? [])
+            {
+                if (lost.Add(user))
+                {
+                    changed.Enqueue(user);
+                }
+            }
+        }
+
+        foreach ((PdfStream stream, (PdfContent Content, List<(int Index, PdfStream Used)> Uses)? found) in read)
+        {
+            if (found is { } one && Untag(one.Content, stream.Dictionary.Get<PdfDictionary>("Resources") ?? ResourcesOf(stream), one.Uses, stream.Dictionary))
+            {
+                stream.SetDecodedBytes(one.Content.ToBytes(), compress: stream.Filters.Count > 0 || stream.EncodedLength == 0);
+            }
+        }
+
+        foreach (PdfPage page in document.Pages)
+        {
+            PdfDictionary? resources = page.Resources;
+            if (Drawable(resources).Any(lost.Contains))
+            {
+                PdfContent content = page.GetContent();
+                if (Untag(content, resources, Uses(content, resources), page.Dictionary))
+                {
+                    page.SetContent(content);
+                }
+            }
+        }
+
+        PdfDictionary? ResourcesOf(PdfStream stream)
+        {
+            return streams.Find(n => ReferenceEquals(n.Stream, stream)).Resources;
+        }
+
+        // Notes and strips the sequences around the uses of what lost something; true when the content changed.
+        bool Untag(PdfContent content, PdfDictionary? resources, List<(int Index, PdfStream Used)> uses, PdfDictionary owner)
+        {
+            List<(int Start, int End, bool Closed)> at = [.. uses.Where(u => lost.Contains(u.Used)).Select(u => (u.Index, u.Index, false))];
+            return at.Count > 0 && NoteTags(content, resources, at, owner, tags);
+        }
+    }
+
+    /// <summary>The forms, patterns and soft mask groups content with these resources can use.</summary>
+    private static IEnumerable<PdfStream> Drawable(PdfDictionary? resources)
+    {
+        foreach (string category in (string[])["XObject", "Pattern", "ExtGState"])
+        {
+            foreach ((PdfName name, PdfObject _) in resources?.Get<PdfDictionary>(category)?.Entries ?? [])
+            {
+                if (Target(resources!, category, name) is PdfStream stream)
+                {
+                    yield return stream;
+                }
+            }
+        }
+    }
+
+    private static PdfStream? Target(PdfDictionary resources, string category, PdfName name)
+    {
+        PdfDictionary? entries = resources.Get<PdfDictionary>(category);
+        return category == "ExtGState" ? entries?.Get<PdfDictionary>(name)?.Get<PdfDictionary>("SMask")?.Get<PdfStream>("G") : entries?.Get<PdfStream>(name);
+    }
+
+    /// <summary>The operations that draw a form, set a pattern or set a soft mask, with what each uses.</summary>
+    private static List<(int Index, PdfStream Used)> Uses(PdfContent content, PdfDictionary? resources)
+    {
+        List<(int, PdfStream)> uses = [];
+        for (int i = 0; resources is not null && i < content.Count; i++)
+        {
+            PdfOperation op = content[i];
+            (string? category, PdfName? name) = op.Operator switch
+            {
+                "Do" => ("XObject", op.GetName(0)),
+                "SCN" or "scn" => ("Pattern", op.Operands.Count > 0 ? op.Operands[^1] as PdfName : null),
+                "gs" => ("ExtGState", op.GetName(0)),
+                _ => (null, null),
+            };
+            if (category is not null && name is not null && Target(resources, category, name) is PdfStream used)
+            {
+                uses.Add((i, used));
+            }
+        }
+
+        return uses;
     }
 
     /// <summary>Takes the group's content out of one content stream; returns how many sequences and draws went.</summary>
@@ -158,13 +321,15 @@ internal static class LayerContentRemover
     }
 
     /// <summary>
-    /// Notes, for the structure tree, the marked content that loses something: every sequence in a region or around one. The
-    /// regions are in the order of the content and do not overlap.
+    /// Notes, for the structure tree, the marked content that loses something: every sequence in a region or around one. A
+    /// sequence around a region also stops repeating it in words; true when one was rewritten for that. The regions are in the
+    /// order of the content and do not overlap.
     /// </summary>
-    private static void NoteTags(
+    private static bool NoteTags(
         PdfContent content, PdfDictionary? resources, List<(int Start, int End, bool Closed)> regions, PdfDictionary owner, HashSet<(PdfDictionary, int)> tags)
     {
-        List<PdfOperation> open = [];
+        List<int> open = [];
+        bool rewritten = false;
 
         // How many of the open sequences, from the outermost, are noted: regions inside deep nesting note each once.
         int noted = 0;
@@ -177,7 +342,8 @@ internal static class LayerContentRemover
             {
                 for (; noted < open.Count; noted++)
                 {
-                    Note(open[noted]);
+                    Note(content[open[noted]]);
+                    Untag(open[noted]);
                 }
             }
 
@@ -190,7 +356,7 @@ internal static class LayerContentRemover
                         noted += noted == open.Count ? 1 : 0;
                     }
 
-                    open.Add(op);
+                    open.Add(i);
                     break;
                 case "EMC" when open.Count > 0:
                     open.RemoveAt(open.Count - 1);
@@ -204,11 +370,37 @@ internal static class LayerContentRemover
             }
         }
 
+        return rewritten;
+
         void Note(PdfOperation begin)
         {
             if (begin.Operator == "BDC" && Properties(begin, resources)?.GetInt("MCID") is long mcid and >= 0 and <= int.MaxValue)
             {
                 tags.Add((owner, (int)mcid));
+            }
+        }
+
+        // As redaction does for a sequence that lost something.
+        void Untag(int index)
+        {
+            PdfOperation begin = content[index];
+            if (begin.Operator != "BDC" || begin.Operands.Count < 2 || begin.GetName(0)?.Value == "OC")
+            {
+                return;
+            }
+
+            PdfDictionary? properties = Properties(begin, resources);
+            if (begin.GetName(0)?.Value == "AF" && properties?.ContainsKey("MCID") != true)
+            {
+                content[index] = new PdfOperation("BMC", begin.Operands[0]);
+                rewritten = true;
+            }
+            else if (properties is not null && StructureCleanup.HoldsContent(properties))
+            {
+                PdfDictionary stripped = properties.Clone();
+                StructureCleanup.StripAll(stripped);
+                content[index] = new PdfOperation("BDC", begin.Operands[0], stripped);
+                rewritten = true;
             }
         }
     }
@@ -307,10 +499,10 @@ internal static class LayerContentRemover
                 content.RemoveAt(i);
                 content.InsertRange(i, withoutText.TryGetValue(i, out List<PdfOperation>? moved) ? moved : LineMove(op));
             }
-            else if (op.Operator == "BDC" && op.Operands.Count > 1 && Properties(op, resources) is PdfDictionary properties && StructureCleanup.RepeatsContent(properties))
+            else if (op.Operator == "BDC" && op.GetName(0)?.Value != "OC" && Properties(op, resources) is PdfDictionary properties && StructureCleanup.HoldsContent(properties))
             {
                 PdfDictionary stripped = properties.Clone();
-                StructureCleanup.Strip(stripped);
+                StructureCleanup.StripAll(stripped);
                 content[i] = new PdfOperation("BDC", op.Operands[0], stripped);
             }
         }
