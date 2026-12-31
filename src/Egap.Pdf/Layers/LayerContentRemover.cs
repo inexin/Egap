@@ -149,14 +149,14 @@ internal static class LayerContentRemover
         }
 
         // Forms drawn while something that changed is selected paint with it, though nothing of theirs names it.
-        HashSet<PdfStream> painted = new(ReferenceEqualityComparer.Instance);
+        Dictionary<PdfStream, Selection> painted = new(ReferenceEqualityComparer.Instance);
         Queue<PdfStream> under = new();
         foreach (PdfPage page in document.Pages)
         {
             if (page.Resources is PdfDictionary resources)
             {
                 PdfContent content = page.GetContent();
-                if (Untag(content, resources, page.Dictionary, inherited: false).Rewritten)
+                if (Untag(content, resources, page.Dictionary, default).Rewritten)
                 {
                     page.SetContent(content);
                 }
@@ -165,12 +165,12 @@ internal static class LayerContentRemover
 
         foreach (PdfStream stream in affected.OfType<PdfStream>())
         {
-            Rewrite(stream, inherited: false);
+            Rewrite(stream, default);
         }
 
         while (under.TryDequeue(out PdfStream? form))
         {
-            Rewrite(form, inherited: true);
+            Rewrite(form, painted[form]);
         }
 
         counters.Changed.UnionWith(lost.Select(s => s.Dictionary));
@@ -288,7 +288,7 @@ internal static class LayerContentRemover
             list.Add(user);
         }
 
-        void Rewrite(PdfStream stream, bool inherited)
+        void Rewrite(PdfStream stream, Selection inherited)
         {
             if (!lookedUp.TryGetValue(stream, out PdfDictionary? resources) || Read(stream) is not PdfContent content)
             {
@@ -308,16 +308,20 @@ internal static class LayerContentRemover
         }
 
         // Notes and strips the sequences around the uses of what lost something.
-        (bool Any, bool Rewritten) Untag(PdfContent content, PdfDictionary resources, PdfDictionary owner, bool inherited)
+        (bool Any, bool Rewritten) Untag(PdfContent content, PdfDictionary resources, PdfDictionary owner, Selection inherited)
         {
             List<(int Start, int End, bool Closed)> at = [.. Uses(content, resources, affected, inherited, Under).Select(i => (i, i, false))];
             return at.Count == 0 ? (false, false) : (true, NoteTags(content, resources, at, owner, counters.Tags));
         }
 
-        void Under(PdfStream form)
+        // A form is read again only when it is drawn under more than before, so a few times at most.
+        void Under(PdfStream form, Selection with)
         {
-            if (painted.Add(form))
+            Selection before = painted.GetValueOrDefault(form);
+            Selection after = new(before.Fill || with.Fill, before.Stroke || with.Stroke, before.Mask || with.Mask, before.Font || with.Font);
+            if (after != before)
             {
+                painted[form] = after;
                 under.Enqueue(form);
             }
         }
@@ -371,11 +375,11 @@ internal static class LayerContentRemover
     /// not say what takes the place, as with operands of the wrong kind, takes none. <paramref name="inherited"/> says the content starts with such a selection; a form drawn under
     /// one is handed to <paramref name="under"/>.
     /// </summary>
-    private static List<int> Uses(PdfContent content, PdfDictionary resources, HashSet<PdfObject> affected, bool inherited, Action<PdfStream> under)
+    private static List<int> Uses(PdfContent content, PdfDictionary resources, HashSet<PdfObject> affected, Selection inherited, Action<PdfStream, Selection> under)
     {
         List<int> uses = [];
-        (bool Fill, bool Stroke, bool Mask, bool Font) set = (inherited, inherited, inherited, inherited);
-        Stack<(bool Fill, bool Stroke, bool Mask, bool Font)> saved = new();
+        Selection set = inherited;
+        Stack<Selection> saved = new();
         for (int i = 0; i < content.Count; i++)
         {
             PdfOperation op = content[i];
@@ -391,31 +395,31 @@ internal static class LayerContentRemover
                     set = saved.Pop();
                     break;
                 case "scn":
-                    set.Fill = target is null ? set.Fill : selects;
+                    set = set with { Fill = target is null ? set.Fill : selects };
                     break;
                 case "SCN":
-                    set.Stroke = target is null ? set.Stroke : selects;
+                    set = set with { Stroke = target is null ? set.Stroke : selects };
                     break;
                 case "cs" or "g" or "rg" or "k" when SetsColour(op):
-                    set.Fill = false;
+                    set = set with { Fill = false };
                     break;
                 case "CS" or "G" or "RG" or "K" when SetsColour(op):
-                    set.Stroke = false;
+                    set = set with { Stroke = false };
                     break;
                 case "gs" when target is PdfDictionary state:
                     if (state.ContainsKey("SMask"))
                     {
-                        set.Mask = SoftMask(state) is PdfStream mask && affected.Contains(mask);
+                        set = set with { Mask = SoftMask(state) is PdfStream mask && affected.Contains(mask) };
                     }
 
                     if (ChosenFont(state) is PdfDictionary font)
                     {
-                        set.Font = affected.Contains(font);
+                        set = set with { Font = affected.Contains(font) };
                     }
 
                     break;
                 case "Tf" when target is not null && op.GetNumber(1) is not null:
-                    set.Font = selects;
+                    set = set with { Font = selects };
                     break;
             }
 
@@ -432,7 +436,7 @@ internal static class LayerContentRemover
             };
             if (selected && op.Operator == "Do" && target is PdfStream drawn && drawn.Dictionary.GetName("Subtype")?.Value == "Form")
             {
-                under(drawn);
+                under(drawn, set);
             }
 
             if (selects || paints)
@@ -443,6 +447,9 @@ internal static class LayerContentRemover
 
         return uses;
     }
+
+    /// <summary>Which of what is selected has lost something.</summary>
+    private readonly record struct Selection(bool Fill, bool Stroke, bool Mask, bool Font);
 
     /// <summary>Whether a colour operator has the operands to set a colour.</summary>
     private static bool SetsColour(PdfOperation op)
