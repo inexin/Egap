@@ -303,7 +303,7 @@ public sealed class ValidationDataTests
 
         private readonly RSA rootKey = RSA.Create(2048);
 
-        public Pki(string? ocsp = null, string? crl = Point, bool brokenAccess = false)
+        public Pki(string? ocsp = null, string? crl = Point, bool brokenAccess = false, string? secondCrl = null)
         {
             CertificateRequest root = new("CN=Scope Root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             root.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
@@ -312,7 +312,7 @@ public sealed class ValidationDataTests
             CertificateRequest leaf = new("CN=Scope Leaf", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             if (crl is not null)
             {
-                leaf.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([crl]));
+                leaf.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(secondCrl is null ? [crl] : [crl, secondCrl]));
             }
 
             if (brokenAccess)
@@ -504,14 +504,20 @@ public sealed class ValidationDataTests
     [Fact]
     public async Task AListThatCoversTheTimeAskedAboutSettlesIt()
     {
-        using Pki pki = new(ocsp: "http://ca.test/ocsp");
-        byte[] unknown = pki.OcspUnknown(Now);
-        byte[] crl = pki.Crl(Now.AddDays(-20), Now.AddDays(-10), revoked: false);
-        using HttpClient http = new(new ByPath(path => path == "/ocsp" ? unknown : crl));
+        using Pki pki = new(secondCrl: Pki.Point + "2");
+        byte[] then = pki.Crl(Now.AddDays(-20), Now.AddDays(-10), revoked: false);
+        byte[] today = pki.Crl(Now.AddDays(-1), Now.AddDays(5), revoked: false);
+        List<string> asked = [];
+        using HttpClient http = new(new ByPath(path =>
+        {
+            asked.Add(path);
+            return path == "/crl" ? then : today;
+        }));
 
         RevocationData? data = await PdfRevocationSource.Online(http).GetAsync(pki.Leaf, pki.Root, Now.AddDays(-15), TestContext.Current.CancellationToken);
 
         Assert.Equal(RevocationStatus.Good, data!.Answer.Status);
+        Assert.Equal(["/crl"], asked);
     }
 
     [Fact]
