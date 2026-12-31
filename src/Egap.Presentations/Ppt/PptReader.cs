@@ -785,8 +785,11 @@ internal sealed class PptReader
         bool damagedMap = false;
         if (container.Child(PptTypes.RoundTripColorMapping12Atom) is { IsEmpty: false } mapAtom)
         {
-            savedMap = SavedColorMap(mapAtom);
-            damagedMap = savedMap is null;
+            XElement? map = SavedColorMap(mapAtom);
+            damagedMap = map is null || !ColorSlots.All(s => NamesColor(map, s));
+
+            // A slot that names no scheme colour takes the standard one, and the others are kept.
+            savedMap = map is null ? null : new XElement(A + "clrMap", ColorSlots.Select(s => new XAttribute(s, NamesColor(map, s) ? map.Attribute(s)!.Value : StandardColor(s))));
         }
 
         if (container.Child(PptTypes.RoundTripTheme12Atom) is { IsEmpty: false } themeAtom && RoundTrip(themeAtom.Bytes) is { } trip && trip.Root.Name == A + "theme")
@@ -847,27 +850,30 @@ internal sealed class PptReader
     {
         if (!master.SlidesMapColors || !container.Child(PptTypes.RoundTripTheme12Atom).IsEmpty
             || container.Child(PptTypes.RoundTripColorMapping12Atom) is not { IsEmpty: false } atom || SavedColorMap(atom) is not { } map
-            || ColorSlots.All(s => map.Attribute(s)!.Value == (master.ColorMap?.Attribute(s)?.Value ?? DefaultColor(s))))
+            || !ColorSlots.All(s => NamesColor(map, s))
+            || ColorSlots.All(s => map.Attribute(s)!.Value == (master.ColorMap?.Attribute(s)?.Value ?? StandardColor(s))))
         {
             return null;
         }
 
         return new XElement(A + "overrideClrMapping", ColorSlots.Select(s => new XAttribute(s, map.Attribute(s)!.Value)));
-
-        // Where the standard map, written when a master has no saved one, takes each slot.
-        static string DefaultColor(string slot)
-        {
-            return slot switch { "bg1" => "lt1", "tx1" => "dk1", "bg2" => "lt2", "tx2" => "dk2", _ => slot };
-        }
     }
 
-    /// <summary>A saved colour map that names a scheme colour for every slot; else null.</summary>
+    /// <summary>A saved colour map, whatever its slots name; else null.</summary>
     private XElement? SavedColorMap(PptRecord atom)
     {
-        return RoundTrip(atom.Bytes) is { } map && map.Root.Name == A + "clrMap"
-            && ColorSlots.All(s => map.Root.Attribute(s) is { } named && SchemeColors.Contains(named.Value))
-            ? map.Root
-            : null;
+        return RoundTrip(atom.Bytes) is { } map && map.Root.Name == A + "clrMap" ? map.Root : null;
+    }
+
+    private static bool NamesColor(XElement map, string slot)
+    {
+        return map.Attribute(slot) is { } named && SchemeColors.Contains(named.Value);
+    }
+
+    /// <summary>Where the standard map, written when a master has no saved one, takes a slot.</summary>
+    private static string StandardColor(string slot)
+    {
+        return slot switch { "bg1" => "lt1", "tx1" => "dk1", "bg2" => "lt2", "tx2" => "dk2", _ => slot };
     }
 
     private string LayoutName() => Package.UniqueName("/ppt/slideLayouts/slideLayout", ".xml");

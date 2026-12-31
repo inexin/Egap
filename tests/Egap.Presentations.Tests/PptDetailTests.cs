@@ -561,6 +561,18 @@ public sealed class PptDetailTests
         Assert.Equal("lt1", (string?)deck.Package.Xml(deck.Package.GetPart("/ppt/slideMasters/slideMaster1.xml")!).Root!.Element(P + "clrMap")!.Attribute("bg1"));
     }
 
+    [Fact]
+    public void AMastersColourMapKeepsTheSlotsThatNameASchemeColour()
+    {
+        PptBuilder builder = OneSlide();
+        builder.MasterRecords = [.. SavedTheme(true), .. SavedMap("zzz")];
+
+        Presentation deck = Load(builder);
+
+        XElement map = deck.Package.Xml(deck.Package.GetPart("/ppt/slideMasters/slideMaster1.xml")!).Root!.Element(P + "clrMap")!;
+        Assert.Equal(("lt1", "lt1", "dk1"), ((string?)map.Attribute("bg1"), (string?)map.Attribute("tx1"), (string?)map.Attribute("bg2")));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("zzz")]
