@@ -98,6 +98,7 @@ public sealed class RedactionPartsTests
     [InlineData("/OC /Layer BDC /Pattern cs /P scn 0 0 300 300 re f EMC")]
     [InlineData("q 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n 0 0 300 300 re W n /Pattern cs /P scn 0 0 300 300 re f Q")]
     [InlineData("/F Do")]
+    [InlineData("1 G 1000 w /Pattern cs /P scn 0 0 300 300 re B")]
     public void APictureThatMayNotShowLosesItsPixels(string drawing)
     {
         using PdfDocument pdf = Tiled(drawing, "/BBox [0 0 10 10] /XStep 10 /YStep 10", "q 10 0 0 10 0 0 cm /I Do Q");

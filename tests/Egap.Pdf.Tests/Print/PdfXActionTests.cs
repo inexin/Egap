@@ -111,6 +111,8 @@ public sealed class PdfXActionTests
         PdfReference tail = pdf.Objects.Add(new PdfDictionary { ["Title"] = PdfString.FromText("Second"), ["A"] = pdf.Objects.Add(second) });
         PdfReference head = pdf.Objects.Add(new PdfDictionary { ["Title"] = PdfString.FromText("First"), ["A"] = shared, ["Next"] = tail });
         pdf.Catalog["Outlines"] = pdf.Objects.Add(new PdfDictionary { ["First"] = head });
+        // Walks the chain while it still leads to the script.
+        pdf.Catalog["OpenAction"] = pdf.Objects.Add(new PdfDictionary { ["S"] = PdfName.Get("GoTo"), ["Next"] = shared });
 
         PdfXConverter.Convert(pdf, PdfXConformance.PdfX4, cancellationToken: TestContext.Current.CancellationToken);
 

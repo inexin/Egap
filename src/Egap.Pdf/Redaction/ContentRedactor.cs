@@ -872,7 +872,7 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
     {
         const double Slack = 0.001;
         if (Math.Abs(pattern.Dictionary.GetNumber("XStep") ?? 0) < box.Width - Slack || Math.Abs(pattern.Dictionary.GetNumber("YStep") ?? 0) < box.Height - Slack
-            || pattern.UndecodedFilter is not null)
+            || pattern.Dictionary.GetInt("PaintType") != 1 || pattern.UndecodedFilter is not null)
         {
             return false;
         }
@@ -1284,7 +1284,8 @@ internal sealed class ContentRedactor(PdfDocument document, IReadOnlyList<PdfRec
                 bool unclipped = !pattern || options.Paths == PdfRedactPaths.None;
                 if ((paint & (PdfPathPaint.Fill | PdfPathPaint.EvenOddFill)) != 0)
                 {
-                    NotePattern(State.FillColor.Pattern, bounds, State.FillColor.Pattern is null ? null : Seen(path), unclipped);
+                    // A stroke painted with the fill can hide it, however wide it is.
+                    NotePattern(State.FillColor.Pattern, bounds, State.FillColor.Pattern is null || (paint & PdfPathPaint.Stroke) != 0 ? null : Seen(path), unclipped);
                 }
 
                 if ((paint & PdfPathPaint.Stroke) != 0)
