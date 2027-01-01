@@ -920,7 +920,7 @@ rectangle is where the signature's appearance will go.</p>
 
   <h3 id="Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__" data-uid="Egap.Pdf.PdfForm.ExportData(System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField})">
   ExportData(IEnumerable&lt;PdfField&gt;?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L89"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L98"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>The values of terminal fields as form data: those given and the terminal fields below them, or every terminal field
@@ -960,7 +960,7 @@ box its selected values; a field without a value an empty one.</p>
 
   <h3 id="Egap_Pdf_PdfForm_ExportData_System_IO_Stream_Egap_Pdf_PdfFormDataFormat_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__System_String_" data-uid="Egap.Pdf.PdfForm.ExportData(System.IO.Stream,Egap.Pdf.PdfFormDataFormat,System.Collections.Generic.IEnumerable{Egap.Pdf.PdfField},System.String)">
   ExportData(Stream, PdfFormDataFormat, IEnumerable&lt;PdfField&gt;?, string?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L111"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L120"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Writes the values of terminal fields to a stream in a format; see <a class="xref" href="Egap.Pdf.PdfForm.html#Egap_Pdf_PdfForm_ExportData_System_Collections_Generic_IEnumerable_Egap_Pdf_PdfField__">ExportData(IEnumerable&lt;PdfField&gt;?)</a> for
@@ -1138,7 +1138,7 @@ being drawn. A widget whose text cannot be drawn keeps the appearance it has.</p
 
   <h3 id="Egap_Pdf_PdfForm_ImportData_Egap_Pdf_PdfFormData_Egap_Pdf_PdfFormImportOptions_" data-uid="Egap.Pdf.PdfForm.ImportData(Egap.Pdf.PdfFormData,Egap.Pdf.PdfFormImportOptions)">
   ImportData(PdfFormData, PdfFormImportOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L19"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L20"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Fills fields from form data through the typed setters, so each widget is redrawn and XFA data follows. Names are
@@ -1177,7 +1177,8 @@ matched to fully qualified field names; names the form does not have are skipped
 group takes one of its on states, or an export value from its <code>/Opt</code>; a list box that allows several takes several
 values, or one value with a line per option as tab-delimited text holds them. A value a field cannot take, such as an
 option a combo box does not have or text over its maximum length, is left out and listed in
-<a class="xref" href="Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Rejected">Rejected</a>.</p>
+<a class="xref" href="Egap.Pdf.PdfFormImportResult.html#Egap_Pdf_PdfFormImportResult_Rejected">Rejected</a>. So is a value for a field that shares its widgets with others already
+filled, once one import has redrawn about 100,000 shared widgets again.</p>
 </div>
 
 
@@ -1187,7 +1188,7 @@ option a combo box does not have or text over its maximum length, is left out an
 
   <h3 id="Egap_Pdf_PdfForm_ImportData_System_IO_Stream_Egap_Pdf_PdfFormImportOptions_" data-uid="Egap.Pdf.PdfForm.ImportData(System.IO.Stream,Egap.Pdf.PdfFormImportOptions)">
   ImportData(Stream, PdfFormImportOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L78"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L87"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads form data from a stream, in any format <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a> reads, and fills fields from it.</p>
@@ -1232,7 +1233,7 @@ option a combo box does not have or text over its maximum length, is left out an
 
   <h3 id="Egap_Pdf_PdfForm_ImportData_System_ReadOnlyMemory_System_Byte__Egap_Pdf_PdfFormImportOptions_" data-uid="Egap.Pdf.PdfForm.ImportData(System.ReadOnlyMemory{System.Byte},Egap.Pdf.PdfFormImportOptions)">
   ImportData(ReadOnlyMemory&lt;byte&gt;, PdfFormImportOptions?)
-  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L71"><i class="bi bi-code-slash"></i></a>
+  <a class="header-action link-secondary" title="View source" href="https://github.com/inexin/Egap/blob/main/src/Egap.Pdf/Forms/PdfFormDataExchange.cs/#L80"><i class="bi bi-code-slash"></i></a>
   </h3>
 
   <div class="markdown level1 summary"><p>Reads form data from bytes, in any format <a class="xref" href="Egap.Pdf.PdfFormData.html">PdfFormData</a> reads, and fills fields from it.</p>
